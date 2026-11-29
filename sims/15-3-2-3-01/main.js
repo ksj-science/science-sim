@@ -359,7 +359,7 @@ function drawLamp(g, G) {
   // 전구
   g.fillStyle = W.lamp ? `rgba(255,${Math.round(120 - 40 * W.glow)},60,1)` : '#6a6f78';
   g.beginPath(); g.ellipse(lx, y0 + lh * 0.98, lh * 0.45, lh * 0.16, 0, 0, Math.PI); g.fill();
-  label(g, W.lamp ? '적외선등 켜짐' : '적외선등', lx + lh * 0.75, y0 + lh * 0.6, { font: '700 12px sans-serif', align: 'left', bg: W.lamp ? 'rgba(200,54,29,.85)' : 'rgba(0,0,0,.4)' });
+  label(g, W.lamp ? '적외선등 켜짐' : '적외선등', lx + lh * 0.75, y0 + lh * 1.2, { font: '700 12px sans-serif', align: 'left', bg: W.lamp ? 'rgba(200,54,29,.85)' : 'rgba(0,0,0,.4)' });
 }
 function drawIncense(g, G, now) {
   const x = G.uToX(incenseU()), yb = G.ground, yt = G.vToY(0.27);
