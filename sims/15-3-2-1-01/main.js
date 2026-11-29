@@ -407,10 +407,12 @@ function drawEarthScene(now) {
   const nIcon = E.atm ? Math.round(E.ghgShown) : 0;
   const nCO2 = Math.min(nIcon, Math.round(E.fossilExtra / 20));
   const names = ['수증기', '이산화 탄소', '메테인'];
+  // 자리: 화살표 줄기(흡수 0.33~0.41, 지표 방출 0.56, 되돌림 0.67, 우주 방출 0.86~0.88)와 '흡수' 꼬리표를 비켜 둠
+  const SLOTS = [[0.05, 0], [0.17, 0], [0.615, 0], [0.74, 0], [0.925, 0], [0.11, 1], [0.285, 1], [0.80, 1], [0.965, 1], [0.23, 1]];
   for (let i = 0; i < nIcon; i++) {
-    const fxI = 0.06 + (i % 5) * 0.2 + (i >= 5 ? 0.1 : 0);
+    const [fxI, up] = SLOTS[i % SLOTS.length];
     const x = W * fxI, mid = (G.surfY(x) + G.atmY(x)) / 2;
-    const y = mid + (i >= 5 ? -G.th * 0.2 : G.th * 0.14) + Math.sin(tt * 0.8 + i) * 2;
+    const y = mid + (up ? -G.th * 0.2 : G.th * 0.14) + Math.sin(tt * 0.8 + i) * 2;
     const co2 = i >= nIcon - nCO2;
     g.globalAlpha = fa * 0.95;
     g.fillStyle = co2 ? '#59606b' : '#eef4fa';
@@ -449,9 +451,14 @@ function drawEarthScene(now) {
   const oLy = H * 0.33, oLx = oX0 + (oX1 - oX0) * (oY0 - oLy) / (oY0 - oY1) - arrowW(out) / 2 - 12;
   pill(g, `지구 복사 에너지(우주로 방출) ${fi(out)}`, oLx, oLy, { bg: 'rgba(74,163,255,.95)', fg: '#fff', font: lf, align: 'right' });
   if (E.detail) {
+    // 반올림한 값끼리 '지표면 방출 − 되돌림 = 우주로 방출'이 맞도록 지표면 방출은 두 값의 합으로 표시
+    const nOut = Math.round(out), nBack = E.atm ? Math.round(back) : 0, nS = nOut + nBack;
     const uX = W * 0.56;
-    pill(g, `지표면 방출 ${fi(S)}`, uX, G.surfY(uX) + 18, { bg: 'rgba(255,154,60,.95)', fg: '#3a1c00', font: lf });
-    if (E.atm) { const dX = W * 0.67; pill(g, `대기가 지표로 되돌려 보냄 ${fi(back)}`, dX, G.surfY(dX) + 44, { bg: 'rgba(255,154,60,.95)', fg: '#3a1c00', font: lf }); }
+    pill(g, `지표면 방출 ${fi(nS)}`, uX, G.surfY(uX) + 18, { bg: 'rgba(255,154,60,.95)', fg: '#3a1c00', font: lf });
+    if (E.atm) { const dX = W * 0.67; pill(g, `대기가 지표로 되돌려 보냄 ${fi(nBack)}`, dX, G.surfY(dX) + 44, { bg: 'rgba(255,154,60,.95)', fg: '#3a1c00', font: lf }); }
+    E._hint = E.atm && nBack > 0
+      ? `💡 지표면이 내보낸 ${nS} 중 ${nBack}만큼은 대기가 다시 지표로 되돌려 보내서, 우주로는 ${nOut}만 나가요.`
+      : `💡 대기가 없으면 지표면이 내보낸 ${nS}만큼이 모두 우주로 나가요.`;
   }
   // 기온 판
   const bx = W * 0.66, by = H * 0.21;
@@ -468,10 +475,20 @@ function drawEarthScene(now) {
   g.fillText('지표면', 8, G.surfY(8) + 16);
   // 안내
   g.fillStyle = 'rgba(220,232,255,.85)'; g.font = '600 11.5px "Pretendard","Noto Sans KR",system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
-  g.fillText('※ 온실 기체 양과 기온의 관계는 보여 주기 위한 모형이에요', 8, H - 6);
+  if (!E.detail) g.fillText('※ 온실 기체 양과 기온의 관계는 보여 주기 위한 모형이에요', 8, H - 6);
+  else {
+    // 자세히 보기: 맨 아래 줄에 한 줄 힌트(실시간 값)
+    const hint = E._hint;
+    let fs = 12.5; g.font = `700 ${fs}px "Pretendard","Noto Sans KR",system-ui,sans-serif`;
+    while (fs > 9.5 && g.measureText(hint).width > W - 36) { fs -= 0.5; g.font = `700 ${fs}px "Pretendard","Noto Sans KR",system-ui,sans-serif`; }
+    const hw = Math.min(g.measureText(hint).width, W - 36), hh = fs + 8, hx = (W - hw) / 2 - 8, hy = H - hh - 4;
+    rrect(g, hx, hy, hw + 16, hh, hh / 2); g.fillStyle = 'rgba(10,20,45,.85)'; g.fill();
+    g.fillStyle = '#fff3d6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(hint, W / 2, hy + hh / 2 + 0.5, W - 36);
+  }
   if (E.T > 17) {
     const t = '🧊 빙하가 녹고 해수면이 높아져요';
-    pill(g, t, W - 10, H - 34, { bg: 'rgba(255,240,214,.96)', fg: '#7a3d0c', font: '800 12.5px', align: 'right', border: '#e7b88e', h: 26 });
+    pill(g, t, W - 10, H - 34 - (E.detail ? 8 : 0), { bg: 'rgba(255,240,214,.96)', fg: '#7a3d0c', font: '800 12.5px', align: 'right', border: '#e7b88e', h: 26 });
   }
 }
 
@@ -553,11 +570,44 @@ function drawEarthGraph() {
   }
   g.strokeStyle = '#8a95a5'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(F.X0, F.Y1); g.lineTo(F.X0, F.Y0); g.lineTo(F.X1, F.Y0); g.stroke();
   // 기준선
+  // 현재값 꼬리표 자리(기준선 꼬리표가 피할 곳)
+  const cX = xOf(E.t), cY = F.yOf(E.T);
+  g.font = '800 13px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+  const cLab = `${f1(E.T)} °C`, cW = g.measureText(cLab).width + 12;
+  const cLx = clamp(cX - cW - 8, F.X0 + 2, F.X1 - cW), cLy = clamp(cY - 22, F.Y1 + 14, F.Y0 - 12);
+  const cBox = [Math.min(cLx, cX - 6), Math.min(cLy - 10, cY - 6), Math.max(cLx + cW, cX + 6), Math.max(cLy + 10, cY + 6)];
+  const pts = E.hist.filter(([t]) => t >= tL - 0.2).map(([t, v]) => [xOf(t), F.yOf(v)]);
+  const hits = (b) => {
+    let n = 0;
+    const [x0, y0, x1, y1] = b;
+    if (!(cBox[2] < x0 || cBox[0] > x1 || cBox[3] < y0 || cBox[1] > y1)) n += 1000;
+    for (let k = 0; k < pts.length; k++) {
+      const [px, py] = pts[k];
+      if (px >= x0 && px <= x1 && py >= y0 && py <= y1) n++;
+      if (k) { // 선분이 상자를 가로지르는 경우(세로로 빠르게 지나는 곡선)
+        const [qx, qy] = pts[k - 1];
+        if (Math.max(px, qx) >= x0 && Math.min(px, qx) <= x1 && Math.min(py, qy) <= y1 && Math.max(py, qy) >= y0) n++;
+      }
+    }
+    return n;
+  };
   [[15, '지금 지구 약 15 °C', '#16935a'], [-18, '대기가 없으면 약 −18 °C', '#2f7fe0']].forEach(([v, t, c]) => {
     const y = F.yOf(v); g.setLineDash([5, 4]); g.strokeStyle = c; g.lineWidth = 1.2;
     g.beginPath(); g.moveTo(F.X0, y); g.lineTo(F.X1, y); g.stroke(); g.setLineDash([]);
-    g.fillStyle = c; g.font = '700 12px "Pretendard","Noto Sans KR",system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
-    g.fillText(t, F.X0 + 6, y - 3);
+    g.font = '700 12px "Pretendard","Noto Sans KR",system-ui,sans-serif';
+    const tw = g.measureText(t).width, th = 14, pad = 3;
+    // 후보: 왼쪽 위 → 오른쪽 위 → 왼쪽 아래 → 오른쪽 아래 → 가운데 위·아래, 곡선·현재값과 덜 겹치는 곳
+    const xs = [F.X0 + 6, F.X1 - 6 - tw, (F.X0 + F.X1 - tw) / 2];
+    const cands = [];
+    for (const yTop of [y - 3 - th, y + 3]) for (const lx of xs) cands.push([lx, yTop]);
+    let best = cands[0], bestN = Infinity;
+    for (const [lx, yTop] of cands) {
+      const n = hits([lx - pad, yTop - pad, lx + tw + pad, yTop + th + pad]);
+      if (n < bestN) { bestN = n; best = [lx, yTop]; if (!n) break; }
+    }
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.fillRect(best[0] - 2, best[1], tw + 4, th);
+    g.fillStyle = c; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText(t, best[0], best[1] + 1);
   });
   // 조건을 바꾼 순간
   g.save(); g.beginPath(); g.rect(F.X0, F.Y1 - 2, F.X1 - F.X0, F.Y0 - F.Y1 + 4); g.clip();
