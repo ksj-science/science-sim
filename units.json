@@ -1125,7 +1125,7 @@
     "summary": "수레로 나무 도막을 밀고 추를 떨어뜨려 속력을 재면서, 운동 에너지가 질량과 (속력)²에 비례하고 중력이 한 일이 운동 에너지로 바뀌는 걸 확인해요",
     "path": "sims/15-3-3-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null
   }
 ]
