@@ -1114,7 +1114,7 @@
     "summary": "적외선등으로 물과 모래를 데워 온도 차가 기압 차를 만들고, 기압 차가 바람을 만드는 과정을 향 연기로 확인해요",
     "path": "sims/15-3-2-3-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null
   }
 ]
