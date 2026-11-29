@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>중력이 일을 하면 에너지가 생겨 — 운동 에너지</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="top">
+  <a class="back" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+  <div class="titles">
+    <h1>중력이 일을 하면 에너지가 생겨</h1>
+    <span class="unit">15-3-3-2-01 · Ⅲ. 운동과 에너지 · 2. 일과 에너지</span>
+  </div>
+  <div class="seg tabs" role="tablist" aria-label="실험 고르기">
+    <button id="tabCart" role="tab" aria-pressed="true">실험 1 수레와 나무 도막</button>
+    <button id="tabFall" role="tab" aria-pressed="false">실험 2 자유 낙하</button>
+  </div>
+  <div class="hdr-right">
+    <button id="btnPlay" title="일시정지 / 재생 (스페이스바)">⏸ <span class="lbl">일시정지</span></button>
+    <button id="btnReset" title="지금 탭의 장면을 처음으로 (표에 쓴 기록은 남아요)">↺ <span class="lbl">초기화</span></button>
+    <button id="btnQuality" title="그래픽 품질 바꾸기">✨ <span class="lbl" id="qualityLbl">품질: 높음</span></button>
+    <button id="btnMute" class="icon" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+  </div>
+</header>
+
+<main id="app" class="mode-cart">
+  <!-- ───────────── 실험 1 ───────────── -->
+  <section class="pane" id="paneCart" aria-label="실험 1 수레와 나무 도막">
+    <div class="panel scene-panel a-scene">
+      <canvas id="cvCart" tabindex="0" aria-label="실험 장면: 수레를 밀어 나무 도막을 밀고 가게 해요. Enter 키로 밀기, 왼쪽·오른쪽 화살표로 속력, 위·아래 화살표로 질량을 바꿔요."></canvas>
+    </div>
+
+    <div class="panel ctrl a-ctrl">
+      <div class="grp">
+        <span class="glabel">수레의 질량</span>
+        <div class="seg" id="segCartMass">
+          <button data-m="300" aria-pressed="true">300 g</button>
+          <button data-m="600" aria-pressed="false">600 g</button>
+          <button data-m="900" aria-pressed="false">900 g</button>
+        </div>
+      </div>
+      <div class="grp">
+        <span class="glabel">밀기 속력</span>
+        <div class="seg" id="segCartSpeed">
+          <button data-v="1" aria-pressed="true">1 m/s</button>
+          <button data-v="2" aria-pressed="false">2 m/s</button>
+          <button data-v="3" aria-pressed="false">3 m/s</button>
+        </div>
+      </div>
+      <button id="btnPush" class="primary big">👋 밀기</button>
+      <button id="btnPlace">다시 놓기</button>
+    </div>
+
+    <div class="panel formula a-formula">
+      <button id="btnFormula" class="toggle sm" aria-pressed="false">운동 에너지 식 보기</button>
+      <span id="cartFormula" aria-live="polite"></span>
+    </div>
+
+    <div class="panel a-table" id="cartTablePanel">
+      <div class="phead">
+        <h2>결과 표 <small>나무 도막의 이동 거리 (cm)</small></h2>
+        <div class="phead-r">
+          <button id="btnCartClear" class="ghost sm">표 비우기</button>
+          <span class="confirm" id="cartConfirm" hidden>표를 비울까요? <button id="cartYes" class="warn">비우기</button><button id="cartNo">취소</button></span>
+        </div>
+      </div>
+      <table class="rtable" id="cartTable">
+        <thead><tr><th class="corner">수레의 질량 ＼ 속력</th><th>1 m/s</th><th>2 m/s</th><th>3 m/s</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="note">점선 칸: 교과서 실험과 같은 조건(1 m/s 줄·300 g 줄) · <b>←×</b> 왼쪽 1 m/s 칸과 비교한 배수 · <b>↑×</b> 위 300 g 칸과 비교한 배수</p>
+    </div>
+
+    <div class="panel gpanel a-graph" id="cartGraphPanel">
+      <div class="phead">
+        <h2>결과 그래프</h2>
+        <div class="phead-r">
+          <span class="glabel">가로축</span>
+          <div class="seg" id="segGraphX">
+            <button data-x="mass" aria-pressed="false">질량</button>
+            <button data-x="speed" aria-pressed="true">속력</button>
+            <button data-x="speed2" aria-pressed="false">(속력)²</button>
+          </div>
+        </div>
+      </div>
+      <div class="gwrap"><canvas id="cvGraph" aria-label="결과 그래프: 세로축 나무 도막의 이동 거리, 가로축은 고른 값"></canvas></div>
+      <p class="gmsg" id="graphMsg"></p>
+    </div>
+  </section>
+
+  <!-- ───────────── 실험 2 ───────────── -->
+  <section class="pane" id="paneFall" aria-label="실험 2 자유 낙하">
+    <div class="panel scene-panel a-scene">
+      <canvas id="cvFall" tabindex="0" aria-label="실험 장면: 투명 플라스틱 관 속으로 추를 떨어뜨려요. 추를 위아래로 끌거나 위·아래 화살표로 낙하 높이를 바꾸고 Enter 키로 떨어뜨려요."></canvas>
+    </div>
+
+    <div class="panel ctrl a-ctrl">
+      <div class="grp">
+        <span class="glabel">추</span>
+        <div class="seg" id="segFallMass">
+          <button data-m="100" aria-pressed="true">100 g</button>
+          <button data-m="200" aria-pressed="false">200 g</button>
+        </div>
+      </div>
+      <div class="grp">
+        <span class="glabel">낙하 높이</span>
+        <div class="seg" id="segFallH">
+          <button data-h="10" aria-pressed="true">10 cm</button>
+          <button data-h="20" aria-pressed="false">20 cm</button>
+          <button data-h="30" aria-pressed="false">30 cm</button>
+        </div>
+      </div>
+      <button id="btnDrop" class="primary big">⬇ 떨어뜨리기</button>
+      <button id="btnSlow" class="toggle" aria-pressed="true">느린 동작</button>
+      <button id="btnTransfer" class="toggle" aria-pressed="false" disabled title="정리 표에서 지금 고른 높이의 두 칸을 맞게 쓰면 열려요">전환 보기</button>
+    </div>
+
+    <div class="panel a-measure" id="measurePanel">
+      <div class="phead">
+        <h2>측정 표 <small class="wide-only">속력 측정기에 나타난 값 (m/s)</small></h2>
+        <div class="phead-r">
+          <div class="seg" id="segTableMass">
+            <button data-m="100" aria-pressed="true">100 g</button>
+            <button data-m="200" aria-pressed="false">200 g</button>
+          </div>
+          <button id="btnFallClear" class="ghost sm">표 비우기</button>
+          <span class="confirm pop" id="fallConfirm" hidden><span id="fallConfirmTxt">표를 비울까요?</span> <button id="fallYes" class="warn">비우기</button><button id="fallNo">취소</button></span>
+        </div>
+      </div>
+      <div class="mgrid">
+        <table class="rtable mtable" id="measureTable">
+          <thead><tr><th class="corner">추의 낙하 높이<small>값 (m/s)</small></th><th>10 cm</th><th>20 cm</th><th>30 cm</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="justbox" id="justBox">
+          <div class="jb-title">방금 잰 값</div>
+          <div class="jb-val" id="jbVal">–</div>
+          <div class="jb-sub" id="jbSub">추를 떨어뜨려 재 보세요.</div>
+          <div class="jb-btns" id="jbBtns" hidden>
+            <button id="btnRecord" class="primary">표에 기록</button>
+            <button id="btnDiscard">버리고 다시</button>
+          </div>
+          <div class="jb-sel" id="jbSel" hidden>
+            <span id="jbSelTxt"></span>
+            <button id="btnDelCell" class="warn sm">이 값 지우기</button>
+          </div>
+          <p class="jb-msg" id="jbMsg"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel a-summary" id="summaryPanel">
+      <div class="phead">
+        <h2>정리 표 <small id="sumMassLbl">추 100 g</small></h2>
+        <div class="phead-r">
+          <button id="btnCheck" class="primary sm">계산 확인</button>
+          <button id="btnCalc" class="sm" aria-pressed="false" title="간단한 계산기 열기">🧮 계산기</button>
+        </div>
+      </div>
+      <table class="rtable stable" id="summaryTable">
+        <thead><tr><th class="corner">추의 낙하 높이</th><th data-h="10">10 cm<small></small></th><th data-h="20">20 cm<small></small></th><th data-h="30">30 cm<small></small></th></tr></thead>
+        <tbody>
+          <tr data-row="work"><th scope="row">중력이 추에 한 일의 양 (J)</th>
+            <td><input class="cell" data-h="10" data-r="work" inputmode="decimal" autocomplete="off" aria-label="10 cm 중력이 한 일"></td>
+            <td><input class="cell" data-h="20" data-r="work" inputmode="decimal" autocomplete="off" aria-label="20 cm 중력이 한 일"></td>
+            <td><input class="cell" data-h="30" data-r="work" inputmode="decimal" autocomplete="off" aria-label="30 cm 중력이 한 일"></td>
+          </tr>
+          <tr data-row="ek"><th scope="row">추의 운동 에너지 (J)</th>
+            <td><input class="cell" data-h="10" data-r="ek" inputmode="decimal" autocomplete="off" aria-label="10 cm 운동 에너지"></td>
+            <td><input class="cell" data-h="20" data-r="ek" inputmode="decimal" autocomplete="off" aria-label="20 cm 운동 에너지"></td>
+            <td><input class="cell" data-h="30" data-r="ek" inputmode="decimal" autocomplete="off" aria-label="30 cm 운동 에너지"></td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="smsg" id="sumMsg">측정 표의 평균이 나온 높이만 쓸 수 있어요.</p>
+    </div>
+
+    <div class="panel gpanel a-bars" id="barsPanel">
+      <div class="phead"><h2>에너지 비교 <small>정리 표에 쓴 값</small></h2>
+        <div class="legend"><span><i class="lg-w"></i>중력이 한 일</span><span><i class="lg-e"></i>운동 에너지</span><span><i class="lg-s"></i><b id="lgOther">200 g</b> (두 추 모두 맞은 높이)</span></div></div>
+      <div class="gwrap"><canvas id="cvBars" aria-label="에너지 막대 그림: 높이별 중력이 한 일과 운동 에너지"></canvas></div>
+    </div>
+  </section>
+</main>
+
+<div id="calc" class="calc" role="dialog" aria-label="계산기" hidden>
+  <div class="calc-head"><b>🧮 계산기</b><button id="calcClose" class="icon sm" aria-label="계산기 닫기">✕</button></div>
+  <output id="calcOut">0</output>
+  <div class="calc-keys" id="calcKeys">
+    <button data-k="C" class="ck-fn">C</button><button data-k="B" class="ck-fn">⌫</button><button data-k="sq" class="ck-fn">x²</button><button data-k="/" class="ck-op">÷</button>
+    <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button><button data-k="*" class="ck-op">×</button>
+    <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button><button data-k="-" class="ck-op">−</button>
+    <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button><button data-k="+" class="ck-op">+</button>
+    <button data-k="0" class="ck-wide">0</button><button data-k=".">.</button><button data-k="=" class="ck-eq">=</button>
+  </div>
+</div>
+
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
