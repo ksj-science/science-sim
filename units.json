@@ -1137,7 +1137,7 @@
     "path": "sims/15-3-3-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null
+    "gas": "2026-11-29"
   },
   {
     "id": "15-3-4-1-01",
@@ -1147,7 +1147,7 @@
     "summary": "밝기를 바꾸며 홍채와 동공이 움직이는 모습을, 거리를 바꾸며 섬모체와 수정체가 초점을 맞추는 모습을 눈 단면에서 직접 확인해요",
     "path": "sims/15-3-4-1-01/",
     "source": "code",
-    "dashboard": false,
-    "gas": null
+    "dashboard": true,
+    "gas": "2026-11-29"
   }
 ]
