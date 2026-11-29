@@ -711,7 +711,7 @@ function renderFocus(c, v, cf, lensMm) {
   c.fillText(d.label, v.X((d.x - 13.2) / 2), yb + 18);
   c.restore();
   drawTag(c, v, '섬모체', [-15.8, -10.8], [-8.6, -7.5]);
-  drawTag(c, v, `수정체 ${f1(lensMm)} mm`, [-3.4, -13.9], [G.lensX + 0.4, -lensHalfH(cf) + 0.6]);
+  drawTag(c, v, `수정체 ${f1(lensMm)} mm`, [4.2, -9.6], [G.lensX + 0.4, -lensHalfH(cf) + 0.6]);
   drawTag(c, v, '망막', [14.6, 11.2], [8.55, 7.3]);
   const st = Math.round(F.c) > 0 ? `섬모체 수축 ${Math.round(F.c)} %` : '섬모체 이완';
   drawTag(c, v, st, [-11.6, 13.6], null, { color: Math.round(F.c) > 0 ? '#c2281b' : '#4b5668', border: Math.round(F.c) > 0 ? '#e58a80' : '#9aa3b2' });
