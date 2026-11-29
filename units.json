@@ -1115,7 +1115,7 @@
     "path": "sims/15-3-2-3-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null
+    "gas": "2026-11-29"
   },
   {
     "id": "15-3-3-1-02",
@@ -1125,7 +1125,7 @@
     "summary": "진공 속에서 공을 떨어뜨려 1초마다 속력이 9.8 m/s씩 늘어나는 것을 표와 그래프로 확인하고, 질량이 다른 물체를 함께 떨어뜨려 비교해요",
     "path": "sims/15-3-3-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null
   }
 ]
