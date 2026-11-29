@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>기압 차이는 바람을 만들어 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌬️</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>기압 차이는 바람을 만들어</h1>
+          <p>15-3-2-3-01 · Ⅱ. 기권과 날씨 · 3. 날씨의 변화</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="wind" aria-selected="true">① 바람 만들기</button>
+        <button class="tab" role="tab" data-tab="torricelli" aria-selected="false">② 토리첼리 실험</button>
+      </nav>
+      <div id="actions">
+        <button class="btn" id="btnPlay" title="일시정지/재생 (스페이스바)"><span id="playIco">⏸</span><span class="lbl" id="playLbl">일시정지</span></button>
+        <button class="btn" id="btnQuality" title="그래픽 품질 (높음/낮음)" aria-pressed="false">✨<span class="lbl" id="qualityLbl">품질 높음</span></button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn" id="btnReset" title="지금 탭의 장면을 처음 상태로">↺<span class="lbl">초기화</span></button>
+      </div>
+    </header>
+
+    <!-- ① 바람 만들기 -->
+    <main id="paneWind" class="pane" data-pane="wind">
+      <section id="wLeft">
+        <ol id="steps" aria-label="실험 순서">
+          <li data-step="1">접시에 물·모래 담기</li>
+          <li data-step="2">바람막이·온도계 놓기</li>
+          <li data-step="3">등 켜고 10분 가열·온도 재기</li>
+          <li data-step="p">바람 방향 예상</li>
+          <li data-step="4">향 피우고 연기 관찰</li>
+        </ol>
+        <div id="sceneCard" class="card scene">
+          <canvas id="scene" tabindex="0" aria-label="적외선등·바람막이·물과 모래 접시·향이 있는 실험 장면 (향은 끌거나 화살표 키로 옮김)"></canvas>
+          <div id="bubble" class="bubble" aria-live="polite" hidden></div>
+          <div id="clock" class="clock"><span>실험 시간</span><b id="clockVal">0분 00초</b></div>
+          <div id="predict" class="predict" role="dialog" aria-label="바람 방향 예상하기" hidden>
+            <b>지표 부근에서 향 연기는 어느 쪽으로 갈까?</b>
+            <small>먼저 예상을 고른 뒤 향을 피워 확인해 보세요.</small>
+            <div class="pbtns">
+              <button class="btn" id="pr0"></button>
+              <button class="btn" id="pr1"></button>
+              <button class="btn" id="pr2">곧게 위로만</button>
+            </div>
+            <button class="btn ghost" id="prClose">닫기</button>
+          </div>
+        </div>
+        <div id="wCtrl" class="card ctrlbar">
+          <div class="crow">
+            <div class="grp">
+              <span class="gl">왼쪽 접시</span>
+              <div class="seg" role="group" aria-label="왼쪽 접시 재료">
+                <button class="btn" id="lWater" aria-pressed="true">💧 물</button>
+                <button class="btn" id="lSand" aria-pressed="false">⛱ 모래</button>
+              </div>
+            </div>
+            <button class="btn icon swap" id="btnSwap" title="접시 위치 바꾸기" aria-label="접시 위치 바꾸기">⇄</button>
+            <div class="grp">
+              <span class="gl">오른쪽 접시</span>
+              <div class="seg" role="group" aria-label="오른쪽 접시 재료">
+                <button class="btn" id="rWater" aria-pressed="false">💧 물</button>
+                <button class="btn" id="rSand" aria-pressed="true">⛱ 모래</button>
+              </div>
+            </div>
+            <span class="sep"></span>
+            <button class="btn primary lamp" id="btnLamp" aria-pressed="false">💡 적외선등 켜기</button>
+            <button class="btn incense" id="btnIncense" aria-pressed="false">🔥 향 피우기</button>
+          </div>
+          <div class="crow">
+            <button class="btn" id="btnFast" aria-pressed="false" title="시간을 2배 빠르게">⏩ 빨리 감기</button>
+            <span class="sep"></span>
+            <span class="gl">겹쳐 보기</span>
+            <button class="btn chk" id="ovFlow" aria-pressed="false">〰 공기 흐름</button>
+            <button class="btn chk" id="ovPressure" aria-pressed="false">▥ 기압</button>
+            <button class="btn chk" id="ovParticles" aria-pressed="false">⠿ 공기 입자</button>
+            <span class="hint" id="wHint">향은 끌거나, 장면을 누른 뒤 ←·→ 키로 옮길 수 있어요.</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="wRight">
+        <div id="thermoCard" class="card thermo">
+          <div class="tm" id="tmL"><span class="tl" id="tmLName">왼쪽 접시 · 물</span><b class="lcd" id="tmLVal">20.0 °C</b></div>
+          <div class="tm" id="tmR"><span class="tl" id="tmRName">오른쪽 접시 · 모래</span><b class="lcd" id="tmRVal">20.0 °C</b></div>
+          <div class="tdiff"><span id="diffName">모래 − 물</span><b id="diffVal">0.0 °C</b></div>
+        </div>
+        <div id="graphCard" class="card gcard">
+          <div class="card-h"><b>온도-시간 그래프</b><small id="graphLegend"></small></div>
+          <div class="cv"><canvas id="tgraph" aria-label="두 접시의 온도-시간 그래프"></canvas></div>
+        </div>
+        <div id="miniCard" class="card gcard">
+          <div class="card-h"><b>바람이 부는 원리</b><small>지표 부근 단면</small></div>
+          <div class="cv"><canvas id="mini" aria-label="바람이 부는 원리 그림"></canvas></div>
+        </div>
+        <div id="recCard" class="card rec">
+          <b class="tbl-title">정리하기</b>
+          <table class="data small" id="recTable">
+            <thead><tr><th>구분</th><th id="recHL">물</th><th id="recHR">모래</th></tr></thead>
+            <tbody>
+              <tr><td>10분 뒤 온도(°C)</td><td id="recL" class="empty">—</td><td id="recR" class="empty">—</td></tr>
+              <tr><td>향 연기 이동 방향</td><td id="recDir" colspan="2" class="empty">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <!-- ② 토리첼리 실험 -->
+    <main id="paneTorr" class="pane" data-pane="torricelli" hidden>
+      <section id="tScene" class="card">
+        <canvas id="torr" aria-label="토리첼리 실험 장면: 수은 그릇과 유리관"></canvas>
+      </section>
+      <section id="tGraph" class="card gcard">
+        <div class="card-h"><b>높이에 따른 기압 변화</b></div>
+        <div class="cv"><canvas id="pgraph" aria-label="높이-기압 그래프와 산 그림"></canvas></div>
+      </section>
+      <section id="tPanel" class="card">
+        <div class="reads">
+          <div class="rd"><span>기압</span><b id="rdP">1013 hPa</b></div>
+          <div class="rd"><span>수은 기둥 수직 높이</span><b id="rdH">76.0 cm</b></div>
+          <div class="rd"><span>관 속 수은 길이</span><b id="rdL">76.0 cm</b></div>
+          <div class="rd"><span>유리관 기울기</span><b id="rdT">0°</b></div>
+        </div>
+        <div class="field">
+          <label for="tilt">유리관 기울기 <output id="tiltOut">0°</output></label>
+          <input type="range" id="tilt" min="0" max="45" step="5" value="0" aria-label="유리관 기울기" />
+          <div class="scale"><span>0°</span><span>15°</span><span>30°</span><span>45°</span></div>
+        </div>
+        <div class="field">
+          <span class="flabel">관 굵기</span>
+          <div class="seg wide" role="group" aria-label="관 굵기">
+            <button class="btn" id="thin" aria-pressed="true">가는 관</button>
+            <button class="btn" id="thick" aria-pressed="false">굵은 관</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="alt">높이(장소) <output id="altOut">0.0 km</output></label>
+          <input type="range" id="alt" min="0" max="10" step="0.5" value="0" aria-label="높이" />
+          <div class="scale"><span>해수면 0 km</span><span>5 km</span><span>10 km</span></div>
+        </div>
+        <div class="info">
+          <p><b>1기압</b> = 수은 기둥 약 76 cm = 1013 hPa</p>
+          <p><b>1 hPa</b> = 1 m²의 면적에 100 N의 힘이 작용할 때의 압력</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
