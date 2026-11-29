@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>떨어지는 물체의 빠르기는 — 자유 낙하 운동</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="mode-record">
+<header class="top">
+  <a class="back" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+  <div class="titles">
+    <h1>떨어지는 물체의 빠르기는</h1>
+    <span class="unit">15-3-3-1-02 · Ⅲ. 운동과 에너지 · 1. 운동</span>
+  </div>
+  <div class="seg tabs" role="tablist" aria-label="활동 고르기">
+    <button id="tabRecord" role="tab" aria-pressed="true">자유 낙하 기록</button>
+    <button id="tabMass" role="tab" aria-pressed="false">질량 비교</button>
+  </div>
+  <div class="hdr-right">
+    <button id="btnQuality" title="그래픽 품질 바꾸기">품질: 높음</button>
+    <button id="btnReset" title="시간·잔상·도구 위치를 처음으로 (표·그래프 점·실험 기록은 남아요)">↺ 초기화</button>
+    <button id="btnMute" class="icon" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+  </div>
+</header>
+
+<!-- ───────── 자유 낙하 기록 ───────── -->
+<main class="app view-record" id="viewRecord">
+  <section class="rec-left">
+    <div class="panel scene-panel">
+      <canvas id="recScene" aria-label="진공 낙하 탑 장면: 1 kg 공이 떨어지며 1초마다 잔상과 위치 값이 남아요."></canvas>
+    </div>
+    <div class="panel ctrl" id="recCtrl">
+      <div class="row">
+        <button id="btnDrop" class="primary">▶ 떨어뜨리기</button>
+        <button id="btnStep1">1초씩 ▶</button>
+      </div>
+      <label class="timebox">
+        <span>시간</span>
+        <input type="range" id="timeRange" min="0" max="5" step="0.1" value="0" aria-label="시간 막대">
+        <output id="timeOut">0.0 s</output>
+      </label>
+      <div class="row">
+        <div class="seg" role="group" aria-label="재생 속도">
+          <button id="rate1" aria-pressed="true">1배</button>
+          <button id="rate2" aria-pressed="false">1/2배</button>
+        </div>
+        <button id="btnGravity" class="toggle" aria-pressed="false" title="공에 작용하는 중력의 방향을 화살표로 보여 줘요">중력 화살표</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="rec-mid">
+    <div class="steps" id="steps" aria-label="활동 순서">
+      <span class="chip" data-step="1">① 떨어뜨리기</span>
+      <span class="chip" data-step="2">② 표</span>
+      <span class="chip" data-step="3">③ 그래프</span>
+      <span class="chip" data-step="4">④ 1초 계단</span>
+      <span class="chip" data-step="5">⑤ 질량 비교</span>
+    </div>
+    <div class="panel tbl-panel">
+      <h2>시간 구간마다의 이동 거리와 속력</h2>
+      <div class="tgrid" id="tgrid">
+        <div class="tc th corner">시간 구간</div>
+        <div class="tc th">0초~1초</div><div class="tc th">1초~2초</div><div class="tc th">2초~3초</div><div class="tc th">3초~4초</div><div class="tc th">4초~5초</div>
+        <div class="tc th rowh">각 시간 구간에서의<br>이동 거리(m)</div>
+        <div class="tc"><input class="cell" data-k="d" data-i="0" inputmode="decimal" maxlength="5" aria-label="0초~1초 구간 이동 거리"></div>
+        <div class="tc"><input class="cell" data-k="d" data-i="1" inputmode="decimal" maxlength="5" aria-label="1초~2초 구간 이동 거리"></div>
+        <div class="tc"><input class="cell" data-k="d" data-i="2" inputmode="decimal" maxlength="5" aria-label="2초~3초 구간 이동 거리"></div>
+        <div class="tc"><input class="cell" data-k="d" data-i="3" inputmode="decimal" maxlength="5" aria-label="3초~4초 구간 이동 거리"></div>
+        <div class="tc"><input class="cell" data-k="d" data-i="4" inputmode="decimal" maxlength="5" aria-label="4초~5초 구간 이동 거리"></div>
+        <div class="tc th rowh">속력(m/s)</div>
+        <div class="tc"><input class="cell" data-k="s" data-i="0" inputmode="decimal" maxlength="5" aria-label="0초~1초 구간 속력"></div>
+        <div class="tc"><input class="cell" data-k="s" data-i="1" inputmode="decimal" maxlength="5" aria-label="1초~2초 구간 속력"></div>
+        <div class="tc"><input class="cell" data-k="s" data-i="2" inputmode="decimal" maxlength="5" aria-label="2초~3초 구간 속력"></div>
+        <div class="tc"><input class="cell" data-k="s" data-i="3" inputmode="decimal" maxlength="5" aria-label="3초~4초 구간 속력"></div>
+        <div class="tc"><input class="cell" data-k="s" data-i="4" inputmode="decimal" maxlength="5" aria-label="4초~5초 구간 속력"></div>
+      </div>
+      <div class="tbl-actions">
+        <button id="btnTblCheck">표 확인</button>
+        <button id="btnTblClear" class="ghost">표 비우기</button>
+        <span class="confirm" id="confirmTbl" hidden>표를 비울까요? <button id="yesTbl" class="warn">비우기</button><button id="noTbl">취소</button></span>
+      </div>
+      <p class="tmsg" id="tblMsg">잔상 옆 숫자는 <b>처음 위치에서 잰 이동 거리</b>예요. 소수 첫째 자리까지 써요.</p>
+      <p class="formula">속력 = 이동 거리 ÷ 걸린 시간</p>
+    </div>
+    <div class="panel meter-panel">
+      <div class="meter-head">
+        <h2>속력계</h2>
+        <div class="readouts"><span>시간 <b id="roTime">0.0 s</b></span><span>이동 거리 <b id="roDist">0.0 m</b></span></div>
+      </div>
+      <div class="meter-wrap"><canvas id="meter" aria-label="속력계"></canvas></div>
+    </div>
+  </section>
+
+  <section class="panel rec-right gpanel">
+    <div class="ghead">
+      <h2>시간에 따른 속력 그래프</h2>
+      <button id="btnCompare" class="toggle" aria-pressed="false" title="같은 5초 동안 같은 거리를 일정한 속력으로 가는 공과 비교해요">등속 운동과 비교</button>
+    </div>
+    <div class="gwrap"><canvas id="vtGraph" tabindex="0" aria-label="시간-속력 그래프. 눌러서 점을 찍어요. 화살표 키로 위치를 고르고 Enter로 찍거나 지워요. 1초 계단을 켜면 왼쪽·오른쪽 화살표로 계단을 옮겨요."></canvas></div>
+    <p class="gmsg" id="gMsg">표의 속력을 <b>시간 구간의 가운데</b>에 점으로 찍어 보세요.</p>
+    <div class="gtools">
+      <div class="seg" role="group" aria-label="점 도구">
+        <button id="vtDraw" aria-pressed="true">점 찍기</button>
+        <button id="vtErase" aria-pressed="false">점 지우기</button>
+      </div>
+      <button id="vtCheck">그래프 확인</button>
+      <button id="btnStair" class="toggle" aria-pressed="false" disabled title="그래프를 맞게 그리면 열려요">1초 계단</button>
+      <button id="vtClear" class="icon ghost" title="점 모두 지우기" aria-label="점 모두 지우기">🗑</button>
+      <span class="confirm pop" id="confirmVT" hidden>점을 모두 지울까요? <button id="yesVT" class="warn">지우기</button><button id="noVT">취소</button></span>
+    </div>
+  </section>
+</main>
+
+<!-- ───────── 질량 비교 ───────── -->
+<main class="app view-mass" id="viewMass" hidden>
+  <section class="panel mass-left">
+    <div class="mctrl">
+      <div class="row">
+        <label class="pick">왼쪽 <select id="selL" aria-label="왼쪽 물체"></select></label>
+        <label class="pick">오른쪽 <select id="selR" aria-label="오른쪽 물체"></select></label>
+      </div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="공기">
+          <button id="airVac" aria-pressed="true">진공</button>
+          <button id="airOn" aria-pressed="false">공기 있음</button>
+        </div>
+        <span class="lbl">섬광 간격</span>
+        <div class="seg" role="group" aria-label="섬광 간격">
+          <button id="fl3" aria-pressed="true">0.3초</button>
+          <button id="fl1" aria-pressed="false">0.1초</button>
+        </div>
+      </div>
+      <div class="row">
+        <span class="lbl">예상하기</span>
+        <div class="seg" role="group" aria-label="어느 것이 먼저 닿을까?">
+          <button id="prL" aria-pressed="false">왼쪽 먼저</button>
+          <button id="prR" aria-pressed="false">오른쪽 먼저</button>
+          <button id="prS" aria-pressed="false">동시에</button>
+        </div>
+      </div>
+      <div class="row">
+        <div class="seg" role="group" aria-label="재생 속도">
+          <button id="mr1" aria-pressed="false">1배</button>
+          <button id="mr4" aria-pressed="true">1/4배</button>
+          <button id="mr10" aria-pressed="false">1/10배</button>
+        </div>
+        <button id="btnMassDrop" class="primary">▶ 동시에 떨어뜨리기</button>
+      </div>
+    </div>
+    <div class="scene-wrap"><canvas id="massScene" aria-label="질량 비교 장면: 두 물체가 같은 높이에서 동시에 떨어져요."></canvas></div>
+  </section>
+
+  <section class="mass-right">
+    <div class="cards">
+      <div class="panel card" id="cardL"></div>
+      <div class="panel card" id="cardR"></div>
+    </div>
+    <div class="panel gpanel mgraph">
+      <div class="ghead"><h2>시간에 따른 속력 그래프 (두 물체)</h2></div>
+      <div class="gwrap"><canvas id="massGraph" aria-label="두 물체의 시간-속력 그래프"></canvas></div>
+    </div>
+    <div class="panel result">
+      <p class="rline" id="resultLine">어느 것이 먼저 지면에 닿을지 예상을 고른 뒤 떨어뜨려 보세요.</p>
+      <details class="story">
+        <summary>과학자 이야기 — 갈릴레이(1564~1642)</summary>
+        <p>당시 사람들은 무거운 물체일수록 빨리 떨어진다고 믿었어요. 갈릴레이는 떨어지는 빠르기가 질량과 관계없다고 주장했어요.</p>
+      </details>
+    </div>
+  </section>
+</main>
+
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
