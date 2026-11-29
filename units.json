@@ -1094,7 +1094,7 @@
     "source": "code",
     "dashboard": true,
     "gas": "2026-11-28"
-    },
+  },
   {
     "id": "15-3-2-1-01",
     "grade": 3,
@@ -1103,7 +1103,7 @@
     "summary": "컵에 적외선을 비춰 온도가 일정해지는 까닭을 찾고, 대기와 온실 기체를 바꿔 지구 기온이 어떻게 되는지 알아봐요",
     "path": "sims/15-3-2-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null
   }
 ]
