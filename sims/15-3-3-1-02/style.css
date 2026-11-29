@@ -126,7 +126,7 @@ button:not(:disabled):active { transform: translateY(1px); }
 
 /* 알림 */
 .toast {
-  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+  position: fixed; left: 50%; top: 58px; transform: translateX(-50%) translateY(-12px); opacity: 0; pointer-events: none;
   background: rgba(29, 36, 51, .92); color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 14px; transition: .25s;
   z-index: 50;
 }
