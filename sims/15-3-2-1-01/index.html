@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>지구의 온도는 변할까 — 복사 평형과 온실 효과 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌍</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>지구의 온도는 변할까 — 복사 평형과 온실 효과</h1>
+          <p>15-3-2-1-01 · Ⅱ. 기권과 날씨 · 1. 기권과 복사 평형</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-mode="cup" aria-selected="true">① 복사 평형 실험</button>
+        <button class="tab" role="tab" data-mode="earth" aria-selected="false">② 지구의 복사 평형</button>
+      </nav>
+      <div id="actions">
+        <button class="btn" id="btnPlay" title="일시정지/재생 (스페이스바)"><span class="ic">⏸</span><span class="lbl" id="playLbl">일시정지</span></button>
+        <button class="btn" id="btnQuality" title="그래픽 품질 (높음/낮음)"><span class="ic">✨</span><span class="lbl" id="qualityLbl">품질 높음</span></button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn" id="btnReset" title="지금 활동의 장면을 처음 상태로 (기록은 남아요)"><span class="ic">↺</span><span class="lbl">초기화</span></button>
+      </div>
+    </header>
+
+    <main id="main">
+      <section id="left">
+        <div id="sceneCard" class="card scene">
+          <canvas id="scene" aria-label="실험 장면"></canvas>
+        </div>
+
+        <div id="barsCard" class="card bars">
+          <div class="bar-row">
+            <span class="bl"><i class="sw yel"></i><span id="lblA">흡수하는 복사 에너지</span></span>
+            <div class="track"><div id="barA" class="fill yel"></div></div>
+            <b id="valA" class="num">0</b>
+          </div>
+          <div class="bar-row">
+            <span class="bl"><i class="sw" id="swE"></i><span id="lblE">방출하는 복사 에너지</span></span>
+            <div class="track"><div id="barE" class="fill red"></div></div>
+            <b id="valE" class="num">0</b>
+          </div>
+          <div class="bar-foot">
+            <span class="unitnote">값은 상대값(단위 없음)</span>
+            <span id="eqTag" class="eqtag" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <div id="ctrlCard" class="card">
+          <!-- ① 복사 평형 실험 -->
+          <div class="ctrl" data-pane="cup">
+            <div class="crow">
+              <div class="field grow">
+                <label for="dist">가열 장치와 컵 사이 거리 <output id="distOut">30 cm</output></label>
+                <input type="range" id="dist" min="20" max="50" step="5" value="30" aria-label="가열 장치와 컵 사이 거리" />
+                <div class="scale"><span>20</span><span>25</span><span>30</span><span>35</span><span>40</span><span>45</span><span>50 cm</span></div>
+              </div>
+              <div class="field">
+                <span class="flabel">컵 색</span>
+                <div class="seg" role="group" aria-label="컵 색">
+                  <button class="btn" id="btnBlack" aria-pressed="true">⚫ 검은색</button>
+                  <button class="btn" id="btnWhite" aria-pressed="false">⚪ 흰색</button>
+                </div>
+              </div>
+            </div>
+            <div class="crow">
+              <button class="btn primary big" id="btnMeasure">▶ 측정 시작</button>
+              <button class="btn" id="btnHeater">🔥 가열 장치 끄기</button>
+              <button class="btn" id="btnFast" aria-pressed="false">⏩ 빨리 감기 ×4</button>
+            </div>
+            <p class="hint" id="cupHint">거리와 컵 색을 정하고 [측정 시작]을 누르세요. 2분마다 온도가 자동으로 기록돼요.</p>
+          </div>
+
+          <!-- ② 지구의 복사 평형 -->
+          <div class="ctrl" data-pane="earth" hidden>
+            <div class="crow">
+              <div class="field">
+                <span class="flabel">대기</span>
+                <div class="seg" role="group" aria-label="대기">
+                  <button class="btn" id="btnAtmOn" aria-pressed="true">대기 있음</button>
+                  <button class="btn" id="btnAtmOff" aria-pressed="false">대기 없음</button>
+                </div>
+              </div>
+              <div class="field grow" id="ghgField">
+                <label for="ghg">온실 기체 양 <output id="ghgOut">100 %</output></label>
+                <input type="range" id="ghg" min="0" max="200" step="10" value="100" aria-label="온실 기체 양" />
+                <div class="scale"><span>0 %</span><span class="now">▲ 지금(100 %)</span><span>200 %</span></div>
+              </div>
+            </div>
+            <div class="crow">
+              <button class="btn fossil" id="btnFossil">🏭 화석 연료 사용</button>
+              <button class="btn" id="btnDetail" aria-pressed="false">🔍 자세히 보기</button>
+              <button class="btn" id="btnFlow" aria-pressed="true">⏸ 시간 멈춤</button>
+              <button class="btn" id="btnEarthInit">↺ 처음 상태로</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="right">
+        <div id="graphCard" class="card">
+          <div class="card-h"><b id="graphTitle">컵 속 온도 변화</b><small id="graphSub">2분마다 기록한 온도</small></div>
+          <div class="cv"><canvas id="graph" aria-label="온도-시간 그래프"></canvas></div>
+        </div>
+
+        <div id="tableCard" class="card">
+          <div data-pane="cup">
+            <div class="tbl-h"><b>기록 표</b><small id="runLabel">지금 실험: 30 cm · 검은색</small></div>
+            <div class="tblwrap">
+              <table class="data rec" id="cupTable">
+                <tbody>
+                  <tr id="rowT"><th>시간(분)</th></tr>
+                  <tr id="rowC"><th>온도(°C)</th></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="runs" id="runList"></div>
+          </div>
+          <div data-pane="earth" hidden>
+            <div class="tbl-h"><b>복사 평형 기록</b><small>복사 평형에 이를 때마다 한 줄씩 남아요</small></div>
+            <table class="data eq" id="eqTable">
+              <thead><tr><th>대기</th><th>온실 기체 양</th><th>평형 온도(°C)</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
