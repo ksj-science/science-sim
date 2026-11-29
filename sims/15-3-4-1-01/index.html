@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>빛을 보는 눈 — 홍채·동공과 섬모체·수정체</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body class="tab-structure">
+<header class="top">
+  <a class="back" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+  <div class="titles">
+    <h1>빛을 보는 눈</h1>
+    <span class="unit">15-3-4-1-01 · Ⅳ. 자극과 반응 · 1. 자극과 감각 기관</span>
+  </div>
+  <div class="seg tabs" role="tablist" aria-label="활동 고르기">
+    <button id="tabStructure" data-tab="structure" role="tab" aria-pressed="true">① 눈의 구조</button>
+    <button id="tabLight" data-tab="light" role="tab" aria-pressed="false">② 빛의 양 조절</button>
+    <button id="tabFocus" data-tab="focus" role="tab" aria-pressed="false">③ 초점 조절</button>
+  </div>
+  <div class="hdr-right">
+    <button id="btnPlay" title="애니메이션·타이머 멈추기 (스페이스바)">⏸ 일시정지</button>
+    <button id="btnQuality" title="그래픽 품질 바꾸기">품질: 높음</button>
+    <button id="btnReset" title="지금 탭의 조작을 처음으로 (기록은 남아요)">↺ 초기화</button>
+    <button id="btnMute" class="icon" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+  </div>
+</header>
+
+<main class="app">
+  <section class="panel stage" id="stage">
+    <div class="summary" id="summary">
+      <span class="sum-structure">이름표를 끌어서 눈 단면의 <b>점선 원</b>에 붙여 보세요. (오른쪽 눈을 옆에서 자른 모습 · 빛은 왼쪽에서 들어와요)</span>
+      <span class="sum-adjust"><span class="pill light">빛의 양 조절 = <b>홍채·동공</b></span><span class="sep">│</span><span class="pill focus">초점 조절 = <b>섬모체·수정체</b></span></span>
+    </div>
+    <div class="cv-wrap" id="cvWrap">
+      <canvas id="eye" aria-label="눈의 단면 그림"></canvas>
+      <div id="targets" class="targets" aria-label="이름표를 붙일 자리"></div>
+      <div id="ghostLayer" class="ghost-layer"></div>
+      <div class="cv-note" id="cvNote"></div>
+      <div class="paused-badge" id="pausedBadge" hidden>⏸ 일시정지 중</div>
+    </div>
+  </section>
+
+  <aside class="panel side" id="side">
+    <!-- ① 눈의 구조 -->
+    <div class="pane pane-structure" id="paneStructure">
+      <div class="ps-head">
+        <h2>이름표 붙이기 <span class="count" id="placedCount">0/8</span></h2>
+        <button id="btnRedoLabels" class="ghost sm" title="붙인 이름표를 모두 떼기">다시 하기</button>
+      </div>
+      <p class="hint ps-hint">끌어서 놓거나, 이름표를 누른 뒤 점선 원을 눌러요. (키보드: Enter로 고르고 Tab으로 자리 이동)</p>
+      <div class="chips" id="chips"></div>
+      <h3 class="ps-sub">붙인 구조가 하는 일</h3>
+      <ul class="desc" id="descList"></ul>
+      <div class="ps-foot">
+        <button id="btnPath" class="primary" disabled>✨ 빛의 길 보기</button>
+        <p class="msg" id="msgStructure">8개를 모두 붙이면 빛이 지나가는 길을 볼 수 있어요.</p>
+      </div>
+    </div>
+
+    <!-- ② 빛의 양 조절 -->
+    <div class="pane pane-light" id="paneLight" hidden>
+      <div class="pl-front">
+        <canvas id="front" aria-label="앞에서 본 눈"></canvas>
+        <div class="cap">앞에서 본 눈</div>
+      </div>
+      <div class="pl-read readout">
+        <div class="ro"><span>동공 지름</span><b id="roPupil">5.0 mm</b></div>
+        <div class="ro"><span>동공 넓이</span><b id="roPupilArea">19.6 mm²</b></div>
+        <div class="ro"><span>홍채 면적</span><b id="roIris">93.5 mm²</b></div>
+        <div class="ro ro-bar"><span>들어오는 빛의 양</span><div class="bar" aria-hidden="true"><i id="lightBar"></i></div></div>
+        <p class="formula">동공 넓이 = π × (지름 ÷ 2)²<br>홍채 면적 = 113.1 mm² − 동공 넓이</p>
+      </div>
+      <div class="pl-predict">
+        <span class="q">밝기를 바꾸기 전에 예측: 동공이 어떻게 될까요?</span>
+        <div class="seg predict" id="predict">
+          <button data-guess="bigger" aria-pressed="false">커진다</button>
+          <button data-guess="smaller" aria-pressed="false">작아진다</button>
+          <button data-guess="same" aria-pressed="false">그대로</button>
+        </div>
+      </div>
+      <div class="pl-levels levels" id="levels"></div>
+      <div class="pl-exp">
+        <span class="exp-title">배움 활동</span>
+        <button id="btnCover" title="눈을 감고 손으로 가린 채 1분 기다리기">✋ 눈 가리기 (1분)</button>
+        <button id="btnOpen" disabled title="손을 떼고 눈 뜨기">👁 눈 뜨기</button>
+        <button id="btnFlash" title="종이를 붙인 손전등으로 눈 비추기">🔦 손전등 비추기</button>
+      </div>
+      <div class="pl-compare">
+        <div class="cmp"><canvas id="cmpOpen" aria-label="감은 눈을 떴을 때"></canvas><div class="cmp-cap">감은 눈을 떴을 때 <b id="cmpOpenVal">—</b></div></div>
+        <div class="cmp"><canvas id="cmpLight" aria-label="손전등을 비췄을 때"></canvas><div class="cmp-cap">손전등을 비췄을 때 <b id="cmpLightVal">—</b></div></div>
+        <button id="btnRedoCmp" class="ghost sm" title="비교 칸 지우기">다시 하기</button>
+      </div>
+      <p class="msg pl-msg" id="msgLight">밝기 단계를 눌러 보거나, 배움 활동 버튼을 차례로 눌러 보세요.</p>
+    </div>
+
+    <!-- ③ 초점 조절 -->
+    <div class="pane pane-focus" id="paneFocus" hidden>
+      <div class="pf-scene">
+        <canvas id="scene" aria-label="눈에 보이는 장면"></canvas>
+        <div class="cap">보이는 장면</div>
+        <div class="focus-badge" id="focusBadge" hidden>또렷함!</div>
+      </div>
+      <div class="pf-dist">
+        <span class="lbl">물체까지 거리</span>
+        <div class="levels dists" id="dists"></div>
+      </div>
+      <div class="pf-mode">
+        <div class="seg" id="modeSeg">
+          <button id="btnAuto" data-mode="auto" aria-pressed="true">자동 조절</button>
+          <button id="btnManual" data-mode="manual" aria-pressed="false">직접 조절</button>
+        </div>
+        <span class="hint" id="modeHint">눈이 스스로 초점을 맞춰요.</span>
+      </div>
+      <div class="pf-slider">
+        <label for="ciliary"><span>섬모체</span><output id="cOut">이완 (0 %)</output></label>
+        <input type="range" id="ciliary" min="0" max="100" step="1" value="0" disabled aria-label="섬모체 수축 정도 (퍼센트)">
+        <div class="scale"><span>← 이완 0 %</span><span>50 %</span><span>수축 100 % →</span></div>
+      </div>
+      <div class="pf-read readout four">
+        <div class="ro"><span>물체까지 거리</span><b id="roDist">6 m 이상</b></div>
+        <div class="ro"><span>섬모체</span><b id="roCil">이완 (0 %)</b></div>
+        <div class="ro"><span>수정체 두께</span><b id="roLens">3.6 mm</b></div>
+        <div class="ro"><span>상의 위치</span><b id="roImg">망막에 맺힘</b></div>
+      </div>
+      <p class="formula pf-formula">수정체 두께 = 3.6 mm + 0.8 mm × (섬모체 수축 정도 ÷ 100)</p>
+      <p class="msg pf-msg" id="msgFocus">거리 단계를 바꾸며 섬모체와 수정체가 어떻게 변하는지 보세요.</p>
+    </div>
+  </aside>
+</main>
+<div class="toast" role="status"></div>
+
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
