@@ -863,7 +863,7 @@ const num = s => (s == null || s === '' || s === '.' ? null : parseFloat(s));
 function renderSummary() {
   for (const th of $$('#summaryTable thead th[data-h]')) {
     const a = avgOf(fKey(F.mass, +th.dataset.h));
-    th.querySelector('small').textContent = a == null ? '평균 아직 없음' : `평균 ${f2(a)} m/s`;
+    th.querySelector('small').textContent = a == null ? '먼저 5번 재요' : `평균 ${f2(a)} m/s`;
   }
   for (const inp of $$('#summaryTable .cell')) {
     const key = fKey(F.mass, +inp.dataset.h), r = inp.dataset.r;
@@ -910,7 +910,7 @@ function checkSummary() {
     const W = G * (m / 1000) * (h / 100);
     const E = 0.5 * (m / 1000) * avg * avg;
     const w = num(F.work[key]), e = num(F.ek[key]);
-    const res = { work: w != null && Math.abs(w - W) <= 0.001 + 1e-9, ek: e != null && Math.abs(e - E) <= 0.002 + 1e-9, checked: true };
+    const res = { work: w != null && Math.abs(w - W) <= 0.001 + 1e-9, ek: e != null && Math.abs(e - E) <= 0.005 + 1e-9, checked: true };
     for (const [part, val, ref] of [['work', w, W], ['ek', e, E]]) {
       if (res[part]) { ok++; continue; }
       if (val == null) { hints.add('빈 칸을 채워요.'); continue; }
