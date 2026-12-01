@@ -13,7 +13,7 @@ tools: Read, Glob, Grep, Write, Edit, Bash, mcp__playwright__browser_navigate, m
    `lib/sim.css`, `lib/sim-bridge.js`, `lib/sound.js`, `lib/utils.js`, `lib/vendor/`(three, chart.js) — 외부 CDN 금지, importmap은 `../../lib/vendor/...`.
 2. `sims/<ID>/index.html`(필요하면 `main.js`, `style.css`)를 만듭니다. 반드시 들어갈 것:
    - 제목 옆에 단원 ID 표시(`<ID> · 대단원 · 중단원`), 목록으로 돌아가는 링크(`../../index.html`)
-   - `SimBridge.init('<ID>')`, 설계서의 상태 키로 `SimBridge.setState` 호출
+   - `SimBridge.init('<ID>')`, 설계서의 상태 키로 `SimBridge.setState` 호출, 미션 완료는 `SimBridge.progress(steps, labels, extra)`로 보냄(CLAUDE.md 시뮬레이터 규칙)
    - 일시정지/재생/초기화, 변인 슬라이더, 음소거 버튼, 그래픽 품질(높음/낮음) 버튼
    - 첫 사용자 입력 뒤에 오디오 시작(Web Audio), 주요 조작마다 효과음
    - 값은 단위와 함께 표시, 공식은 설계서와 정확히 일치

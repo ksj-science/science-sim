@@ -875,6 +875,7 @@ function bridgeState() {
     elapsedSec: Math.floor((performance.now() - S.t0) / 1000),
   };
 }
+const PROGRESS_LABELS = { m1Parts: '부품', m2Sun: '태양', m3Moon: '달', m4Jupiter: '목성', m4Saturn: '토성', m5Record: '기록표' };
 let lastSec = -1;
 setInterval(() => {
   if (isLocked()) return;
@@ -883,6 +884,8 @@ setInterval(() => {
   if (!bridgeDirty) return;
   bridgeDirty = false;
   SimBridge.setState(bridgeState());
+  SimBridge.progress(S.done, PROGRESS_LABELS,
+    { 사진: S.photos.length, 안전위반: S.violations.length, 시간: Math.floor((performance.now() - S.t0) / 60000) + '분' });
 }, 200);
 // 잠금: 조작 멈춤
 function applyLock() { if (isLocked()) { stopSlew(true); } }
