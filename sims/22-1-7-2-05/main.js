@@ -1,0 +1,911 @@
+// 22-1-7-2-05 천체 망원경 관측소 — 미션·조작·안전·촬영·기록표·SimBridge
+import { sound } from '../../lib/sound.js';
+import { clamp, toast, FpsMonitor } from '../../lib/utils.js';
+import {
+  BODIES, SCENES, MISSIONS, START_RIG, PARTS, MAIN_PARTS, FEATURES, TARGETS, TARGET_TIME, SLEW, ALT_MIN, ALT_MAX,
+  FOCUS_STAR, focusAccuracy, magnification, trueFov, angSep, delta, wrap360, dirName, dirShort, DIRS8, vec, DEG,
+} from './model.js';
+import { renderView, targetInfo, insideCrop, fieldRadius, SKY_FOV } from './view.js';
+import { makeAll } from './bodies.js';
+import { Scene3D } from './scene3d.js';
+
+SimBridge.init('22-1-7-2-05');
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const isLocked = () => SimBridge.locked || document.documentElement.classList.contains('sim-locked');
+const r1 = v => Math.round(v * 10) / 10;
+
+// ── 상태 ─────────────────────────────────────
+const S = {
+  mission: 'parts',
+  scene: 'day',
+  lastObs: 'parts',
+  rigs: {},
+  speed: 'fast',
+  done: { m1Parts: false, m2Sun: false, m3Moon: false, m4Jupiter: false, m4Saturn: false, m5Record: false },
+  partsSeen: new Set(), partsMatched: new Set(), partsWrong: 0, selCard: null,
+  steps: { sun: {}, moon: {}, jupiter: {}, saturn: {} },
+  nakedEyeMoonViewed: false,
+  violations: [], violLast: {}, blocked: false,
+  photos: [], photoSeq: 0,
+  record: { dir: { sun: '', moon: '', jupiter: '', saturn: '' }, features: { sun: [], moon: [], jupiter: [], saturn: [] },
+    photo: { sun: null, moon: null, jupiter: null, saturn: null }, jupiterMoonCount: null, memo: '' },
+  quality: 'high',
+  t0: performance.now(),
+  highlight: null,
+  sunMethods: new Set(),
+};
+for (const m of ['parts', 'sun', 'moon', 'planets']) S.rigs[m] = { ...START_RIG };
+let R = S.rigs.parts; // 지금 미션의 망원경 상태
+let imgs = null;
+
+// ── 3D ──────────────────────────────────────
+const bubble = $('#bubble');
+const scene3d = new Scene3D($('#scene3d'), {
+  onHover: (id, e) => { if (S.mission !== 'parts') return; if (id) showPartBubble(id, e, 'hover'); else hideBubble(); if (id) sound.tock(); },
+  onHoverMove: e => moveBubble(e),
+  onPick: (id, e) => onPartPick(id, e),
+  onHighlightEnd: () => { S.highlight = null; requestView(); },
+});
+
+// ── 소리 보조 ─────────────────────────────────
+const sfx = {
+  thud() { sound._tone({ freq: 170, freq2: 110, type: 'sine', dur: 0.28, vol: 0.2 }); },
+  alarm() { [0, 0.22, 0.44].forEach(d => sound._tone({ freq: 1180, type: 'square', dur: 0.13, vol: 0.05, delay: d })); },
+  attach() { sound.switchClick(); sound._tone({ freq: 1500, freq2: 900, type: 'triangle', dur: 0.06, vol: 0.12, delay: 0.03 }); },
+  detach() { sound.soft(); },
+  metal() { sound.tap(); },
+  done() { sound.rise(); },
+};
+
+// ── 미션 ─────────────────────────────────────
+function missionUnlocked(id) { return id === 'parts' || id === 'record' || S.done.m1Parts; }
+function setMission(id, quiet = false) {
+  if (!missionUnlocked(id)) { toast('먼저 ① 부품 익히기를 끝내요'); sfx.thud(); return; }
+  if (id === 'record') {
+    S.mission = 'record';
+    openRecord();
+  } else {
+    S.mission = id; S.lastObs = id;
+    R = S.rigs[id];
+    S.scene = MISSIONS.find(m => m.id === id).scene;
+    scene3d.setScene(S.scene);
+    if (!quiet) scene3d.camPreset('close');
+  }
+  scene3d.setPartsMode(S.mission === 'parts');
+  scene3d.setBeam(S.lastObs !== 'parts');
+  scene3d.setPinned(S.mission === 'parts' ? [...S.partsMatched] : [], Object.fromEntries(Object.entries(PARTS).map(([k, v]) => [k, v.name])));
+  hideBubble();
+  if (!quiet) sound.whoosh();
+  applyRig();
+  renderMissionCard();
+  updateHeader();
+  dirty();
+}
+$$('#missions button').forEach(b => b.addEventListener('click', () => { if (isLocked()) return; setMission(b.dataset.m); }));
+
+function applyRig() {
+  scene3d.setPointing(R.az, R.alt);
+  scene3d.setFocus(R.focus);
+  syncDevices3d();
+  // 조작 패널 표시
+  $$('#epSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ep === R.eyepiece)));
+  $$('.toggles button').forEach(b => b.setAttribute('aria-pressed', String(!!R[b.dataset.dev])));
+  $$('#zoomSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.z === R.zoom)));
+  updateTabs();
+  updateFocusUI();
+  updatePointUI();
+  updateDeviceDim();
+  $('#shadowWin').hidden = S.mission !== 'sun';
+  $('#nameCards').hidden = S.mission !== 'parts';
+  updateNameCards();
+  lastCentered = false;
+  requestView();
+}
+function syncDevices3d() {
+  const sunAim = SCENES[S.scene].sunUp && angSep(R.az, R.alt, BODIES.sun.az, BODIES.sun.alt) < 1;
+  scene3d.setDevices({ ...R, sunAimed: sunAim });
+}
+
+// ── 미션 카드 ─────────────────────────────────
+function stepList(items) {
+  let nowSet = false;
+  return '<ul class="steps">' + items.map(([ok, text, opt]) => {
+    let cls = ok ? 'ok' : '';
+    if (!ok && !nowSet && !opt) { cls = 'now'; nowSet = true; }
+    return `<li class="${cls}${opt ? ' opt' : ''}">${text}</li>`;
+  }).join('') + '</ul>';
+}
+function renderMissionCard() {
+  const m = MISSIONS.find(x => x.id === S.mission);
+  $('#mTitle').textContent = `${m.num} ${m.name}`;
+  $('#mTime').textContent = SCENES[S.scene].label;
+  const b = $('#mBody');
+  const st = S.steps;
+  if (S.mission === 'parts') {
+    const seen = MAIN_PARTS.filter(p => S.partsSeen.has(p)).length;
+    b.innerHTML = stepList([
+      [seen >= 6, `망원경 부품을 하나씩 눌러 이름과 하는 일을 알아봐요 (${seen}/6)`],
+      [S.partsMatched.size >= 6, `이름 카드를 고른 뒤 그 부품을 눌러 맞혀요 (${S.partsMatched.size}/6)`],
+    ]) + '<p class="note">마우스를 올리거나 눌러 보세요. 끌면 돌려 볼 수 있어요. 삼각대·균형추도 눌러 볼 수 있어요.</p>';
+  } else if (S.mission === 'sun') {
+    b.innerHTML = stepList([
+      [st.sun.cap, '파인더 뚜껑 닫기 <small>(태양은 파인더로 보지 않아요)</small>'],
+      [st.sun.method, '관측 방법 고르기: 태양 필터 끼우기 또는 태양 투영판 달기'],
+      [st.sun.aim, '가대로 경통을 태양 쪽으로 — 경통 그림자가 가장 짧아지게'],
+      [st.sun.center, '접안렌즈(필터) 또는 투영판 창에서 태양을 시야 중앙에'],
+      [st.sun.focus, '초점 조절 장치로 초점 맞추기'],
+      [st.sun.photo, '촬영하기'],
+      [st.sun.both, '<span class="star">★</span> 필터·투영판 두 방법 모두 해 보기 <small>(선택)</small>', true],
+    ]) + '<p class="note">투영판으로 볼 때는 필터를 빼야 상이 밝게 맺혀요.</p>';
+  } else if (S.mission === 'moon') {
+    b.innerHTML = stepList([
+      [st.moon.guide, '관측 안내 카드 확인하기'],
+      [S.nakedEyeMoonViewed, "'맨눈 하늘' 창에서 초승달 모양 보기"],
+      [st.moon.finder, '파인더 창에서 십자선 가운데로'],
+      [st.moon.center, '접안렌즈 창에서 시야 중앙에 넣고 초점 맞추기'],
+      [st.moon.filter, '달 필터 끼우기 <small>(권장)</small>', true],
+      [st.moon.photo, '촬영하기'],
+    ]) + `<div class="guide"><b>관측 안내 (천체 관측 프로그램)</b>초승달 — 19:00, 남서쪽 낮은 하늘(방위 230°, 고도 18°)
+      <button id="guideOk">${st.moon.guide ? '✓ 확인했어요' : '확인했어요'}</button></div>`;
+    $('#guideOk').addEventListener('click', () => { if (isLocked()) return; st.moon.guide = true; sound.soft(); renderMissionCard(); dirty(); });
+  } else if (S.mission === 'planets') {
+    const row = (id, nm) => stepList([
+      [st[id].finder, '파인더로 찾기'],
+      [st[id].center, '접안렌즈로 시야 중앙·초점'],
+      [st[id].hi, '10 mm 접안렌즈로 바꿔 다시 초점 <small>(권장)</small>', true],
+      [st[id].photo, `촬영하기${S.done[id === 'jupiter' ? 'm4Jupiter' : 'm4Saturn'] ? ' ✓' : ''}`],
+    ]);
+    b.innerHTML = `<h4>목성</h4>${row('jupiter')}<h4>토성</h4>${row('saturn')}
+      <div class="guide"><b>관측 안내 (천체 관측 프로그램) — 이름을 누르면 3D 하늘에 표시돼요</b>
+      <button data-hl="saturn">토성 — 21:00, 남서쪽 하늘(방위 220°, 고도 30°)</button>
+      <button data-hl="jupiter">목성 — 21:00, 동쪽 하늘(방위 80°, 고도 25°)</button></div>
+      <p class="note">작은 행성은 촬영할 때 디지털 확대(2×·4×)를 써 보세요.</p>`;
+    b.querySelectorAll('[data-hl]').forEach(btn => btn.addEventListener('click', () => {
+      if (isLocked()) return;
+      S.highlight = btn.dataset.hl; scene3d.setHighlight(btn.dataset.hl); sound.sparkle(); requestView();
+    }));
+  } else {
+    b.innerHTML = `<p class="note" style="font-size:13px;color:var(--ink)">관측한 대상마다 방향·특징·사진을 정리해요. 태양·달·목성·토성 가운데 접안렌즈나 투영판으로 사진을 찍은 대상만 적을 수 있어요.</p>
+      <button class="primary big" id="openRec">관측 기록 정리표 열기</button>`;
+    $('#openRec').addEventListener('click', () => { if (isLocked()) return; openRecord(); sound.soft(); });
+  }
+}
+$('#btnFold').addEventListener('click', () => {
+  const c = $('#mcard'); c.classList.toggle('folded');
+  $('#btnFold').setAttribute('aria-expanded', String(!c.classList.contains('folded'))); sound.soft();
+});
+
+function updateHeader() {
+  const map = { parts: 'm1Parts', sun: 'm2Sun', moon: 'm3Moon', planets: null, record: 'm5Record' };
+  $$('#missions button').forEach(b => {
+    const id = b.dataset.m;
+    const done = id === 'planets' ? S.done.m4Jupiter && S.done.m4Saturn : S.done[map[id]];
+    b.classList.toggle('done', !!done);
+    b.classList.toggle('locked', !missionUnlocked(id));
+    if (S.mission === id) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
+    b.title = !missionUnlocked(id) ? '① 부품 익히기를 끝내면 열려요' : (done ? '완료' : '');
+  });
+  const pct = Math.round(Object.values(S.done).filter(Boolean).length / 6 * 100);
+  $('#progPct').textContent = pct + '%';
+  $('#progBar').style.width = pct + '%';
+  const vc = S.violations.length;
+  $('#violCount').textContent = vc;
+  $('#violBadge').classList.toggle('has', vc > 0);
+  $('#violBadge').setAttribute('aria-label', `안전 위반 횟수 ${vc}`);
+  $('#albumCount').textContent = S.photos.length;
+}
+function celebrate(text) {
+  const c = $('#celebrate'); c.textContent = text; c.classList.add('show'); sfx.done();
+  clearTimeout(celebrate.t); celebrate.t = setTimeout(() => c.classList.remove('show'), 2000);
+}
+function complete(key, text) {
+  if (S.done[key]) return;
+  S.done[key] = true; celebrate(text); updateHeader(); dirty();
+}
+
+// ── 부품 익히기 ──────────────────────────────
+function bubbleAt(x, y, html, cls = '') {
+  bubble.innerHTML = html; bubble.className = 'bubble ' + cls; bubble.hidden = false;
+  const st = $('#stage').getBoundingClientRect();
+  const w = bubble.offsetWidth, h = bubble.offsetHeight;
+  bubble.style.left = clamp(x + 14, 6, st.width - w - 6) + 'px';
+  bubble.style.top = clamp(y - h - 14, 6, st.height - h - 6) + 'px';
+}
+function showPartBubble(id, e, mode) {
+  const st = $('#stage').getBoundingClientRect();
+  const x = e ? e.clientX - st.left : scene3d.screenOf(id).x, y = e ? e.clientY - st.top : scene3d.screenOf(id).y;
+  const matching = S.partsSeen.size >= 6 && MAIN_PARTS.every(p => S.partsSeen.has(p));
+  if (matching && S.partsMatched.size < 6 && !PARTS[id].extra) {
+    if (S.partsMatched.has(id)) bubbleAt(x, y, `<b>${PARTS[id].name}</b>${PARTS[id].desc}`, 'good');
+    else bubbleAt(x, y, mode === 'hover' ? '<b>?</b>이름 카드를 고르고 눌러 보세요' : '<b>이름 카드를 먼저 골라요</b>아래 카드 중 하나를 누른 뒤 이 부품을 눌러요');
+    return;
+  }
+  const p = PARTS[id];
+  bubbleAt(x, y, `<b>${p.name}</b>${p.desc || '(이름 맞추기 대상은 아니에요)'}`);
+}
+function moveBubble(e) {
+  if (bubble.hidden) return;
+  const st = $('#stage').getBoundingClientRect();
+  const w = bubble.offsetWidth, h = bubble.offsetHeight;
+  bubble.style.left = clamp(e.clientX - st.left + 14, 6, st.width - w - 6) + 'px';
+  bubble.style.top = clamp(e.clientY - st.top - h - 14, 6, st.height - h - 6) + 'px';
+}
+function hideBubble() { bubble.hidden = true; }
+function onPartPick(id, e) {
+  if (isLocked() || S.mission !== 'parts') return;
+  if (!id) { hideBubble(); return; }
+  const matching = MAIN_PARTS.every(p => S.partsSeen.has(p));
+  if (matching && S.selCard && !PARTS[id].extra) {
+    const st = $('#stage').getBoundingClientRect();
+    const x = e.clientX - st.left, y = e.clientY - st.top;
+    if (id === S.selCard) {
+      S.partsMatched.add(id); S.selCard = null;
+      sound.ding();
+      bubbleAt(x, y, `<b>맞았어요! ${PARTS[id].name}</b>${PARTS[id].desc}`, 'good');
+      scene3d.setPinned([...S.partsMatched], Object.fromEntries(Object.entries(PARTS).map(([k, v]) => [k, v.name])));
+      if (S.partsMatched.size >= 6) complete('m1Parts', '미션 완료! ① 부품 익히기 — 이제 ②~④를 골라요');
+    } else {
+      S.partsWrong++;
+      sfx.thud(); scene3d.wobble(id);
+      bubbleAt(x, y, '<b>다시 해 보세요</b>고른 이름 카드와 다른 부품이에요', 'bad');
+    }
+    updateNameCards(); renderMissionCard(); updateHeader(); dirty();
+    return;
+  }
+  if (!PARTS[id].extra && !S.partsSeen.has(id)) {
+    S.partsSeen.add(id);
+    if (MAIN_PARTS.every(p => S.partsSeen.has(p))) { toast('이제 이름 카드를 골라 부품 이름을 맞혀 봐요'); sound.chime(); }
+  }
+  sound.click();
+  showPartBubble(id, e, 'click');
+  updateNameCards(); renderMissionCard(); dirty();
+}
+function updateNameCards() {
+  const ready = MAIN_PARTS.every(p => S.partsSeen.has(p));
+  $('#nameHint').textContent = !ready ? `부품 6개를 모두 눌러 보면 이름 맞추기가 시작돼요 (${MAIN_PARTS.filter(p => S.partsSeen.has(p)).length}/6)`
+    : S.partsMatched.size >= 6 ? '이름을 모두 맞혔어요!' : S.selCard ? `'${PARTS[S.selCard].name}' 카드를 골랐어요 — 3D 망원경에서 그 부품을 눌러요` : '이름 카드를 하나 고른 뒤, 3D 망원경에서 그 부품을 눌러요';
+  $$('.ncards button').forEach(b => {
+    const p = b.dataset.p;
+    b.disabled = !ready || S.partsMatched.has(p);
+    b.classList.toggle('matched', S.partsMatched.has(p));
+    b.setAttribute('aria-pressed', String(S.selCard === p));
+  });
+}
+$$('.ncards button').forEach(b => b.addEventListener('click', () => {
+  if (isLocked()) return;
+  S.selCard = S.selCard === b.dataset.p ? null : b.dataset.p;
+  sound.soft(); hideBubble(); updateNameCards();
+}));
+
+// ── 가대 (경통 방향) ──────────────────────────
+const DIRV = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] };
+let slew = null, motor = null;
+function nudge(dx, dy, amount) {
+  R.az = wrap360(R.az + dx * amount);
+  R.alt = clamp(R.alt + dy * amount, ALT_MIN, ALT_MAX);
+  onPointingChanged();
+}
+function startSlew(d, src) {
+  if (isLocked() || S.blocked) return;
+  stopSlew(true);
+  const [dx, dy] = DIRV[d];
+  nudge(dx, dy, SLEW[S.speed].step);
+  sound.click();
+  slew = { dx, dy, t0: performance.now(), cont: false, src };
+  $$('.dpad button').forEach(b => b.classList.toggle('active', b.dataset.d === d));
+}
+function stopSlew(silent) {
+  if (!slew) return;
+  if (slew.cont && !silent) sound.switchClick();
+  slew = null;
+  if (motor) { motor.stop(); motor = null; }
+  $$('.dpad button').forEach(b => b.classList.remove('active'));
+}
+$$('.dpad button').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } startSlew(b.dataset.d, 'ptr'); });
+  b.addEventListener('pointerup', () => stopSlew());
+  b.addEventListener('pointercancel', () => stopSlew());
+  b.addEventListener('lostpointercapture', () => { if (slew && slew.src === 'ptr') stopSlew(); });
+  b.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); startSlew(b.dataset.d, 'key'); } });
+  b.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); stopSlew(); } });
+  b.addEventListener('click', e => { if (e.detail === 0 && !slew) { startSlew(b.dataset.d, 'click'); stopSlew(true); } });
+});
+const KEYMAP = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeTopDialog(); return; }
+  const d = KEYMAP[e.key];
+  if (!d || isLocked()) return;
+  const t = e.target;
+  if (t.closest && (t.closest('input, select, textarea, [role=slider], .dlg-back, [role=tablist]'))) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  startSlew(d, 'key');
+});
+window.addEventListener('keyup', e => { if (KEYMAP[e.key] && slew && slew.src === 'key') stopSlew(); });
+window.addEventListener('blur', () => stopSlew(true));
+$$('#speedSeg button').forEach(b => b.addEventListener('click', () => {
+  if (isLocked()) return;
+  S.speed = b.dataset.speed;
+  $$('#speedSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  sound.soft(); dirty();
+}));
+function updatePointUI() {
+  $('#pointOut').textContent = `방위 ${Math.round(wrap360(R.az)) % 360}° (${dirShort(R.az)}) · 고도 ${R.alt.toFixed(1)}°`;
+}
+function onPointingChanged() {
+  scene3d.setPointing(R.az, R.alt);
+  updatePointUI();
+  syncDevices3d();
+  checkSafety();
+  evaluate();
+  requestView();
+  if (S.mission === 'sun') drawShadow();
+  dirty();
+}
+
+// ── 초점 조절 장치 ────────────────────────────
+function focusMode() {
+  if (R.viewTab === 'projection' || (R.projectionOn && R.viewTab !== 'eyepiece')) return 'projection';
+  return 'eyepiece';
+}
+const curAccuracy = () => focusAccuracy(R.focus, FOCUS_STAR[focusMode()][R.eyepiece]);
+function setFocus(v, src) {
+  if (isLocked()) return;
+  v = clamp(Math.round(v), 0, 100);
+  if (v === R.focus) return;
+  const before = curAccuracy();
+  R.focus = v;
+  const after = curAccuracy();
+  sound.tick(v / 100);
+  if (before < 90 && after >= 90) setTimeout(() => sound.zing(), 40);
+  scene3d.setFocus(v);
+  updateFocusUI(src);
+  evaluate(); requestView(); dirty();
+}
+function updateFocusUI(src) {
+  $('#fOut').textContent = R.focus;
+  if (src !== 'range') $('#fRange').value = R.focus;
+  $('#knob').setAttribute('aria-valuenow', R.focus);
+  $('#knob').setAttribute('aria-valuetext', `눈금 ${R.focus}`);
+  $('#knobGrip').style.transform = `rotate(${R.focus * 7.2}deg)`;
+}
+$('#fRange').addEventListener('input', e => setFocus(+e.target.value, 'range'));
+const holdRepeat = (btn, fn) => {
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); if (isLocked()) return; fn(); t1 = setTimeout(() => { t2 = setInterval(fn, 70); }, 380); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+  btn.addEventListener('click', e => { if (e.detail === 0) fn(); });
+};
+holdRepeat($('#fMinus'), () => setFocus(R.focus - 1));
+holdRepeat($('#fPlus'), () => setFocus(R.focus + 1));
+(() => {
+  const k = $('#knob');
+  let drag = null;
+  const ang = e => { const r = k.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) / DEG; };
+  k.addEventListener('pointerdown', e => { if (isLocked()) return; e.preventDefault(); try { k.setPointerCapture(e.pointerId); } catch { /* 합성 이벤트 */ } drag = { a: ang(e), acc: 0 }; k.style.cursor = 'grabbing'; });
+  k.addEventListener('pointermove', e => {
+    if (!drag) return;
+    let a = ang(e), d = a - drag.a; if (d > 180) d -= 360; if (d < -180) d += 360;
+    drag.a = a; drag.acc += d;
+    const steps = Math.trunc(drag.acc / 10);
+    if (steps) { drag.acc -= steps * 10; setFocus(R.focus + steps); }
+  });
+  const end = () => { drag = null; k.style.cursor = ''; };
+  k.addEventListener('pointerup', end); k.addEventListener('pointercancel', end);
+  k.addEventListener('wheel', e => { e.preventDefault(); setFocus(R.focus + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+  k.addEventListener('keydown', e => {
+    const m = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 5, PageDown: -5 }[e.key];
+    if (m) { e.preventDefault(); setFocus(R.focus + m); }
+    if (e.key === 'Home') setFocus(0); if (e.key === 'End') setFocus(100);
+  });
+})();
+
+// ── 장치 ─────────────────────────────────────
+$$('#epSeg button').forEach(b => b.addEventListener('click', () => {
+  if (isLocked()) return;
+  const mm = +b.dataset.ep; if (mm === R.eyepiece) return;
+  R.eyepiece = mm; sfx.metal();
+  $$('#epSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  syncDevices3d(); lastCentered = false; evaluate(); requestView(); dirty();
+}));
+$$('.toggles button').forEach(b => b.addEventListener('click', () => {
+  if (isLocked()) return;
+  const k = b.dataset.dev;
+  R[k] = !R[k];
+  b.setAttribute('aria-pressed', String(R[k]));
+  R[k] ? sfx.attach() : sfx.detach();
+  if (k === 'filterOn' && !R[k]) checkSafety('filterOff');
+  if (k === 'projectionOn') { if (!R[k] && R.viewTab === 'projection') setTab('sky', true); updateTabs(); }
+  if (k === 'filterOn' && R[k] && !SCENES[S.scene].sunUp) toast('밤에 태양 필터를 끼우면 너무 어두워요');
+  if (k === 'projectionOn' && R[k]) toast("'투영판' 창에서 흰 판에 비친 모습을 볼 수 있어요");
+  syncDevices3d(); checkSafety(); evaluate(); requestView(); dirty();
+}));
+function updateDeviceDim() {
+  const need = { parts: [], sun: ['finderCapOn', 'filterOn', 'projectionOn'], moon: ['moonFilterOn'], planets: [], record: [] }[S.mission] || [];
+  $$('.toggles button').forEach(b => b.classList.toggle('dim', !need.includes(b.dataset.dev)));
+}
+$$('#zoomSeg button').forEach(b => b.addEventListener('click', () => {
+  if (isLocked()) return;
+  R.zoom = +b.dataset.z;
+  $$('#zoomSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  sound.soft(); requestView(); dirty();
+}));
+
+// ── 시야 탭 ───────────────────────────────────
+function setTab(tab, quiet) {
+  if (isLocked()) return;
+  if (tab === 'projection' && !R.projectionOn) return;
+  if (R.viewTab === tab) return;
+  R.viewTab = tab;
+  if (!quiet) sound.soft();
+  lastCentered = false;
+  updateTabs();
+  checkSafety();
+  evaluate(); requestView(); dirty();
+}
+function updateTabs() {
+  $$('.vtabs button').forEach(b => {
+    b.setAttribute('aria-selected', String(b.dataset.tab === R.viewTab));
+    if (b.dataset.tab === 'projection') { b.disabled = !R.projectionOn; b.title = R.projectionOn ? '' : '태양 투영판을 달면 볼 수 있어요'; }
+  });
+}
+$$('.vtabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+// ── 안전 ─────────────────────────────────────
+const VIOL_TEXT = {
+  eyepieceNoFilter: '태양 필터 없이 태양 쪽을 향한 접안렌즈를 봤어요.',
+  projectionEyepiece: '태양 투영판으로 관측하는 중에 접안렌즈에 눈을 댔어요. 투영판 방법은 흰 판만 봐요.',
+  finderSun: '파인더 뚜껑을 연 채 파인더로 태양 쪽을 봤어요.',
+  filterRemoved: '경통이 태양을 향한 채 태양 필터를 뺐어요.',
+};
+function checkSafety(trigger) {
+  if (S.blocked || !SCENES[S.scene].sunUp) return;
+  const th = angSep(R.az, R.alt, BODIES.sun.az, BODIES.sun.alt);
+  if (trigger === 'filterOff' && th <= 2 && !R.projectionOn) return violate('filterRemoved');
+  if (R.viewTab === 'eyepiece') {
+    if (R.projectionOn && !R.filterOn) return violate('projectionEyepiece');
+    if (!R.filterOn && th <= 2) return violate('eyepieceNoFilter');
+  }
+  if (R.viewTab === 'finder' && !R.finderCapOn && th <= 3) return violate('finderSun');
+}
+function violate(kind) {
+  const now = performance.now();
+  if (!(S.violLast[kind] && now - S.violLast[kind] < 3000)) {
+    S.violations.push(kind);
+    $('#violBadge').classList.remove('pulse'); void $('#violBadge').offsetWidth; $('#violBadge').classList.add('pulse');
+  }
+  S.violLast[kind] = now;
+  S.blocked = true;
+  stopSlew(true);
+  const f = $('#vflash'); f.classList.remove('on', 'shot'); void f.offsetWidth; f.classList.add('on');
+  setTimeout(() => { if (S.blocked) $('#vblock').hidden = false; }, 550);
+  scene3d.flashViolation();
+  sfx.alarm();
+  $('#warnWhy').textContent = VIOL_TEXT[kind];
+  setTimeout(() => { $('#warnDlg').hidden = false; $('#warnOk').focus(); }, 320);
+  updateHeader(); dirty();
+}
+function dismissWarn() {
+  $('#warnDlg').hidden = true; $('#vblock').hidden = true;
+  S.blocked = false;
+  if (R.viewTab === 'eyepiece' || R.viewTab === 'finder') setTab('sky', true);
+  sound.soft();
+  S.violLast.dismissAt = performance.now();
+  requestView();
+}
+$('#warnOk').addEventListener('click', dismissWarn);
+
+// ── 단계 평가 ─────────────────────────────────
+let lastCentered = false;
+function viewOpts(extra = {}) {
+  return { tab: R.viewTab, scene: S.scene, az0: R.az, alt0: R.alt, mm: R.eyepiece, focus: R.focus, filterOn: R.filterOn,
+    moonFilterOn: R.moonFilterOn, projectionOn: R.projectionOn, finderCapOn: R.finderCapOn, zoom: R.zoom, highlight: S.highlight, ...extra };
+}
+function evaluate() {
+  const o = viewOpts();
+  const tab = R.viewTab;
+  const ti = tab !== 'sky' ? targetInfo(o, tab) : null;
+  const acc = curAccuracy();
+  const st = S.steps;
+  // 시야 중앙에 들어오는 순간 '핑'
+  const cNow = !!(ti && ti.centered && !(tab === 'finder' && R.finderCapOn) && !S.blocked);
+  if (cNow && !lastCentered) sound.pling(3);
+  lastCentered = cNow;
+
+  if (S.mission === 'sun') {
+    if (R.finderCapOn) st.sun.cap = true;
+    if (R.filterOn || R.projectionOn) st.sun.method = true;
+    if (angSep(R.az, R.alt, BODIES.sun.az, BODIES.sun.alt) <= 2) st.sun.aim = true;
+    const goodView = (tab === 'eyepiece' && R.filterOn) || (tab === 'projection' && !R.filterOn);
+    if (goodView && ti && ti.id === 'sun' && ti.centered) { st.sun.center = true; if (acc >= 90) st.sun.focus = true; }
+  }
+  if (S.mission === 'moon') {
+    if (tab === 'sky') {
+      const d = delta(BODIES.moon.az, BODIES.moon.alt, R.az, R.alt);
+      if (Math.abs(d.dx) <= SKY_FOV / 2 && Math.abs(d.dy) <= SKY_FOV / 2) S.nakedEyeMoonViewed = true;
+    }
+    if (tab === 'finder' && !R.finderCapOn && ti && ti.id === 'moon' && ti.centered) st.moon.finder = true;
+    if (tab === 'eyepiece' && ti && ti.id === 'moon' && ti.centered && acc >= 90) st.moon.center = true;
+    if (R.moonFilterOn) st.moon.filter = true;
+  }
+  if (S.mission === 'planets') {
+    for (const id of ['jupiter', 'saturn']) {
+      if (tab === 'finder' && !R.finderCapOn && ti && ti.id === id && ti.centered) st[id].finder = true;
+      if (tab === 'eyepiece' && ti && ti.id === id && ti.centered && acc >= 90) { st[id].center = true; if (R.eyepiece === 10) st[id].hi = true; }
+    }
+  }
+  if (evaluate.prev !== JSON.stringify([st, S.nakedEyeMoonViewed])) {
+    evaluate.prev = JSON.stringify([st, S.nakedEyeMoonViewed]);
+    renderMissionCard();
+  }
+  checkCompletion();
+}
+function checkCompletion() {
+  if (S.mission === 'moon' && S.steps.moon.photo && S.nakedEyeMoonViewed) complete('m3Moon', '미션 완료! ③ 달 관측');
+}
+
+// ── 시야 창 그리기 ────────────────────────────
+const vcv = $('#viewCv'), vctx = vcv.getContext('2d'), layer = document.createElement('canvas');
+let viewQueued = false;
+function requestView() { if (!viewQueued) { viewQueued = true; requestAnimationFrame(drawView); } }
+function drawView() {
+  viewQueued = false;
+  const wrap = $('#vwrap'), W = wrap.clientWidth, H = wrap.clientHeight;
+  if (!W || !H) return;
+  const dpr = Math.min(devicePixelRatio || 1, S.quality === 'low' ? 1 : 2);
+  if (vcv.width !== Math.round(W * dpr) || vcv.height !== Math.round(H * dpr)) { vcv.width = Math.round(W * dpr); vcv.height = Math.round(H * dpr); }
+  vctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const msgs = $('#vmsg');
+  if (!imgs) { vctx.fillStyle = '#000'; vctx.fillRect(0, 0, W, H); msgs.innerHTML = '<span>하늘을 준비하는 중…</span>'; return; }
+  const o = viewOpts();
+  let info = { msgs: [] };
+  if (S.blocked && R.viewTab !== 'sky') { vctx.fillStyle = '#6b6f78'; vctx.fillRect(0, 0, W, H); }
+  else info = renderView(vctx, W, H, o, imgs, layer);
+  msgs.innerHTML = (info.msgs || []).map(m => `<span>${m}</span>`).join('');
+  // 정보·설명줄
+  const tab = R.viewTab;
+  const vinfo = $('#vinfo');
+  if (tab === 'sky') vinfo.innerHTML = `맨눈 · 시야 약 ${SKY_FOV}°${info.enlarged ? '<br>달·태양은 크게 그렸어요' : ''}`;
+  else if (tab === 'finder') vinfo.innerHTML = `파인더 ${6}배<br>실제 시야 6°`;
+  else vinfo.innerHTML = `접안렌즈 ${R.eyepiece} mm · 배율 ${magnification(R.eyepiece)}배(참고)<br>실제 시야 약 ${R.eyepiece === 25 ? '1.4' : '0.56'}°`;
+  const cap = $('#vcap');
+  if (tab === 'sky') cap.innerHTML = `<em>${dirName(R.az)}</em>을 바라본 모습`;
+  else if (tab === 'projection') cap.innerHTML = '투영판 · <em>투영판은 좌우가 바뀌어 보여요</em>';
+  else cap.innerHTML = `${tab === 'finder' ? '파인더' : '접안렌즈'} · <em>상하좌우가 바뀌어 보여요</em>`;
+  // 사진 범위
+  const ch = $('#cropHint');
+  if (R.zoom > 1 && tab !== 'sky' && !S.blocked) {
+    const side = Math.min(W, H) / R.zoom;
+    ch.hidden = false; ch.style.width = ch.style.height = side + 'px';
+    ch.style.left = (W - side) / 2 + 'px'; ch.style.top = (H - side) / 2 + 'px'; ch.dataset.z = `사진 범위 ${R.zoom}×`;
+  } else ch.hidden = true;
+}
+new ResizeObserver(() => requestView()).observe($('#vwrap'));
+
+// ── 경통 그림자 창 (태양 미션) ─────────────────
+function drawShadow() {
+  const c = $('#shadowCv'), g = c.getContext('2d'), W = c.width, H = c.height;
+  const th = angSep(R.az, R.alt, BODIES.sun.az, BODIES.sun.alt);
+  const t = vec(R.az, R.alt), s = vec(BODIES.sun.az, BODIES.sun.alt);
+  const ts = t[0] * s[0] + t[1] * s[1] + t[2] * s[2];
+  const perp = [t[0] - s[0] * ts, t[1] - s[1] * ts, t[2] - s[2] * ts];
+  // 햇빛에 수직인 판의 두 방향 (수평 e1, 그 위 e2)
+  let e1 = [s[2], 0, -s[0]]; const n1 = Math.hypot(e1[0], e1[2]) || 1; e1 = [e1[0] / n1, 0, e1[2] / n1];
+  const e2 = [s[1] * e1[2] - s[2] * e1[1], s[2] * e1[0] - s[0] * e1[2], s[0] * e1[1] - s[1] * e1[0]];
+  let px = perp[0] * e1[0] + perp[2] * e1[2], py = perp[0] * e2[0] + perp[1] * e2[1] + perp[2] * e2[2];
+  const pn = Math.hypot(px, py) || 1; px /= pn; py /= pn;
+  const sinT = Math.sin(Math.min(90, th) * DEG);
+  const back = ts < 0;
+  g.clearRect(0, 0, W, H);
+  // 땅 (포장 바닥)
+  g.fillStyle = '#d9d3c7'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(90,80,70,.25)'; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 26) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+  for (let y = 0; y < H; y += 26) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  const cx = W / 2, cy = H / 2, r = 11, L = back ? 86 : 86 * sinT;
+  g.fillStyle = 'rgba(40,40,48,.78)';
+  g.save(); g.translate(cx, cy); g.rotate(Math.atan2(-py, px));
+  g.beginPath(); g.arc(0, 0, r, Math.PI / 2, Math.PI * 1.5); g.lineTo(L, -r); g.arc(L, 0, r, -Math.PI / 2, Math.PI / 2); g.closePath(); g.fill();
+  g.restore();
+  g.strokeStyle = '#1f6feb'; g.setLineDash([4, 3]); g.beginPath(); g.arc(cx, cy, r + 3, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  $('#shadowBar').style.width = (back ? 100 : Math.max(2, sinT * 100)) + '%';
+  const msg = $('#shadowMsg');
+  if (th <= 1) { msg.textContent = '그림자가 가장 짧아요 — 태양이 시야 근처에 있어요'; msg.className = 'good'; }
+  else { msg.textContent = '가대로 경통을 움직여 그림자를 점선 동그라미만큼 짧게 만들어요'; msg.className = ''; }
+}
+
+// ── 촬영·앨범 ─────────────────────────────────
+$('#btnShoot').addEventListener('click', shoot);
+function shoot() {
+  if (isLocked()) return;
+  if (!imgs) return;
+  if (S.blocked) return;
+  const tab = R.viewTab;
+  if (tab === 'sky') { toast('파인더·접안렌즈·투영판 창을 보면서 촬영해요'); sfx.thud(); return; }
+  if (tab === 'finder' && R.finderCapOn) { toast('파인더 뚜껑이 닫혀 있어요'); sfx.thud(); return; }
+  const o = viewOpts();
+  const ti = targetInfo(o, tab);
+  const fs = tab === 'finder' ? null : FOCUS_STAR[tab === 'projection' ? 'projection' : 'eyepiece'][R.eyepiece];
+  const sharp = fs == null ? 100 : focusAccuracy(R.focus, fs);
+  const insideId = insideCrop(o, tab, R.zoom);
+  const target = ti ? ti.id : 'none';
+  const P = 420, c = document.createElement('canvas'); c.width = c.height = P;
+  const g = c.getContext('2d');
+  renderView(g, P, P, viewOpts({ photo: true }), imgs, document.createElement('canvas'));
+  // 사진 귀퉁이 정보
+  g.font = '600 13px Pretendard, "Noto Sans KR", sans-serif'; g.fillStyle = tab === 'projection' ? 'rgba(40,40,40,.75)' : 'rgba(255,255,255,.75)';
+  g.fillText(`${SCENES[S.scene].label}${R.zoom > 1 ? ' · 확대 ' + R.zoom + '×' : ''}`, 10, P - 10);
+  const ph = {
+    n: ++S.photoSeq, target, view: tab, eyepieceMm: tab === 'finder' ? null : R.eyepiece,
+    filter: R.filterOn ? 'sun' : R.moonFilterOn ? 'moon' : 'none', sharpPct: sharp,
+    centered: !!(ti && ti.centered), zoom: R.zoom, time: SCENES[S.scene].time,
+    inside: insideId === target && target !== 'none', projection: R.projectionOn, mission: S.mission,
+    url: c.toDataURL('image/jpeg', 0.88),
+  };
+  S.photos.push(ph);
+  if (S.photos.length > 40) S.photos.shift();
+  sound.shutter();
+  const f = $('#vflash'); f.classList.remove('on', 'shot'); void f.offsetWidth; f.classList.add('shot');
+  // 성공 판정 (시야 안 + 선명도 80 % 이상)
+  const ok = ph.inside && sharp >= 80 && (tab === 'eyepiece' || tab === 'projection');
+  let note = `사진 ${ph.n} · 선명도 ${sharp} %`;
+  if (ok && target === 'sun') {
+    const method = tab === 'eyepiece' && R.filterOn ? 'filter' : tab === 'projection' && !R.filterOn ? 'projection' : null;
+    if (method && S.mission === 'sun') {
+      S.sunMethods.add(method);
+      if (S.mission === 'sun') { S.steps.sun.photo = true; if (S.sunMethods.size >= 2) S.steps.sun.both = true; }
+      complete('m2Sun', '미션 완료! ② 태양 안전 관측');
+    }
+  }
+  if (ok && target === 'moon') { S.steps.moon.photo = true; checkCompletion(); if (!S.nakedEyeMoonViewed) note += " — '맨눈 하늘' 창도 봐요"; }
+  if (ok && target === 'jupiter') { S.steps.jupiter.photo = true; complete('m4Jupiter', '목성 관측 완료!'); }
+  if (ok && target === 'saturn') { S.steps.saturn.photo = true; complete('m4Saturn', '토성 관측 완료!'); }
+  if (!ok && (tab === 'eyepiece' || tab === 'projection')) {
+    if (target === 'none') note += ' — 시야에 천체가 없어요';
+    else if (!ph.inside) note += ' — 천체가 사진 밖으로 잘렸어요';
+    else if (sharp < 80) note += ' — 초점을 더 맞춰 봐요';
+  }
+  toast(note);
+  renderMissionCard(); renderThumbs(); updateHeader(); dirty();
+}
+function photoLabel(p) {
+  const nm = p.target === 'none' ? '대상 없음' : BODIES[p.target].name;
+  const v = { finder: '파인더', eyepiece: `접안렌즈 ${p.eyepieceMm} mm`, projection: `투영판 (${p.eyepieceMm} mm)` }[p.view];
+  return { nm, v };
+}
+function renderThumbs() {
+  const box = $('#thumbs');
+  if (!S.photos.length) { box.innerHTML = '<span class="empty">아직 찍은 사진이 없어요</span>'; return; }
+  box.innerHTML = S.photos.slice(-8).reverse().map(p => `<button class="thumb" data-n="${p.n}" aria-label="사진 ${p.n} 크게 보기"><img src="${p.url}" alt=""><i>${p.sharpPct}%</i></button>`).join('');
+  box.querySelectorAll('.thumb').forEach(b => b.addEventListener('click', () => { if (isLocked()) return; openPhoto(+b.dataset.n); sound.soft(); }));
+}
+let curPhoto = null;
+function openPhoto(n) {
+  const p = S.photos.find(x => x.n === n); if (!p) return;
+  curPhoto = n;
+  $('#photoImg').src = p.url;
+  const { nm, v } = photoLabel(p);
+  $('#photoMeta').innerHTML = `<b>사진 ${p.n}</b> · ${nm} · ${v} · ${p.time} · 선명도 <b>${p.sharpPct} %</b>${p.zoom > 1 ? ` · 디지털 확대 ${p.zoom}×` : ''}`;
+  const i = S.photos.indexOf(p);
+  $('#photoPrev').disabled = i <= 0; $('#photoNext').disabled = i >= S.photos.length - 1;
+  $('#photoDlg').hidden = false;
+}
+$('#photoPrev').addEventListener('click', () => { const i = S.photos.findIndex(x => x.n === curPhoto); if (i > 0) openPhoto(S.photos[i - 1].n); sound.soft(); });
+$('#photoNext').addEventListener('click', () => { const i = S.photos.findIndex(x => x.n === curPhoto); if (i < S.photos.length - 1) openPhoto(S.photos[i + 1].n); sound.soft(); });
+$('#photoSave').addEventListener('click', () => {
+  const p = S.photos.find(x => x.n === curPhoto); if (!p) return;
+  const a = document.createElement('a');
+  const c = document.createElement('canvas'), im = $('#photoImg'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  c.getContext('2d').drawImage(im, 0, 0);
+  a.href = c.toDataURL('image/png'); a.download = `망원경사진_${p.n}.png`; a.click(); sound.record();
+});
+$('#photoDel').addEventListener('click', () => {
+  if (isLocked()) return;
+  const i = S.photos.findIndex(x => x.n === curPhoto); if (i < 0) return;
+  const [p] = S.photos.splice(i, 1);
+  for (const t of TARGETS) if (S.record.photo[t] === p.n) S.record.photo[t] = null;
+  sound.softLow();
+  $('#photoDlg').hidden = true; renderThumbs(); updateHeader(); if (!$('#albumDlg').hidden) renderAlbum(); dirty();
+});
+function renderAlbum() {
+  $('#albumSub').textContent = `${S.photos.length}장`;
+  const g = $('#agrid');
+  if (!S.photos.length) { g.innerHTML = '<p class="empty">아직 찍은 사진이 없어요. 시야 창을 보면서 [촬영]을 눌러요.</p>'; return; }
+  g.innerHTML = S.photos.slice().reverse().map(p => { const { nm } = photoLabel(p); return `<button data-n="${p.n}"><img src="${p.url}" alt="사진 ${p.n}"><span>${p.n}. ${nm} · ${p.sharpPct}%</span></button>`; }).join('');
+  g.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { openPhoto(+b.dataset.n); sound.soft(); }));
+}
+const openAlbum = () => { if (isLocked()) return; renderAlbum(); $('#albumDlg').hidden = false; sound.soft(); };
+$('#btnAlbum').addEventListener('click', openAlbum);
+$('#btnAlbum2').addEventListener('click', openAlbum);
+
+// ── 관측 기록 정리표 ───────────────────────────
+function observed(t) { return S.photos.some(p => p.target === t && (p.view === 'eyepiece' || p.view === 'projection')); }
+function openRecord() {
+  renderRecord();
+  $('#recMsg').textContent = ''; $('#recMsg').className = 'rmsg';
+  $('#recDone').textContent = S.done.m5Record ? '기록 다시 저장' : '기록 마치기';
+  $('#recordDlg').hidden = false;
+}
+function renderRecord() {
+  const rec = S.record;
+  let h = '<div class="h">대상 · 시각</div><div class="h">방향</div><div class="h">관측한 특징 (여러 개 고르기)</div><div class="h ph">내 사진 (1장 고르기)</div>';
+  for (const t of TARGETS) {
+    const on = observed(t), off = on ? '' : ' off';
+    const nm = t === 'moon' ? '달(초승달)' : BODIES[t].name;
+    h += `<div class="tname${off}"><b>${nm}</b>${on ? TARGET_TIME[t] : '아직 관측하지 않았어요'}</div>`;
+    h += `<div class="${off}"><select data-dir="${t}" ${on ? '' : 'disabled'} aria-label="${nm} 방향"><option value="">방향 고르기</option>${DIRS8.map(d => `<option ${rec.dir[t] === d ? 'selected' : ''}>${d}</option>`).join('')}</select></div>`;
+    h += `<div class="${off}"><div class="chips">${FEATURES[t].map(([id, txt]) => `<button data-chip="${t}:${id}" aria-pressed="${rec.features[t].includes(id)}" ${on ? '' : 'disabled'}>${txt}</button>`).join('')}</div>`;
+    if (t === 'jupiter') h += `<label class="count">목성 둘레에서 본 위성 수 <input type="number" id="jupCount" min="0" max="10" step="1" inputmode="numeric" value="${rec.jupiterMoonCount ?? ''}" ${on ? '' : 'disabled'}> 개</label>`;
+    h += '</div>';
+    const mine = S.photos.filter(p => p.target === t && (p.view === 'eyepiece' || p.view === 'projection')).slice(-6);
+    h += `<div class="ph${off}"><div class="pick">${mine.length ? mine.map(p => `<button data-pick="${t}:${p.n}" aria-pressed="${rec.photo[t] === p.n}" aria-label="사진 ${p.n} 고르기"><img src="${p.url}" alt=""></button>`).join('') : '<span>—</span>'}</div></div>`;
+  }
+  const box = $('#rtable'); box.innerHTML = h;
+  $('#recMemo').value = rec.memo;
+  box.querySelectorAll('select[data-dir]').forEach(s => s.addEventListener('change', () => { if (isLocked()) return; rec.dir[s.dataset.dir] = s.value; sound.soft(); dirty(); }));
+  box.querySelectorAll('[data-chip]').forEach(b => b.addEventListener('click', () => {
+    if (isLocked()) return;
+    const [t, id] = b.dataset.chip.split(':'); const arr = rec.features[t];
+    const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else arr.push(id);
+    b.setAttribute('aria-pressed', String(i < 0)); sound.soft(); dirty();
+  }));
+  box.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+    if (isLocked()) return;
+    const [t, n] = b.dataset.pick.split(':'); rec.photo[t] = rec.photo[t] === +n ? null : +n;
+    box.querySelectorAll(`[data-pick^="${t}:"]`).forEach(x => x.setAttribute('aria-pressed', String(rec.photo[t] === +x.dataset.pick.split(':')[1])));
+    sound.click(); dirty();
+  }));
+  const jc = $('#jupCount');
+  if (jc) jc.addEventListener('input', () => {
+    if (isLocked()) return;
+    const v = jc.value === '' ? null : clamp(Math.round(+jc.value), 0, 10);
+    rec.jupiterMoonCount = Number.isFinite(v) ? v : null; dirty();
+  });
+}
+$('#recMemo').addEventListener('input', e => { if (isLocked()) return; S.record.memo = e.target.value.slice(0, 80); dirty(); });
+$('#recDone').addEventListener('click', () => {
+  if (isLocked()) return;
+  const act = TARGETS.filter(observed);
+  const msg = $('#recMsg');
+  if (!act.length) { msg.className = 'rmsg'; msg.textContent = '아직 관측한 대상이 없어요. ②~④ 미션에서 접안렌즈나 투영판으로 사진을 찍어요.'; sfx.thud(); return; }
+  const miss = [];
+  for (const t of act) {
+    const nm = BODIES[t].name, need = [];
+    if (!S.record.dir[t]) need.push('방향');
+    if (S.record.features[t].length < 2) need.push('특징 2개 이상');
+    if (!S.record.photo[t]) need.push('사진');
+    if (need.length) miss.push(`${nm}: ${need.join('·')}`);
+  }
+  if (miss.length) { msg.className = 'rmsg'; msg.textContent = '아직 비었어요 — ' + miss.join(' / '); sfx.thud(); return; }
+  msg.className = 'rmsg good'; msg.textContent = '기록을 저장했어요. 사진을 친구들과 공유해 봐요!';
+  if (!S.done.m5Record) { S.done.m5Record = true; celebrate('관측 기록 완성!'); sound.bell(); updateHeader(); } else sound.record();
+  $('#recDone').textContent = '기록 다시 저장';
+  dirty();
+});
+
+// ── 대화창 닫기 ───────────────────────────────
+$$('.dlg-back [data-close]').forEach(b => b.addEventListener('click', () => { b.closest('.dlg-back').hidden = true; sound.soft(); afterDialogClose(); }));
+$$('.dlg-back').forEach(d => d.addEventListener('pointerdown', e => { if (e.target === d && d.id !== 'warnDlg') { d.hidden = true; afterDialogClose(); } }));
+function closeTopDialog() {
+  if (!$('#warnDlg').hidden) { dismissWarn(); return; }
+  for (const id of ['#photoDlg', '#albumDlg', '#infoDlg', '#recordDlg']) if (!$(id).hidden) { $(id).hidden = true; afterDialogClose(); return; }
+}
+function afterDialogClose() {}
+$('#btnOptInfo').addEventListener('click', () => { $('#infoDlg').hidden = false; sound.soft(); });
+
+// ── 위 띠 도구 ────────────────────────────────
+$('#btnMute').setAttribute('aria-pressed', String(sound.muted));
+$('#btnMute').addEventListener('click', () => { const m = sound.toggleMute(); $('#btnMute').setAttribute('aria-pressed', String(m)); if (!m) sound.click(); });
+function setQuality(q, auto) {
+  S.quality = q;
+  scene3d.setQuality(q);
+  $('#btnQuality span').textContent = q === 'high' ? '품질 높음' : '품질 낮음';
+  $('#btnQuality').setAttribute('aria-label', `그래픽 품질 ${q === 'high' ? '높음' : '낮음'}, 눌러서 바꾸기`);
+  if (auto) toast('화면이 느려서 그래픽 품질을 낮췄어요');
+  requestView();
+}
+$('#btnQuality').addEventListener('click', () => { if (isLocked()) return; setQuality(S.quality === 'high' ? 'low' : 'high'); sound.click(); });
+$('#btnReset').addEventListener('click', () => {
+  if (isLocked()) return;
+  const m = S.mission === 'record' ? S.lastObs : S.mission;
+  Object.assign(S.rigs[m], START_RIG);
+  stopSlew(true);
+  sound.reset();
+  toast('망원경을 처음 상태로 돌렸어요 (미션 기록·사진은 그대로예요)');
+  applyRig(); drawShadow(); evaluate(); dirty();
+});
+$('#btnCamClose').addEventListener('click', () => { if (isLocked()) return; scene3d.camPreset('close'); sound.whoosh(); });
+$('#btnCamSky').addEventListener('click', () => { if (isLocked()) return; scene3d.camPreset('sky'); sound.whoosh(); });
+$('#btnPause').addEventListener('click', () => {
+  if (isLocked()) return;
+  const p = !scene3d.paused; scene3d.setPaused(p);
+  $('#btnPause').setAttribute('aria-pressed', String(p));
+  $('#btnPause span').textContent = p ? '재생' : '멈춤';
+  sound.soft();
+});
+
+// ── SimBridge ─────────────────────────────────
+let bridgeDirty = true;
+function dirty() { bridgeDirty = true; }
+function bridgeState() {
+  const inTab = R.viewTab === 'projection' ? 'projection' : 'eyepiece';
+  const ti = targetInfo(viewOpts(), inTab);
+  const best = t => S.photos.filter(p => p.target === t && (p.view === 'eyepiece' || p.view === 'projection')).reduce((m, p) => Math.max(m, p.sharpPct), 0);
+  return {
+    mission: S.mission,
+    ...S.done,
+    progressPct: Math.round(Object.values(S.done).filter(Boolean).length / 6 * 100),
+    partsExplored: MAIN_PARTS.filter(p => S.partsSeen.has(p)).length,
+    partsCorrect: S.partsMatched.size,
+    partsWrong: S.partsWrong,
+    pointAz: r1(wrap360(R.az)), pointAlt: r1(R.alt),
+    viewTab: R.viewTab,
+    inViewTarget: ti ? ti.id : 'none',
+    centered: !!(ti && ti.centered),
+    eyepieceMm: R.eyepiece, magnification: magnification(R.eyepiece),
+    focusPos: R.focus, focusAccuracy: curAccuracy(),
+    finderCapOn: R.finderCapOn, filterOn: R.filterOn, projectionOn: R.projectionOn, moonFilterOn: R.moonFilterOn,
+    sunMethodsUsed: ['filter', 'projection'].filter(m => S.sunMethods.has(m)).join(','),
+    safetyViolations: S.violations.length, violationLog: S.violations.slice(),
+    photoCount: S.photos.length,
+    photos: S.photos.slice(-20).map(p => ({ n: p.n, target: p.target, view: p.view, eyepieceMm: p.eyepieceMm, filter: p.filter,
+      sharpPct: p.sharpPct, centered: p.centered, zoom: p.zoom, time: p.time })),
+    bestSharpSun: best('sun'), bestSharpMoon: best('moon'), bestSharpJupiter: best('jupiter'), bestSharpSaturn: best('saturn'),
+    nakedEyeMoonViewed: S.nakedEyeMoonViewed,
+    recordDir: { ...S.record.dir },
+    recordFeatures: Object.fromEntries(TARGETS.map(t => [t, S.record.features[t].slice()])),
+    jupiterMoonCount: S.record.jupiterMoonCount,
+    recordMemo: S.record.memo,
+    elapsedSec: Math.floor((performance.now() - S.t0) / 1000),
+  };
+}
+let lastSec = -1;
+setInterval(() => {
+  if (isLocked()) return;
+  const sec = Math.floor((performance.now() - S.t0) / 1000);
+  if (sec !== lastSec) { lastSec = sec; bridgeDirty = true; }
+  if (!bridgeDirty) return;
+  bridgeDirty = false;
+  SimBridge.setState(bridgeState());
+}, 200);
+// 잠금: 조작 멈춤
+function applyLock() { if (isLocked()) { stopSlew(true); } }
+SimBridge.onLock = applyLock;
+new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+// ── 매 프레임: 가대 연속 움직임 ──────────────────
+const fps = new FpsMonitor(() => { if (S.quality === 'high') setQuality('low', true); }, { threshold: 28, window: 4 });
+let lastT = performance.now();
+function tick(now) {
+  requestAnimationFrame(tick);
+  const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+  if (!document.hidden) fps.update(dt);
+  if (slew && !isLocked()) {
+    const held = now - slew.t0;
+    if (held > 300) {
+      if (!slew.cont) { slew.cont = true; motor = sound.engine(S.speed === 'fast' ? 0.8 : 0.2); }
+      nudge(slew.dx, slew.dy, SLEW[S.speed].rate * dt);
+    }
+  }
+}
+requestAnimationFrame(tick);
+
+// 대화창은 위 띠 아래에만 (소리·품질 단추는 늘 누를 수 있게)
+const setHdr = () => document.documentElement.style.setProperty('--hdr', $('.top').offsetHeight + 'px');
+new ResizeObserver(setHdr).observe($('.top'));
+
+// 검수용 읽기 손잡이 (정답 없음 — 상태만)
+window.__telescope = { S, get rig() { return R; }, setMission, bridgeState };
+
+// ── 시작 ─────────────────────────────────────
+setMission('parts', true);
+updateFocusUI();
+drawShadow();
+renderThumbs();
+setTimeout(() => {
+  imgs = makeAll('high');
+  scene3d.setMoonTexture(imgs.moon);
+  requestView();
+}, 30);
