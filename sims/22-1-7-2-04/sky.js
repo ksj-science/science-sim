@@ -127,8 +127,8 @@ export class Sky {
     c.fillStyle = bg; c.fillRect(0, 0, w, h);
     this._starsDraw(c, w, h, Math.max(0, (k - 0.97) / 0.03));
 
-    // 코로나 (완전히 가려졌을 때만)
-    if (g.cover >= 99.95) {
+    // 코로나 (태양이 달 원 안에 완전히 들어갔을 때만 = 개기 일식)
+    if (g.total) {
       const cg = c.createRadialGradient(cx, cy, R * 0.9, cx, cy, R * 2.6);
       cg.addColorStop(0, 'rgba(255,255,245,0.9)'); cg.addColorStop(0.3, 'rgba(220,230,255,0.35)'); cg.addColorStop(1, 'rgba(200,210,255,0)');
       c.fillStyle = cg; c.beginPath(); c.arc(cx, cy, R * 2.6, 0, Math.PI * 2); c.fill();
@@ -149,21 +149,26 @@ export class Sky {
     sg.addColorStop(0, '#fffbe8'); sg.addColorStop(0.7, '#ffe48a'); sg.addColorStop(1, '#ffb43c');
     c.fillStyle = sg; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
 
-    // 달: 태양 앞 부분은 검게, 바깥은 거의 안 보임(점선)
+    // 달 (겉보기 반지름 = 태양 × rOcc): 태양 앞 부분은 검게, 바깥은 거의 안 보임(점선)
+    const MR = R * g.rOcc;
     const mx = cx + g.occX * R, my = cy - g.occY * R;
-    c.save(); c.beginPath(); c.arc(cx, cy, R + 0.5, 0, Math.PI * 2); c.clip();
-    c.fillStyle = '#17181f'; c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.fill();
-    c.restore();
-    const onScreen = Math.abs(mx - cx) < w / 2 + R && Math.abs(my - cy) < h / 2 + R;
+    if (g.total) {
+      c.fillStyle = '#121319'; c.beginPath(); c.arc(mx, my, MR, 0, Math.PI * 2); c.fill();
+    } else {
+      c.save(); c.beginPath(); c.arc(cx, cy, R + 0.5, 0, Math.PI * 2); c.clip();
+      c.fillStyle = '#17181f'; c.beginPath(); c.arc(mx, my, MR, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    const onScreen = Math.abs(mx - cx) < w / 2 + MR && Math.abs(my - cy) < h / 2 + MR;
     if (onScreen) {
       c.save();
       c.setLineDash([6, 5]); c.lineWidth = 1.5;
       c.strokeStyle = g.cover > 99 ? 'rgba(255,255,255,0.35)' : 'rgba(25,40,70,0.55)';
-      c.beginPath(); c.arc(mx, my, R, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(mx, my, MR, 0, Math.PI * 2); c.stroke();
       c.restore();
     }
-    this.geo = { R, cx, cy, mx, my, occR: R };
-    const sunTxt = opt?.maxNote && g.cover >= 99.95 ? `태양 · ${opt.maxNote}` : '태양';
+    this.geo = { R, cx, cy, mx, my, occR: MR };
+    const sunTxt = '태양';
     c.font = '600 14px Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
     const sunHalf = c.measureText(sunTxt).width / 2 + 7;
     this._label(c, sunTxt, cx, cy + R + 22, g.cover > 98 ? '#fff' : '#3a2a00', g.cover > 98 ? 'rgba(0,0,0,.45)' : 'rgba(255,245,200,.85)');
@@ -171,9 +176,9 @@ export class Sky {
       // 달 라벨: 태양 반대쪽 바깥 → 위 → 아래 → 옆 순서로, 태양·동서 표시와 겹치지 않는 자리
       const dd = Math.hypot(mx - cx, my - cy);
       const cands = [];
-      if (dd > R * 0.3) cands.push([mx + (mx - cx) / dd * (R + 22), my + (my - cy) / dd * (R + 18)]);
-      cands.push([mx, my - R - 18], [mx, my + R + 18], [mx + R + 30, my], [mx - R - 30, my]);
-      let lx = mx, ly = my - R - 18;
+      if (dd > R * 0.3) cands.push([mx + (mx - cx) / dd * (MR + 22), my + (my - cy) / dd * (MR + 18)]);
+      cands.push([mx, my - MR - 18], [mx, my + MR + 18], [mx + MR + 30, my], [mx - MR - 30, my]);
+      let lx = mx, ly = my - MR - 18;
       for (const [x, y] of cands) {
         if (x < 30 || x > w - 30 || y < this.textBottom + 14 || y > h - 50) continue;
         if (dd > R * 0.3 && Math.hypot(x - cx, y - cy) < R + 14) continue;

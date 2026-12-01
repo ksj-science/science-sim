@@ -2,17 +2,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { M, SHADOW_SLOPE, freeGeom } from './model.js';
+import { M, SUN_ANG, OBS, cones } from './model.js';
 
 const DEG = Math.PI / 180;
 const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-// 진짜 크기 느낌: 태양을 멀리·크게 (지구에서 본 겉보기 크기가 달과 같아지도록)
+// 진짜 크기 느낌: 태양을 멀리·크게 (관측소에서 본 겉보기 크기는 그대로 → 그림자 기하도 그대로 맞음)
 const REAL_SUN_X = -60;
-const REAL_SUN_R = M.moonR / M.orbitR * Math.abs(REAL_SUN_X);
-// 달 그림자 원뿔의 기준점: 이 점에서 달을 지나는 선이 지구 표면에 닿는 조건이
-// 하늘 보기의 '일식 있음(가린 비율 > 0)' 조건과 같아지도록 둔 모형 값 (9 ÷ 5.4 × 0.54 ≈ 지구 반지름 0.9)
-const SHADOW_SRC = new THREE.Vector3(M.sunX + 1, 0, 0);
+const REAL_SUN_R = Math.sin(SUN_ANG) * (Math.abs(REAL_SUN_X) - M.earthR);
+// 지구 본그림자 원뿔을 그리는 길이 (지구 중심에서 +x로, 달 궤도를 넘어 흐려지며 끝남)
+const EARTH_CONE_LEN = M.orbitR + 1.7;
+// 원뿔 옆면을 다각형으로 그릴 때 면이 실제 원뿔보다 안쪽으로 들어가 천체 표면과 엇갈리지 않게 (외접 다각형)
+const SEG = 64, CIRC = 1 / Math.cos(Math.PI / SEG);
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -142,13 +143,14 @@ export class Space {
     // 탐구 띠·말풍선 크기가 바뀔 때만 자리를 다시 잼 (매 프레임 레이아웃을 읽지 않게 — 저사양 성능)
     this.avoidRO = new ResizeObserver(() => { this._layoutDirty = true; this.dirty = true; });
     this.userMoved = false;
-    this.dirTop = new THREE.Vector3(1.9, 8.6, 16.6).normalize();
-    this.dirSide = new THREE.Vector3(1.9, 2.4, 16.6).normalize();   // 옆에 가깝게: 달이 위아래로 비켜난 것이 잘 보임
+    // 조금 태양 쪽에서 내려다봄: 지구의 낮인 쪽(관측소·달 그림자 자리)이 잘 보이게
+    this.dirTop = new THREE.Vector3(-1.6, 8.6, 16.6).normalize();
+    this.dirSide = new THREE.Vector3(-1.6, 2.4, 16.6).normalize();   // 옆에 가깝게: 달이 위아래로 비켜난 것이 잘 보임
     this.homeDir = this.dirTop.clone();
     this.tilt = false;
     this.camAnim = null;
-    this.homeTarget = new THREE.Vector3(-3.1, 0, 0);
-    this.homePos = new THREE.Vector3(-1.2, 8.6, 16.6);
+    this.homeTarget = new THREE.Vector3(-6.4, 0, 0);
+    this.homePos = new THREE.Vector3(-4.0, 8.6, 16.6);
     this.resetCamera();
 
     this._build();
@@ -222,27 +224,37 @@ export class Space {
     // 지구 (달의 그림자 무늬를 셰이더로)
     this.u = {
       uSunPos: { value: new THREE.Vector3(M.sunX, 0, 0) },
+      uSunR: { value: M.sunR },
       uMoonPos: { value: new THREE.Vector3() },
       uMoonR: { value: M.moonR },
-      uShadowSrc: { value: SHADOW_SRC.clone() },
-      uSpot: { value: 0 },
-      uEarthR: { value: M.earthR },
-      uSlope: { value: SHADOW_SLOPE },
+      uEarthL: { value: 1 },      // 지구 본그림자 꼭짓점까지 거리
+      uEarthTan: { value: 0 },    // 지구 본그림자 반각의 tan
     };
     const earthMat = new THREE.MeshStandardMaterial({ map: earthTexture(), roughness: 0.85, metalness: 0 });
     earthMat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.u);
       VERT_HOOK(sh);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uShadowSrc; uniform vec3 uMoonPos; uniform float uMoonR; uniform float uSpot;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uSunPos; uniform float uSunR; uniform vec3 uMoonPos; uniform float uMoonR;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
-            vec3 b = normalize(uMoonPos - uShadowSrc);
+            // 달의 그림자: 그린 태양·달 크기에서 접선으로 구한 본그림자·반그림자 원뿔 (model.js cones와 같은 식)
+            vec3 ax = uMoonPos - uSunPos; float D = length(ax); ax /= D;
             vec3 q = vWPos - uMoonPos;
-            float t = dot(q, b);
-            float perp = length(q - b * t);
-            float rp = uMoonR * 1.15 + t * 0.05;
-            float f = t > 0.0 ? (1.0 - smoothstep(rp * 0.3, rp, perp)) * 0.82 * uSpot : 0.0;
+            float t = dot(q, ax);
+            float perp = length(q - ax * t);
+            float sb = (uSunR - uMoonR) / D, sg = (uSunR + uMoonR) / D;
+            float rU = (D * uMoonR / (uSunR - uMoonR) - t) * sb / sqrt(1.0 - sb * sb);
+            float rP = (D * uMoonR / (uSunR + uMoonR) + t) * sg / sqrt(1.0 - sg * sg);
+            float f = 0.0;
+            if (t > 0.0) {
+              float inner = abs(rU);
+              // 본그림자 안 = 개기(아주 어둡게), 반그림자 = 가장자리로 갈수록 옅게 + 경계선
+              if (rU > 0.0 && perp < rU) f = 0.97;
+              else f = 0.9 * sqrt(clamp(1.0 - (perp - inner) / (rP - inner), 0.0, 1.0));
+              float edge = 1.0 - smoothstep(0.0, 0.014, abs(perp - rP));
+              diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.6, 0.85), edge * 0.55);
+            }
             diffuseColor.rgb *= (1.0 - f);
           }`);
     };
@@ -255,12 +267,12 @@ export class Space {
       Object.assign(sh.uniforms, this.u);
       VERT_HOOK(sh);
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uSunPos; uniform float uEarthR; uniform float uSlope;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform vec3 uSunPos; uniform float uEarthL; uniform float uEarthTan;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           vec3 sa = normalize(-uSunPos);
           float st = dot(vWPos, sa);
           float sperp = length(vWPos - sa * st);
-          float srad = uEarthR - st * uSlope;
+          float srad = (uEarthL - st) * uEarthTan;   // 지구 본그림자 반지름 (접선 기하)
           float shadowF = st > 0.0 ? smoothstep(srad + 0.025, srad - 0.025, sperp) : 0.0;
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.22, 0.06, 0.03), shadowF);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -309,7 +321,7 @@ export class Space {
     s.add(this.planeEdge);
 
     // 태양-지구 일직선 (점선)
-    const lineG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(M.sunX, 0, 0), new THREE.Vector3(9, 0, 0)]);
+    const lineG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(M.sunX, 0, 0), new THREE.Vector3(EARTH_CONE_LEN + 0.6, 0, 0)]);
     this.axisLine = new THREE.Line(lineG, new THREE.LineDashedMaterial({ color: 0xffd889, dashSize: 0.25, gapSize: 0.2, transparent: true, opacity: 0.45 }));
     this.axisLine.computeLineDistances();
     s.add(this.axisLine);
@@ -321,22 +333,36 @@ export class Space {
       vertexShader: 'varying float vY; void main(){ vY = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 uColor; uniform float uA0; uniform float uA1; varying float vY; void main(){ gl_FragColor = vec4(uColor, mix(uA0, uA1, vY)); }',
     });
-    // 지구 본그림자 (지구 → +x 방향)
-    const L = 9;
-    const eg = new THREE.CylinderGeometry(M.earthR - L * SHADOW_SLOPE, M.earthR, L, 40, 1, true);
-    eg.translate(0, L / 2, 0);
-    this.earthCone = new THREE.Mesh(eg, coneMat(0x8c97c4, 0.34, 0.0));
+    // 지구 본그림자 (지구 → +x 방향, 그린 태양·지구 크기에서 접선으로 구한 원뿔. 꼭짓점은 훨씬 멀리 있어 달 궤도 뒤에서 흐려지게 그림)
+    this.earthCone = new THREE.Mesh(new THREE.BufferGeometry(), coneMat(0x8c97c4, 0.34, 0.0));
     this.earthCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0));
     this.earthCone.renderOrder = 2;
     s.add(this.earthCone);
-    // 달 그림자 (달 → 태양 반대쪽)
-    const ML = M.orbitR - M.earthR + 0.08;
-    this._coneL = ML;
-    const mg = new THREE.CylinderGeometry(0.02, M.moonR, ML, 28, 1, true);
-    mg.translate(0, ML / 2, 0);
-    this.moonCone = new THREE.Mesh(mg, coneMat(0x8c97c4, 0.42, 0.12));
-    this.moonCone.renderOrder = 2;
+    // 달의 본그림자 (바깥 접선, 꼭짓점까지) — 단위 원뿔을 늘려 씀
+    const ug = new THREE.CylinderGeometry(0, CIRC, 1, SEG, 1, true);
+    ug.translate(0, 0.5, 0);
+    this.moonCone = new THREE.Mesh(ug, coneMat(0xa9b4e6, 0.5, 0.42));
+    this.moonCone.renderOrder = 3;
     s.add(this.moonCone);
+    // 달의 반그림자 (안쪽 접선, 넓게 퍼짐) — 길이·반지름이 바뀔 때 다시 만듦
+    this.penCone = new THREE.Mesh(new THREE.BufferGeometry(), coneMat(0x8c97c4, 0.24, 0.06));
+    this.penCone.renderOrder = 2;
+    s.add(this.penCone);
+
+    // 모형 관측소 (지구에서 태양을 똑바로 마주 보는 한 지점, 움직이지 않음)
+    this.obs = new THREE.Group();
+    this.obs.position.set(OBS[0], OBS[1], OBS[2]);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.12, 8), new THREE.MeshBasicMaterial({ color: 0xff7a45 }));
+    pin.rotation.z = Math.PI / 2; pin.position.x = -0.06;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff7a45 }));
+    head.position.x = -0.12;
+    this.obs.add(pin, head);
+    s.add(this.obs);
+    // 달의 본그림자 끝이 지구 표면에 닿은 곳 표시 (실제 크기는 아주 작은 점이라 둘레에 고리를 그림)
+    this.umbraMark = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.075, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    this.umbraMark.visible = false;
+    this.umbraMark.renderOrder = 4;
+    s.add(this.umbraMark);
 
     // 달 높낮이 표시 (달에서 궤도면까지 세로선)
     this.hLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
@@ -357,8 +383,11 @@ export class Space {
     this.lblEarth.position.set(0, -M.earthR - 0.42, 0);
     this.lblMoon = makeLabel('달', 'moon'); this.scene.add(this.lblMoon);
     this.lblShadow = makeLabel('지구의 그림자', 'shadow'); this.scene.add(this.lblShadow);
-    this.lblShadow.position.set(2.5, 1.12, 0);
-    this.lblMoonShadow = makeLabel('달의 그림자', 'shadow'); this.scene.add(this.lblMoonShadow);
+    this.lblShadow.position.set(2.5, 1.0, 0);
+    this.lblMoonShadow = makeLabel('달의 본그림자', 'shadow'); this.scene.add(this.lblMoonShadow);
+    this.lblPen = makeLabel('달의 반그림자', 'shadow pen'); this.scene.add(this.lblPen);
+    this.lblObs = makeLabel('관측소', 'obs'); this.scene.add(this.lblObs);
+    this.lblObs.position.set(OBS[0] - 0.3, 0, 0);
     this.lbl0 = makeLabel('0°', 'deg'); this.lbl0.position.set(-M.orbitR - 0.45, 0, 0.45); this.scene.add(this.lbl0);
     this.lbl180 = makeLabel('180°', 'deg'); this.lbl180.position.set(M.orbitR + 0.4, 0, 0.95); this.scene.add(this.lbl180);
 
@@ -376,13 +405,27 @@ export class Space {
     this.lblSun.position.set(0, -1.32, 0);
     this.light.position.copy(this.sun.position);
     this.u.uSunPos.value.copy(this.sun.position);
+    this.u.uSunR.value = r;
+    // 지구 본그림자 원뿔 (접선 기하): 꼭짓점 거리 L = D·r지구/(R태양 − r지구)
+    const ec = cones(Math.abs(x), r, M.earthR);
+    this.u.uEarthL.value = ec.L; this.u.uEarthTan.value = ec.tanU;
+    const eKey = `${ec.L.toFixed(4)}`;
+    if (eKey !== this._eKey) {
+      this._eKey = eKey;
+      const len = EARTH_CONE_LEN;
+      const g = new THREE.CylinderGeometry((ec.L - len) * ec.tanU * CIRC, ec.L * ec.tanU * CIRC, len, SEG, 1, true);
+      g.translate(0, len / 2, 0);
+      this.earthCone.geometry.dispose(); this.earthCone.geometry = g;
+      this._earthCone = ec;
+    }
     const pa = this.axisLine.geometry.attributes.position;
     pa.setX(0, x + r); pa.needsUpdate = true;
     this.axisLine.computeLineDistances();
     // 시선
     const sp = this.sight.geometry.attributes.position;
-    sp.setXYZ(0, 0, 0, 0); sp.setXYZ(1, x, r, 0);
-    sp.setXYZ(2, 0, 0, 0); sp.setXYZ(3, x, -r, 0);
+    // 관측소에서 태양 가장자리로 가는 시선
+    sp.setXYZ(0, OBS[0], 0, 0); sp.setXYZ(1, x, r, 0);
+    sp.setXYZ(2, OBS[0], 0, 0); sp.setXYZ(3, x, -r, 0);
     sp.needsUpdate = true;
     this.sight.computeLineDistances();
     this.sight.material.opacity = 0.85 * Math.max(0, (k - 0.5) * 2);
@@ -414,37 +457,76 @@ export class Space {
     this.plane.visible = showH && this.realT < 0.5; this.planeEdge.visible = this.plane.visible;
     this.hDot.position.set(this.moon.position.x, 0, this.moon.position.z);
     this._orientMoonCone();
-    this.moonCone.visible = Math.cos(a) > -0.2 && this.realT < 0.5;
-    const near0 = Math.cos(a) > Math.cos(40 * DEG);
-    this.lblMoonShadow.visible = near0 && this.realT < 0.5;
-    this.lblMoonShadow.element.style.display = this.lblMoonShadow.visible ? '' : 'none';
+    const coneOn = Math.cos(a) > -0.2 && this.realT < 0.5;
+    this.moonCone.visible = coneOn; this.penCone.visible = coneOn;
+    if (!coneOn) this.umbraMark.visible = false;
+    const near0 = Math.cos(a) > Math.cos(40 * DEG) && this.realT < 0.5;
+    for (const l of [this.lblMoonShadow, this.lblPen]) {
+      l.visible = near0;
+      l.element.style.display = near0 ? '' : 'none';
+    }
     this.dirty = true;
   }
 
+  // 관측소 표시 (일식·자유 배치에서만. 월식은 밤인 곳 어디서나 보이므로 숨김)
+  setObsLabel(text) {
+    if (this.lblObs.element.textContent === text) return;
+    this.lblObs.element.textContent = text;
+    this._lblSize.delete(this.lblObs.element);
+    this.dirty = true;
+  }
+
+  setObsVisible(on) {
+    this.obs.visible = on;
+    this.lblObs.visible = on;
+    this.lblObs.element.style.display = on ? '' : 'none';
+    this.dirty = true;
+  }
+
+  // 달의 본그림자·반그림자: 그린 태양(위치·반지름)과 달에 접하는 선으로 계산 (model.js cones)
   _orientMoonCone() {
     if (!this.moonCone) return;
-    const mp = this.moon.position;
-    const dir = mp.clone().sub(SHADOW_SRC).normalize();
+    const mp = this.moon.position, S = this.sun.position, R = this.sun.scale.x;
+    const ax = mp.clone().sub(S);
+    const D = ax.length(); ax.divideScalar(D);
+    const c = cones(D, R, M.moonR);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax);
+    // 본그림자: 달 중심 단면 반지름 L·tanβ → 꼭짓점(L)에서 0. 꼭짓점이 지구 속이면 지구에 가려 보이지 않음
     this.moonCone.position.copy(mp);
-    this.moonCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-    // 원뿔 길이: 일식이면 지구 표면까지, 아니면 지구 옆(가장 가까운 곳)에서 끝나 지구에 닿지 않게
-    const g = freeGeom(this.moonAngle, this.moonH);
-    const ecl = g.view === 'solar' && g.cover > 0.0001;
-    const b = mp.dot(dir), c = mp.lengthSq() - M.earthR * M.earthR, disc = b * b - c;
-    const tHit = disc > 0 ? -b - Math.sqrt(disc) : null;
-    let len = Math.max(1, -b);
-    if (ecl) len = tHit !== null && tHit > 0 ? tHit + 0.03 : -b;
-    else {
-      // 식이 없으면 지구 표면에서 0.3 떨어진 곳(더 큰 구)에 닿기 전에 끝냄 → 지구에 닿아 보이지 않게
-      const R2 = M.earthR + 0.3, d2 = b * b - (mp.lengthSq() - R2 * R2);
-      if (d2 > 0 && -b - Math.sqrt(d2) > 0) len = Math.min(len, -b - Math.sqrt(d2));
+    this.moonCone.quaternion.copy(q);
+    const ru0 = c.L * c.tanU;
+    this.moonCone.scale.set(ru0, c.L, ru0);
+    // 반그림자: 지구 중심을 조금 지난 곳까지
+    const tE = -mp.dot(ax);                         // 지구 중심의 축 방향 거리
+    const len = Math.max(2.2, Math.min(M.orbitR + 0.9, tE + 0.9));
+    const key = `${D.toFixed(4)}|${R.toFixed(4)}|${len.toFixed(3)}`;
+    if (key !== this._penKey) {
+      this._penKey = key;
+      const g = new THREE.CylinderGeometry((c.P + len) * c.tanP * CIRC, c.P * c.tanP * CIRC, len, SEG, 1, true);
+      g.translate(0, len / 2, 0);
+      this.penCone.geometry.dispose(); this.penCone.geometry = g;
     }
-    len = Math.max(0.6, Math.min(3.4, len));
-    this.moonCone.scale.set(1, len / this._coneL, 1);
-    this.u.uSpot.value = ecl ? 1 : 0;
-    const mid = this.moon.position.clone().addScaledVector(dir, 1.35);
-    this._shadowMid = mid; this._shadowDir = dir;
-    this.lblMoonShadow.position.copy(mid).add(new THREE.Vector3(0, -0.55, 0));
+    this.penCone.position.copy(mp);
+    this.penCone.quaternion.copy(q);
+    this._moonCones = c;
+    // 본그림자 축이 지구 표면과 만나는 점에서 본그림자 반지름이 0보다 크면 = 그 점은 개기 일식
+    const b = mp.dot(ax), cc = mp.lengthSq() - M.earthR * M.earthR, disc = b * b - cc;
+    let hit = false;
+    if (disc > 0 && this.realT < 0.5) {
+      const tHit = -b - Math.sqrt(disc);
+      if (tHit > 0 && tHit < c.L) {
+        const pt = mp.clone().addScaledVector(ax, tHit);
+        this.umbraMark.position.copy(pt).multiplyScalar(1.004);
+        this.umbraMark.lookAt(pt.clone().multiplyScalar(2));
+        hit = true;
+      }
+    }
+    this.umbraMark.visible = hit;
+    const mid = mp.clone().addScaledVector(ax, Math.min(1.1, c.L * 0.5));
+    this._shadowMid = mid; this._shadowDir = ax;
+    this._penMid = mp.clone().addScaledVector(ax, Math.min(1.7, len * 0.6));
+    this.lblMoonShadow.position.copy(mid).add(new THREE.Vector3(0, -0.45, 0));
+    this.lblPen.position.copy(this._penMid).add(new THREE.Vector3(0, 0.75, 0));
   }
 
   setFreeHints(on) {
@@ -562,7 +644,7 @@ export class Space {
     const tv = Math.tan(this.camera.fov * Math.PI / 360);
     const W = this.W || 1, H = this.H || 1, top = this.insetTop;
     const Hf = H + top, use = Math.max(60, H - top);
-    const dist = Math.max(3.3 * Hf / (tv * use), 9.4 * Hf / (tv * W));
+    const dist = Math.max(3.0 * Hf / (tv * use), 11.5 * Hf / (tv * W));
     this.homePos.copy(this.homeTarget).addScaledVector(this.homeDir, dist);
   }
 
@@ -625,13 +707,17 @@ export class Space {
       { pos, off: [-(d.r + 4 + size.w / 2), -(d.r + 4 + size.h / 2)] }, { pos, off: [d.r + 4 + size.w / 2, -(d.r + 4 + size.h / 2)] },
     ];
     const sh = this._shadowMid || new THREE.Vector3(), sd = this._shadowDir || new THREE.Vector3(1, 0, 0);
+    const pm = this._penMid || new THREE.Vector3();
+    const od = { ...disc(this.obs, 0.07), r: 6 };
     const P = (x, y, z) => ({ pos: new THREE.Vector3(x, y, z), off: [0, 0] });
     const items = [
       { o: this.lblSun, must: true, around: [new THREE.Vector3(), sdk], below: true },   // 태양 라벨은 태양의 자식(제자리 = 중심)
       { o: this.lblEarth, must: true, around: [new THREE.Vector3(), ed], below: true },
       { o: this.lblMoon, must: true, around: [this.moon.position.clone(), md] },
-      { o: this.lblShadow, cands: [P(2.5, 1.12, 0), P(6.2, 0.95, 0), P(2.5, -1.12, 0), P(6.2, -0.95, 0)] },
-      { o: this.lblMoonShadow, cands: [P(sh.x, sh.y - 0.55, sh.z), P(sh.x + sd.x * 0.45, sh.y - 0.72, sh.z + sd.z * 0.45), P(sh.x, sh.y + 0.55, sh.z)] },
+      { o: this.lblShadow, cands: [P(2.2, 1.05, 0), P(4.2, 0.95, 0), P(2.2, -1.05, 0), P(4.2, -0.95, 0)] },
+      { o: this.lblObs, around: [this.obs.position.clone().add(new THREE.Vector3(-0.12, 0, 0)), od] },
+      { o: this.lblMoonShadow, cands: [P(sh.x, sh.y - 0.45, sh.z), P(sh.x + sd.x * 0.45, sh.y - 0.62, sh.z + sd.z * 0.45), P(sh.x, sh.y + 0.45, sh.z)] },
+      { o: this.lblPen, cands: [P(pm.x, pm.y + 0.8, pm.z), P(pm.x, pm.y - 0.85, pm.z), P(pm.x + sd.x * 0.4, pm.y + 0.9, pm.z + sd.z * 0.4)] },
       { o: this.lbl0 }, { o: this.lbl180 },
     ];
     // 3D 위에 떠 있는 말풍선·탐구 띠 자리도 피함

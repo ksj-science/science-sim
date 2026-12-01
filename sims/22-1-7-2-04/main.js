@@ -5,7 +5,7 @@ import { Space } from './scene3d.js';
 import { Sky } from './sky.js';
 import {
   EVENTS, bookGeom, freeGeom, bookAngle, eclipseState, STATE_KO,
-  timeStr, timeDisplay, clockOf,
+  timeStr, timeDisplay, clockOf, obsSpan, TOTAL_SOLAR_SEC,
 } from './model.js';
 
 SimBridge.init('22-1-7-2-04');
@@ -47,13 +47,14 @@ const st = {
 const rec = {
   maxCover: { solar: 0, lunar: 0, free: 0 },
   firstSide: { solar: '', lunar: '', free: '' },
+  totalSolarSeen: false,
   bins: { solar: new Set(), lunar: new Set() },
   viewed: { solar: false, lunar: false },
   order: { solar: '', lunar: '' },
   orderTried: 0,
   realViewed: false,
 };
-let prevCover = null, prevView = null, prevG = null;
+let prevCover = null, prevView = null, prevG = null, prevTotal = false;
 let cur = null;   // 지금 기하
 
 // ── 3D와 하늘 ──
@@ -82,19 +83,21 @@ function compute() {
   return { g, angle: bookAngle(st.mode, st.t[st.mode]), h: 0 };
 }
 
+// 지난 시간(초): 일식은 모형 관측소의 부분 일식 시작부터, 월식은 교과서 진행 시작부터. 끝에서 멈춤
 function elapsed(mode) {
-  const ev = EVENTS[mode];
-  return Math.max(0, Math.min(ev.end - ev.start, st.t[mode] - ev.start));
+  const [a, b] = obsSpan(mode);
+  return Math.max(0, Math.min(b - a, st.t[mode] - a));
 }
+const elapsedText = sec => {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return s ? `${m}분 ${s}초` : `${m}분`;
+};
 
 function stateLabel(mode, g) {
-  const s = eclipseState(g.view, g.cover);
+  const s = eclipseState(g);
   if (mode !== 'free' && s === 'none') {
-    const ev = EVENTS[mode];
-    return st.t[mode] <= ev.start ? '식 전' : '식 끝';
+    return st.t[mode] <= obsSpan(mode)[0] ? '식 전' : '식 끝';
   }
-  // 교과서 날짜(일식)는 진행 시간이 지구 전체 기준일 수 있어서, 우리나라에서 개기 일식인지 단정하지 않음
-  if (mode === 'solar' && s === 'totalSolar') return '가장 많이 가려짐';
   return STATE_KO[s];
 }
 
@@ -103,18 +106,26 @@ function skyText(g) {
   const who = g.view === 'solar' ? '태양' : '달';
   const o = {
     title: '하늘 보기 · 남쪽 하늘처럼 왼쪽=동, 오른쪽=서',
-    sub: `${who}을 가운데에 두고 크게 본 모습이에요. 크기·거리는 모형이에요.`,
-    subShort: `${who}을 가운데에 두고 크게 본 모형이에요.`,
+    sub: g.view === 'solar'
+      ? '지구 위 한 곳(모형 관측소)에서 태양을 가운데에 두고 본 모습이에요.'
+      : '달을 가운데에 두고 본 모습이에요. 월식은 밤인 곳 어디서나 같은 시각에 보여요.',
+    subShort: g.view === 'solar' ? '모형 관측소에서 본 태양이에요.' : '달을 가운데에 두고 본 모습이에요.',
     info: [
       '남쪽 하늘을 바라볼 때처럼 왼쪽을 동쪽, 오른쪽을 서쪽으로 놓고 그렸어요.',
       `하루 동안의 일주 운동은 빼고, ${who}을 화면 가운데에 고정했어요.`,
     ],
   };
-  if (g.view === 'lunar') o.info.push('달을 가운데에 고정했기 때문에, 달이 동쪽으로 가면 지구의 그림자가 동쪽(왼쪽)에서 다가오는 것처럼 보여요.');
+  if (g.view === 'solar') {
+    o.info.push('일식은 지구 위 한 곳(모형 관측소, 3D의 주황 점)에서 본 모습이에요. 달의 그림자가 지나가는 곳마다 보이는 시각과 모양이 달라요.');
+    o.info.push('관측소에서는 달이 태양보다 아주 조금 크게 보여서, 달의 본그림자가 관측소에 닿는 짧은 동안 개기 일식이 돼요.');
+    o.info.push('3D의 흰 고리는 달의 본그림자 끝이 지구 표면에 닿은 곳이에요(그곳에서는 개기 일식). 본그림자 끝이 지구에 겨우 닿기 때문에 개기 일식은 좁은 곳에서만, 짧게 보여요.');
+  } else {
+    o.info.push('달을 가운데에 고정했기 때문에, 달이 동쪽으로 가면 지구의 그림자가 동쪽(왼쪽)에서 다가오는 것처럼 보여요.');
+    o.info.push('월식은 달이 실제로 지구의 그림자 속에 들어가는 것이라, 밤인 곳이면 어디서나 같은 시각에 같은 모습으로 보여요. (일식은 관측소마다 달라요.)');
+  }
   if (st.mode === 'solar') {
-    o.info.push('진행 시작·끝 시각만 교과서 값이고, 그 사이 가려지는 정도는 모형이에요.');
-    o.info.push('교과서의 진행 시간은 지구 전체 기준일 수 있어요. 우리나라에서의 실제 모습은 천체 관측 프로그램(천문학습관)으로 확인해요.');
-    o.maxNote = '모형에서 가장 많이 가려진 순간';
+    o.info.push('교과서의 08:15~13:35는 지구 전체에서 일식이 진행된 시간이에요(시각 막대의 빨간 눈금). 한 관측소에서 보이는 시간은 이보다 짧아요.');
+    o.info.push('관측소의 일식 시각은 우리나라의 실제 시각이 아니라 이 모형에서 정한 값이에요. 우리나라에서 실제로 보이는 모습은 천체 관측 프로그램(천문학습관)으로 확인해요.');
   } else if (st.mode === 'lunar') {
     o.info.push('진행 시작·끝 시각만 교과서 값이고, 그 사이 가려지는 정도는 모형이에요.');
     o.info.push('실제 모습은 천체 관측 프로그램(천문학습관)으로 확인해요.');
@@ -156,32 +167,36 @@ function update(dir = 0, quiet = false) {
   // 읽음값
   const moving = !!(st.anim && st.pendingOrder);   // 순서 카드 확인 뒤 달이 옮겨 가는 중에는 중간값을 숨김
   $('.read').classList.toggle('moving', moving);
-  $('#rCover').textContent = moving ? '…' : g.cover.toFixed(1) + ' %';
+  $('#rCover').textContent = moving ? '…' : (g.total ? 100 : Math.min(99.9, g.cover)).toFixed(1) + ' %';
   if (st.mode === 'free') {
     $('#rSecondK').textContent = '달의 위치 각도';
     $('#rSecond').textContent = moving ? '…' : `${Math.round(c.angle) % 360}°`;
   } else {
-    $('#rSecondK').textContent = '지난 시간';
-    $('#rSecond').textContent = `${elapsed(st.mode)}분`;
+    $('#rSecondK').textContent = st.mode === 'solar' ? '지난 시간 (관측소)' : '지난 시간';
+    $('#rSecond').textContent = elapsedText(elapsed(st.mode));
   }
-  const s = eclipseState(g.view, g.cover);
+  const s = eclipseState(g);
+  // 3D의 관측소 라벨에도 지금 관측소에서 보이는 모습을 붙임 (일식 시점일 때만)
+  space.setObsLabel(g.view === 'solar' && s !== 'none' && !moving ? `관측소 · ${STATE_KO[s]}` : '관측소');
   const rs = $('#rState');
   const label = stateLabel(st.mode, g);
   rs.textContent = moving ? '…' : label;
   rs.className = 'v' + (moving ? '' : s.startsWith('total') ? ' total' : s !== 'none' ? ' on' : '') + (label.length > 7 ? ' long' : '');
-  // 일식 탭의 최대 가림은 모형 값이라는 표시는 칸 제목에 붙임 (값 글자가 두 줄로 넘어가 칸 높이가 흔들리지 않게)
-  $('#rStateK').textContent = !moving && st.mode === 'solar' && s === 'totalSolar' ? '식 상태 (모형)' : '식 상태';
+  // 일식 탭은 모형 관측소 기준. 개기 일식 동안에는 칸 제목에 개기 지속 시간을 보여 줌
+  $('#rStateK').textContent = st.mode !== 'solar' ? '식 상태'
+    : (!moving && g.total ? `개기 지속 약 ${Math.round(TOTAL_SOLAR_SEC / 60)}분` : '식 상태 (관측소)');
   $('#rBy').textContent = moving ? '…' : s === 'none' ? '없음' : g.view === 'solar' ? '달' : '지구의 그림자';
 
   // 기록
   const m = st.mode;
   rec.maxCover[m] = Math.max(rec.maxCover[m], g.cover);
+  if (m === 'solar' && g.total) rec.totalSolarSeen = true;
   if (m !== 'free') {
-    const ev = EVENTS[m], t = st.t[m];
-    if (t <= ev.start) rec.bins[m].add('before');
-    if (t >= ev.end) rec.bins[m].add('after');
-    if (t >= ev.start && t <= ev.end) rec.bins[m].add(Math.floor((t - ev.start) / 10));
-    const need = Math.floor((ev.end - ev.start) / 10);
+    const [a, b] = obsSpan(m), t = st.t[m];
+    if (t <= a) rec.bins[m].add('before');
+    if (t >= b) rec.bins[m].add('after');
+    if (t >= a && t <= b) rec.bins[m].add(Math.floor((t - a) / 600));
+    const need = Math.floor((b - a) / 600);
     let all = rec.bins[m].has('before') && rec.bins[m].has('after');
     for (let i = 0; all && i <= need; i++) if (!rec.bins[m].has(i)) all = false;
     if (all) rec.viewed[m] = true;
@@ -198,9 +213,9 @@ function update(dir = 0, quiet = false) {
         rec.firstSide[m] = side;
       }
     } else if (prevCover > 0.0001 && g.cover <= 0.0001) sfx.edge();
-    if (prevCover < 99.95 && g.cover >= 99.95) sfx.total();
+    if (!prevTotal && g.total) sfx.total();
   }
-  prevCover = g.cover; prevView = g.view; prevG = g;
+  prevCover = g.cover; prevView = g.view; prevG = g; prevTotal = g.total;
 
   if (m !== 'free') st.lastBook = m;
   syncMission();
@@ -214,10 +229,11 @@ function syncControls() {
     const d = timeDisplay(m, t);
     $('#tDate').textContent = d.date;
     $('#tClock').textContent = d.clock;
-    $('#mlStart').textContent = `교과서 진행 시작 ${clockOf(ev.start)}`;
-    $('#mlEnd').textContent = `진행 끝 ${clockOf(ev.end)}`;
+    $('#mlStart').textContent = m === 'solar' ? `지구 전체 일식 시작 ${clockOf(ev.start)}` : `교과서 진행 시작 ${clockOf(ev.start)}`;
+    $('#mlEnd').textContent = m === 'solar' ? `지구 전체 끝 ${clockOf(ev.end)}` : `진행 끝 ${clockOf(ev.end)}`;
     const sl = $('#tSlider');
     if (+sl.min !== ev.tMin) { sl.min = ev.tMin; sl.max = ev.tMax; }
+    for (const b of $$('.sec-only')) b.hidden = m !== 'solar';
     sl.value = t;
     sl.setAttribute('aria-valuetext', `${d.date} ${d.clock}`);
     paintRange(sl);
@@ -254,10 +270,12 @@ function pushState() {
     SimBridge.setState({
       mode: m,
       timeStr: timeStr(st.lastBook, st.t[st.lastBook]),
-      elapsedMin: elapsed(st.lastBook),
+      elapsedMin: Math.floor(elapsed(st.lastBook) / 60),
+      elapsedSec: elapsed(st.lastBook),
+      totalSolarSec: rec.totalSolarSeen ? TOTAL_SOLAR_SEC : 0,
       coverPct: Math.round(g.cover * 10) / 10,
       maxCoverPct: Math.round(rec.maxCover[m] * 10) / 10,
-      eclipseState: eclipseState(g.view, g.cover),
+      eclipseState: eclipseState(g),
       firstCoveredSide: rec.firstSide[m],
       firstCoveredSideSolar: rec.firstSide.solar,
       firstCoveredSideLunar: rec.firstSide.lunar,
@@ -276,20 +294,20 @@ function pushState() {
 // ── 모드 ──
 // 단계별 탐구 질문 (정답은 넣지 않음)
 const MISSION = {
-  solar: '탐구 ① 08:15 무렵부터 1분씩 넘겨 보세요. 태양은 동쪽과 서쪽 중 어느 쪽부터 가려질까요?',
+  solar: '탐구 ① 관측소에서 일식은 몇 시부터 몇 시까지 보일까요? 개기 일식은 얼마나 짧을까요? 태양은 어느 쪽부터 가려질까요?',
   lunar: '탐구 ② 22:27 무렵부터 1분씩 넘겨 보세요. 달은 어느 쪽부터 가려질까요? 가리는 것은 무엇일까요?',
   free: '탐구 ③ 달을 0°나 180°에 두고 높낮이를 바꿔 보세요. 달이 그 자리에 올 때마다 식이 일어날까요?',
 };
 // 식이 끝난 뒤 다음 단계 안내 (정답 없음)
 const MISSION_DONE = {
-  solar: { text: '탐구 ① 끝! 태양이 어느 쪽부터 가려졌는지 정리했나요? 다음은 위의 [월식] 탭이에요.', next: 'lunar' },
+  solar: { text: '탐구 ① 끝! 관측소에서 일식이 보인 시간과 태양이 가려진 쪽을 정리했나요? 다음은 위의 [월식] 탭이에요.', next: 'lunar' },
   lunar: { text: '탐구 ② 끝! 달이 어느 쪽부터, 무엇에 가려졌는지 정리했나요? 다음은 위의 [자유 배치] 탭이에요.', next: 'free' },
 };
 const doneShown = { solar: false, lunar: false };
 function syncMission() {
   const m = st.mode;
   let text = MISSION[m];
-  if (m !== 'free' && st.t[m] >= EVENTS[m].end) {
+  if (m !== 'free' && st.t[m] >= obsSpan(m)[1]) {
     text = MISSION_DONE[m].text;
     if (!doneShown[m]) { doneShown[m] = true; flashTab(MISSION_DONE[m].next); }
   }
@@ -312,6 +330,7 @@ function setMode(m, { silent = false } = {}) {
   $('#freePanel').hidden = m !== 'free';
   space.dragEnabled = m === 'free';
   space.setFreeHints(m === 'free');
+  space.setObsVisible(m !== 'lunar');
   if (m !== 'free') { setOrderTarget(m); setMsg(MSG0); }
   $('.space').classList.toggle('free', m === 'free');
   $('.space-head span').textContent = m === 'free' ? '달을 끌어 옮기기 · 빈 곳을 끌어 돌리기' : '끌어서 돌리기 · 휠/두 손가락 확대';
@@ -320,10 +339,12 @@ function setMode(m, { silent = false } = {}) {
   space.setTilt(m === 'free' && Math.abs(st.h) > 0.05);
   prevCover = null;
   if (!silent) sfx.whoosh();
+  prevTotal = false;
   update(0, true);
 }
 
-// ── 시간 ──
+// ── 시간 (초 단위) ──
+const SLOW_HALF = 90, SLOW_RATE = 10;
 function setTime(t, dir) {
   const ev = EVENTS[st.mode];
   t = Math.max(ev.tMin, Math.min(ev.tMax, Math.round(t)));
@@ -346,9 +367,11 @@ function setPlaying(on) {
 }
 
 $$('.tabs button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+// 단추 값은 초 단위 (±10초는 일식 탭에서만)
 $$('[data-step]').forEach(b => b.addEventListener('click', () => {
   setPlaying(false);
-  if (setTime(st.t[st.mode] + +b.dataset.step)) sfx.tick(0.5 + Math.sign(+b.dataset.step) * 0.2);
+  const v = +b.dataset.step;
+  if (setTime(st.t[st.mode] + v)) sfx.tick(0.5 + Math.sign(v) * (Math.abs(v) < 60 ? 0.1 : 0.2));
 }));
 $('#tSlider').addEventListener('input', e => {
   setPlaying(false);
@@ -674,7 +697,18 @@ function loop(now) {
       if (beat) sfx.tick(0.4);
     } else {
       const m = st.mode, ev = EVENTS[m];
-      st.tf[m] += st.speed * dt;
+      let rate = st.speed * 60;                       // 초/초
+      if (m === 'solar') {
+        // 개기 일식(약 2분) 무렵은 자동으로 느리게 (10초/초) — 빨리 재생해도 건너뛰지 않게
+        const w0 = ev.mid - SLOW_HALF, w1 = ev.mid + SLOW_HALF, tf = st.tf[m];
+        const inside = tf >= w0 && tf < w1;
+        if (inside) rate = Math.min(rate, SLOW_RATE);
+        let next = tf + rate * dt;
+        if (!inside && tf < w0 && next >= w0) next = w0;
+        if (inside && !st.slowShown) { st.slowShown = true; toast('개기 일식 무렵이라 천천히 재생해요 (10초/초)', 2600); }
+        if (!inside) st.slowShown = false;
+        st.tf[m] = next;
+      } else st.tf[m] += rate * dt;
       const t = Math.min(ev.tMax, Math.floor(st.tf[m]));
       if (t !== st.t[m]) { st.t[m] = t; update(1); }
       if (beat) sfx.tick(0.4);

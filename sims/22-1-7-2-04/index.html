@@ -53,7 +53,7 @@
       <button id="btnCam" title="처음 보던 방향으로">보는 방향 처음대로</button>
       <span class="note">크기·거리는 모형이에요</span>
     </div>
-    <div id="bubble" class="bubble" hidden>태양은 달보다 매우 크지만 아주 멀리 있어서, 지구에서 보면 달과 비슷한 크기로 보여요. 점선은 지구에서 본 시선이에요. <small>(실제 태양은 이 그림보다 훨씬 더 크고 멀어요. 화면에 넣으려고 줄여 그렸어요.)</small></div>
+    <div id="bubble" class="bubble" hidden>태양은 달보다 매우 크지만 아주 멀리 있어서, 지구에서 보면 달과 비슷한 크기로 보여요. 점선은 관측소에서 태양 가장자리를 본 시선이에요. <small>(실제 태양은 이 그림보다 훨씬 더 크고 멀어요. 화면에 넣으려고 줄여 그렸어요.)</small></div>
   </section>
 
   <section class="panel sky" aria-label="하늘 보기(관측자 시점)">
@@ -64,14 +64,14 @@
 
   <section class="panel read" aria-live="polite">
     <div class="cell"><span class="k">가린 비율</span><span class="v" id="rCover">0.0 %</span></div>
-    <div class="cell"><span class="k" id="rSecondK">지난 시간</span><span class="v" id="rSecond">0분</span></div>
-    <div class="cell"><span class="k" id="rStateK">식 상태</span><span class="v" id="rState">식 전</span></div>
+    <div class="cell"><span class="k" id="rSecondK">지난 시간 (관측소)</span><span class="v" id="rSecond">0분</span></div>
+    <div class="cell"><span class="k" id="rStateK">식 상태 (관측소)</span><span class="v" id="rState">식 전</span></div>
     <div class="cell"><span class="k">가리는 것</span><span class="v" id="rBy">달</span></div>
   </section>
 
   <section class="panel ctrl" id="timePanel" aria-label="시간 조절">
     <div class="clockline">
-      <div class="clock"><span id="tDate">2035. 09. 02.</span><b id="tClock">08:00</b></div>
+      <div class="clock"><span id="tDate">2035. 09. 02.</span><b id="tClock">08:00:00</b></div>
       <div class="speedrow">
         <span class="k">재생 빠르기</span>
         <div class="seg" id="speedSeg" role="group" aria-label="재생 빠르기">
@@ -82,16 +82,18 @@
       </div>
     </div>
     <div class="tbtns">
-      <button data-step="-10">−10분</button>
-      <button data-step="-1">−1분</button>
+      <button data-step="-600" aria-label="10분 앞으로">−10분</button>
+      <button data-step="-60" aria-label="1분 앞으로">−1분</button>
+      <button data-step="-10" class="sec-only" aria-label="10초 앞으로">−10초</button>
       <button id="btnPlay" class="primary play" aria-label="재생"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="ic-play" d="M7 4.5v15l12-7.5z" fill="currentColor"/><path class="ic-pause" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg><span>재생</span></button>
-      <button data-step="1">+1분</button>
-      <button data-step="10">+10분</button>
+      <button data-step="10" class="sec-only" aria-label="10초 뒤로">+10초</button>
+      <button data-step="60" aria-label="1분 뒤로">+1분</button>
+      <button data-step="600" aria-label="10분 뒤로">+10분</button>
     </div>
     <div class="slider-wrap">
-      <input type="range" id="tSlider" min="480" max="830" step="1" value="480" aria-label="시각">
+      <input type="range" id="tSlider" min="28800" max="49800" step="60" value="28800" aria-label="시각">
       <div class="marks" aria-hidden="true"><i id="mkStart"></i><i id="mkEnd"></i></div>
-      <div class="mark-labels"><span id="mlStart">교과서 진행 시작 08:15</span><span id="mlEnd">진행 끝 13:35</span></div>
+      <div class="mark-labels"><span id="mlStart">지구 전체 일식 시작 08:15</span><span id="mlEnd">지구 전체 끝 13:35</span></div>
     </div>
   </section>
 
