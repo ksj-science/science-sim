@@ -49,7 +49,7 @@
 - 학생이 측정한 값·조작 상태는 `SimBridge.setState({...})`로 웹앱에 보냅니다. 키 이름은 설계서에 적습니다.
 - **활동(미션) 수행 여부는 `SimBridge.progress(steps, labels, extra)`로 보냅니다(2026-12-01부터, 모든 시뮬레이터).**
   `steps`=미션 ID→완료 여부, `labels`=짧은 미션 이름(교사 표의 열 제목, 2~5자), `extra`=교사가 볼 핵심값 2~4개.
-  웹앱이 `[활동기록]` 탭에 학생·단원별로 남기고 `…/exec?page=progress&unit=<ID>`에 반별로 보여 줍니다(`tools/gas/README-활동기록.md`).
+  웹앱이 `[활동기록]` 탭에 학생·단원별로 남기고 결과 대시보드(`?page=dashboard`)의 "시뮬레이터 활동(미션) 현황"에 보여 줍니다(`tools/gas/README-활동기록.md`).
   미션을 이 형식으로 보내는 시뮬레이터는 `units.json`에 `"progress": true`. 예전 시뮬레이터는 하나씩 고쳐 가며 표시합니다.
 - 과학 수치·용어는 교과서와 일치시키고, 단순화한 부분은 설계서에 적습니다. 공식과 단위는 정확하게, 값은 단위와 함께 표시합니다.
 
@@ -133,7 +133,8 @@
   (Code.gs `simMode = 'url'`). 단원·문항은 프로젝트의 `unit_claude_code.gs`에 `var SEED_UNIT_cc_<ID의 -를 _로> = { unit: [...], questions: [...] }`로 적고 `setupSheets`로 시트에 넣습니다.
 - 채팅 시뮬레이터의 웹앱 단원ID는 `units.json`의 `web` 필드(예: `chat-boyle` → `boyle`, `chat-matter-prop` → `density`·`melt_boil`·`solubility`·`matter_prop`).
 - 학생 학번·반은 학교 계정 이메일(`26` + 학번 4자리 `@hanam.ms.kr`)과 `[학생명렬]`에서 읽습니다.
-- 작업은 학교 계정이 로그인된 브라우저에서. 편집기 코드는 브라우저 안 monaco 모델로 읽고 고칠 수 있습니다(`monaco.editor.getModels()`).
+- 웹앱 코드는 클라우드 세션에서 Apps Script API로 직접 고칩니다(환경의 `script.googleapis.com` 토큰, 학교 계정): 내용 `GET/PUT /v1/projects/<scriptId>/content`, 새 버전 `POST …/versions`, 배포 `PUT …/deployments/<배포ID>`(웹앱 주소의 `AKfyc…`). 고치기 전 백업, 소스는 저장소에 올리지 않음(정답 시드 포함). 토큰이 만료(401)되면 선생님께 새 토큰을 부탁합니다.
+- `[학생명렬]`은 올해 학년도 학번(2026학년도 `26`)만 씁니다(`currentYearPrefix_()`). 시트에 지난해 명렬이 있어도 무시됩니다.
 - 예전 껍데기 웹앱(`shell/`, 프로젝트 "과학 시뮬레이터 웹앱", AKfycbzNCp…)은 더 쓰지 않습니다. 학생에게는 수업용 웹앱 링크만 줍니다.
 
 ## 전자동 파이프라인 (`/시뮬레이터`)
