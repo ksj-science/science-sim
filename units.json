@@ -1020,7 +1020,7 @@
     "summary": "3D 천체 망원경을 직접 움직여 파인더로 찾고 초점을 맞추며, 필터로 태양을 안전하게 보고 달·목성·토성을 촬영해 관측 기록을 남겨요",
     "path": "sims/22-1-7-2-05/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "web": [
       "22-1-7-2-05"
