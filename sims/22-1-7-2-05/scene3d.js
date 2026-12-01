@@ -180,9 +180,9 @@ export class Scene3D {
     // 방위 글자
     this.dirLabels = new THREE.Group();
     DIRS8_SHORT.forEach((t, k) => {
-      const s = textSprite(t, k === 4 ? '#ffd56a' : '#ffffff');
+      const s = textSprite(t, k === 4 ? '#ffe07a' : '#ffffff', 'rgba(6,10,26,0.82)');
       const p = vec(k * 45, 0);
-      s.position.set(p[0] * 20, 0.9, p[2] * 20); s.scale.set(2.6, 1.3, 1);
+      s.position.set(p[0] * 20, 1.1, p[2] * 20); s.scale.set(3.3, 1.65, 1);
       this.dirLabels.add(s);
     });
     this.scene.add(this.dirLabels);

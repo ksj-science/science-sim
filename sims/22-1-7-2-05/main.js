@@ -171,9 +171,21 @@ function renderMissionCard() {
     $('#openRec').addEventListener('click', () => { if (isLocked()) return; openRecord(); sound.soft(); });
   }
 }
+function setFold(folded) {
+  $('#mcard').classList.toggle('folded', folded);
+  $('#btnFold').setAttribute('aria-expanded', String(!folded));
+}
+// 세로·좁은 화면에서는 미션 카드를 처음부터 한 줄로 접어 3D 망원경을 가리지 않게
+const narrowMQ = window.matchMedia('(orientation: portrait), (max-width: 900px)');
+setFold(narrowMQ.matches);
+narrowMQ.addEventListener?.('change', e => setFold(e.matches));
+$('.mhead').addEventListener('click', e => {
+  if (e.target.closest('#btnFold') || isLocked() || !$('#mcard').classList.contains('folded')) return;
+  setFold(false); sound.soft();
+});
 $('#btnFold').addEventListener('click', () => {
-  const c = $('#mcard'); c.classList.toggle('folded');
-  $('#btnFold').setAttribute('aria-expanded', String(!c.classList.contains('folded'))); sound.soft();
+  const c = $('#mcard'); setFold(!c.classList.contains('folded'));
+  sound.soft();
 });
 
 function updateHeader() {
@@ -563,7 +575,9 @@ function drawView() {
   let info = { msgs: [] };
   if (S.blocked && R.viewTab !== 'sky') { vctx.fillStyle = '#6b6f78'; vctx.fillRect(0, 0, W, H); }
   else info = renderView(vctx, W, H, o, imgs, layer);
-  msgs.innerHTML = (info.msgs || []).map(m => `<span>${m}</span>`).join('');
+  const mlist = [...(info.msgs || [])];
+  if (S.mission === 'parts' && R.viewTab === 'sky') mlist.push('미션 ②부터 여기서 천체를 찾아봐요');
+  msgs.innerHTML = mlist.map(m => `<span>${m}</span>`).join('');
   // 정보·설명줄
   const tab = R.viewTab;
   const vinfo = $('#vinfo');
