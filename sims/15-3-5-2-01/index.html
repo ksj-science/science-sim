@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>멘델의 유전 원리 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌱</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+  <script src="../../lib/vendor/chartjs-4.4.6/chart.umd.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>멘델의 유전 원리</h1>
+          <p>15-3-5-2-01 · Ⅴ. 생식과 유전 · 2. 유전</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="dom" aria-selected="true">① 우열의 원리</button>
+        <button class="tab" role="tab" data-tab="seg" aria-selected="false">② 분리의 법칙</button>
+        <button class="tab" role="tab" data-tab="punnett" aria-selected="false">③ 퍼넷 사각형</button>
+        <button class="tab" role="tab" data-tab="indep" aria-selected="false">④ 독립의 법칙</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/15</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="애니메이션 일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭만 다시 하기 (미션 기록은 그대로)" aria-label="지금 탭 다시 하기">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/15 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③④)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>교배 결과·바둑알 기록·사각형·입력한 값이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+    <div id="clearPop" class="mpop rpop" role="dialog" aria-label="바둑알 기록 지우기" hidden>
+      <div class="mp-h"><b>바둑알 기록 지우기</b></div>
+      <p class="pop-p">20회 기록표와 누적 결과·그래프를 지우고 다시 해요. 미션 기록은 그대로예요.</p>
+      <button class="btn rs-opt danger" id="clrYes">🗑 기록 지우기</button>
+      <button class="btn rs-cancel" id="clrNo">취소</button>
+    </div>
+
+    <ol id="steps" aria-label="실험 순서"></ol>
+
+    <!-- ① 우열의 원리 -->
+    <main class="pane" data-pane="dom" id="paneDom">
+      <section class="stage card">
+        <div class="svgbox"><svg id="domSvg" viewBox="0 0 860 470" preserveAspectRatio="xMidYMid meet" aria-label="순종의 둥근 완두와 주름진 완두 그루, 꽃 확대 그림, 붓. 붓을 한 그루 꽃에서 다른 그루 꽃으로 끌면 타가 수분이 돼요."></svg></div>
+        <div id="domBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn" id="dSelfR">🌼 둥근 자가 수분</button>
+          <button class="btn" id="dSelfW">🌼 주름진 자가 수분</button>
+          <button class="btn" id="dMoreGen" disabled>⏩ 3세대 더</button>
+          <span class="sep"></span>
+          <button class="btn primary" id="dCross">🖌 타가 수분</button>
+          <button class="btn" id="dSwap" title="어느 그루가 꽃가루를 주는지 바꿔요">⇄ 암·수 바꾸기</button>
+          <button class="btn chk" id="dGenes" aria-pressed="false">🧬 유전자 보기</button>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="domPredCard">
+          <div class="card-h"><b><i class="sn">2</i>결과 예측하기</b><small>잡종 1대 완두는 어떤 모양일까?</small></div>
+          <div class="chips g2" id="domPred">
+            <button class="btn chip" data-v="allRound">모두 둥근 완두</button>
+            <button class="btn chip" data-v="allWrinkled">모두 주름진 완두</button>
+            <button class="btn chip" data-v="half">둥근 것과 주름진 것이 반반</button>
+            <button class="btn chip" data-v="middle">둥글지도 주름지지도 않은 중간 모양</button>
+          </div>
+        </div>
+        <div class="card pcard" id="domResCard">
+          <div class="card-h"><b>잡종 1대 결과</b><small id="domResSub">타가 수분을 하면 나타나요</small></div>
+          <ul class="res" id="domRes"><li class="muted">어버이 꽃에 붓으로 꽃가루를 옮겨 보세요.</li></ul>
+        </div>
+        <div class="card pcard grow" id="traitCard">
+          <div class="card-h"><b><i class="sn">4</i>7가지 형질 교배하기</b><small>카드를 눌러 순종끼리 교배</small></div>
+          <div class="traits" id="traits"></div>
+          <p class="note" id="traitNote" hidden>💡 <b>오해와 진실</b> 우성 = 순종끼리 교배했을 때 잡종 1대에 나타나는 형질이에요. 우수하다는 뜻이 아니에요.</p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ② 분리의 법칙 -->
+    <main class="pane" data-pane="seg" id="paneSeg" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="segSvg" viewBox="0 0 860 300" preserveAspectRatio="xMidYMid meet" aria-label="암술 주머니와 수술 주머니. 주머니를 누르거나 위로 끌면 바둑알을 하나씩 꺼내요."></svg></div>
+        <div class="sbar">
+          <button class="btn primary" id="sDraw">✋ 바둑알 꺼내기 <small class="kbd">스페이스</small></button>
+          <span class="pill" id="sCount">기록 0/20</span>
+          <span class="sep"></span>
+          <button class="btn" id="s10" disabled title="20회를 끝내면 열려요">+10회</button>
+          <button class="btn" id="s100" disabled title="20회를 끝내면 열려요">+100회</button>
+          <button class="btn" id="s1000" disabled title="모두 200회를 넘기면 열려요">+1000회</button>
+          <button class="btn ghost" id="sClear">🗑 기록 지우기</button>
+        </div>
+        <div class="rec20" id="rec20"></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="boardCard">
+          <div class="card-h"><b>누적 결과</b><small id="bN">0회</small></div>
+          <div class="bars" id="bars"></div>
+          <div class="ratios"><span>둥근 : 주름진 = <b id="bRatio">— : 1</b></span><span>RR : Rr : rr = <b id="bGeno">0 : 0 : 0</b></span></div>
+        </div>
+        <div class="card gcard" id="chartCard">
+          <div class="card-h"><b>꺼낸 횟수에 따른 둥근 : 주름진 비</b></div>
+          <div class="cv"><canvas id="segChart" aria-label="꺼낸 횟수에 따른 둥근 완두 수를 주름진 완두 수로 나눈 값의 그래프"></canvas></div>
+        </div>
+        <div class="card pcard" id="quizCard">
+          <div class="card-h"><b><i class="sn">3</i>모의 실험의 뜻</b><small id="qLock">20회를 끝내면 열려요</small></div>
+          <p class="qq">주머니에서 바둑알 하나를 꺼내는 것은?</p>
+          <div class="chips g1" id="qDraw">
+            <button class="btn chip" data-v="separate">생식세포가 만들어질 때 대립유전자가 나뉘어 하나만 들어가는 것</button>
+            <button class="btn chip" data-v="remove">우성 유전자가 열성 유전자를 없애는 것</button>
+            <button class="btn chip" data-v="mitosis">수정란이 체세포 분열을 하는 것</button>
+          </div>
+          <p class="qq">두 주머니에서 꺼낸 알을 하나로 모으는 것은?</p>
+          <div class="chips g3" id="qJoin">
+            <button class="btn chip" data-v="fert">수정</button>
+            <button class="btn chip" data-v="self">자가 수분</button>
+            <button class="btn chip" data-v="meiosis">생식세포 분열</button>
+          </div>
+          <p class="qfb" id="qFb" aria-live="polite"></p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ③ 퍼넷 사각형 -->
+    <main class="pane" data-pane="punnett" id="panePun" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="punSvg" viewBox="0 0 860 450" preserveAspectRatio="xMidYMid meet" aria-label="마름모 모양의 퍼넷 사각형. 위 왼쪽 변은 암 생식세포, 위 오른쪽 변은 수 생식세포 자리예요."></svg></div>
+        <div id="punBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="tray" id="punTray" aria-label="생식세포 조각"></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard">
+          <div class="card-h"><b>어떤 유전을 볼까?</b></div>
+          <div class="seg wide" role="group" aria-label="예 고르기">
+            <button class="btn" id="pPea" aria-pressed="true">🟡 완두 씨 색깔</button>
+            <button class="btn" id="pFly" aria-pressed="false">🪰 초파리 날개</button>
+          </div>
+          <p class="small" id="pIntro"></p>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn">1</i>생식세포 넣기</b><small id="pGamSt">빈 원 4개</small></div>
+          <p class="small" id="pGamHelp">잡종 1대가 만드는 생식세포 유전자를 조각으로 골라 빈 원에 넣어요.</p>
+          <div class="row"><button class="btn primary" id="pGamCheck">✔ 생식세포 확인</button><span class="fb" id="pGamFb" aria-live="polite"></span></div>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn">2</i>잡종 2대 색칠하기</b><small id="pPaintSt">칸 4개</small></div>
+          <div class="seg wide" role="group" aria-label="붓 고르기" id="pBrushes">
+            <button class="btn" id="pB0" aria-pressed="true"></button>
+            <button class="btn" id="pB1" aria-pressed="false"></button>
+          </div>
+          <div class="row"><button class="btn primary" id="pPaintCheck" disabled>✔ 색칠 확인</button><span class="fb" id="pPaintFb" aria-live="polite"></span></div>
+        </div>
+        <div class="card pcard grow" id="pSumCard">
+          <div class="card-h"><b>잡종 2대 정리</b></div>
+          <div id="pSum" class="sum"><p class="muted">사각형을 다 채우면 유전자형 비와 표현형 비가 나타나요.</p></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ④ 독립의 법칙 -->
+    <main class="pane" data-pane="indep" id="paneInd" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="indSvg" viewBox="0 0 860 520" preserveAspectRatio="xMidYMid meet" aria-label="잡종 1대 RrYy와 4×4 마름모 퍼넷 사각형"></svg></div>
+        <div id="indBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="tray" id="indTray" aria-label="생식세포 조각"></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn">1</i>잡종 1대의 생식세포</b><small id="iGamSt"></small></div>
+          <div class="row wrap">
+            <button class="btn primary" id="iMake">🧬 생식세포 만들기</button>
+            <button class="btn" id="iGamCheck" disabled title="양쪽 변의 생식세포 확인">✔ 확인</button>
+            <button class="btn" id="iFill" disabled>▦ 16칸 채우기</button>
+          </div>
+          <span class="fb" id="iGamFb" aria-live="polite"></span>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn">3</i>표현형 세기</b><small>줄을 누르면 그 칸만 밝게</small></div>
+          <div class="counts" id="iCounts"></div>
+          <div class="row"><button class="btn primary" id="iCountCheck" disabled>✔ 세기 확인</button><span class="fb" id="iCountFb" aria-live="polite"></span></div>
+        </div>
+        <div class="card pcard grow">
+          <div class="card-h"><b><i class="sn">4</i>모양·색깔 따로 세기</b></div>
+          <div class="seg wide" role="group" aria-label="따로 보기">
+            <button class="btn" id="iViewShape" aria-pressed="false">⬤ 모양만 보기</button>
+            <button class="btn" id="iViewColor" aria-pressed="false">🎨 색깔만 보기</button>
+          </div>
+          <div class="split">
+            <label>둥근 완두 : 주름진 완두 = <input type="number" inputmode="numeric" min="0" max="16" id="iS0" aria-label="둥근 완두 수" /> : <input type="number" inputmode="numeric" min="0" max="16" id="iS1" aria-label="주름진 완두 수" /></label>
+            <label>노란색 완두 : 초록색 완두 = <input type="number" inputmode="numeric" min="0" max="16" id="iS2" aria-label="노란색 완두 수" /> : <input type="number" inputmode="numeric" min="0" max="16" id="iS3" aria-label="초록색 완두 수" /></label>
+          </div>
+          <div class="row"><button class="btn primary" id="iSplitCheck" disabled>✔ 확인</button><span class="fb" id="iSplitFb" aria-live="polite"></span></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
