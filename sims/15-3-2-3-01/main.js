@@ -1,6 +1,8 @@
 // 15-3-2-3-01 기압 차이는 바람을 만들어 — 물·모래 가열과 바람 / 토리첼리 실험
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, paintRange, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { createFrontsUI } from './fronts.js';
 
 const UNIT = '15-3-2-3-01';
 SimBridge.init(UNIT);
@@ -35,7 +37,7 @@ const W = {
   record10: '', rec10: null, recDir: '', reached10: false, lastMin: 0,
   ov: { flow: false, pressure: false, particles: false }, glow: 0,
 };
-const LOG = { predict: [], correct: 0, materials: [], overlays: new Set(), tilts: new Set([0]), alts: new Set([0]) };
+const LOG = { predict: [], correct: 0, materials: [], overlays: new Set(), tilts: new Set([0]), alts: new Set([0]), smoke10: 0 };
 const T = { tilt: 0, wide: false, alt: 0, tiltShown: 0, hShown: 76 };
 
 /* ═════════════ 소리 ═════════════ */
@@ -46,11 +48,19 @@ const sfx = {
   minute() { tone({ freq: 1500, type: 'sine', dur: 0.035, vol: 0.06 }); },
   dingdong() { tone({ freq: 880, type: 'sine', dur: 0.5, vol: 0.15 }); tone({ freq: 698, type: 'sine', dur: 0.7, vol: 0.15, delay: 0.28 }); },
   ignite() { noise({ dur: 0.06, from: 5000, to: 3000, vol: 0.14 }); setTimeout(() => noise({ dur: 0.45, from: 400, to: 1600, vol: 0.08 }), 80); },
+  mission() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.35, vol: 0.13, delay: i * 0.09 })); tone({ freq: 1568, type: 'sine', dur: 0.6, vol: 0.05, delay: 0.36 }); },
   right() { [784, 988, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.12, delay: i * 0.08 })); },
   wrong() { tone({ freq: 220, freq2: 185, type: 'triangle', dur: 0.35, vol: 0.18 }); },
   sand() { noise({ dur: 0.35, from: 3000, to: 900, vol: 0.09 }); },
   water() { sound.bubble(); },
 };
+/* ③ 전선 만들기 (3D는 탭을 처음 열 때 불러옴) */
+const fronts = createFrontsUI({
+  app, sfx, mark: () => mark(), setPaused: p => setPaused(p),
+  onEvent: () => mark(),
+  onLowFps: () => { setQuality('low'); toast('3D 화면이 느려서 그래픽 품질을 낮췄어요 (✨ 단추로 다시 높일 수 있어요)', 3800); },
+});
+
 let hum = null;
 function humOn() {
   if (hum || !sound.ctx) return;
@@ -105,9 +115,15 @@ function bridgeState() {
     tiltDeg: T.tilt, tubeWidth: T.wide ? '굵은 관' : '가는 관', altitudeKm: T.alt, pressureHpa: Math.round(P),
     hgHeightCm: r1(H), hgLengthCm: r1(H / Math.cos(T.tilt * Math.PI / 180)),
     tiltsTried: [...LOG.tilts].sort((a, b) => a - b).join(','), altitudesTried: [...LOG.alts].sort((a, b) => a - b).join(','),
+    ...fronts.bridge(),
   };
 }
-function flush() { dirty = false; SimBridge.setState(bridgeState()); }
+function flush() {
+  dirty = false;
+  SimBridge.setState(bridgeState());
+  checkMissions();
+  if (!app.locked) save.saveSoon(snapshot);
+}
 setInterval(() => { if (dirty) flush(); }, 200);
 
 /* ═════════════ 캔버스 ═════════════ */
@@ -228,6 +244,7 @@ function reach10() {
   W.reached10 = true;
   W.rec10 = [r1(W.TL), r1(W.TR)];
   W.record10 = `${W.left}:${W.rec10[0].toFixed(1)},${W.right}:${W.rec10[1].toFixed(1)}`;
+  if (W.left !== W.right) LOG.lastRec = r1(W.left === '모래' ? W.rec10[0] - W.rec10[1] : W.rec10[1] - W.rec10[0]);
   const combo = `${W.left}-${W.right}`;
   if (!LOG.materials.includes(combo)) LOG.materials.push(combo);
   setPaused(true);
@@ -708,6 +725,7 @@ function finishObserve() {
   LOG.predict.push(`${W.predChoice}:${actual}`);
   const ok = W.predChoice === actual;
   if (ok) LOG.correct++;
+  if (W.reached10) LOG.smoke10++;
   W.revealed = true; W.recDir = actual; renderRecord();
   const e = $('#recDir'); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash');
   if (ok) { showBubble(`예상이 맞았어요! 지표 부근 연기: ${dirText(actual)}`, 'ok', 5000); sfx.right(); }
@@ -763,22 +781,27 @@ function setPaused(p) {
   $('#playIco').textContent = p ? '▶' : '⏸'; $('#playLbl').textContent = p ? '재생' : '일시정지';
   humSync(); mark();
 }
-function setTab(t) {
+function setTab(t, quiet = false) {
   if (t === app.tab) return;
   app.tab = t; dragging = false;
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
   document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
   $('#predict').hidden = true;
-  humSync(); sound.ding(); requestAnimationFrame(resize); mark();
+  if (t === 'fronts') fronts.activate(); else fronts.deactivate();
+  humSync(); if (!quiet) sound.ding(); requestAnimationFrame(resize); mark();
 }
 $('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); }));
 $('#btnQuality').addEventListener('click', guard(() => {
-  app.quality = app.quality === 'high' ? 'low' : 'high';
-  $('#qualityLbl').textContent = app.quality === 'high' ? '품질 높음' : '품질 낮음';
-  $('#btnQuality').setAttribute('aria-pressed', app.quality === 'low');
-  if (app.quality === 'low' && smoke.length > 110) smoke.splice(0, smoke.length - 110);
-  resize(); sound.click();
+  setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click();
 }));
+function setQuality(q) {
+  app.quality = q;
+  $('#qualityLbl').textContent = q === 'high' ? '품질 높음' : '품질 낮음';
+  $('#btnQuality').title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
+  $('#btnQuality').setAttribute('aria-pressed', q === 'low');
+  if (q === 'low' && smoke.length > 110) smoke.splice(0, smoke.length - 110);
+  fronts.setQuality(q); resize(); mark();
+}
 const btnMute = $('#btnMute');
 const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', sound.muted); };
 btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
@@ -786,6 +809,8 @@ showMute();
 $('#btnReset').addEventListener('click', guard(() => {
   if (app.tab === 'wind') {
     resetRun(); W.incenseX = 0.5; W.fast = false; $('#btnFast').setAttribute('aria-pressed', 'false');
+  } else if (app.tab === 'fronts') {
+    fronts.reset();
   } else {
     T.tilt = 0; T.alt = 0; T.wide = false; elTilt.value = 0; elAlt.value = 0; [elTilt, elAlt].forEach(paintRange);
     $('#thin').setAttribute('aria-pressed', 'true'); $('#thick').setAttribute('aria-pressed', 'false'); renderTorrHTML();
@@ -825,9 +850,11 @@ function applyLock(on) {
   if (on === app.locked) return;
   app.locked = on;
   if (on) {
-    app.wasPaused = app.paused; setPaused(true); dragging = false; $('#predict').hidden = true;
-    [elTilt, elAlt].forEach(e => { e.disabled = true; });
-  } else { [elTilt, elAlt].forEach(e => { e.disabled = false; }); setPaused(app.wasPaused); }
+    flush(); save.saveNow(snapshot); save.paused = true;   // 잠근 뒤에는 저장 내용을 바꾸지 않음
+    app.wasPaused = app.paused; setPaused(true); dragging = false; $('#predict').hidden = true; closeMissions();
+    [elTilt, elAlt, $('#fProg'), $('#fVillage')].forEach(e => { e.disabled = true; });
+    fronts.setLocked(true);
+  } else { [elTilt, elAlt, $('#fProg'), $('#fVillage')].forEach(e => { e.disabled = false; }); fronts.setLocked(false); save.paused = false; setPaused(app.wasPaused); }
   flush();
 }
 SimBridge.onLock = () => applyLock(true);
@@ -849,6 +876,8 @@ function frame(now) {
     }
     W.glow += ((W.lamp ? 1 : 0) - W.glow) * (1 - Math.exp(-dt * 5));
     drawScene(now); drawTGraph(); drawMini(); renderWindHTML();
+  } else if (app.tab === 'fronts') {
+    fronts.frame(dt, run);
   } else {
     if (size.torr.w < 20) resize();
     const k = 1 - Math.exp(-dt * 8);
@@ -859,11 +888,127 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
+const MISSIONS = [
+  { id: 'heat', label: '가열', tab: 'wind', text: '물과 모래를 10분 동안 가열해 온도 기록하기', ok: () => LOG.materials.some(c => c === '물-모래' || c === '모래-물') },
+  { id: 'smoke', label: '연기', tab: 'wind', text: '10분 가열 뒤 바람 방향을 예상하고 향 연기 관찰하기', ok: () => LOG.smoke10 > 0 },
+  { id: 'same', label: '변인', tab: 'wind', text: '두 접시에 같은 재료를 담고 10분 가열해 보기', ok: () => LOG.materials.some(c => c === '물-물' || c === '모래-모래') },
+  { id: 'tilt', label: '기울기', tab: 'torricelli', text: '유리관을 30° 이상 기울여 보기', ok: () => [...LOG.tilts].some(v => v >= 30) },
+  { id: 'alt', label: '높이', tab: 'torricelli', text: '높이를 3 km 이상으로 올려 보기', ok: () => [...LOG.alts].some(v => v >= 3) },
+  { id: 'cold', label: '한랭', tab: 'fronts', text: '한랭 전선을 끝까지(100 %) 만들어 보기', ok: () => fronts.F.done.has('cold') },
+  { id: 'warm', label: '온난', tab: 'fronts', text: '온난 전선을 끝까지(100 %) 만들어 보기', ok: () => fronts.F.done.has('warm') },
+  { id: 'cloud', label: '구름', tab: 'fronts', text: '두 전선의 구름에 알맞은 이름표 붙이기', ok: () => !!(fronts.F.correct.cold && fronts.F.correct.warm) },
+];
+const TABNUM = { wind: '①', torricelli: '②', fronts: '③' };
+const MDONE = new Set();
+let missionKey = '';
+function checkMissions(quiet = false) {
+  const fresh = [];
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const n = MDONE.size, key = [...MDONE].sort().join(',') + '|' + progressExtraKey();
+  if (key !== missionKey) {
+    missionKey = key;
+    const steps = {}, labels = {};
+    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+    SimBridge.progress(steps, labels, progressExtra());
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const m = fresh[fresh.length - 1];
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! (${n}/${MISSIONS.length})`, 4200); sfx.mission(); setTimeout(() => sfx.right(), 450); }
+    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3600); sfx.mission(); }
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function progressExtra() {
+  const rec = LOG.lastRec;
+  const fb = fronts.bridge();
+  return { tempDiffC: rec != null ? rec : '', smokeDir: W.recDir || '', cloudLabels: fb.cloudLabels };
+}
+const progressExtraKey = () => JSON.stringify(progressExtra());
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length;
+  $('#mCount').textContent = `${n}/${N}`; $('#mpSum').textContent = n === N ? '모두 완료!' : `${n}/${N} 완료`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = MISSIONS.map(m => {
+    const d = MDONE.has(m.id), nx = next && next.id === m.id;
+    return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mt">${TABNUM[m.tab]}</span><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+  }).join('');
+}
+function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b || app.locked) return;
+  closeMissions(); setTab(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeMissions(); });
+
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-2-3-01, version 1) ═════════════ */
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    tab: app.tab, quality: app.quality, missions: [...MDONE],
+    wind: { left: W.left, right: W.right, rec10: W.rec10, record10: W.record10, recDir: W.recDir },
+    log: { predict: LOG.predict, correct: LOG.correct, materials: LOG.materials, overlays: [...LOG.overlays], tilts: [...LOG.tilts], alts: [...LOG.alts], smoke10: LOG.smoke10, lastRec: LOG.lastRec ?? null },
+    torr: { tilt: T.tilt, alt: T.alt, wide: T.wide },
+    fronts: fronts.snapshot(),
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    if (d.wind) {
+      if (['물', '모래'].includes(d.wind.left)) W.left = d.wind.left;
+      if (['물', '모래'].includes(d.wind.right)) W.right = d.wind.right;
+      W.rec10 = Array.isArray(d.wind.rec10) ? d.wind.rec10 : null; W.record10 = d.wind.record10 || ''; W.recDir = d.wind.recDir || '';
+    }
+    if (d.log) {
+      LOG.predict = d.log.predict || []; LOG.correct = d.log.correct || 0; LOG.materials = d.log.materials || [];
+      LOG.overlays = new Set(d.log.overlays || []); LOG.tilts = new Set(d.log.tilts || [0]); LOG.alts = new Set(d.log.alts || [0]);
+      LOG.smoke10 = d.log.smoke10 || 0; LOG.lastRec = d.log.lastRec ?? null;
+    }
+    if (d.torr) {
+      T.tilt = clamp(+d.torr.tilt || 0, 0, 45); T.alt = clamp(+d.torr.alt || 0, 0, 10); T.wide = !!d.torr.wide;
+      elTilt.value = T.tilt; elAlt.value = T.alt; T.tiltShown = T.tilt; T.hShown = hgHeight(pressureAt(T.alt));
+      $('#thin').setAttribute('aria-pressed', !T.wide); $('#thick').setAttribute('aria-pressed', T.wide);
+    }
+    fronts.restore(d.fronts);
+    (d.missions || []).forEach(id => MDONE.add(id));
+    if (d.quality === 'low') setQuality('low');
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+// [처음부터]: 3초 안에 한 번 더 눌러야 지움(실수 방지)
+let restartArm = 0;
+$('#btnRestart').addEventListener('click', guard(() => {
+  const b = $('#btnRestart');
+  if (Date.now() - restartArm > 3000) {
+    restartArm = Date.now(); b.classList.add('armed'); b.textContent = '한 번 더!';
+    toast('한 번 더 누르면 저장된 기록·미션이 모두 지워지고 처음부터 시작해요', 3000); sound.softLow();
+    setTimeout(() => { if (Date.now() - restartArm >= 2900) { b.classList.remove('armed'); b.textContent = '처음부터'; } }, 3050);
+    return;
+  }
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+}));
+
 /* ═════════════ 시작 ═════════════ */
+const restored = restoreSaved();
 [elTilt, elAlt].forEach(paintRange);
-syncMatButtons(); renderRecord(); renderTorrHTML();
-resize(); flush();
+syncMatButtons(); renderRecord(); renderTorrHTML(); fronts.init();
+if (restored && ['wind', 'torricelli', 'fronts'].includes(restored.tab) && restored.tab !== 'wind') setTab(restored.tab, true);
+resize(); checkMissions(true); flush();
+renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
+}
 requestAnimationFrame(frame);
 
 // 콘솔 검산용 (정답 아님: 모형 함수와 현재 상태만)
-window.__sim = { W, T, app, LOG, stepTemp, pressureAt, hgHeight, flowS, smokeDir, bridgeState };
+window.__sim = { W, T, app, LOG, stepTemp, pressureAt, hgHeight, flowS, smokeDir, bridgeState, fronts: fronts.F, missions: MDONE };

@@ -8,6 +8,12 @@
   <link rel="stylesheet" href="../../lib/sim.css" />
   <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
   <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  { "imports": {
+    "three": "../../lib/vendor/three-0.170.0/build/three.module.js",
+    "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/"
+  } }
+  </script>
 </head>
 <body>
   <div id="app">
@@ -21,15 +27,23 @@
       </div>
       <nav id="tabs" role="tablist" aria-label="활동 고르기">
         <button class="tab" role="tab" data-tab="wind" aria-selected="true">① 바람 만들기</button>
-        <button class="tab" role="tab" data-tab="torricelli" aria-selected="false">② 토리첼리 실험</button>
+        <button class="tab" role="tab" data-tab="torricelli" aria-selected="false">② 토리첼리</button>
+        <button class="tab" role="tab" data-tab="fronts" aria-selected="false">③ 전선 만들기</button>
       </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/8</b><i class="mbar"><i id="mBar"></i></i></button>
       <div id="actions">
-        <button class="btn" id="btnPlay" title="일시정지/재생 (스페이스바)"><span id="playIco">⏸</span><span class="lbl" id="playLbl">일시정지</span></button>
-        <button class="btn" id="btnQuality" title="그래픽 품질 (높음/낮음)" aria-pressed="false">✨<span class="lbl" id="qualityLbl">품질 높음</span></button>
+        <button class="btn icon" id="btnPlay" title="일시정지/재생 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span><span class="lbl" id="playLbl">일시정지</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨<span class="lbl" id="qualityLbl">품질 높음</span></button>
         <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
-        <button class="btn" id="btnReset" title="지금 탭의 장면을 처음 상태로">↺<span class="lbl">초기화</span></button>
+        <button class="btn icon" id="btnReset" title="지금 탭의 장면을 처음 상태로 (기록은 그대로)" aria-label="초기화">↺<span class="lbl">초기화</span></button>
+        <button class="btn restart" id="btnRestart" title="저장된 기록을 모두 지우고 처음부터 다시">처음부터</button>
       </div>
     </header>
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/8 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">항목을 누르면 그 탭으로 가요.</p>
+    </div>
 
     <!-- ① 바람 만들기 -->
     <main id="paneWind" class="pane" data-pane="wind">
@@ -152,6 +166,96 @@
         <div class="info">
           <p><b>1기압</b> = 수은 기둥 약 76 cm = 1013 hPa</p>
           <p><b>1 hPa</b> = 1 m²의 면적에 100 N의 힘이 작용할 때의 압력</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ③ 전선 만들기 (3D) -->
+    <main id="paneFront" class="pane" data-pane="fronts" hidden>
+      <section id="fLeft">
+        <div id="stage3d" class="card">
+          <div id="fHost" aria-label="한랭 전선·온난 전선 3D 장면. 끌어서 돌리고, 휠이나 두 손가락으로 확대해요. 노란 고리의 마을은 끌어서 옮겨요."></div>
+          <div id="fLoad" class="fload" hidden>3D 장면을 준비하고 있어요…</div>
+          <div id="fOverlay" aria-hidden="true">
+            <span class="flab cold" data-k="cold"></span>
+            <span class="flab warm" data-k="warm"></span>
+            <span class="flab surf" data-k="surface"></span>
+            <span class="flab front" data-k="front"></span>
+            <span class="flab arrow" data-k="arrow"></span>
+            <span class="flab slope" data-k="slope"></span>
+            <span class="flab cloud" data-k="cloud"></span>
+            <div class="vcard" data-k="village">
+              <b class="vt"><span id="vIcon">☀️</span> 관측 마을</b>
+              <span class="vr">공기 <b id="vAir">따뜻한 기단</b></span>
+              <span class="vr">하늘 <b id="vSky">맑음</b></span>
+            </div>
+          </div>
+          <div id="dropZone" class="dropzone" hidden></div>
+          <div class="camBtns">
+            <button class="btn" id="camOblique" title="비스듬히 위에서 보기">🧭 비스듬히 보기</button>
+            <button class="btn" id="camFront" title="앞에서 보기">👁 앞에서 보기</button>
+            <button class="btn" id="btnCut" aria-pressed="false" title="앞쪽 절반을 잘라 단면 보기">✂ 단면 자르기</button>
+          </div>
+          <div id="fBubble" class="bubble" aria-live="polite" hidden></div>
+          <div id="tagTray" class="tagtray" hidden>
+            <span>구름 이름표를 구름에 끌어다 붙여요 (눌러도 돼요)</span>
+            <button class="btn tag" data-tag="적운형">🏷 적운형 구름</button>
+            <button class="btn tag" data-tag="층운형">🏷 층운형 구름</button>
+          </div>
+          <p class="fnote">높이는 실제보다 크게 늘려 그렸어요 · 끌어서 돌리기, 휠·두 손가락으로 확대</p>
+        </div>
+        <div id="fCtrl" class="card ctrlbar">
+          <div class="crow">
+            <span class="gl">전선 종류</span>
+            <div class="seg" role="group" aria-label="전선 종류">
+              <button class="btn" id="fTypeCold" aria-pressed="true">❄ 한랭 전선</button>
+              <button class="btn" id="fTypeWarm" aria-pressed="false">☀ 온난 전선</button>
+            </div>
+            <span class="sep"></span>
+            <button class="btn primary push" id="btnPush" aria-pressed="false">▶ 기단 밀기</button>
+            <label class="gl" for="fProg">진행</label>
+            <input type="range" id="fProg" min="0" max="100" step="1" value="0" aria-label="전선 진행 정도(%)" />
+            <output id="fProgOut" class="pout">0 %</output>
+          </div>
+          <div class="crow">
+            <label class="gl" for="fVillage">🏘 관측 마을 옮기기</label>
+            <input type="range" id="fVillage" min="-27" max="27" step="0.5" value="22" aria-label="관측 마을 위치 (왼쪽 ↔ 오른쪽)" />
+            <span class="hint">3D 장면에서 노란 고리의 마을을 직접 끌어도 돼요.</span>
+          </div>
+        </div>
+      </section>
+
+      <section id="fRight">
+        <div class="card fguide">
+          <div class="card-h"><b>지금 만드는 전선</b><b id="fNowName" class="fname cold">한랭 전선</b></div>
+          <p id="fNow" class="fnow">찬 기단이 따뜻한 기단 쪽으로 움직여요</p>
+          <ul class="look">
+            <li>전선면은 급한가요, 완만한가요? <small>(단면 자르기)</small></li>
+            <li>노란 화살표(따뜻한 공기)는 빠르게, 느리게 올라가나요?</li>
+            <li>구름은 위로 솟나요, 옆으로 넓게 퍼지나요?</li>
+            <li>비는 좁은 곳에, 넓은 곳에 내리나요? <small>(마을 옮기기)</small></li>
+          </ul>
+          <div class="legend">
+            <span><i class="sw c"></i>찬 기단</span><span><i class="sw w"></i>따뜻한 기단</span>
+            <span><i class="sw y"></i>따뜻한 공기 흐름</span><span><i class="tri"></i>한랭 전선 기호</span><span><i class="semi"></i>온난 전선 기호</span>
+          </div>
+        </div>
+        <div class="card fsteps">
+          <div class="card-h"><b>활동 순서</b><small id="fStepsName">한랭 전선</small></div>
+          <ol id="fSteps"></ol>
+        </div>
+        <div class="card rec fcmp">
+          <b class="tbl-title">두 전선 비교하기</b> <small class="muted">전선을 끝까지 만들면 칸이 채워져요</small>
+          <table class="data small" id="cmpTable">
+            <thead><tr><th>구분</th><th>한랭 전선</th><th>온난 전선</th></tr></thead>
+            <tbody>
+              <tr><td>움직이는 기단</td><td id="cmp-cold-mass" class="empty">?</td><td id="cmp-warm-mass" class="empty">?</td></tr>
+              <tr><td>전선면 경사</td><td id="cmp-cold-slope" class="empty">?</td><td id="cmp-warm-slope" class="empty">?</td></tr>
+              <tr><td>따뜻한 공기 상승</td><td id="cmp-cold-rise" class="empty">?</td><td id="cmp-warm-rise" class="empty">?</td></tr>
+              <tr><td>구름 <small>(이름표)</small></td><td id="cmp-cold-cloud" class="empty">?</td><td id="cmp-warm-cloud" class="empty">?</td></tr>
+              <tr><td>비</td><td id="cmp-cold-rain" class="empty">?</td><td id="cmp-warm-rain" class="empty">?</td></tr>
+            </tbody>
+          </table>
         </div>
       </section>
     </main>
