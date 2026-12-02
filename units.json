@@ -1022,7 +1022,7 @@
     "source": "code",
     "progress": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-02",
     "web": [
       "22-1-7-2-05"
     ]
