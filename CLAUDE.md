@@ -126,8 +126,10 @@
 ## 수업용 웹앱 (학생 링크·문항·자동 채점·결과 대시보드)
 - 채팅 시뮬레이터 57단원이 이미 들어 있는 학교 계정 Apps Script 웹앱 하나로 클로드 코드 시뮬레이터도 운영합니다.
   - 프로젝트: 학교 계정 Apps Script "제목 없는 프로젝트"(2026-11-16, 시트 "비열 시뮬레이터 활동지 (하남중)"에 연결) — https://script.google.com/home/projects/14u6o9s9exj6Qn531kyeeDXYevoZ34mSBx-zlIqnpakt5iN13rv2HbVt0/edit
-  - 웹앱 주소: https://script.google.com/a/macros/hanam.ms.kr/s/AKfycbypy64khK7NrllDVllT6Sj2157o-qYtdqnNhdVYaBNTj2wwm0Hq9oqDa_5MxvEQJX7I/exec
+  - 웹앱 주소: https://script.google.com/a/macros/hanam.ms.kr/s/AKfycbz0chixZ71f82DihChG7MHw_OFQmpJ29Ylp7UC2ai5u9aodaRQzNMdcRuOhiNbPWvT_/exec
     — 학생 `?unit=<단원ID>`, 교사 시연 `?unit=<단원ID>&demo=1`(기록 안 남음), 결과 대시보드 `?page=dashboard`
+    — 2026-12-02부터 이 주소(배포 `AKfycbz0chix…`). 예전 주소 `AKfycbypy64k…`는 배포가 보관되어 열리지 않음(예전 클래스룸 링크·QR은 새 주소로 다시 게시).
+    **배포는 늘 이 배포를 '수정'해서 새 버전으로 바꿉니다. '새 배포'를 만들거나 이 배포를 보관하지 않습니다(보관하면 되살릴 수 없고 학생 링크가 모두 바뀜).**
   - 시트 탭: `[단원설정]`(단원ID·단원명·학년·시뮬레이터파일·피드백·최대제출횟수·공개·비고·화면배치), `[문항]`(단원ID·번호·유형·문항·보기·정답·허용오차·단위·해설·성취기준·배점), `[응답로그]`, `[학생명렬]`
 - 클로드 코드 단원은 `[단원설정]` 시뮬레이터파일 칸에 `https://ksj-science.github.io/science-sim/sims/<ID>/` 주소를 넣으면 웹앱이 그 주소를 창 안에 띄웁니다
   (Code.gs `simMode = 'url'`). 단원·문항은 프로젝트의 `unit_claude_code.gs`에 `var SEED_UNIT_cc_<ID의 -를 _로> = { unit: [...], questions: [...] }`로 적고 `setupSheets`로 시트에 넣습니다.
