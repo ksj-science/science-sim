@@ -2,6 +2,7 @@
 import { sound } from '../../lib/sound.js';
 import { toast } from '../../lib/utils.js';
 import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 import { createDom } from './dom.js';
 import { createSeg } from './seg.js';
 import { createPunnett } from './punnett.js';
@@ -58,6 +59,7 @@ const sfx = {
   brush() { noise({ dur: 0.14, from: 900, to: 2600, vol: 0.08 }); tone({ freq: 600, freq2: 900, type: 'sine', dur: 0.08, vol: 0.05 }); },
   pass() { [784, 988, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.12, delay: i * 0.08 })); },
   mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
   fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
   whoosh() { sound.whoosh(); tone({ freq: 700, freq2: 1100, type: 'sine', dur: 0.08, vol: 0.04 }); },
 };
@@ -109,6 +111,36 @@ const MISSIONS = [
   { id: 'count', label: '표현형세기', tab: 'indep', step: '표현형 세기', text: '네 가지 표현형의 칸 수 세기', ok: () => ind.S.countOk },
   { id: 'split', label: '따로세기', tab: 'indep', step: '모양·색깔 따로 세기', text: '모양만, 색깔만 따로 세어 비 구하기', ok: () => ind.S.splitOk },
 ];
+/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js) */
+const openSlot = sel => () => [...document.querySelectorAll(`${sel} [data-slot]`)].find(e => !e.classList.contains('full'));
+const HINTS = {
+  selfPure: { target: '#dSelfR', text: '아래 <b>🌼 둥근 자가 수분</b> 단추를 눌러 어버이가 순종인지 확인해요.' },
+  predict: { target: '#domPred', action: 'look', text: '오른쪽 보기 중에서 잡종 1대 완두의 모양을 <b>예측</b>해 하나 골라요.' },
+  cross: { target: '#domSvg .brush', action: 'drag', to: '#domSvg [data-flower="RR"]', text: '붓을 끌어 한 그루의 꽃에 대어 꽃가루를 묻히고, <b>다른 그루의 암술</b>로 옮겨요. (아래 [타가 수분] 단추로도 돼요)' },
+  traits: () => ({ target: [...document.querySelectorAll('#traits .trait')].find(b => b.dataset.id !== 'seedShape' && !b.classList.contains('open')), text: `씨 모양 말고 다른 형질 카드를 눌러 교배해요. (${dom.S.traitsOpened.filter(t => t !== 'seedShape').length}/3)` }),
+  draw1: { target: '#sDraw', text: '<b>꺼내기</b>를 눌러 두 주머니에서 바둑알을 하나씩 꺼내요.' },
+  rec20: () => ({ target: '#sDraw', text: `<b>꺼내기</b>를 계속 눌러 기록표 20칸을 채워요. (지금 ${seg.S.table20.length}/20)` }),
+  meaning: () => ({ target: seg.S.meaning && seg.S.meaning.draw ? '#qJoin' : '#qDraw', action: 'look', text: '바둑알을 <b>꺼내는</b> 행동과 <b>모으는</b> 행동이 무엇을 뜻하는지 골라요.' }),
+  many: { target: '#s100', text: '<b>+100회</b>를 눌러 모두 200회 넘게 꺼내 보고 비율이 어디로 가까워지는지 봐요.' },
+  gametes: () => pun.S.pea.slots && pun.S.pea.slots.every(Boolean)
+    ? { target: '#pGamCheck', text: '다 넣었으면 <b>확인</b>을 눌러요.' }
+    : { target: '#punTray .piece', action: 'drag', to: openSlot('#punSvg'), text: '아래 생식세포 조각을 끌어 사각형 바깥의 <b>빈 원</b>에 넣어요.' },
+  paint: { target: '#punSvg [data-cell]', text: '붓 색을 고르고 잡종 2대 칸을 눌러 색칠한 뒤 <b>확인</b>을 눌러요.' },
+  fly: () => pun.S.view !== 'fly'
+    ? { target: '#pFly', text: '<b>초파리 날개</b> 단추를 눌러 같은 방법으로 해 봐요.' }
+    : pun.S.fly.gamOk
+      ? { target: '#punSvg [data-cell]', text: '칸을 눌러 색칠하고 <b>확인</b>을 눌러요.' }
+      : { target: '#punTray .piece', action: 'drag', to: openSlot('#punSvg'), text: '생식세포 조각을 끌어 <b>빈 원</b>에 넣어요.' },
+  gametes4: () => !ind.S.made
+    ? { target: '#iMake', text: '<b>생식세포 만들기</b>를 눌러 RrYy가 만드는 생식세포를 꺼내요.' }
+    : [...ind.S.slotsF, ...ind.S.slotsM].every(Boolean)
+      ? { target: '#iGamCheck', text: '다 넣었으면 <b>확인</b>을 눌러요.' }
+      : { target: '#indTray .piece', action: 'drag', to: openSlot('#indSvg'), text: '생식세포 4종류를 끌어 양쪽 변의 <b>빈 원</b>에 넣어요.' },
+  fill16: { target: '#iFill', text: '<b>16칸 채우기</b>를 눌러 잡종 2대를 모두 만들어요.' },
+  count: { target: '#iCounts input', action: 'type', text: '표현형마다 칸 수를 세어 적고 <b>확인</b>을 눌러요. (왼쪽 단추를 누르면 그 칸만 빛나요)' },
+  split: () => ({ target: ind.S.viewMode === 'none' ? '#iViewShape' : '#iSplitCheck', text: '<b>모양만 보기</b>·<b>색깔만 보기</b>로 두 무리 칸 수를 세어 비를 적고 확인해요.' }),
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
 const MIDS = new Set(MISSIONS.map(m => m.id));
 const TABNUM = { dom: '①', seg: '②', punnett: '③', indep: '④' };
 const MDONE = new Set();
@@ -171,7 +203,9 @@ function renderMissions() {
     return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
   }).join('');
   renderSteps();
+  guide && guide.refresh();
 }
+let guide = null;
 function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
 function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
 $('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
@@ -302,6 +336,13 @@ const restored = restoreSaved();
 Object.values(MODS).forEach(m => m.init());
 if (restored && MODS[restored.tab] && restored.tab !== 'dom') setTab(restored.tab, true);
 else MODS.dom.onShow();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
+  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
+  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 checkMissions(true); flush(); renderMissions();
 if (restored) {
   const t = new Date(restored.savedAt || Date.now());
@@ -312,4 +353,4 @@ if (restored) {
 requestAnimationFrame(frame);
 
 // 콘솔 확인용 (모형 상태만)
-window.__sim = { app, dom, seg, pun, ind, missions: MDONE, bridgeState };
+window.__sim = { app, dom, seg, pun, ind, missions: MDONE, bridgeState, guide };

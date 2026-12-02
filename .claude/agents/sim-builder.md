@@ -17,6 +17,9 @@ tools: Read, Glob, Grep, Write, Edit, Bash, mcp__playwright__browser_navigate, m
    - 학생용 진행 표시: 위 띠 `미션 n/전체`(누르면 대미션별로 묶은 소미션 목록 ✓/○·다음 할 일), 미션 완료 알림·효과음 — `progress`의 steps·labels와 같은 목록.
      탭이 여럿이면 탭 = 대미션, 화면 안 '실험/활동 순서' 단계는 모두 소미션으로 미션 목록에 넣음. 대미션 완료 시 탭 옆 🏅·알림 (예: `sims/15-3-2-3-01/main.js` GROUPS·MISSIONS)
      미션마다 실제 조작으로 완료되는지 Playwright 스크립트로 한 번씩 확인(화면 결과와 판정 조건이 어긋나지 않게)
+   - 지금 할 일 한 줄·힌트: `lib/sim-guide.js`의 `SimGuide`(mount·missions·isDone·prefix·currentTab·tabButton·tabName·sound.hint·locked·onShow), 미션마다 `hint`
+     {target, at/point, action click|drag|slide|type|look, to, text} — 상태에 따라 단계가 바뀌면 함수로. 렌더할 때마다 `guide.refresh()`.
+     `?hint=0`으로 열어 미션마다(탭을 옮겨 가며) 강조 대상이 보이는지 스크립트로 확인 (예: `sims/15-3-5-2-01/main.js` `HINTS`)
    - 새로고침 이어 하기: `lib/sim-save.js`의 `SimSave`로 미션·기록표·측정값·탭·주요 조작 자동 저장/복원, 복원 알림,
      [처음부터]는 고르는 작은 창 — [실험만 처음으로](미션 기록 유지) / [미션 기록까지 모두 지우기](`save.clear()`) / [취소], 잠금 뒤에는 저장 안 바꿈 (예: `sims/15-3-2-3-01/main.js`)
    - 일시정지/재생/초기화, 변인 슬라이더, 음소거 버튼, 그래픽 품질(높음/낮음) 버튼

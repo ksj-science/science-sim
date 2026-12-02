@@ -1,0 +1,63 @@
+<!-- 시뮬레이터 힌트 켜기·끄기(교사 결과 대시보드) — Dashboard.html에 붙임. 서버: sim_hint.gs
+     단원을 고를 때마다 simHintPanel.show('<단원ID>') 를 부르면 단원 제목 아래 칸이 그 단원 설정으로 바뀐다.
+     넣을 곳: <div id="simHintBox"></div> (요약 카드 바로 위) -->
+<style>
+#simHintBox{margin:10px 0;padding:10px 14px;border:1px solid #f3d48a;border-radius:12px;background:#fffbea;display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px}
+#simHintBox[hidden]{display:none}
+#simHintBox .sh-t{font-weight:800;color:#8a5a00}
+#simHintBox .sh-sw{min-height:36px;padding:4px 16px;border-radius:999px;border:1px solid #d9c27a;background:#fff;font:inherit;font-weight:800;cursor:pointer}
+#simHintBox .sh-sw.on{background:#ffcc33;border-color:#e0a800;color:#3d2a00}
+#simHintBox select{min-height:36px;border-radius:9px;border:1px solid #d9c27a;padding:2px 8px;font:inherit}
+#simHintBox .sh-m{color:#7a6a40;font-size:12.5px}
+</style>
+<div id="simHintTpl" hidden>
+  <span class="sh-t">💡 시뮬레이터 힌트</span>
+  <button type="button" class="sh-sw" aria-pressed="false">끔</button>
+  <label>학생이 생각할 시간
+    <select class="sh-d">
+      <option value="0">바로 힌트(튜토리얼처럼)</option>
+      <option value="10">작은 미션 시작 10초 뒤</option>
+      <option value="20">20초 뒤</option>
+      <option value="30" selected>30초 뒤</option>
+      <option value="60">1분 뒤</option>
+      <option value="90">1분 30초 뒤</option>
+      <option value="120">2분 뒤</option>
+      <option value="180">3분 뒤</option>
+    </select>
+  </label>
+  <span class="sh-m">켜면 학생 화면에 20초 안에 반영돼요. 누를 곳 강조·손가락 움직임으로 알려 줘요.</span>
+</div>
+<script>
+var simHintPanel = (function () {
+  var unit = '', cfg = { on: false, delay: 30 };
+  function box() { return document.getElementById('simHintBox'); }
+  function render() {
+    var b = box(); if (!b) return;
+    var sw = b.querySelector('.sh-sw'), sel = b.querySelector('.sh-d'), m = b.querySelector('.sh-m');
+    sw.classList.toggle('on', cfg.on); sw.setAttribute('aria-pressed', cfg.on); sw.textContent = cfg.on ? '켬' : '끔';
+    sel.value = String(cfg.delay); sel.disabled = false;
+    m.textContent = cfg.on
+      ? (cfg.delay ? '학생이 작은 미션을 ' + (cfg.delay >= 60 ? (cfg.delay / 60) + '분' : cfg.delay + '초') + ' 동안 못 끝내면 힌트가 나와요.' : '미션마다 바로 힌트가 나와요(튜토리얼처럼).') + (cfg.at ? ' · ' + cfg.at + ' 바꿈' : '')
+      : '꺼져 있어요. 켜면 학생 화면에 20초 안에 반영돼요.';
+  }
+  function save(on, delay) {
+    var b = box(); b.querySelector('.sh-sw').disabled = true;
+    google.script.run.withSuccessHandler(function (c) { cfg = c; b.querySelector('.sh-sw').disabled = false; render(); })
+      .withFailureHandler(function (e) { b.querySelector('.sh-sw').disabled = false; alert(e.message || e); })
+      .setSimHint(unit, on, delay);
+  }
+  function show(unitId) {
+    var b = box(); if (!b) return;
+    unit = unitId || '';
+    if (!unit) { b.hidden = true; return; }
+    if (!b.querySelector('.sh-sw')) {
+      b.innerHTML = document.getElementById('simHintTpl').innerHTML;
+      b.querySelector('.sh-sw').addEventListener('click', function () { save(!cfg.on, cfg.delay); });
+      b.querySelector('.sh-d').addEventListener('change', function (e) { save(cfg.on, +e.target.value); });
+    }
+    b.hidden = false;
+    google.script.run.withSuccessHandler(function (c) { if (unit === unitId) { cfg = c; render(); } }).getSimHint(unit);
+  }
+  return { show: show };
+})();
+</script>

@@ -58,6 +58,7 @@ body { background: linear-gradient(180deg, #e7efe5, #f4f7f2); }
 @keyframes stepflash { 30% { transform: scale(1.04); box-shadow: 0 0 0 4px rgba(224,144,26,.35); } }
 #steps li.done { color: #2d6a46; background: #eef8f1; border-color: #bfe0cc; }
 #steps li.done i { background: #2f9a5c; color: #fff; }
+#todo { flex: none; margin: 6px 12px 0; }
 #steps li.now { color: #fff; background: #2f7d4f; border-color: #2f7d4f; box-shadow: 0 2px 8px rgba(47, 125, 79, .3); }
 
 /* ───── 공통 판 ───── */
@@ -371,6 +372,7 @@ body.paused .trait.crossing::after { animation-play-state: paused; }
   #actions .btn.icon { width: 44px; }
   .btn { min-height: 44px; }
   #steps { margin: 6px 10px 0; gap: 4px; }
+  #todo { margin: 6px 10px 0; }
   #steps li { font-size: 12.5px; padding: 0 4px; gap: 4px; height: 34px; }
   .pane { flex-direction: column; padding: 6px 10px 10px; gap: 8px; }
   .stage { flex: 1 1 auto; min-height: 0; }

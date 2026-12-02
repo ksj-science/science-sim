@@ -1,0 +1,33 @@
+<!-- 시뮬레이터 힌트 설정 전달(학생 화면) — Student.html 끝(</body> 바로 앞)에 붙임. 서버: sim_hint.gs
+     시뮬레이터 창(iframe)이 'ready'를 보내면, 그리고 20초마다 교사 설정을 읽어 창에 보낸다. 교사 시연(demo=1)에도 똑같이 보냄. -->
+<script>
+(function () {
+  var unit = '', cfg = null, last = '';
+  function simWin() {
+    var f = document.querySelector('iframe#sim') || document.querySelector('iframe');
+    return f && f.contentWindow;
+  }
+  function send() {
+    var w = simWin();
+    if (!w || !cfg) return;
+    w.postMessage({ source: 'science-shell', type: 'hint-config', on: !!cfg.on, delay: Number(cfg.delay) || 0 }, '*');
+  }
+  function poll() {
+    if (!unit || document.visibilityState === 'hidden') return;
+    google.script.run.withSuccessHandler(function (c) {
+      var k = JSON.stringify(c);
+      cfg = c;
+      if (k !== last) { last = k; send(); }
+    }).getSimHint(unit);
+  }
+  google.script.url.getLocation(function (loc) {
+    unit = (loc && loc.parameter && loc.parameter.unit) || '';
+    poll();
+  });
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (d && d.source === 'science-sim' && d.type === 'ready') { if (cfg) send(); else poll(); }
+  });
+  setInterval(poll, 20000);
+})();
+</script>

@@ -1176,6 +1176,7 @@
     "source": "code",
     "dashboard": true,
     "gas": null,
-    "progress": true
+    "progress": true,
+    "hint": true
   }
 ]

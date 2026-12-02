@@ -11,6 +11,7 @@
  *   1366×768·1280×800·768×1024: 페이지 스크롤, 화면 밖 요소, 글자 잘림, 작은 글자(<12px), 작은 터치 대상(<32px), 겹침
  *   콘솔 오류·페이지 오류·404, 모든 버튼·슬라이더·선택 상자 실제 조작 → 화면/SimBridge 변화, 효과음 호출 수
  *   음소거 후 소리, fps(보통·CPU 4배 느리게), 제출 잠금(.sim-locked)
+ *   지금 할 일 한 줄·힌트(lib/sim-guide.js): ?hint=0 으로 열어 한 줄 안내 문장과 첫 힌트(강조·말풍선)가 뜨는지
  * 결과: <out>/보고서.md, <out>/결과.json, <out>/<해상도>.png — 종료 코드 0=PASS, 1=FAIL(높음 있음), 2=실행 오류
  */
 import http from 'node:http';
@@ -107,7 +108,7 @@ const fpsOf = page => page.evaluate(() => new Promise(r => { let n = 0; const t0
   const f = () => { n++; performance.now() - t0 < 3000 ? requestAnimationFrame(f) : r(Math.round(n / 3)); }; requestAnimationFrame(f); }));
 const bridge = page => page.evaluate(() => { try { return JSON.stringify(window.SimBridge && window.SimBridge.state || null); } catch { return 'ERR'; } });
 
-const result = { unit, when: new Date().toISOString(), views: {}, controls: [], sound: {}, fps: {}, lock: null, console: [], notFound: [] };
+const result = { unit, when: new Date().toISOString(), views: {}, controls: [], sound: {}, fps: {}, lock: null, guide: null, console: [], notFound: [] };
 let browser;
 try {
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
@@ -217,6 +218,27 @@ try {
     if (!result.lock.stateSame) add('중간', '잠금', '.sim-locked 뒤에도 조작으로 SimBridge 상태가 바뀜');
     await ctx.close();
   }
+  // ── 6. 지금 할 일 한 줄·힌트 (lib/sim-guide.js) ─────────
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const page = await ctx.newPage();
+    await page.goto(url + '?hint=0', { waitUntil: 'load' });
+    await sleep(3500);
+    result.guide = await page.evaluate(() => {
+      const todo = document.querySelector('.sg-todo'), layer = document.querySelector('.sg-layer');
+      return { todo: todo ? todo.innerText.replace(/\s+/g, ' ').trim() : null, btn: !!(todo && todo.querySelector('.sg-hbtn:not([hidden])')),
+        hint: !!layer, spot: !!(layer && layer.querySelector('.sg-holes rect')), text: layer ? layer.querySelector('.sg-bt').textContent.trim() : '' };
+    });
+    await page.screenshot({ path: path.join(outDir, '힌트.png') });
+    const g = result.guide;
+    if (!g.todo) add('중간', '할 일·힌트', '"지금 할 일" 한 줄 안내가 없음 (lib/sim-guide.js의 SimGuide, CLAUDE.md 시뮬레이터 규칙)');
+    else {
+      if (!g.btn) add('중간', '할 일·힌트', '?hint=0 인데 [💡 힌트] 단추가 안 보임 (SimBridge.hint 설정을 못 받음)');
+      if (!g.hint) add('중간', '할 일·힌트', '?hint=0 인데 첫 미션 힌트가 저절로 뜨지 않음');
+      else if (!g.spot) add('낮음', '할 일·힌트', '첫 미션 힌트에 강조할 곳(target)이 없음 — 말풍선만 뜸: ' + g.text.slice(0, 40));
+    }
+    await ctx.close();
+  }
   if (result.console.length) add('높음', '콘솔', `오류 ${result.console.length}개: ` + result.console.slice(0, 3).join(' | '));
   if (result.notFound.length) add('높음', '파일', '불러오기 실패: ' + [...new Set(result.notFound)].slice(0, 5).join(', '));
 } catch (e) {
@@ -244,6 +266,7 @@ const md = [
   ...result.controls.map(c => c.error ? `| ${c.label} | ${c.error} | | |` : `| ${c.label} | ${c.screen ? '○' : '×'} | ${c.bridge ? '○' : '×'} | ${c.sound ? '○' : '×'} |`),
   '', `음소거 뒤 효과음 호출: ${result.sound.mutedCalls ?? '-'}회 (0이 아니면 출력 음량이 0인지 코드로 확인)`,
   `잠금(.sim-locked): 상태 유지 ${result.lock ? (result.lock.stateSame ? '○' : '×') : '-'}`,
+  `지금 할 일: ${result.guide && result.guide.todo ? result.guide.todo : '없음'} · 첫 힌트(?hint=0): ${result.guide ? (result.guide.hint ? (result.guide.spot ? '강조○ ' : '강조× ') + result.guide.text.slice(0, 50) : '안 뜸') : '-'} (\`${path.relative(root, path.join(outDir, '힌트.png'))}\`)`,
 ].join('\n');
 fs.writeFileSync(path.join(outDir, '보고서.md'), md);
 console.log(md);
