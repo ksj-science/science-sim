@@ -166,7 +166,7 @@ export function createFrontsUI(ctx) {
     const first = !F.done.has(F.type);
     F.done.add(F.type);
     sound.chime();
-    if (!F.correct[F.type]) bubble(`${NAME[F.type]}이 다 만들어졌어요. 아래 이름표를 구름에 끌어다 붙여 보세요.`, '', 5500);
+    if (!F.correct[F.type]) bubble(`${NAME[F.type]}이 다 만들어졌어요. 마을을 옮겨 비가 내리는 곳을 찾고, 이름표를 구름에 붙여 보세요.`, '', 5500);
     if (first) onEvent('frontDone', F.type);
     mark();
   }
