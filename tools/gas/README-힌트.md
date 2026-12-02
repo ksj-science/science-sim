@@ -25,3 +25,5 @@
 3. `sim_hint_dashboard.html` 내용을 `Dashboard.html`에 붙이고, 요약 카드 바로 위에 `<div id="simHintBox" hidden></div>`,
    단원을 고르는(바꾸는) 곳에서 `simHintPanel.show(<단원ID>)` 호출
 4. 새 버전 → 기존 배포(`AKfycbz0chix…`) 수정. 새 배포를 만들지 않음
+
+설치 기록: 2026-12-02 Apps Script API로 1~3 설치(웹앱 버전 19). 배포 수정은 토큰에 배포 권한이 없어 편집기에서 직접.

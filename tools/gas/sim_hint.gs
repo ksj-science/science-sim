@@ -61,8 +61,7 @@ function getSimHintAll() {
   return out;
 }
 
-/** 학생 계정(학번 숫자@)이 아니면 교사로 본다 */
+/** 교사 확인: Code.gs의 isTeacher_(대시보드와 같은 기준) */
 function hintIsTeacher_() {
-  const email = String(currentEmail_() || '').toLowerCase();
-  return !!email && !/^\d+@/.test(email);
+  return isTeacher_(currentEmail_());
 }

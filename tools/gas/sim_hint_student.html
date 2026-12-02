@@ -2,9 +2,9 @@
      시뮬레이터 창(iframe)이 'ready'를 보내면, 그리고 20초마다 교사 설정을 읽어 창에 보낸다. 교사 시연(demo=1)에도 똑같이 보냄. -->
 <script>
 (function () {
-  var unit = '', cfg = null, last = '';
+  var unit = <?!= JSON.stringify(unitId) ?>, cfg = null, last = '';
   function simWin() {
-    var f = document.querySelector('iframe#sim') || document.querySelector('iframe');
+    var f = document.getElementById('simFrame');
     return f && f.contentWindow;
   }
   function send() {
@@ -20,10 +20,7 @@
       if (k !== last) { last = k; send(); }
     }).getSimHint(unit);
   }
-  google.script.url.getLocation(function (loc) {
-    unit = (loc && loc.parameter && loc.parameter.unit) || '';
-    poll();
-  });
+  poll();
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (d && d.source === 'science-sim' && d.type === 'ready') { if (cfg) send(); else poll(); }

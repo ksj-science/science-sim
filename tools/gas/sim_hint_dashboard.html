@@ -1,6 +1,6 @@
 <!-- 시뮬레이터 힌트 켜기·끄기(교사 결과 대시보드) — Dashboard.html에 붙임. 서버: sim_hint.gs
      단원을 고를 때마다 simHintPanel.show('<단원ID>') 를 부르면 단원 제목 아래 칸이 그 단원 설정으로 바뀐다.
-     넣을 곳: <div id="simHintBox"></div> (요약 카드 바로 위) -->
+     넣을 곳: <div id="simHintBox" hidden></div> (요약 카드 바로 위), load() 성공 처리에서 simHintPanel.show(D.unit.id) -->
 <style>
 #simHintBox{margin:10px 0;padding:10px 14px;border:1px solid #f3d48a;border-radius:12px;background:#fffbea;display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:14px}
 #simHintBox[hidden]{display:none}
