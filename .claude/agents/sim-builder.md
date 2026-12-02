@@ -14,8 +14,11 @@ tools: Read, Glob, Grep, Write, Edit, Bash, mcp__playwright__browser_navigate, m
 2. `sims/<ID>/index.html`(필요하면 `main.js`, `style.css`)를 만듭니다. 반드시 들어갈 것:
    - 제목 옆에 단원 ID 표시(`<ID> · 대단원 · 중단원`), 목록으로 돌아가는 링크(`../../index.html`)
    - `SimBridge.init('<ID>')`, 설계서의 상태 키로 `SimBridge.setState` 호출, 미션 완료는 `SimBridge.progress(steps, labels, extra)`로 보냄(CLAUDE.md 시뮬레이터 규칙)
-   - 학생용 진행 표시: 위 띠 `미션 n/전체`(누르면 미션 목록 ✓/○·다음 할 일), 미션 완료 알림·효과음 — `progress`의 steps·labels와 같은 목록
-   - 새로고침 이어 하기: `lib/sim-save.js`의 `SimSave`로 미션·기록표·측정값·탭·주요 조작 자동 저장/복원, 복원 알림, [처음부터] 단추(`save.clear()`), 잠금 뒤에는 저장 안 바꿈 (예: `sims/22-1-7-2-05/main.js`)
+   - 학생용 진행 표시: 위 띠 `미션 n/전체`(누르면 대미션별로 묶은 소미션 목록 ✓/○·다음 할 일), 미션 완료 알림·효과음 — `progress`의 steps·labels와 같은 목록.
+     탭이 여럿이면 탭 = 대미션, 화면 안 '실험/활동 순서' 단계는 모두 소미션으로 미션 목록에 넣음. 대미션 완료 시 탭 옆 🏅·알림 (예: `sims/15-3-2-3-01/main.js` GROUPS·MISSIONS)
+     미션마다 실제 조작으로 완료되는지 Playwright 스크립트로 한 번씩 확인(화면 결과와 판정 조건이 어긋나지 않게)
+   - 새로고침 이어 하기: `lib/sim-save.js`의 `SimSave`로 미션·기록표·측정값·탭·주요 조작 자동 저장/복원, 복원 알림,
+     [처음부터]는 고르는 작은 창 — [실험만 처음으로](미션 기록 유지) / [미션 기록까지 모두 지우기](`save.clear()`) / [취소], 잠금 뒤에는 저장 안 바꿈 (예: `sims/15-3-2-3-01/main.js`)
    - 일시정지/재생/초기화, 변인 슬라이더, 음소거 버튼, 그래픽 품질(높음/낮음) 버튼
    - 첫 사용자 입력 뒤에 오디오 시작(Web Audio), 주요 조작마다 효과음
    - 값은 단위와 함께 표시, 공식은 설계서와 정확히 일치

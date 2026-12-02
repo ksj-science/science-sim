@@ -84,6 +84,7 @@ export function createFrontsUI(ctx) {
     ['tag', '구름에 알맞은 이름표 붙이기'],
   ];
   function stepDone(k, t = F.type) {
+    if (ctx.missionDone && ctx.missionDone(t, k)) return true;
     if (k === 'full') return F.done.has(t);
     if (k === 'tag') return !!F.correct[t];
     return !!F.seen[t][k];
@@ -91,7 +92,7 @@ export function createFrontsUI(ctx) {
   function trackSeen() {
     const t = F.type, pp = p(), sn = F.seen[t];
     if (!sn.cut && F.cut && develop(pp) > 0.85) { sn.cut = true; sound.pling(2); mark(); }
-    if (!sn.rain && /비/.test(weather().sky)) { sn.rain = true; sound.pling(3); mark(); }
+    if (!sn.rain && /비|소나기/.test(weather().sky)) { sn.rain = true; sound.pling(3); mark(); }
   }
   let stepsKey = '';
   function renderSteps() {
@@ -344,5 +345,7 @@ export function createFrontsUI(ctx) {
       elVil.value = F.vx; paint(elVil); renderUI();
     },
     init() { paint(elVil); renderUI(); },
+    stepDone(t, k) { return stepDone(k, t); },
+    refreshSteps() { stepsKey = ''; renderSteps(); },
   };
 }

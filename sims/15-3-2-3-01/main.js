@@ -58,6 +58,7 @@ const sfx = {
 const fronts = createFrontsUI({
   app, sfx, mark: () => mark(), setPaused: p => setPaused(p),
   onEvent: () => mark(),
+  missionDone: (t, k) => MDONE.has(FRONT_MID[t] + FRONT_SUFFIX[k]),
   onLowFps: () => { setQuality('low'); toast('3D 화면이 느려서 그래픽 품질을 낮췄어요 (✨ 단추로 다시 높일 수 있어요)', 3800); },
 });
 
@@ -651,11 +652,11 @@ function renderWindHTML() {
     $('#graphLegend').innerHTML = `<i style="color:${c[0]}">●</i> 왼쪽 ${W.left} &nbsp;<i style="color:${c[1]}">●</i> 오른쪽 ${W.right}`;
   }
   // 실험 순서
-  const stepNow = !W.reached10 ? '3' : !W.predicted ? 'p' : '4';
-  const order = ['1', '2', '3', 'p', '4'];
+  const stepNow = !W.reached10 ? '3' : !W.predicted ? 'p' : !W.revealed ? '4' : 'v';
+  const order = ['1', '2', '3', 'p', '4', 'v'];
   document.querySelectorAll('#steps li').forEach(li => {
     const k = li.dataset.step, idx = order.indexOf(k), cur = order.indexOf(stepNow);
-    const done = idx < cur || (k === '4' && W.revealed);
+    const done = k === 'v' ? MDONE.has('same') : (idx < cur || (k === '4' && W.revealed));
     li.className = done ? 'done' : k === stepNow ? 'now' : '';
   });
   setT('#btnLamp', W.lamp ? '💡 적외선등 끄기' : '💡 적외선등 켜기');
@@ -889,21 +890,36 @@ function frame(now) {
 }
 
 /* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
+const FRONT_MID = { cold: 'cold', warm: 'warm' }, FRONT_SUFFIX = { full: 'Full', cut: 'Cut', rain: 'Rain', tag: 'Tag' };
+const fstep = (t, k) => () => fronts.stepDone(t, k);
+// 대미션(탭) → 소미션. 소미션 목록 = SimBridge.progress의 steps·labels
+const GROUPS = [
+  { tab: 'wind', name: '① 바람 만들기' },
+  { tab: 'torricelli', name: '② 토리첼리 실험' },
+  { tab: 'fronts', name: '③ 전선 만들기' },
+];
 const MISSIONS = [
   { id: 'heat', label: '가열', tab: 'wind', text: '물과 모래를 10분 동안 가열해 온도 기록하기', ok: () => LOG.materials.some(c => c === '물-모래' || c === '모래-물') },
   { id: 'smoke', label: '연기', tab: 'wind', text: '10분 가열 뒤 바람 방향을 예상하고 향 연기 관찰하기', ok: () => LOG.smoke10 > 0 },
   { id: 'same', label: '변인', tab: 'wind', text: '두 접시에 같은 재료를 담고 10분 가열해 보기', ok: () => LOG.materials.some(c => c === '물-물' || c === '모래-모래') },
   { id: 'tilt', label: '기울기', tab: 'torricelli', text: '유리관을 30° 이상 기울여 보기', ok: () => [...LOG.tilts].some(v => v >= 30) },
   { id: 'alt', label: '높이', tab: 'torricelli', text: '높이를 3 km 이상으로 올려 보기', ok: () => [...LOG.alts].some(v => v >= 3) },
-  { id: 'cold', label: '한랭', tab: 'fronts', text: '한랭 전선을 끝까지(100 %) 만들어 보기', ok: () => fronts.F.done.has('cold') },
-  { id: 'warm', label: '온난', tab: 'fronts', text: '온난 전선을 끝까지(100 %) 만들어 보기', ok: () => fronts.F.done.has('warm') },
-  { id: 'cloud', label: '구름', tab: 'fronts', text: '두 전선의 구름에 알맞은 이름표 붙이기', ok: () => !!(fronts.F.correct.cold && fronts.F.correct.warm) },
+  { id: 'coldFull', label: '한랭완성', tab: 'fronts', text: '한랭 전선을 끝까지(100 %) 만들기', ok: fstep('cold', 'full') },
+  { id: 'coldCut', label: '한랭단면', tab: 'fronts', text: '한랭 전선 단면으로 전선면 경사 보기', ok: fstep('cold', 'cut') },
+  { id: 'coldRain', label: '한랭비', tab: 'fronts', text: '한랭 전선에서 마을을 비 내리는 곳으로 옮기기', ok: fstep('cold', 'rain') },
+  { id: 'coldTag', label: '한랭구름', tab: 'fronts', text: '한랭 전선 구름에 알맞은 이름표 붙이기', ok: fstep('cold', 'tag') },
+  { id: 'warmFull', label: '온난완성', tab: 'fronts', text: '온난 전선을 끝까지(100 %) 만들기', ok: fstep('warm', 'full') },
+  { id: 'warmCut', label: '온난단면', tab: 'fronts', text: '온난 전선 단면으로 전선면 경사 보기', ok: fstep('warm', 'cut') },
+  { id: 'warmRain', label: '온난비', tab: 'fronts', text: '온난 전선에서 마을을 비 내리는 곳으로 옮기기', ok: fstep('warm', 'rain') },
+  { id: 'warmTag', label: '온난구름', tab: 'fronts', text: '온난 전선 구름에 알맞은 이름표 붙이기', ok: fstep('warm', 'tag') },
 ];
+const MIDS = new Set(MISSIONS.map(m => m.id));
 const TABNUM = { wind: '①', torricelli: '②', fronts: '③' };
 const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
 let missionKey = '';
 function checkMissions(quiet = false) {
-  const fresh = [];
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
   for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
   const n = MDONE.size, key = [...MDONE].sort().join(',') + '|' + progressExtraKey();
   if (key !== missionKey) {
@@ -915,27 +931,38 @@ function checkMissions(quiet = false) {
   }
   if (fresh.length && !quiet) {
     const m = fresh[fresh.length - 1];
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! (${n}/${MISSIONS.length})`, 4200); sfx.mission(); setTimeout(() => sfx.right(), 450); }
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.mission(); setTimeout(() => sfx.right(), 450); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.mission(); setTimeout(() => sfx.right(), 450); }
     else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3600); sfx.mission(); }
     const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    if (fresh.some(x => x.tab === 'fronts')) fronts.refreshSteps();
     save.saveNow(snapshot);
   }
 }
 function progressExtra() {
   const rec = LOG.lastRec;
   const fb = fronts.bridge();
-  return { tempDiffC: rec != null ? rec : '', smokeDir: W.recDir || '', cloudLabels: fb.cloudLabels };
+  return { tempDiffC: rec != null ? rec : '', smokeDir: W.recDir || '', cloudLabels: fb.cloudLabels, bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' ') };
 }
 const progressExtraKey = () => JSON.stringify(progressExtra());
 function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length;
-  $('#mCount').textContent = `${n}/${N}`; $('#mpSum').textContent = n === N ? '모두 완료!' : `${n}/${N} 완료`;
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`; $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
   $('#mBar').style.width = `${(n / N) * 100}%`;
   $('#btnMission').classList.toggle('all', n === N);
+  document.querySelectorAll('.tab').forEach(b => {
+    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
+    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+  });
   const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = MISSIONS.map(m => {
-    const d = MDONE.has(m.id), nx = next && next.id === m.id;
-    return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mt">${TABNUM[m.tab]}</span><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
   }).join('');
 }
 function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
@@ -978,24 +1005,28 @@ function restoreSaved() {
       $('#thin').setAttribute('aria-pressed', !T.wide); $('#thick').setAttribute('aria-pressed', T.wide);
     }
     fronts.restore(d.fronts);
-    (d.missions || []).forEach(id => MDONE.add(id));
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
     if (d.quality === 'low') setQuality('low');
     return d;
   } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
 }
-// [처음부터]: 3초 안에 한 번 더 눌러야 지움(실수 방지)
-let restartArm = 0;
-$('#btnRestart').addEventListener('click', guard(() => {
-  const b = $('#btnRestart');
-  if (Date.now() - restartArm > 3000) {
-    restartArm = Date.now(); b.classList.add('armed'); b.textContent = '한 번 더!';
-    toast('한 번 더 누르면 저장된 기록·미션이 모두 지워지고 처음부터 시작해요', 3000); sound.softLow();
-    setTimeout(() => { if (Date.now() - restartArm >= 2900) { b.classList.remove('armed'); b.textContent = '처음부터'; } }, 3050);
-    return;
-  }
+// [처음부터]: 고르기 — 실험만 처음으로(미션 기록 유지) / 미션 기록까지 모두 지우기
+function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', guard(() => {
+  // 실험 값·기록표·조작 상태만 지우고, 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+}));
+$('#rsAll').addEventListener('click', guard(() => {
   save.paused = true; save.clear(); sound.reset();
   setTimeout(() => location.reload(), 150);
 }));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeRestart(); });
 
 /* ═════════════ 시작 ═════════════ */
 const restored = restoreSaved();
@@ -1006,7 +1037,8 @@ resize(); checkMissions(true); flush();
 renderMissions();
 if (restored) {
   const t = new Date(restored.savedAt || Date.now());
-  setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})` : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
 }
 requestAnimationFrame(frame);
 
