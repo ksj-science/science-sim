@@ -8,6 +8,7 @@ import {
 import { renderView, targetInfo, insideCrop, fieldRadius, SKY_FOV } from './view.js';
 import { makeAll } from './bodies.js';
 import { Scene3D } from './scene3d.js';
+import { SimSave } from '../../lib/sim-save.js';
 
 SimBridge.init('22-1-7-2-05');
 const $ = s => document.querySelector(s);
@@ -214,6 +215,7 @@ function celebrate(text) {
 function complete(key, text) {
   if (S.done[key]) return;
   S.done[key] = true; celebrate(text); updateHeader(); dirty();
+  saveAllNow();
 }
 
 // ── 부품 익히기 ──────────────────────────────
@@ -660,6 +662,7 @@ function shoot() {
   };
   S.photos.push(ph);
   if (S.photos.length > 40) S.photos.shift();
+  photosChanged();
   sound.shutter();
   const f = $('#vflash'); f.classList.remove('on', 'shot'); void f.offsetWidth; f.classList.add('shot');
   // 성공 판정 (시야 안 + 선명도 80 % 이상)
@@ -719,6 +722,7 @@ $('#photoDel').addEventListener('click', () => {
   if (isLocked()) return;
   const i = S.photos.findIndex(x => x.n === curPhoto); if (i < 0) return;
   const [p] = S.photos.splice(i, 1);
+  photosChanged();
   for (const t of TARGETS) if (S.record.photo[t] === p.n) S.record.photo[t] = null;
   sound.softLow();
   $('#photoDlg').hidden = true; renderThumbs(); updateHeader(); if (!$('#albumDlg').hidden) renderAlbum(); dirty();
@@ -795,6 +799,7 @@ $('#recDone').addEventListener('click', () => {
   if (miss.length) { msg.className = 'rmsg'; msg.textContent = '아직 비었어요 — ' + miss.join(' / '); sfx.thud(); return; }
   msg.className = 'rmsg good'; msg.textContent = '기록을 저장했어요. 사진을 친구들과 공유해 봐요!';
   if (!S.done.m5Record) { S.done.m5Record = true; celebrate('관측 기록 완성!'); sound.bell(); updateHeader(); } else sound.record();
+  saveAllNow();
   $('#recDone').textContent = '기록 다시 저장';
   dirty();
 });
@@ -842,7 +847,7 @@ $('#btnPause').addEventListener('click', () => {
 
 // ── SimBridge ─────────────────────────────────
 let bridgeDirty = true;
-function dirty() { bridgeDirty = true; }
+function dirty() { bridgeDirty = true; saveDirty = true; }
 function bridgeState() {
   const inTab = R.viewTab === 'projection' ? 'projection' : 'eyepiece';
   const ti = targetInfo(viewOpts(), inTab);
@@ -881,6 +886,7 @@ setInterval(() => {
   if (isLocked()) return;
   const sec = Math.floor((performance.now() - S.t0) / 1000);
   if (sec !== lastSec) { lastSec = sec; bridgeDirty = true; }
+  if (saveDirty) { saveDirty = false; store.saveSoon(snapshot); }
   if (!bridgeDirty) return;
   bridgeDirty = false;
   SimBridge.setState(bridgeState());
@@ -916,8 +922,84 @@ new ResizeObserver(setHdr).observe($('.top'));
 // 검수용 읽기 손잡이 (정답 없음 — 상태만)
 window.__telescope = { S, get rig() { return R; }, setMission, bridgeState };
 
+
+// ── 자동 저장 (새로고침해도 기록 유지) ─────────────
+// 이 기기 브라우저에 저장: 조작은 2초 모아서, 미션 완료는 바로. 사진은 용량이 커서 따로 저장.
+const store = new SimSave('22-1-7-2-05', { version: 1 });
+const photoStore = new SimSave('22-1-7-2-05:photos', { version: 1, delay: 500 });
+let saveDirty = false;
+function snapshot() {
+  return {
+    mission: S.mission, lastObs: S.lastObs, speed: S.speed, quality: S.quality,
+    rigs: S.rigs, done: S.done,
+    partsSeen: [...S.partsSeen], partsMatched: [...S.partsMatched], partsWrong: S.partsWrong,
+    steps: S.steps, nakedEyeMoonViewed: S.nakedEyeMoonViewed,
+    violations: S.violations, photoSeq: S.photoSeq,
+    record: S.record, sunMethods: [...S.sunMethods],
+    elapsedSec: Math.floor((performance.now() - S.t0) / 1000),
+  };
+}
+// 사진: 다 저장 → 공간이 모자라면 최근 12장 → 최근 4장
+const photoSnapshot = () => [40, 12, 4].map(k => ({ photos: S.photos.slice(-k) }));
+function photosChanged() { photoStore.saveSoon(photoSnapshot); dirty(); }
+function saveAllNow() { photoStore.saveNow(photoSnapshot); store.saveNow(snapshot); }
+function restoreSaved() {
+  const d = store.load();
+  if (!d) return false;
+  try {
+    for (const m of ['parts', 'sun', 'moon', 'planets']) if (d.rigs && d.rigs[m]) S.rigs[m] = { ...START_RIG, ...d.rigs[m] };
+    Object.assign(S.done, d.done || {});
+    S.partsSeen = new Set(d.partsSeen || []); S.partsMatched = new Set(d.partsMatched || []); S.partsWrong = d.partsWrong || 0;
+    for (const t of Object.keys(S.steps)) S.steps[t] = (d.steps && d.steps[t]) || {};
+    S.nakedEyeMoonViewed = !!d.nakedEyeMoonViewed;
+    S.violations = d.violations || [];
+    S.photoSeq = d.photoSeq || 0;
+    S.sunMethods = new Set(d.sunMethods || []);
+    if (d.record) {
+      Object.assign(S.record.dir, d.record.dir || {});
+      for (const t of TARGETS) S.record.features[t] = (d.record.features && d.record.features[t]) || [];
+      Object.assign(S.record.photo, d.record.photo || {});
+      S.record.jupiterMoonCount = d.record.jupiterMoonCount ?? null;
+      S.record.memo = d.record.memo || '';
+    }
+    if (d.speed) S.speed = d.speed;
+    if (d.quality) S.quality = d.quality;
+    S.t0 = performance.now() - (d.elapsedSec || 0) * 1000;
+    const ps = photoStore.load();
+    S.photos = (ps && Array.isArray(ps.photos)) ? ps.photos.filter(p => p && p.url) : [];
+    for (const t of TARGETS) if (S.record.photo[t] != null && !S.photos.some(p => p.n === S.record.photo[t])) S.record.photo[t] = null;
+    S.mission = d.mission === 'record' ? (d.lastObs || 'parts') : (d.mission || 'parts');
+    S.lastObs = d.lastObs || S.mission;
+    R = S.rigs[S.mission] || S.rigs.parts;
+    return true;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); store.clear(); photoStore.clear(); return false; }
+}
+// 새로 시작: 3초 안에 두 번 눌러야 지움(실수 방지)
+let restartArm = 0;
+$('#btnRestart').addEventListener('click', () => {
+  if (isLocked()) return;
+  const b = $('#btnRestart');
+  if (Date.now() - restartArm > 3000) {
+    restartArm = Date.now(); b.classList.add('armed'); b.querySelector('span').textContent = '한 번 더!';
+    toast('한 번 더 누르면 미션 기록·사진이 모두 지워지고 처음부터 시작해요', 3000); sfx.thud();
+    setTimeout(() => { if (Date.now() - restartArm >= 2900) { b.classList.remove('armed'); b.querySelector('span').textContent = '새로 시작'; } }, 3050);
+    return;
+  }
+  store.paused = true; photoStore.paused = true;
+  store.clear(); photoStore.clear();
+  location.reload();
+});
+const restored = restoreSaved();
+
 // ── 시작 ─────────────────────────────────────
-setMission('parts', true);
+setMission(restored ? S.mission : 'parts', true);
+if (restored) {
+  if (S.quality !== 'high') setQuality(S.quality);
+  $$('#speedSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.speed === S.speed)));
+  updateHeader();
+  const n = Object.values(S.done).filter(Boolean).length;
+  setTimeout(() => toast(`지난 기록을 이어서 불러왔어요 (미션 ${n}/6 완료 · 사진 ${S.photos.length}장)`, 3500), 400);
+}
 updateFocusUI();
 drawShadow();
 renderThumbs();

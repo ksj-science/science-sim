@@ -38,6 +38,7 @@ body { display: flex; flex-direction: column; height: 100dvh; font-size: 14px; }
 .prog b { font-size: 13px; min-width: 34px; text-align: right; color: var(--good); }
 .prog .bar { display: block; width: 54px; height: 8px; border-radius: 4px; background: #d5dbe6; overflow: hidden; }
 .prog .bar i { display: block; height: 100%; width: 0; background: var(--good); transition: width .5s; }
+.tool.armed { background: #c0392b; color: #fff; border-color: #c0392b; }
 .tools { display: flex; gap: 5px; align-items: center; flex: none; }
 .tool { display: inline-flex; align-items: center; gap: 4px; padding: 6px 9px; min-height: 40px; min-width: 40px; font-size: 13px; white-space: nowrap; }
 .viol { display: inline-flex; align-items: center; gap: 3px; color: #8a94a6; padding: 0 6px; min-height: 40px; font-size: 14px; }
