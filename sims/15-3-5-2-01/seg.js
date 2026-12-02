@@ -1,7 +1,7 @@
 // ② 분리의 법칙 — 바둑알 모의 실험 (암술·수술 주머니, 20회 기록표, 누적 결과·그래프)
 import { makeDraw } from './draw.js';
 
-const BAG = { f: { x: 190, y: 168, fill: '#7cb872', edge: '#3d7a3a', name: '암술 주머니', sub: '암 생식세포' }, m: { x: 670, y: 168, fill: '#f0a9c1', edge: '#b5577a', name: '수술 주머니', sub: '수 생식세포' } };
+const BAG = { f: { x: 190, y: 168, fill: '#7cb872', edge: '#3d7a3a', name: '암술 주머니', sub: 'Rr 어버이(암)' }, m: { x: 670, y: 168, fill: '#f0a9c1', edge: '#b5577a', name: '수술 주머니', sub: 'Rr 어버이(수)' } };
 const MID = { x: 430, y: 160 };
 const MENDEL = 5474 / 1850;   // 멘델 실험 잡종 2대: 둥근 5474개, 주름진 1850개
 const geno = (f, m) => (f === 'R' || m === 'R' ? (f === 'R' && m === 'R' ? 'RR' : 'Rr') : 'rr');
