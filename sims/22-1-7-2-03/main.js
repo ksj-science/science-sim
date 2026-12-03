@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { sound } from '../../lib/sound.js';
 import { clamp, DEG, ease, paintRange, FpsMonitor } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '22-1-7-2-03';
 SimBridge.init(UNIT);
@@ -70,8 +72,11 @@ const S = {
   taskFullFirstTry: '', taskFirstQuarterFirstTry: '',
   showLitHalf: false, showSeenHalf: false, showShadow: false,
   quality: 'high',
+  // 미션용 기록(한 번 해 본 조작)
+  moonDragged: false, triedLit: false, triedSeen: false, triedShadow: false,
 };
 let needsRender = true;       // 바뀐 것이 있을 때만 3D를 다시 그림
+let save = null, guide = null; // 이어 하기(SimSave)·지금 할 일(SimGuide) — 아래 '미션'에서 만듦
 // 웹앱의 잠금 메시지(SimBridge) 또는 html.sim-locked 클래스 둘 다 잠금으로 봄
 function isLocked() { return SimBridge.locked || document.documentElement.classList.contains('sim-locked'); }
 
@@ -339,7 +344,7 @@ stageEl.addEventListener('pointerdown', e => {
   if (raycaster.intersectObject(moonHit).length) {
     e.stopImmediatePropagation(); e.preventDefault();
     dragId = e.pointerId; stageEl.setPointerCapture(e.pointerId);
-    S.dragging = true; S.tween = null; if (S.playing) setPlaying(false);
+    S.dragging = true; S.dragFrom = S.theta; S.tween = null; if (S.playing) setPlaying(false);
     stageEl.style.cursor = 'grabbing'; sfx.pick(); hideHint(); needsRender = true;
   }
 });
@@ -356,6 +361,7 @@ stageEl.addEventListener('pointermove', e => {
 function endDrag(e) {
   if (!S.dragging || e.pointerId !== dragId) return;
   S.dragging = false; dragId = null; stageEl.style.cursor = ''; needsRender = true;
+  if (Math.abs(angDiff(S.dragFrom ?? S.theta, S.theta)) >= 3) S.moonDragged = true; // 달을 실제로 끌어 옮김
   const i = nearestIdx(S.theta);
   if (Math.abs(angDiff(S.theta, i * 45)) <= SNAP_DEG) moveTo(i * 45, { fast: true });
   else { placed(); pushState(true); }
@@ -588,7 +594,9 @@ function applyToggles() {
 }
 [tLit, tSeen, tShadow].forEach(t => t.addEventListener('change', () => {
   if (isLocked()) { t.checked = !t.checked; return; } // 잠긴 뒤에는 키보드로도 못 바꿈
-  sfx.toggle(); hideHint(); applyToggles(); pushState(true);
+  sfx.toggle(); hideHint(); applyToggles();
+  if (S.showLitHalf) S.triedLit = true; if (S.showSeenHalf) S.triedSeen = true; if (S.showShadow) S.triedShadow = true;
+  pushState(true);
   if (t === tShadow && t.checked) recheckPrediction();
 }));
 
@@ -631,7 +639,8 @@ taskFQBtn.addEventListener('click', () => { if (isLocked()) return; sfx.toggle()
 const slotsEl = document.getElementById('slots'), cardsEl = document.getElementById('cards'), fbEl = document.getElementById('feedback');
 const ghost = document.getElementById('ghost');
 let slots = [], cards = [], selected = null;
-function buildBoard() {
+let boardOrder = [];          // 카드 순서(저장·복원용)
+function buildBoard(order) {
   slotsEl.innerHTML = ''; cardsEl.innerHTML = ''; slots = []; cards = []; selected = null;
   for (let i = 0; i < 8; i++) {
     const s = document.createElement('div'); s.className = 'slot'; s.tabIndex = 0; s.dataset.idx = i;
@@ -641,14 +650,17 @@ function buildBoard() {
     s.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && selected && !isLocked()) { e.preventDefault(); tryPlace(selected, i); } });
     slotsEl.appendChild(s); slots.push({ el: s, filled: false });
   }
-  const angles = [0, 45, 90, 135, 180, 225, 270, 315, 90, 270];
-  for (let k = angles.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [angles[k], angles[j]] = [angles[j], angles[k]]; }
+  let angles = [0, 45, 90, 135, 180, 225, 270, 315, 90, 270];
+  const valid = Array.isArray(order) && order.length === angles.length && [...order].sort((a, b) => a - b).join() === [...angles].sort((a, b) => a - b).join();
+  if (valid) angles = [...order];
+  else for (let k = angles.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [angles[k], angles[j]] = [angles[j], angles[k]]; }
+  boardOrder = [...angles];
   angles.forEach((a, n) => {
     const cell = document.createElement('div'); cell.className = 'card-cell';
     const c = document.createElement('div'); c.className = 'card'; c.tabIndex = 0; c.setAttribute('role', 'button');
     c.setAttribute('aria-label', `달 모양 카드 ${n + 1}`); c.setAttribute('aria-pressed', 'false');
     c.appendChild(phaseCanvas(a, 40));
-    const card = { el: c, cell, deg: a, used: false };
+    const card = { el: c, cell, deg: a, used: false, n, slot: -1 };
     c.addEventListener('pointerdown', e => startCardDrag(e, card));
     c.addEventListener('animationend', () => c.classList.remove('return-anim'));
     c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectCard(card); } });
@@ -697,16 +709,21 @@ function endCardDrag(e) {
 window.addEventListener('pointerup', endCardDrag);
 window.addEventListener('pointercancel', endCardDrag);
 
+// 카드를 칸에 붙임(맞게 놓았을 때·저장된 기록 복원 때)
+function fillSlot(card, i) {
+  const slot = slots[i];
+  card.used = true; card.slot = i; slot.filled = true; S.cardsPlaced++;
+  card.el.classList.remove('return-anim'); slot.el.querySelector('.hole').appendChild(card.el);
+  slot.el.classList.add('filled'); slot.el.removeAttribute('role'); slot.el.tabIndex = -1;
+  card.el.tabIndex = -1;
+}
 function tryPlace(card, i) {
   const slot = slots[i];
   if (slot.filled || card.used) return;
   selected = null; cards.forEach(c => { c.el.classList.remove('sel'); c.el.setAttribute('aria-pressed', 'false'); }); slots.forEach(s => s.el.classList.remove('target'));
   const actual = i * 45; // 그 위치에서 지구에서 본 달의 모양
   if (card.deg === actual) {
-    card.used = true; slot.filled = true; S.cardsPlaced++;
-    card.el.classList.remove('return-anim'); slot.el.querySelector('.hole').appendChild(card.el);
-    slot.el.classList.add('filled'); slot.el.removeAttribute('role'); slot.el.tabIndex = -1;
-    card.el.tabIndex = -1;
+    fillSlot(card, i);
     fbEl.className = 'feedback ok';
     fbEl.innerHTML = `<span><b>${posLabel(i)}</b> 칸에 붙였어요. (${S.cardsPlaced}/8)</span>`;
     sfx.right();
@@ -817,13 +834,13 @@ function setSegments(hi) {
 }
 btnQuality.addEventListener('click', () => { sfx.toggle(); setQuality(S.quality === 'high' ? 'low' : 'high'); });
 
-document.getElementById('btnReset').addEventListener('click', () => { if (isLocked()) return; sound.reset(); resetAll(); });
 function resetAll() {
   setPlaying(false);
   Object.assign(S, {
     theta: 30, tween: null, visited: new Set(), lapDone: false, cardsPlaced: 0, cardMistakes: 0, mirrorMistake: false,
     taskFull: false, taskFirstQuarter: false, activeTask: null, taskFullFirstTry: '', taskFirstQuarterFirstTry: '',
     predictionAfter: '', // 처음 예측은 남기고, 끝 예측은 다시 받음
+    moonDragged: false, triedLit: false, triedSeen: false, triedShadow: false,
   });
   recheckDone = false;
   tLit.checked = tSeen.checked = tShadow.checked = false; applyToggles();
@@ -834,6 +851,7 @@ function resetAll() {
   clearStrip(); buildBoard(); flyCamera(false); showHint();
   needsRender = true; lastShown = '';
   pushState(true);
+  checkMissions(true);
 }
 
 /* ───────── 화면 값 · SimBridge ───────── */
@@ -880,10 +898,13 @@ function pushState(force) {
     showSeenHalf: S.showSeenHalf,
     showShadow: S.showShadow,
   });
+  if (!isLocked() && save) save.saveSoon(snapshot);
 }
 let lockApplied = false, lockedEls = [];
 function applyLock() {
   if (lockApplied) return; lockApplied = true;
+  if (save) { checkMissions(true); save.saveNow(snapshot); save.paused = true; }
+  closeMissions(); closeRestart(); guide && guide.hide();
   setPlaying(false); S.tween = null; predModal.hidden = true;
   if (cd) { cd = null; ghost.hidden = true; } S.dragging = false; selected = null;
   // 키보드(Tab·Space)로도 못 바꾸게 조작 요소를 모두 끔(소리·그래픽 품질은 그대로 둠)
@@ -894,6 +915,7 @@ function applyLock() {
 // 잠금이 풀리면(클래스가 빠지고 웹앱 잠금도 아닐 때) 끈 요소를 되살림
 function releaseLock() {
   if (!lockApplied || isLocked()) return; lockApplied = false;
+  if (save) save.paused = false;
   lockedEls.forEach(el => { el.disabled = false; }); lockedEls = [];
   cards.forEach(c => { if (!c.used) c.el.tabIndex = 0; });
   slots.forEach(s => { if (!s.filled) s.el.tabIndex = 0; });
@@ -908,7 +930,7 @@ const fps = new FpsMonitor(() => {
   setQuality('low');
   toastMsg('화면이 느려서 그래픽을 \'낮음\'으로 바꿨어요. 오른쪽 위 단추로 다시 높일 수 있어요.', 8000, 'var(--ink)');
 }, { threshold: 28, window: 4 });
-let frame = 0, lastRenderTheta = null;
+let frame = 0, lastRenderTheta = null, lastMissionCheck = 0;
 const tmp = new THREE.Vector3();
 
 // '지구에서 본 달': 지구 중심에서 달 쪽을 본 모습(북쪽이 위)을 화소마다 빛 계산으로 그림.
@@ -1036,6 +1058,7 @@ function tick() {
 
   if (readout()) pushState(false);
   else if (pendingSend && performance.now() - lastSent > 200) pushState(true);
+  if (performance.now() - lastMissionCheck > 250) { lastMissionCheck = performance.now(); checkMissions(); }
 
   if (!dirty) return;
   // 품질 낮음도 프레임은 거르지 않음(바뀐 것이 있을 때만 그리므로 가벼운 장면은 그대로 매끄럽게)
@@ -1068,17 +1091,251 @@ function tick() {
   labelRenderer.render(scene, camera);
 }
 
+
+/* ───────── 미션 (학생 진행 표시 + SimBridge.progress) ─────────
+   탭이 없어서 화면의 활동 흐름(①달 옮겨 보기 → ②보기 설정·과제 → ③붙임딱지·다시 생각)으로 대미션 3개를 묶음.
+   판정은 화면에 보이는 결과와 같은 조건(위치 단추 밑줄·위상 띠 칸·과제 ✓·붙임딱지 칸). 정답 여부를 묻는 판정은
+   과제·붙임딱지처럼 화면에 이미 ✓가 뜨는 것만 씀. */
+const GROUPS = [
+  { tab: 'move', name: '① 달 옮겨 보기' },
+  { tab: 'view', name: '② 보기 설정과 과제' },
+  { tab: 'board', name: '③ 붙임딱지와 다시 생각' },
+];
+const GNUM = { move: '①', view: '②', board: '③' };
+const MISSIONS = [
+  { id: 'pred', label: '예측', tab: 'move', text: '달 모양이 바뀌는 까닭을 먼저 예측하기', ok: () => !!S.prediction },
+  { id: 'drag', label: '달끌기', tab: 'move', text: '우주 화면에서 달을 끌어 궤도를 따라 옮기기', ok: () => S.moonDragged },
+  { id: 'visit8', label: '8곳', tab: 'move', text: '(가)~(아) 8곳에 모두 달을 놓아 보기(위상 띠 8칸 채우기)', ok: () => S.visited.size === 8 },
+  { id: 'lap', label: '한바퀴', tab: 'move', text: '▶ 공전으로 달이 한 바퀴 돌아 위상 띠 \'다시 삭\' 칸 채우기', ok: () => S.lapDone },
+  { id: 'lit', label: '햇빛반쪽', tab: 'view', text: '보기 설정 \'햇빛 받는 반쪽\' 켜 보기', ok: () => S.triedLit },
+  { id: 'seen', label: '보는반쪽', tab: 'view', text: '보기 설정 \'지구에서 보이는 반쪽\' 켜 보기', ok: () => S.triedSeen },
+  { id: 'shadow', label: '그림자', tab: 'view', text: '보기 설정 \'지구 그림자\' 켜 보기', ok: () => S.triedShadow },
+  { id: 'full', label: '보름달', tab: 'view', text: '과제 \'보름달 만들기\' 완성하기', ok: () => S.taskFull },
+  { id: 'fq', label: '상현달', tab: 'view', text: '과제 \'상현달 만들기\' 완성하기', ok: () => S.taskFirstQuarter },
+  { id: 'cards', label: '붙임딱지', tab: 'board', text: '붙임딱지 8칸을 모두 붙이기', ok: () => S.cardsPlaced >= 8 },
+  { id: 'after', label: '다시생각', tab: 'board', text: '\'다시 생각해 보기\'로 지금 생각 고르기', ok: () => !!S.predictionAfter },
+];
+/* 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게 할지만. 알맞은 위치·카드는 가리키지 않음 */
+function moonScreen(dDeg = 0) {
+  const v = posOf(S.theta + dDeg).project(camera), r = stageEl.getBoundingClientRect();
+  return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+}
+const togOf = el => () => el.closest('.tog');
+function taskHint(name) {
+  return () => {
+    if (S.activeTask !== name) return { target: TASKS[name].btn, text: `<b>${name === 'full' ? '보름달 만들기' : '상현달 만들기'}</b> 단추를 눌러 과제를 시작해요.` };
+    return { target: '#moonView', action: 'look', text: '<b>지구에서 본 달</b> 창을 보면서 위치 단추나 끌기로 달을 옮겨 봐요. 알맞은 모양이 되는 자리를 찾아요.' };
+  };
+}
+const HINTS = {
+  pred: () => (predModal.hidden
+    ? { target: '#btnRethink', text: '<b>다시 생각해 보기</b>를 눌러 내 생각을 골라요.' }
+    : { target: '.pred-choices', action: 'look', text: '세 가지 중 <b>내 생각과 가장 가까운 것</b>을 골라요. 맞고 틀림은 실험으로 확인해요.' }),
+  drag: () => ({ target: '#stage', point: () => moonScreen(), action: 'drag', toPoint: () => moonScreen(50), text: '빛나는 <b>달</b>을 잡고 궤도(원)를 따라 끌어 옮겨요.' }),
+  visit8: () => {
+    const i = POS.findIndex(p => !S.visited.has(p));
+    return { target: posBtns[Math.max(0, i)], text: `아직 안 가 본 위치 단추를 눌러 달을 옮겨요. 밑줄이 생긴 단추는 이미 가 본 곳이에요. (${S.visited.size}/8)` };
+  },
+  lap: () => (S.playing
+    ? { target: '#strip', action: 'look', text: '달이 시계 반대 방향으로 돌며 다시 (가)를 지날 때까지 위상 띠를 지켜봐요. 빠르기를 올려도 돼요.' }
+    : { target: '#btnPlay', text: '<b>▶ 공전</b>을 눌러 달이 한 바퀴 돌게 해요. 끝의 <b>다시 삭</b> 칸이 채워질 때까지요.' }),
+  lit: { target: togOf(tLit), text: '<b>햇빛 받는 반쪽</b>을 켜고, 노란 테두리가 달의 어느 쪽에 생기는지 봐요.' },
+  seen: { target: togOf(tSeen), text: '<b>지구에서 보이는 반쪽</b>을 켜고, 파란 테두리를 노란 테두리와 견주어 봐요.' },
+  shadow: { target: togOf(tShadow), text: '<b>지구 그림자</b>를 켜고, 그림자가 어느 쪽으로 뻗는지 봐요.' },
+  full: taskHint('full'),
+  fq: taskHint('fq'),
+  cards: () => {
+    const c = cards.find(k => !k.used);
+    return { target: c ? c.el : '#cards', action: 'drag', to: '#slots', text: `카드를 끌어 같은 모양이 되는 칸에 놓아요. 헷갈리면 그 위치에 달을 놓고 <b>지구에서 본 달</b>과 비교해요. (${S.cardsPlaced}/8)` };
+  },
+  after: { target: '#btnRethink', text: '<b>다시 생각해 보기</b>를 눌러 실험한 뒤의 내 생각을 골라요.' },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '';
+// 학생이 지금 보고 있는 묶음(마지막으로 만진 곳) → '지금 할 일'이 그 묶음의 남은 미션부터
+let curGroup = null;
+const FOCUS = [
+  ['.area-board', 'board'],
+  ['.area-opts', 'view'],
+  ['.area-stage, .area-bar, .area-strip, .area-view', 'move'],
+];
+document.addEventListener('pointerdown', e => {
+  const t = e.target; if (!t.closest) return;
+  for (const [sel, g] of FOCUS) if (t.closest(sel)) { if (curGroup !== g) { curGroup = g; if (guide) renderMissions(); } return; }
+}, true);
+const $ = id => document.getElementById(id);
+function progressExtra() {
+  return {
+    visited: `${S.visited.size}/8`,
+    cardsPlaced: `${S.cardsPlaced}/8`,
+    cardMistakes: S.cardMistakes,
+    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+let mtTimer;
+function missionToast(t, ms = 3400) {
+  const el = $('mtoast'); el.textContent = t; el.classList.add('show');
+  clearTimeout(mtTimer); mtTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.32, vol: 0.11, delay: i * 0.08 })); }
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    setTimeout(() => {
+      if (n === MISSIONS.length) { missionToast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); fanfare(); }
+      else if (newBig.length) { missionToast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); fanfare(); }
+      else { missionToast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`); sound.sparkle(); }
+    }, 500); // 조작 효과음(차임 등)과 겹치지 않게 조금 뒤에
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('btnMission').getBoundingClientRect(), pop = $('missionPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, cr.left))}px`;
+  pop.hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.softLow(); } });
+$('missionPop').addEventListener('click', () => closeMissions());
+document.addEventListener('pointerdown', e => { if (e.target.closest && !e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+/* ───────── 이어 하기 (SimSave, 키 science-sim:save:22-1-7-2-03, version 1) ───────── */
+save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    missions: [...MDONE], quality: S.quality,
+    prediction: S.prediction, predictionAfter: S.predictionAfter, recheckDone,
+    theta: Math.round(norm(S.theta) * 10) / 10, speed: S.speed,
+    visited: [...S.visited], lapDone: S.lapDone,
+    showLitHalf: S.showLitHalf, showSeenHalf: S.showSeenHalf, showShadow: S.showShadow,
+    taskFull: S.taskFull, taskFirstQuarter: S.taskFirstQuarter, taskFullFirstTry: S.taskFullFirstTry, taskFirstQuarterFirstTry: S.taskFirstQuarterFirstTry,
+    board: boardOrder, placed: cards.filter(c => c.used).map(c => [c.n, c.slot]),
+    cardMistakes: S.cardMistakes, mirrorMistake: S.mirrorMistake,
+    moonDragged: S.moonDragged, triedLit: S.triedLit, triedSeen: S.triedSeen, triedShadow: S.triedShadow,
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low' || d.quality === 'high') S.quality = d.quality;
+    const okPred = v => (v in PRED_TEXT ? v : '');
+    S.prediction = okPred(d.prediction);
+    if (d.keepMissions) return d; // [실험만 처음으로] 뒤: 미션·처음 예측만 남김
+    S.predictionAfter = okPred(d.predictionAfter);
+    recheckDone = !!d.recheckDone;
+    if (Number.isFinite(d.theta)) S.theta = norm(d.theta);
+    if ([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4].includes(d.speed)) { speedEl.value = d.speed; setSpeed(d.speed); }
+    (d.visited || []).forEach(p => { const i = POS.indexOf(p); if (i >= 0) { S.visited.add(p); markStrip(i); posBtns[i].classList.add('seen'); } });
+    if (d.lapDone) { S.lapDone = true; markStrip(8); }
+    stripSlots.forEach(s => s.el.classList.remove('pop'));
+    tLit.checked = !!d.showLitHalf; tSeen.checked = !!d.showSeenHalf; tShadow.checked = !!d.showShadow; applyToggles();
+    Object.assign(S, {
+      taskFullFirstTry: POS.includes(d.taskFullFirstTry) ? d.taskFullFirstTry : '',
+      taskFirstQuarterFirstTry: POS.includes(d.taskFirstQuarterFirstTry) ? d.taskFirstQuarterFirstTry : '',
+      cardMistakes: Math.max(0, d.cardMistakes | 0), mirrorMistake: !!d.mirrorMistake,
+      moonDragged: !!d.moonDragged, triedLit: !!d.triedLit, triedSeen: !!d.triedSeen, triedShadow: !!d.triedShadow,
+    });
+    for (const [k, t] of Object.entries({ taskFull: TASKS.full, taskFirstQuarter: TASKS.fq })) {
+      if (d[k]) { S[k] = true; t.btn.classList.add('done'); t.btn.querySelector('.chk').textContent = '✓'; }
+    }
+    buildBoard(d.board);
+    (d.placed || []).forEach(([n, i]) => {
+      const c = cards[n];
+      if (c && !c.used && slots[i] && !slots[i].filled && c.deg === i * 45) fillSlot(c, i);
+    });
+    if (S.cardsPlaced >= 8) refreshStripNames();
+    if (S.visited.size || S.moonDragged || S.cardsPlaced || S.triedLit || S.triedSeen || S.triedShadow || S.taskFull || S.taskFirstQuarter) hideHint();
+    needsRender = true; lastShown = '';
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() {
+  const cr = $('btnReset').getBoundingClientRect(), pop = $('restartPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('btnReset').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnReset').setAttribute('aria-expanded', 'false'); }
+$('btnReset').addEventListener('click', e => {
+  if (isLocked()) return;
+  e.stopPropagation(); closeMissions();
+  if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.softLow(); }
+});
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 실험 조작·기록만 처음으로(처음 예측과 미션 완료 기록은 남김) — 다시 불러오지 않고 이 자리에서 되돌림
+  closeRestart(); sound.reset(); resetAll();
+  save.saveNow(snapshot);
+  missionToast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3600);
+});
+$('rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => { if (e.target.closest && !e.target.closest('#restartPop, #btnReset')) closeRestart(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
 /* ───────── 시작 ───────── */
 buildBoard();
 setSpeed(1);
-setQuality('high');
 applyToggles();
+const restored = restoreSaved();
+setQuality(S.quality);
 resize();
 camera.position.copy(camHome(false));
 camera.lookAt(VIEW_TARGET);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab], focus: () => curGroup,
+  sound: { hint: () => sound.curious() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 readout(); pushState(true);
+checkMissions(true); renderMissions();
 tick();
-openPrediction(false);
+if (!S.prediction) openPrediction(false); else predModal.hidden = true; // 이어 하기: 처음 예측은 이미 함
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => missionToast(msg, 3800), 400);
+}
 // 화면 크기가 바뀌면 카메라 거리도 다시 맞춤(사용자가 돌려 놓은 방향은 유지)
 let lastFit = fitDistance(camIsTop);
 new ResizeObserver(() => {
@@ -1088,7 +1345,7 @@ new ResizeObserver(() => {
 }).observe(stageEl);
 // 개발 확인용 접근점 (정답 정보 없음)
 window.__moon = {
-  S, moveTo, setPlaying, setQuality, fps,
+  S, moveTo, missions: MDONE, MISSIONS, checkMissions, moonScreen, get guide() { return guide; }, setPlaying, setQuality, fps,
   get renderer() { return renderer; }, scene, camera, drawMoonView, labelRenderer, posOf,
   screenOf(deg) { const v = posOf(deg).project(camera), r = stageEl.getBoundingClientRect(); return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },
 };
