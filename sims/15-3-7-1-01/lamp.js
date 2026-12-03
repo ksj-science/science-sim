@@ -473,5 +473,5 @@ export function createLamp(wrap, { onDrag, onDragStart, onDragEnd, onOrbit, isLo
 
   update();
   resize();
-  return { setDistance, setBeam, setView, applyQuality, resize, render, flashExact, cancelDrag, invalidate, get view() { return view; } };
+  return { setDistance, setBeam, setView, applyQuality, resize, render, flashExact, cancelDrag, invalidate, get view() { return view; }, get phoneEl() { return lblPhone.element; } };
 }

@@ -3,6 +3,8 @@ import { sound } from '../../lib/sound.js';
 import { clamp, ease, paintRange, toast, FpsMonitor } from '../../lib/utils.js';
 import { createLamp, D_MIN, D_MAX, D_ONE, sideOf, cellsOf, brightOf } from './lamp.js';
 import { createStarView, STARS, byId, magAt, PC_MIN, PC_MAX } from './star.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-7-1-01';
 const $ = id => document.getElementById(id);
@@ -16,8 +18,8 @@ const S = {
   mode: 'lamp',
   paused: false,
   quality: (navigator.hardwareConcurrency || 4) <= 2 ? 'low' : 'high',
-  lamp: { d: D0, records: [], pred: '', beam: true, touched: false, cmp: false },
-  star: { sel: 'sirius', dist: {}, found: new Set(), pred: '', anim: null, touched: false, visited: false, cmp: false },
+  lamp: { d: D0, records: [], pred: '', beam: true, touched: false, cmp: false, fold: false },
+  star: { sel: 'sirius', dist: {}, found: new Set(), pred: '', anim: null, touched: false, moved: false, visited: false, cmp: false },
   stairs: { pick: [], last: null, anim: null },
 };
 let syncTabs = () => {}, syncChips = () => {};   // ←/→ 키 이동용 tabindex 맞추기 (아래에서 채움)
@@ -98,6 +100,8 @@ function pushState() {
       starPrediction: S.star.pred,
       stepQuiz: S.stairs.last ? [...S.stairs.last] : [],
     });
+    checkMissions();
+    if (!locked()) save.saveSoon(snapshot);
   });
 }
 
@@ -264,7 +268,7 @@ function setStarDist(id, D, { fromAnim = false } = {}) {
   if (!fromAnim) D = clamp(D, PC_MIN, PC_MAX);
   S.star.dist[id] = D;
   if (!fromAnim && prev !== D && tickIdx(prev) !== tickIdx(D)) sound.tick(clamp(Math.log10(D) / 3, 0, 1));
-  if (!fromAnim) S.star.touched = true;
+  if (!fromAnim) { S.star.touched = true; S.star.moved = true; }
   if (D === 10 && !S.star.found.has(id)) foundAbs(id);
   if (id === S.star.sel) renderStarPanel();
   starView.draw();
@@ -513,6 +517,7 @@ function stepStairs(dt) {
   } else drawStairs();
 }
 $('btnStairs').addEventListener('click', () => { $('stairs').hidden = false; sound.click(); requestAnimationFrame(renderStairs); });
+$('cmpFold').addEventListener('toggle', () => { if ($('cmpFold').open && !locked()) { S.lamp.fold = true; pushState(); } });
 $('btnStairsClose').addEventListener('click', () => { $('stairs').hidden = true; sound.click(); });
 
 // 슬라이더 눈금 글자를 실제 값 위치에 (손잡이 폭 24px 고려)
@@ -679,7 +684,7 @@ window.addEventListener('keydown', e => {
 
 function updateMuteBtn() { $('btnMute').textContent = sound.muted ? '🔇' : '🔊'; $('btnMute').setAttribute('aria-pressed', String(sound.muted)); }
 $('btnMute').addEventListener('click', () => { sound.toggleMute(); updateMuteBtn(); sound.click(); });
-const ALLOW_LOCKED = '.tab, #btnMute, #btnQuality';   // 잠금 뒤에도 되는 것: 탭 보기, 소리, 화질
+const ALLOW_LOCKED = '.tab, #btnMute, #btnQuality, #btnMission, #missionPop';   // 잠금 뒤에도 되는 것: 탭 보기, 소리, 화질, 미션 목록 보기
 updateMuteBtn();
 
 function applyQuality(q) {
@@ -709,9 +714,10 @@ function resetLamp() {
   setLampD(D0, { silent: true });
   renderRecords();
   $('cmpFold').open = false;
+  S.lamp.fold = false;
 }
 function resetStar() {
-  stopAnim(); resetStarDist(); S.star.found.clear(); S.star.sel = 'sirius';
+  stopAnim(); resetStarDist(); S.star.found.clear(); S.star.sel = 'sirius'; S.star.moved = false;
   S.stairs = { pick: [], last: null, anim: null }; $('stairs').hidden = true;
   renderStairs(); renderStarPanel(); starView.draw();
   checkCompare();
@@ -723,19 +729,30 @@ $('btnResetTab').addEventListener('click', () => {
 });
 $('btnResetAll').addEventListener('click', () => { setMenu(true, true); sound.click(); $('btnResetNo').focus(); });
 $('btnResetNo').addEventListener('click', () => { setMenu(false); sound.click(); $('btnReset').focus(); });
+// [실험만 처음으로] — 두 탭의 기록·예상·결과만 지우고 미션 완료 기록(✓)은 남김
 $('btnResetYes').addEventListener('click', () => {
+  if (locked()) return;
   setMenu(false);
   resetLamp(); resetStar();
-  S.lamp.pred = ''; S.star.pred = ''; S.lamp.cmp = false; S.star.cmp = false;
+  S.lamp.pred = ''; S.star.pred = ''; S.lamp.cmp = false; S.star.cmp = false; S.star.cmpAll = false;
   $('lampHint').classList.remove('gone'); $('starHint').classList.remove('gone');
   renderPredLines(); setMode('lamp', true); setPaused(false);
-  sound.reset(); toast('모두 처음 상태로 돌렸어요'); pushState();
+  sound.reset(); toast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3000); pushState();
+  save.saveNow(snapshot);
+});
+// [미션 기록까지 모두 지우기] — 저장도 지우고 새로 시작
+$('btnResetWipe').addEventListener('click', () => {
+  if (locked()) return;
+  setMenu(false);
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
 });
 
 // Esc: 열린 창 닫기 (초기화 메뉴 → 등급 계단 → 다시 연 예상 창 순서)
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!menu.hidden) { setMenu(false); $('btnReset').focus(); }
+  if (!$('missionPop').hidden) closeMissions();
+  else if (!menu.hidden) { setMenu(false); $('btnReset').focus(); }
   else if (!$('stairs').hidden) { $('stairs').hidden = true; sound.click(); $('btnStairs').focus(); }
   else if (!$('predictLamp').hidden && S.lamp.pred) $('predictLamp').hidden = true;
   else if (!$('predictStar').hidden && S.star.pred) $('predictStar').hidden = true;
@@ -750,12 +767,176 @@ window.addEventListener('keydown', e => {
   if (!locked() || e.key === 'Tab' || e.key === 'Shift') return;
   if (blockedTarget(e.target) || (e.code === 'Space' && e.target === document.body)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
-Bridge.onLock = () => {
+Bridge.onLock = () => applyLock();
+function applyLock() {
+  if (save.paused) return;
+  save.saveNow(snapshot); save.paused = true;   // 잠근 뒤에는 저장 내용을 바꾸지 않음
+  guide && guide.hide();
   lamp.cancelDrag(); starView.cancelDrag(); stopAnim();
   document.querySelectorAll('#app input').forEach(i => { i.disabled = true; });
   setMenu(false);
   $('predictLamp').hidden = true; $('predictStar').hidden = true;   // 잠긴 뒤에는 닫을 수 없으므로 예상 카드를 치움
+}
+new MutationObserver(() => { if (document.documentElement.classList.contains('sim-locked')) applyLock(); })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+
+// ---------------- 미션 (학생 진행 표시 + SimBridge.progress) ----------------
+const GROUPS = [
+  { tab: 'lamp', num: '①', name: '① 거리와 빛의 밝기' },
+  { tab: 'star', num: '②', name: '② 겉보기 등급과 절대 등급' },
+];
+const hasCells = k => S.lamp.records.some(r => Math.abs(cellsOf(r.d) - k) < 1e-6);
+const stairsDone = () => !!(S.stairs.last && S.stairs.last.length === 2 && S.stairs.last[0] !== S.stairs.last[1]);
+const MISSIONS = [
+  { id: 'l_pred', label: '예상①', tab: 'lamp', text: '거리가 2배일 때 한 칸 밝기 예상하기', ok: () => !!S.lamp.pred },
+  { id: 'l_one', label: '1칸', tab: 'lamp', text: '빛 무늬가 1칸일 때 표에 기록하기', ok: () => hasCells(1) },
+  { id: 'l_four', label: '4칸', tab: 'lamp', text: '빛 무늬가 4칸일 때 표에 기록하기', ok: () => hasCells(4) },
+  { id: 'l_nine', label: '9칸', tab: 'lamp', text: '빛 무늬가 9칸일 때 표에 기록하기', ok: () => hasCells(9) },
+  { id: 'l_fold', label: '거리비교', tab: 'lamp', text: "'기준(1칸) 거리와 비교'를 펼쳐 거리 배수 읽기", ok: () => S.lamp.fold },
+  { id: 's_pred', label: '예상②', tab: 'star', text: '실제로 가장 밝은 별 예상하기', ok: () => !!S.star.pred },
+  { id: 's_move', label: '별옮기기', tab: 'star', text: '별을 끌어 거리를 바꾸며 겉보기 등급 보기', ok: () => S.star.moved },
+  { id: 's_sirius', label: '시리우스', tab: 'star', text: '시리우스를 10 pc에 놓아 절대 등급 찾기', ok: () => S.star.found.has('sirius') },
+  { id: 's_mirzam', label: '미르잠', tab: 'star', text: '미르잠을 10 pc에 놓아 절대 등급 찾기', ok: () => S.star.found.has('mirzam') },
+  { id: 's_muli', label: '물리펜', tab: 'star', text: '물리펜을 10 pc에 놓아 절대 등급 찾기', ok: () => S.star.found.has('muliphein') },
+  { id: 's_sun', label: '태양', tab: 'star', text: '태양도 10 pc에 놓아 절대 등급 찾기', ok: () => S.star.found.has('sun') },
+  { id: 's_stairs', label: '등급계단', tab: 'star', text: '등급 계단에서 두 등급의 밝기 차이 보기', ok: stairsDone },
+];
+// 힌트(교사가 웹앱 대시보드에서 켬) — 어디를 어떻게 조작하는지만 (lib/sim-guide.js)
+const shown = el => !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none';
+const phoneOrSlider = () => (S.lamp.d && shown(lamp.phoneEl) ? lamp.phoneEl : dSlider);
+const predHint = (card, line, what) => () => (!$(card).hidden
+  ? { target: `#${card} .pc-opts`, action: 'look', text: `보기 중에서 내 생각과 가장 가까운 것을 하나 골라요. (${what})` }
+  : { target: `#${line} button`, text: '<b>예상하기</b>를 눌러 먼저 예상을 골라요.' });
+const cellHint = k => () => (Math.abs(cellsOf(S.lamp.d) - k) < 1e-6
+  ? { target: '#btnRecord', text: `빛 무늬가 지금 모눈 <b>${k}칸</b>이에요. <b>표에 기록</b>을 눌러요.` }
+  : { target: phoneOrSlider, action: 'slide', text: `휴대 전화를 끌어(또는 거리 슬라이더로) 빛 무늬가 모눈 <b>${k}칸</b>에 딱 맞는 곳을 찾아요. 오른쪽 아래 정면 보기 창에서 칸을 세어 봐요.` });
+const starHint = id => () => {
+  const s = byId(id), nm = `${s.name}${eulReul(s.name)}`;
+  if (S.star.sel !== id) return { target: `#starChips [data-id="${id}"]`, text: `별 고르기에서 <b>${s.name}</b>${eulReul(s.name)} 눌러요.` };
+  return { point: () => starView.pointOf(id), action: 'drag', toPoint: () => starView.point10(id),
+    text: `아래 거리 축에서 ${nm} 끌어 금색 <b>10 pc</b> 선에 놓아요. (<b>🚀 10 pc로 보내기</b>를 눌러도 돼요)` };
 };
+const HINTS = {
+  l_pred: predHint('predictLamp', 'lampPredLine', '거리 2배 → 한 칸 밝기'),
+  l_one: cellHint(1), l_four: cellHint(4), l_nine: cellHint(9),
+  l_fold: { target: '#cmpFold summary', text: '<b>기준(1칸) 거리와 비교</b>를 눌러 펼치고, 지금 거리가 기준 거리의 몇 배인지 읽어요.' },
+  s_pred: predHint('predictStar', 'starPredLine', '실제로 가장 밝은 별'),
+  s_move: { point: () => starView.pointOf(S.star.sel), action: 'slide', text: '아래 거리 축에서 별(★)을 좌우로 끌어(또는 거리 슬라이더로) 거리를 바꾸고, 겉보기 등급이 어떻게 변하는지 봐요.' },
+  s_sirius: starHint('sirius'), s_mirzam: starHint('mirzam'), s_muli: starHint('muliphein'), s_sun: starHint('sun'),
+  s_stairs: () => ($('stairs').hidden
+    ? { target: '#btnStairs', text: '<b>🪜 등급 계단 열기</b>를 눌러요.' }
+    : { target: '#stairsBtns', text: '등급 단추 두 개를 차례로 눌러, 몇 배 밝게 보이는지 계단으로 확인해요.' }),
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+const numOf = tab => GROUPS.find(g => g.tab === tab).num;
+let missionKey = '', guide = null;
+function progressExtra() {
+  return {
+    recordCount: S.lamp.records.length,
+    absMagFound: `${S.star.found.size}/${STARS.length}`,
+    stepQuiz: S.stairs.last ? S.stairs.last.join('-') : '',
+    bigMissions: GROUPS.map(g => g.num + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  if (!locked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!locked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      Bridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    // 다른 알림(절대 등급 확인 등)을 먼저 읽을 수 있게 조금 뒤에 띄움
+    setTimeout(() => {
+      if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sound.chime(); sound.bell(); }
+      else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sound.chime(); sound.bell(); }
+      else { toast(`✓ 미션 완료: ${numOf(m.tab)} ${m.text} (${n}/${MISSIONS.length})`, 3200); sound.ding(); }
+      const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    }, fresh.some(x => x.id.startsWith('s_') && x.id !== 's_pred' && x.id !== 's_move' && x.id !== 's_stairs') ? 1800 : 250);
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  document.querySelectorAll('.tab').forEach(b => {
+    const g = GROUPS.find(x => x.tab === b.dataset.mode), d = g && groupDone(g);
+    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+  });
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('btnMission').getBoundingClientRect();
+  $('missionPop').style.top = `${Math.round(cr.bottom + 6)}px`;
+  $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); setMenu(false); $('missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions();
+  if (b.dataset.tab !== S.mode) setMode(b.dataset.tab); else sound.click();
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+// ---------------- 이어 하기 (SimSave, 키 science-sim:save:15-3-7-1-01, 버전 1) ----------------
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    missions: [...MDONE], mode: S.mode,
+    lamp: { d: S.lamp.d, records: S.lamp.records.map(r => r.d), pred: S.lamp.pred, beam: S.lamp.beam, fold: S.lamp.fold, touched: S.lamp.touched },
+    star: { sel: S.star.sel, dist: { ...S.star.dist }, found: [...S.star.found], pred: S.star.pred, moved: S.star.moved, touched: S.star.touched },
+    stairsLast: S.stairs.last,
+    hintGone: { lamp: $('lampHint').classList.contains('gone'), star: $('starHint').classList.contains('gone') },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    const L = d.lamp || {}, T = d.star || {};
+    if (Number.isFinite(L.d)) S.lamp.d = clamp(Math.round(L.d * 2) / 2, D_MIN, D_MAX);
+    if (Array.isArray(L.records)) S.lamp.records = L.records.filter(Number.isFinite).slice(0, 6).map(x => clamp(x, D_MIN, D_MAX)).sort((a, b) => a - b).map(x => ({ d: x, t: 0 }));
+    if (L.pred in LAMP_PRED) S.lamp.pred = L.pred;
+    S.lamp.beam = L.beam !== false; $('tBeam').checked = S.lamp.beam; lamp.setBeam(S.lamp.beam);
+    S.lamp.fold = !!L.fold; S.lamp.touched = !!L.touched;
+    if (byId(T.sel)) S.star.sel = T.sel;
+    if (T.dist) STARS.forEach(s => { const v = T.dist[s.id]; if (Number.isFinite(v) && v > 0) S.star.dist[s.id] = v === s.dist ? v : clamp(v, PC_MIN, PC_MAX); });
+    (T.found || []).forEach(id => { if (byId(id)) S.star.found.add(id); });
+    if (byId(T.pred)) S.star.pred = T.pred;
+    S.star.moved = !!T.moved; S.star.touched = !!T.touched;
+    if (Array.isArray(d.stairsLast) && d.stairsLast.length === 2) { S.stairs.last = d.stairsLast.map(Number); }
+    if (d.hintGone) { if (d.hintGone.lamp) hideHint('lampHint'); if (d.hintGone.star) hideHint('starHint'); }
+    // 이미 본 '비교' 알림은 다시 띄우지 않음
+    S.lamp.cmp = lampReady(); S.star.cmp = starReady(); S.star.cmpAll = starReady() && S.star.found.size === STARS.length;
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
 
 // ---------------- 크기 변화 ----------------
 const ro = new ResizeObserver(() => {
@@ -789,11 +970,27 @@ function loop(now) {
 }
 
 // 시작
+const restored = restoreSaved();
 placeToast();
 applyQuality(S.quality);
-setLampD(D0, { silent: true });
+setLampD(S.lamp.d, { silent: true });
 renderRecords();
 renderPredLines();
 renderStarPanel();
-setMode('lamp', true);
+setMode(restored && restored.mode === 'star' ? 'star' : 'lamp', true);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => numOf(m.tab), currentTab: () => S.mode,
+  tabButton: t => document.querySelector(`.tab[data-mode="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => { sound._tone({ freq: 660, dur: 0.18, vol: 0.08 }); sound._tone({ freq: 990, dur: 0.18, vol: 0.08, delay: 0.09 }); } }, locked,
+  onShow: () => { if (!locked()) Bridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true); renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
+}
 requestAnimationFrame(loop);
+
+// 콘솔 확인용 (상태만)
+window.__sim = { S, missions: MDONE, guide, starView, lamp };

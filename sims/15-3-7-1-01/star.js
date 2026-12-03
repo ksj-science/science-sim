@@ -382,6 +382,9 @@ export function createStarView(canvas, { onSelect, onDrag, onDragStart, onDragEn
     tick(dt) { time += dt; if (quality === 'high' && dt > 0) draw(); },
     setQuality(q) { quality = q; layout(); },
     cancelDrag() { drag = null; },
+    // 힌트용: 거리 축 위 별(★)과 10 pc 선의 화면 좌표
+    pointOf(id) { const r = canvas.getBoundingClientRect(), i = STARS.findIndex(s => s.id === id); return { x: r.left + xOf(getState().dist[id]), y: r.top + laneY(i) }; },
+    point10(id) { const r = canvas.getBoundingClientRect(), i = STARS.findIndex(s => s.id === id); return { x: r.left + xOf(10), y: r.top + laneY(i) }; },
     get dragging() { return !!drag; },
   };
 }

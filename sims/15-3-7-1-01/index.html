@@ -30,20 +30,20 @@
       <button class="tab" role="tab" id="tabStar" data-mode="star" aria-selected="false">② 겉보기 등급과 절대 등급</button>
     </nav>
     <div class="tb-actions">
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/12</b><i class="mbar"><i id="mBar"></i></i></button>
       <button class="btn icon" id="btnPlay" title="일시정지 (스페이스바)" aria-label="일시정지">⏸</button>
       <div class="reset-wrap">
-        <button class="btn icon" id="btnReset" title="초기화" aria-label="초기화" aria-haspopup="true" aria-expanded="false">↺</button>
+        <button class="btn icon" id="btnReset" title="초기화 · 처음부터" aria-label="초기화 · 처음부터" aria-haspopup="true" aria-expanded="false">↺</button>
         <div id="resetMenu" class="popover" hidden>
           <div id="resetChoices" class="pop-col">
             <button class="btn" id="btnResetTab">이 탭만 처음으로</button>
-            <button class="btn warn" id="btnResetAll">모두 처음으로…</button>
+            <button class="btn warn" id="btnResetAll">처음부터…</button>
           </div>
           <div id="resetConfirm" class="pop-col" role="alertdialog" aria-labelledby="resetQ" hidden>
-            <p id="resetQ">두 탭의 기록·예상·결과를<br />모두 지우고 처음으로 돌릴까요?</p>
-            <div class="pop-row">
-              <button class="btn" id="btnResetNo">취소</button>
-              <button class="btn warn" id="btnResetYes">모두 지우기</button>
-            </div>
+            <p id="resetQ"><b>처음부터 다시</b> — 어떻게 할까요?</p>
+            <button class="btn rs-opt" id="btnResetYes">🔄 실험만 처음으로<small>두 탭의 기록 표·예상·결과 표·별 거리가 처음으로 돌아가요.<br />미션 기록(✓)은 그대로예요.</small></button>
+            <button class="btn rs-opt danger" id="btnResetWipe">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+            <button class="btn rs-cancel" id="btnResetNo">취소</button>
           </div>
         </div>
       </div>
@@ -51,6 +51,12 @@
       <button class="btn" id="btnQuality" title="그래픽 품질 바꾸기">✨ <span class="lbl">품질: 높음</span></button>
     </div>
   </header>
+  <div id="todoRow"><div id="todo"></div></div>
+  <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+    <div class="mp-h"><b>미션</b><span id="mpSum">0/12 완료</span></div>
+    <ol id="mpList"></ol>
+    <p class="mp-f">대미션(①②)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+  </div>
 
   <main id="body">
     <!-- 장면 -->

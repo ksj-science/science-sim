@@ -103,6 +103,8 @@
     "source": "code",
     "dashboard": true,
     "gas": "2026-11-26",
+    "progress": true,
+    "hint": true,
     "web": [
       "15-3-7-1-01"
     ]
