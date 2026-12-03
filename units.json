@@ -1180,8 +1180,7 @@
     "path": "sims/15-3-3-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": "2026-11-29"
-,
+    "gas": "2026-11-29",
     "progress": true,
     "hint": true
   },
@@ -1220,6 +1219,19 @@
     "path": "sims/15-3-5-2-01/",
     "source": "code",
     "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true
+  },
+  {
+    "id": "22-1-6-1-01",
+    "grade": 1,
+    "chapter": "Ⅵ. 기체의 성질 · 1. 기체의 압력과 부피",
+    "title": "기체의 압력과 대기압 — 입자 충돌로 보기",
+    "summary": "페트병 속 기체 입자, 유리 종 속 풍선, 빨대로 음료 마시기를 입자 충돌로 보며 기체의 압력과 대기압이 어떻게 생기는지 알아봐요",
+    "path": "sims/22-1-6-1-01/",
+    "source": "code",
+    "dashboard": false,
     "gas": null,
     "progress": true,
     "hint": true
