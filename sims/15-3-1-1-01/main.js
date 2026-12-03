@@ -2,6 +2,8 @@
 // 계수의 정답은 어디에도 적지 않는다. 완성 판정은 화살표 양쪽 원소별 원자 수 비교 + 계수의 최대공약수로만 계산한다.
 import { sound } from '../../lib/sound.js';
 import { ease, clamp, lerp } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-1-1-01';
 window.SimBridge.init(UNIT);
@@ -31,6 +33,9 @@ const sfx = {
   step: () => { T({ freq: 660, type: 'triangle', dur: 0.12, vol: 0.14 }); T({ freq: 990, type: 'triangle', dur: 0.18, vol: 0.14, delay: 0.1 }); },
   reset: () => { if (!locked()) sound.reset(); },
   soft: () => { if (!locked()) sound.soft(); },
+  mission: () => { [880, 1319].forEach((f, i) => T({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint: () => { [660, 990].forEach((f, i) => T({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => T({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); T({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
 };
 
 // ───────────────────── 화학 자료 ─────────────────────
@@ -73,6 +78,25 @@ const REACTIONS = [
   { id: 'h2o2', name: '과산화 수소의 분해', text: '과산화 수소가 분해되어 물과 산소가 생성된다.', L: ['H2O2'], R: ['H2O', 'O2'] },
 ];
 REACTIONS.forEach(rx => { rx.slots = [...rx.L.map(k => ({ k, side: 'L' })), ...rx.R.map(k => ({ k, side: 'R' }))]; });
+
+// ───────────────────── 미션 (대미션 = 반응 6개, 소미션 = 그 반응의 단계) ─────────────────────
+// 판정은 화면에 보이는 결과와 같은 조건: 단계가 넘어감(1·2단계 ✓), 반응 목록 ✓(완성), 표가 채워짐, '다른 물질!' 카드.
+const GNUM = { methane: '①', copper: '②', mg_hcl: '③', ammonia: '④', water: '⑤', h2o2: '⑥' };
+const GSHORT = { methane: '메', copper: '구', mg_hcl: '마', ammonia: '암', water: '물', h2o2: '과' };
+const MISSIONS = [];
+REACTIONS.forEach(rx => {
+  const id = rx.id, g = GSHORT[id], st = () => STATES[id];
+  const add = m => MISSIONS.push({ tab: id, ...m });
+  add({ id: `${id}_1`, k: 1, no: '1', label: `${g}1기호`, step: '이름과 기호로 나타내기', text: `${rx.name}: 이름 카드를 반응물질·생성물질 칸에 놓기`, ok: () => st().step >= 2, kind: 's1' });
+  add({ id: `${id}_2`, k: 2, no: '2', label: `${g}2화학식`, step: '화학식으로 나타내기', text: `${rx.name}: 분자 모형을 보고 화학식 고르기`, ok: () => st().step >= 3, kind: 's2' });
+  if (id === 'water') add({ id: 'water_sub', k: 3, no: '★', label: '물첨자', step: '아래 첨자 바꿔 보기', text: `${rx.name}: 화학식의 아래 첨자를 바꿔 보고 무엇이 달라지는지 보기`, ok: () => st().subTried, kind: 'sub' });
+  add({ id: `${id}_3`, k: 3, no: '3', label: `${g}3계수`, step: '계수 맞추기', text: `${rx.name}: 계수를 맞춰 반응식 완성하기`, ok: () => !!st().solvedEq, kind: 's3' });
+  if (id === 'methane') add({ id: 'methane_run', k: 3, no: '★', label: '메반응', step: '반응시켜 표 채우기', text: `${rx.name}: 완성한 반응식으로 반응시켜 계수비 표 채우기`, ok: () => !!st().table, kind: 'run' });
+  if (id === 'ammonia') add({ id: 'ammonia_n', k: 3, no: '★', label: '암횟수', step: '반응 횟수 바꿔 반응시키기', text: `${rx.name}: 반응 횟수를 2번 이상으로 바꿔 반응시키기`, ok: () => !!st().table && st().table.n >= 2, kind: 'runN' });
+});
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = id => MISSIONS.filter(m => m.tab === id).every(m => MDONE.has(m.id));
 
 const parse = s => [...s.matchAll(/([A-Z][a-z]?)(\d*)/g)].map(m => [m[1], m[2] ? +m[2] : 1]);
 const fstr = g => g.map(([e, n]) => e + (n > 1 ? n : '')).join('');
@@ -144,7 +168,7 @@ function freshState(rx, keep) {
     step: 1, placed: {}, cards: keep ? keep.cards : shuffle(cards), chosen: rx.slots.map(() => false),
     choiceOrder: keep ? keep.choiceOrder : rx.slots.map(s => shuffle(SPECIES[s.k].choices)),
     coefs: rx.slots.map(() => 1), groups: rx.slots.map(s => parse(s.k)),
-    n: 1, m1: 0, m2: 0, table: null, wasComplete: false, solvedEq: null, prevBal: {},
+    n: 1, m1: 0, m2: 0, table: null, wasComplete: false, solvedEq: null, prevBal: {}, subTried: false,
   };
 }
 REACTIONS.forEach(rx => { STATES[rx.id] = freshState(rx); });
@@ -208,10 +232,15 @@ function buildState() {
     step1Mistakes: st.m1, step2Mistakes: st.m2, hintsUsed: G.hintsUsed,
   };
 }
+function flushState() {
+  if (!locked()) window.SimBridge.setState(buildState());
+  checkMissions();
+  if (!locked()) save.saveSoon(snapshot);
+}
 function pushState(now) {
   clearTimeout(bridgeTimer);
-  if (now) { window.SimBridge.setState(buildState()); return; }
-  bridgeTimer = setTimeout(() => window.SimBridge.setState(buildState()), 150);
+  if (now) { flushState(); return; }
+  bridgeTimer = setTimeout(flushState, 150);
 }
 
 // ───────────────────── 왼쪽 열 ─────────────────────
@@ -223,6 +252,10 @@ function renderList() {
     b.classList.toggle('solved', !!st.solvedEq);
     b.setAttribute('aria-current', String(rx.id === curId));
     b.querySelector('.ck').textContent = st.solvedEq ? '✓' : '';
+    const gd = groupDone(rx.id);
+    let md = b.querySelector('.medal');
+    if (gd && !md) { md = document.createElement('span'); md.className = 'medal'; md.textContent = '🏅'; md.title = '대미션 완료!'; b.querySelector('.rn').insertBefore(md, b.querySelector('.ck')); }
+    if (!gd && md) md.remove();
     const re = b.querySelector('.re'); re.hidden = !st.solvedEq; re.textContent = st.solvedEq || '';
   });
 }
@@ -238,15 +271,17 @@ function selectReaction(id) {
   renderAll(true);
 }
 
-const STEP_NAMES = ['이름과 기호로 나타내기', '화학식으로 나타내기', '계수 맞추기'];
+// 단계 목록 = 지금 반응(대미션)의 소미션 목록 — 화면 ✓와 미션 ✓가 늘 같음
 function renderSteps() {
   const st = S();
-  const done3 = !!st.solvedEq && evalRx().complete;
-  $('#steps').innerHTML = STEP_NAMES.map((n, i) => {
-    const k = i + 1; const done = k < st.step || (k === 3 && done3);
-    const cls = done ? 'done' : k === st.step ? 'now' : '';
-    return `<li class="${cls}" aria-label="${k}단계 ${n}"><span class="no">${done ? '✓' : k}</span>${n}</li>`;
+  const ms = MISSIONS.filter(m => m.tab === curId);
+  const now = ms.find(m => m.k === st.step && !MDONE.has(m.id)) || ms.find(m => m.k === st.step);
+  const html = ms.map(m => {
+    const done = MDONE.has(m.id);
+    const cls = (done ? 'done' : '') + (m === now ? ' now' : '');
+    return `<li class="${cls.trim()}" aria-label="${m.no} ${m.step}${done ? ' 완료' : ''}"><span class="no">${done ? '✓' : m.no}</span>${m.step}</li>`;
   }).join('');
+  setHTML($('#steps'), html);
 }
 const TIPS = [
   '이름 카드를 끌어 놓거나, 카드를 누른 뒤 칸을 눌러요. 반응물질은 화살표 왼쪽, 생성물질은 오른쪽이에요.',
@@ -524,7 +559,7 @@ function changeSub(d) {
   $('#spVal').textContent = v;
   run = null;
   const key = fstr(st.groups[i]);
-  if (key !== rx.slots[i].k) { G.subscriptTried = true; G.changedFormula = fU(st.groups[i]); sfx.warn(); } else sfx.rewind();
+  if (key !== rx.slots[i].k) { G.subscriptTried = true; st.subTried = true; G.changedFormula = fU(st.groups[i]); sfx.warn(); } else sfx.rewind();
   if (!evalRx().complete) st.n = 1;
   updateEq(); refresh();
 }
@@ -1119,50 +1154,218 @@ $('#btnQuality').addEventListener('click', () => {
   sfx.soft(); resize(); if (S().step === 2) drawMinis();
 });
 
-// 초기화: 누르면 지금 반응만, 길게(0.8초) 누르면 모든 반응
-let holdTimer = null, held = false;
-const btnReset = $('#btnReset');
-btnReset.addEventListener('pointerdown', () => {
-  held = false; clearTimeout(holdTimer);
-  holdTimer = setTimeout(() => {
-    if (locked()) return;
-    held = true;
-    REACTIONS.forEach(rx => { STATES[rx.id] = freshState(rx); });
-    Object.assign(G, { runs: 0, unbalancedRunTried: false, subscriptTried: false, changedFormula: '', hintsUsed: 0, hintIdx: 0, lastRun: '' });
-    run = null; selCard = null; closePop(); setEqMsg(''); $('#hintText').textContent = '';
-    sfx.reset(); toast('모든 반응을 처음부터 시작해요');
-    renderAll(true);
-  }, 800);
-});
-['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btnReset.addEventListener(ev, () => clearTimeout(holdTimer)));
-btnReset.addEventListener('click', () => {
+// 초기화: 지금 반응만 1단계부터 다시 (미션 기록은 그대로)
+$('#btnReset').addEventListener('click', () => {
   if (locked()) return;
-  if (held) { held = false; return; }
   STATES[curId] = freshState(cur(), STATES[curId]);
   run = null; selCard = null; closePop(); setEqMsg(''); $('#hintText').textContent = '';
-  sfx.reset(); toast('지금 반응을 1단계부터 다시 해요 (길게 누르면 모든 반응을 처음부터)');
+  sfx.reset(); toast('지금 반응을 1단계부터 다시 해요 · 미션 기록은 그대로예요');
   renderAll(true);
 });
 
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 2200) {
   let el = document.querySelector('.toast');
   if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
   el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-// 잠금: 조작 막기 + 소리 끄기
-window.SimBridge.onLock = () => {
-  closePop(); setPaused(true);
+// ───────────────────── 미션 진행 표시 · SimBridge.progress ─────────────────────
+let missionKey = '';
+function progressExtra() {
+  const solved = REACTIONS.filter(r => STATES[r.id].solvedEq).length;
+  return {
+    solved: `${solved}/${REACTIONS.length}`,
+    subscriptTried: G.subscriptTried,
+    lastRun: G.lastRun || '',
+    bigMissions: REACTIONS.map(r => GNUM[r.id] + (groupDone(r.id) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = REACTIONS.filter(r => groupDone(r.id)).map(r => r.id);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!locked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      window.SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, N = MISSIONS.length, m = fresh[fresh.length - 1];
+    const newBig = REACTIONS.filter(r => groupDone(r.id) && !before.includes(r.id));
+    if (n === N) { toast(`🎉 모든 미션 완료! 대미션 ${REACTIONS.length}개·소미션 ${N}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { const r = newBig[newBig.length - 1]; toast(`🏅 대미션 완료: ${GNUM[r.id]} ${r.name}!`, 4000); sfx.fanfare(); }
+    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${N})`, 3400); if (m.kind !== 's3') sfx.mission(); }
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    renderList();
+    if (!locked()) save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = REACTIONS.filter(r => groupDone(r.id)).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${REACTIONS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = REACTIONS.map(r => {
+    const ms = MISSIONS.filter(m => m.tab === r.id), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.step}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${GNUM[r.id]} ${r.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  renderSteps();
+  if (guide) guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('#btnMission').getBoundingClientRect(), pop = $('#missionPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false;
+  $('#btnMission').setAttribute('aria-expanded', 'true'); sfx.soft();
+}
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('#missionPop').hidden) openMissions(); else { closeMissions(); sfx.soft(); } });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions();
+  if (locked()) return;
+  if (b.dataset.tab !== curId) selectReaction(b.dataset.tab); else sfx.soft();
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+// ───────────────────── 지금 할 일 · 힌트 (lib/sim-guide.js) ─────────────────────
+// 무엇을 어떻게 하는지만 알려 줌(어느 칸이 맞는지·계수 값은 말하지 않음)
+const firstVis = sel => [...document.querySelectorAll(sel)].find(el => el.getBoundingClientRect().width > 0) || null;
+function coefHint(ev) {
+  if (ev.changed) return { target: '#btnRevert', action: 'click', text: '화학식을 바꾸면 다른 물질이 돼요. <b>화학식 되돌리기</b>를 눌러요.' };
+  if (ev.balanced && ev.g > 1) return { target: () => firstVis('.eqline .coef'), action: 'click', text: '원자 수는 같아요. 모든 계수를 같은 수로 나눌 수 있으면 <b>가장 간단한 정수비</b>로 줄여요.' };
+  return { target: () => firstVis('.eqline .coef'), action: 'click', text: '오른쪽 <b>원자 수 세기</b>에서 ≠ 인 원소를 찾고, 그 원자가 든 물질의 <b>[−] [+]</b>로 계수를 바꿔요.' };
+}
+function missionHint(m) {
+  if (curId !== m.tab) {
+    const r = REACTIONS.find(x => x.id === m.tab);
+    return { target: `.rx[data-rx="${m.tab}"]`, action: 'click', text: `먼저 반응 목록에서 <b>${r.name}</b>을(를) 눌러요.` };
+  }
+  const st = S(), ev = evalRx();
+  switch (m.kind) {
+    case 's1':
+      if (selCard) return { target: '.zones', action: 'click', text: '고른 카드를 놓을 칸을 눌러요. <b>반응 전</b> 물질과 <b>반응으로 생긴</b> 물질을 구분해요.' };
+      return { target: () => firstVis('#pool .ncard'), action: 'drag', to: '.zones', text: '이름 카드를 끌어 화살표 왼쪽(반응물질)이나 오른쪽(생성물질) 칸에 놓아요.' };
+    case 's2':
+      return { target: () => firstVis('.eqline .choices'), action: 'click', text: '분자 모형 속 원자의 <b>종류와 개수</b>를 세어 알맞은 화학식 단추를 눌러요.' };
+    case 'sub':
+      if (!pop.hidden) return { target: '#spPlus', action: 'click', text: '<b>[+] [−]</b>로 원자 수를 바꿔 보고, 모형과 이름표가 어떻게 바뀌는지 봐요.' };
+      return { target: () => firstVis('.eqline .fcard .elbtn'), action: 'click', text: '화학식 카드의 <b>원소 기호</b>를 눌러 아래 첨자(원자 수)를 바꿔 봐요.' };
+    case 's3':
+      return coefHint(ev);
+    case 'run':
+    case 'runN':
+      if (!ev.complete) return coefHint(ev);
+      if (run && !run.done) return { target: '#stageWrap', action: 'look', text: '원자들이 떨어졌다가 다시 결합하는 모습을 지켜봐요.' };
+      if (m.kind === 'runN' && st.n < 2) return { target: '#runSeg', action: 'click', text: '<b>반응 횟수</b>를 2번 이상으로 골라요.' };
+      return { target: '#btnRun', action: 'click', text: '<b>반응시키기</b>를 눌러 분자 수를 표로 확인해요.' };
+  }
+  return null;
+}
+MISSIONS.forEach(m => { m.hint = () => missionHint(m); });
+let guide = null;
+
+// ───────────────────── 이어 하기 (SimSave, 키 science-sim:save:15-3-1-1-01, version 1) ─────────────────────
+const save = new SimSave(UNIT, { version: 1 });
+const SAVE_FIELDS = ['step', 'placed', 'cards', 'chosen', 'choiceOrder', 'coefs', 'groups', 'n', 'm1', 'm2', 'table', 'wasComplete', 'solvedEq', 'subTried'];
+function snapshot() {
+  const states = {};
+  REACTIONS.forEach(rx => { const st = STATES[rx.id], o = {}; SAVE_FIELDS.forEach(k => { o[k] = st[k]; }); states[rx.id] = o; });
+  const g = { ...G }; delete g.hintIdx;
+  return { cur: curId, quality, missions: [...MDONE], G: g, states };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (!d.keepMissions) {
+      REACTIONS.forEach(rx => {
+        const o = d.states && d.states[rx.id]; if (!o) return;
+        const st = freshState(rx);
+        SAVE_FIELDS.forEach(k => { if (o[k] !== undefined) st[k] = o[k]; });
+        if (!Array.isArray(st.coefs) || st.coefs.length !== rx.slots.length || !Array.isArray(st.groups) || st.groups.length !== rx.slots.length) return;
+        STATES[rx.id] = st;
+      });
+      if (d.G) Object.assign(G, d.G);
+      if (REACTIONS.some(r => r.id === d.cur)) curId = d.cur;
+    }
+    if (d.quality === 'low') { quality = 'low'; $('#qualityLbl').textContent = '품질 낮음'; }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function freshAll() {
+  REACTIONS.forEach(rx => { STATES[rx.id] = freshState(rx); });
+  Object.assign(G, { runs: 0, unbalancedRunTried: false, subscriptTried: false, changedFormula: '', hintsUsed: 0, hintIdx: 0, lastRun: '' });
+  run = null; selCard = null; closePop(); setEqMsg(''); $('#hintText').textContent = '';
+}
+function openRestart() {
+  const cr = $('#btnRestart').getBoundingClientRect(), p = $('#restartPop');
+  p.style.top = `${Math.round(cr.bottom + 6)}px`; p.hidden = false;
+  $('#btnRestart').setAttribute('aria-expanded', 'true'); sfx.soft();
+}
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', e => { e.stopPropagation(); if (locked()) return; closeMissions(); if ($('#restartPop').hidden) openRestart(); else { closeRestart(); sfx.soft(); } });
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sfx.soft(); });
+$('#rsSim').addEventListener('click', () => {
+  if (locked()) return;
+  closeRestart(); freshAll();
+  sfx.reset(); toast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3200);
+  renderAll(true); save.saveNow(snapshot);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (locked()) return;
+  closeRestart(); freshAll(); MDONE.clear(); missionKey = '';
+  save.clear();
+  sfx.reset(); toast('미션 기록까지 모두 지우고 처음부터 시작해요', 3200);
+  renderAll(true);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// 잠금: 조작 막기 + 소리 끄기 + 저장 내용 그대로 두기
+let lockApplied = false;
+function applyLock() {
+  if (lockApplied) return;
+  clearTimeout(bridgeTimer); window.SimBridge.setState(buildState()); checkMissions(true); save.saveNow(snapshot);
+  lockApplied = true; save.paused = true;
+  closePop(); closeMissions(); closeRestart(); setPaused(true);
   if (sound.master && sound.ctx) sound.master.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.02);
   document.querySelectorAll('#app button, #top button').forEach(b => b.setAttribute('tabindex', '-1'));
-};
+}
+window.SimBridge.onLock = applyLock;
+new MutationObserver(() => { if (document.documentElement.classList.contains('sim-locked')) applyLock(); })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 // ───────────────────── 시작 ─────────────────────
+const restored = restoreSaved();
 renderAll(true);
 resize();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab], focus: () => curId,
+  sound: { hint: () => sfx.hint() }, locked: () => locked(),
+  onShow: () => { if (!locked()) window.SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true); renderMissions();
 pushState(true);
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
 
 // 점검용: 화면에 보이지 않는 읽기 전용 정보 (정답 없음)
-window.__sim = { evalRx: () => evalRx(), state: () => buildState() };
+window.__sim = { evalRx: () => evalRx(), state: () => buildState(), missions: MDONE, guide: () => guide, cur: () => curId };
