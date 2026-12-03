@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>기체의 압력과 대기압 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎈</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>기체의 압력과 대기압</h1>
+          <p>22-1-6-1-01 · Ⅵ. 기체의 성질 · 1. 기체의 압력과 부피</p>
+        </div>
+      </div>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/12</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="입자 움직임 일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn" id="btnSlow" aria-pressed="false" title="느리게(0.3배) — 충돌 순간을 잘 보게" aria-label="느리게 보기 (0.3배)">🐢<span class="lbl"> 느리게</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기 (지금 높음)" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/12 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>병·유리 종·빨대 상태와 기록표가 처음으로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <div id="bar2">
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="bottle" aria-selected="true">① 페트병 속 기체 압력</button>
+        <button class="tab" role="tab" data-tab="balloon" aria-selected="false">② 모든 방향 · 대기압</button>
+        <button class="tab" role="tab" data-tab="straw" aria-selected="false">③ 빨대로 마시기</button>
+      </nav>
+      <div id="todo"></div>
+    </div>
+
+    <main class="pane" id="pane">
+      <section class="stage card">
+        <div class="cvbox" id="cvbox">
+          <canvas id="cv" aria-label="기체 입자가 움직이며 벽에 부딪히는 장면. 부딪힌 곳이 반짝이고, 충돌 화살표를 켜면 입자가 미는 방향이 보여요."></canvas>
+          <div id="stageBubble" class="bubble" aria-live="polite" hidden></div>
+        </div>
+        <div class="sbar">
+          <button class="btn" id="btnArrows" aria-pressed="false" title="충돌한 곳에 입자가 미는 방향 화살표 보이기">➜ 충돌 화살표</button>
+          <label class="szl" for="pSize">입자 크기<input type="range" id="pSize" min="0.6" max="1.6" step="0.1" value="1" aria-label="입자 크기(보기용)" /></label>
+          <span class="legend" id="legend"></span>
+        </div>
+      </section>
+
+      <!-- ① 페트병 -->
+      <aside class="side" data-side="bottle">
+        <div class="card pcard">
+          <div class="card-h hb"><b><i class="sn" data-m="capOpen">1</i>병 나 뚜껑 열었다 닫기</b><button class="btn primary" id="bCap">🔓 병 나 뚜껑 열기</button></div>
+          <table class="nums" aria-label="두 병 비교">
+            <thead><tr><th></th><th class="ca">병 가</th><th class="cb">병 나</th></tr></thead>
+            <tbody>
+              <tr><th>기체 입자 수</th><td id="bNA">45개</td><td id="bNB">45개</td></tr>
+              <tr><th>압력계</th><td id="bPA">약 3.0 기압</td><td id="bPB">약 3.0 기압</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card pcard">
+          <div class="card-h hb"><b><i class="sn" data-m="count">2</i>벽에 부딪히는 횟수</b><button class="btn primary" id="bCount">▶ 충돌 세기(5초)</button></div>
+          <table class="runs" id="bRuns" aria-label="충돌 세기 기록표">
+            <thead><tr><th>시도</th><th>병 가</th><th>병 나</th><th>언제</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn" data-m="press">3</i>같은 힘으로 눌러 보기</b><small>1초 넘게 길게</small></div>
+          <div class="row g2">
+            <button class="btn hold" id="bPressA">✋ 병 가 누르기</button>
+            <button class="btn hold" id="bPressB">✋ 병 나 누르기</button>
+          </div>
+        </div>
+        <div class="card pcard" id="bCmp">
+          <div class="card-h"><b><i class="sn" data-m="compare">4</i>비교표 — &gt;, =, &lt; 고르기</b></div>
+          <div class="row3" data-k="count"><span class="rl">기체 입자 수</span><span class="ta">병 가</span>
+            <span class="seg3"><button class="btn" data-v="&gt;">&gt;</button><button class="btn" data-v="=">=</button><button class="btn" data-v="&lt;">&lt;</button></span><span class="tb">병 나</span></div>
+          <div class="row3" data-k="pressure"><span class="rl">기체의 압력</span><span class="ta">병 가</span>
+            <span class="seg3"><button class="btn" data-v="&gt;">&gt;</button><button class="btn" data-v="=">=</button><button class="btn" data-v="&lt;">&lt;</button></span><span class="tb">병 나</span></div>
+          <div class="row"><button class="btn primary" id="bCmpCheck" disabled>✔ 확인</button><span class="fb" id="bCmpFb" aria-live="polite"></span><span class="small" id="bCmpNote">먼저 병 나 뚜껑을 열었다 닫아요</span></div>
+        </div>
+      </aside>
+
+      <!-- ② 유리 종 -->
+      <aside class="side" data-side="balloon" hidden>
+        <div class="card pcard">
+          <div class="card-h"><b>유리 종 속 공기</b><small>바깥 공기 = 약 1.0 기압</small></div>
+          <div class="big"><b id="jP">약 1.0 기압</b><span>공기 입자 <b id="jN">40개</b></span></div>
+          <div class="pbar"><i id="jBar"></i><em title="바깥(지표 부근) 공기"></em></div>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn" data-m="arrows">1</i>충돌 화살표로 보기</b></div>
+          <p class="small">아래 <b>➜ 충돌 화살표</b>를 켜고 풍선 둘레를 지켜봐요. <span class="o">주황</span> = 풍선 속 입자, <span class="bl">파랑</span> = 유리 종 속 공기 입자가 미는 방향.</p>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn" data-m="dirs">2</i>압력 센서 방향 바꿔 기록</b><small>감지면 <b id="jDir">위</b> · <b id="jSens">약 1.0 기압</b></small></div>
+          <div class="row g2"><button class="btn" id="jRotate">↻ 센서 돌리기</button><button class="btn primary" id="jRecord">📝 기록</button></div>
+          <div class="rgrid" id="jRec"></div>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn" data-m="pump">3</i>공기 빼기 <i class="sn" data-m="refill">4</i>다시 넣기</b></div>
+          <div class="row g2"><button class="btn primary" id="jPump">⬇ 펌프 한 번 <small class="kbd">P</small></button><button class="btn" id="jValve" disabled>🔓 밸브 열기</button></div>
+        </div>
+        <div class="card pcard result" id="jResult" hidden>
+          <p><b>바깥 공기 입자가 풍선을 덜 눌러요.</b> 우리 주변 공기도 늘 모든 방향으로 누르고 있어요 — 이것이 <b>대기압</b>(지표 부근 약 1 기압).</p>
+          <p class="small">생활 속 기체의 압력: 압축 공기로 신발 흙 털기 · 안전 매트로 구조하기 · 공기 주머니로 자동차 들어 올리기 · 공기를 채워 혈압 재기</p>
+        </div>
+      </aside>
+
+      <!-- ③ 빨대 -->
+      <aside class="side" data-side="straw" hidden>
+        <div class="card pcard">
+          <div class="card-h"><b>장소 고르기</b><small>✓ = 미션 완료</small></div>
+          <div class="seg3 wide" role="group" aria-label="장면 고르기">
+            <button class="btn sc" id="s_earth" aria-pressed="true"><span>🌍 지구 · 열린 컵</span><small id="sT_earth">0.0초</small></button>
+            <button class="btn sc" id="s_sealed" aria-pressed="false"><span>🍶 뚜껑으로 막은 병</span><small id="sT_sealed">0.0초</small></button>
+            <button class="btn sc" id="s_space" aria-pressed="false"><span>🌌 우주(공기 없음)</span><small id="sT_space">0.0초</small></button>
+          </div>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b><i class="sn" data-m="earth">1</i><i class="sn" data-m="space">2</i><i class="sn" data-m="sealed">3</i>빨대로 빨기</b><small>입을 눌러도 돼요</small></div>
+          <div class="row g2"><button class="btn primary hold" id="sSuck">👄 빨기 <small class="kbd">길게 · 스페이스</small></button><button class="btn" id="sRelease" disabled>😮 입 떼기</button></div>
+        </div>
+        <div class="card pcard">
+          <div class="card-h"><b>기체의 압력 비교</b><small>눈금 없음 · 점선 = 지표 부근 공기</small></div>
+          <div class="brow"><span>빨대 속 기체</span><div class="pbar"><i id="sBarIn"></i><em></em></div></div>
+          <div class="brow"><span>음료 표면을 누르는 기체</span><div class="pbar surf"><i id="sBarSurf"></i><em></em></div></div>
+        </div>
+        <div class="card pcard" id="sWhy">
+          <div class="card-h"><b><i class="sn" data-m="why">4</i>음료를 빨대 위로 올린 것은 무엇일까?</b></div>
+          <div class="chips">
+            <button class="btn chip" data-v="1">입이 음료를 당기는 힘</button>
+            <button class="btn chip" data-v="2">빨대 밖 음료 표면을 누르는 공기 입자(대기압)</button>
+            <button class="btn chip" data-v="3">빨대가 음료를 끌어올리는 성질</button>
+          </div>
+          <div class="row"><button class="btn primary" id="sWhyCheck" disabled>✔ 확인</button><span class="small" id="sWhyLock">세 곳에서 모두 빨아 본 뒤 골라요</span><span class="fb" id="sWhyFb" aria-live="polite"></span></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

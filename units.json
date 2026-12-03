@@ -1180,8 +1180,7 @@
     "path": "sims/15-3-3-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": "2026-11-29"
-,
+    "gas": "2026-11-29",
     "progress": true,
     "hint": true
   },
@@ -1218,6 +1217,19 @@
     "title": "멘델의 유전 원리 — 우열·분리·독립의 법칙",
     "summary": "완두를 직접 교배하고 바둑알 모의 실험과 퍼넷 사각형으로 잡종 2대의 3:1, 9:3:3:1 분리비가 어떻게 나오는지 확인해요",
     "path": "sims/15-3-5-2-01/",
+    "source": "code",
+    "dashboard": true,
+    "gas": "2026-12-04",
+    "progress": true,
+    "hint": true
+  },
+  {
+    "id": "22-1-6-1-01",
+    "grade": 1,
+    "chapter": "Ⅵ. 기체의 성질 · 1. 기체의 압력과 부피",
+    "title": "기체의 압력과 대기압 — 입자 충돌로 보기",
+    "summary": "페트병 속 기체 입자, 유리 종 속 풍선, 빨대로 음료 마시기를 입자 충돌로 보며 기체의 압력과 대기압이 어떻게 생기는지 알아봐요",
+    "path": "sims/22-1-6-1-01/",
     "source": "code",
     "dashboard": true,
     "gas": null,
