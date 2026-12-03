@@ -2,6 +2,8 @@
 // 관찰자 시점(Canvas 2D) + 옆에서 본 빛의 길(Canvas 2D) + 정리하기 표
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, ease, paintRange, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 SimBridge.init('22-2-3-1-02');
 
@@ -61,6 +63,7 @@ try { S.quality = localStorage.getItem('sim-quality') || ((navigator.hardwareCon
 const REC = {
   observed: [], beamViewed: new Set(), table: {}, tableCorrect: '', tableChecks: 0,
   mysteryTries: 0, mysterySolved: 0, marks: {}, allCorrect: false,
+  mysZones: new Set(), // 수수께끼에서 물체를 놓아 본 구간(가린 상태의 구간)
 };
 
 const curType = () => (S.mode === 'mystery' ? S.mystery.type : S.type);
@@ -860,6 +863,7 @@ function checkTable() {
 
 // ───────────────────────── 기록 ─────────────────────────
 function recordObservation() {
+  if (S.mode === 'mystery' && !S.mystery.solved) { REC.mysZones.add(info().zone); return; }
   if (S.mode !== 'observe') return;
   const I = info();
   if (I.blur) return;
@@ -927,6 +931,8 @@ function flushState() {
       mysterySolved: REC.mysterySolved,
     });
   }
+  checkMissions();
+  guide && guide.refresh();
 }
 
 function refresh() {
@@ -1047,7 +1053,7 @@ $('btnNewQ').addEventListener('click', guard(() => { newMystery(); sound.whoosh(
 el.table.addEventListener('click', guard(e => { const b = e.target.closest('.cell'); if (b) onCell(b); }));
 $('btnCheck').addEventListener('click', guard(checkTable));
 $('btnClear').addEventListener('click', guard(() => {
-  REC.table = {}; REC.marks = {}; REC.allCorrect = false;
+  REC.table = {}; REC.marks = {}; REC.allCorrect = false; REC.tableCorrect = '';
   el.tableMsg.className = 'tmsg'; el.tableMsg.textContent = '표를 비웠어요. 관찰한 칸부터 다시 채워 보세요.';
   toast('🧽 표를 비웠어요');
   sound.whoosh(); SND.cell(); renderTable(); pushState();
@@ -1125,6 +1131,240 @@ function onLocked() { drag = null; S.glide = null; S.pos = S.d; dirty = true; if
 SimBridge.onLock = onLocked;
 new MutationObserver(() => { if (locked()) onLocked(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
+// ───────────────────────── 미션 (학생 진행 표시 + SimBridge.progress) ─────────────────────────
+// 탭 = 대미션: ① 관찰하기, ② 수수께끼. 판정은 화면 결과와 같은 조건
+// (표 칸의 🔒가 풀림 = 그 종류·구간 관찰, 표 확인의 '모두 관찰과 같아요', 수수께끼 카드의 ✔).
+const UNIT = '22-2-3-1-02';
+const GROUPS = [
+  { tab: 'observe', name: '① 관찰하기' },
+  { tab: 'mystery', name: '② 수수께끼' },
+];
+const GNUM = { observe: '①', mystery: '②' };
+const NAME_OF = t => TYPES[t].name;
+// 받침 있으면 '을', 없으면 '를'
+const EUL = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 ? '을' : '를'; };
+const ZBTN = { near: 5, far: 15, veryFar: 30 };
+const allZones = t => ZONE_ORDER.every(z => isObserved(t, z));
+const beamBack = () => (S.beam ? { target: '#btnBeam', text: '<b>물체 보기로 돌아가기</b>를 눌러 물체를 다시 보이게 해요.' } : null);
+function obsHint(t) {
+  return () => beamBack()
+    || (S.type !== t ? { target: `.card[data-type="${t}"]`, text: `왼쪽 <b>종류 고르기</b>에서 <b>${NAME_OF(t)}</b>${EUL(NAME_OF(t))} 눌러요.` }
+      : (() => {
+        const z = ZONE_ORDER.find(zz => !isObserved(t, zz)) || 'near';
+        return { target: `.qk[data-go="${ZBTN[z]}"]`, text: `<b>${ZONES[z].name}</b> 단추를 누르거나 노란 물체를 끌어 옮기고, 위 창에서 상의 크기와 모양을 살펴봐요.` };
+      })());
+}
+const firstCell = pred => [...el.table.querySelectorAll('.cell')].find(pred) || null;
+function objScreen() {
+  if (!rayMap) return null;
+  const r = el.ray.getBoundingClientRect();
+  return { x: r.left + rayMap.X(S.pos), y: r.top + rayMap.y0 - 18 };
+}
+function solveHint() {
+  if (S.mystery.solved) return { target: '#btnNewQ', text: '<b>🔀 새 문제</b>를 눌러 다음 수수께끼를 받아요.' };
+  if (!S.mystery.guess) return { target: '#guessBox', text: '물체를 옮기며 본 상의 크기·모양을 떠올리고, 네 가지 중 <b>하나를 골라요</b>.' };
+  return { target: '#btnGuess', text: '고른 것이 맞는지 <b>정했어요</b>를 눌러 확인해요.' };
+}
+const MISSIONS = [
+  { id: 'cvxM', label: '볼록거울', tab: 'observe', text: '볼록 거울 앞 물체를 가까이·멀리·매우 멀리 옮기며 상 관찰하기', ok: () => allZones('convexMirror'), hint: obsHint('convexMirror') },
+  { id: 'ccvM', label: '오목거울', tab: 'observe', text: '오목 거울 앞 물체를 가까이·멀리·매우 멀리 옮기며 상 관찰하기', ok: () => allZones('concaveMirror'), hint: obsHint('concaveMirror') },
+  { id: 'cvxL', label: '볼록렌즈', tab: 'observe', text: '볼록 렌즈 너머 물체를 가까이·멀리·매우 멀리 옮기며 상 관찰하기', ok: () => allZones('convexLens'), hint: obsHint('convexLens') },
+  { id: 'ccvL', label: '오목렌즈', tab: 'observe', text: '오목 렌즈 너머 물체를 가까이·멀리·매우 멀리 옮기며 상 관찰하기', ok: () => allZones('concaveLens'), hint: obsHint('concaveLens') },
+  { id: 'beam', label: '나란한빛', tab: 'observe', text: '네 종류 모두 나란한 빛을 보내 빛이 모이는지 퍼지는지 보기', ok: () => ORDER.every(t => REC.beamViewed.has(t)),
+    hint: () => {
+      if (!S.beam) return { target: '#btnBeam', text: '<b>🔦 나란한 빛 보내기</b>를 눌러요.' };
+      const t = ORDER.find(x => !REC.beamViewed.has(x));
+      return { target: `.card[data-type="${t}"]`, text: `빛을 켠 채로 <b>${NAME_OF(t)}</b>${EUL(NAME_OF(t))} 골라 아래 빛의 길을 살펴봐요.` };
+    } },
+  { id: 'fill', label: '표채우기', tab: 'observe', text: '정리하기 표 24칸을 관찰한 대로 모두 채우기', ok: () => filledCount() === 24,
+    hint: () => {
+      const c = firstCell(b => !b.classList.contains('locked') && b.classList.contains('empty'));
+      if (c) return { target: c, text: '빈칸을 눌러 관찰한 상의 <b>크기</b>(크다·작다)나 <b>모양</b>(바로 섬·거꾸로 섬)으로 바꿔요. 누를 때마다 바뀌어요.' };
+      const lk = firstCell(b => b.classList.contains('locked'));
+      if (lk && S.type === lk.dataset.t && !S.beam) return { target: `.qk[data-go="${ZBTN[lk.dataset.z]}"]`, text: `🔒 칸이 남았어요. <b>${ZONES[lk.dataset.z].name}</b> 단추를 눌러 그 거리에서 먼저 관찰해요.` };
+      if (lk) return beamBack() || { target: `.card[data-type="${lk.dataset.t}"]`, text: `🔒 칸이 남았어요. <b>${NAME_OF(lk.dataset.t)}</b>${EUL(NAME_OF(lk.dataset.t))} 골라 그 거리에서 먼저 관찰해요.` };
+      return { target: '#sumTable', action: 'look', text: '표의 빈칸을 모두 채워요.' };
+    } },
+  { id: 'check', label: '표확인', tab: 'observe', text: '[표 확인]을 눌러 모든 칸이 관찰과 같은지 확인하기', ok: () => REC.allCorrect,
+    hint: () => {
+      const w = firstCell(b => b.classList.contains('wrong'));
+      if (w) return { target: w, text: '주황 테두리 칸은 그 종류·거리로 다시 관찰해 본 뒤, 눌러서 고쳐요.' };
+      if (filledCount() < 24) return { target: '#sumTable', action: 'look', text: '빈칸을 먼저 모두 채워요.' };
+      return { target: '#btnCheck', text: '<b>✔ 표 확인</b>을 눌러요.' };
+    } },
+  { id: 'probe', label: '정체관찰', tab: 'mystery', text: '가려진 거울·렌즈 앞 물체를 가까이와 매우 멀리에 놓고 상 비교하기', ok: () => REC.mysZones.has('near') && REC.mysZones.has('veryFar'),
+    hint: () => {
+      if (S.mystery.solved) return { target: '#btnNewQ', text: '<b>🔀 새 문제</b>를 받아 가려진 것 앞에서 물체를 옮겨 봐요.' };
+      const z = REC.mysZones.has('near') ? 'veryFar' : 'near';
+      if (z === 'near') return { target: '.qk[data-go="5"]', text: '<b>가까이</b> 단추를 눌러 위 창의 상을 살펴봐요.' };
+      return { target: '#ray', action: 'drag', point: () => objScreen(),
+        toPoint: () => { const r = el.ray.getBoundingClientRect(); return rayMap ? { x: r.left + rayMap.X(32), y: r.top + rayMap.y0 - 18 } : null; },
+        text: '노란 물체를 오른쪽 <b>매우 멀리</b>까지 끌어 옮기고(또는 [매우 멀리] 단추) 상을 비교해요.' };
+    } },
+  { id: 'solve1', label: '수수께끼1', tab: 'mystery', text: '가려진 것이 무엇인지 골라 [정했어요]로 맞히기', ok: () => REC.mysterySolved >= 1, hint: solveHint },
+  { id: 'solve2', label: '수수께끼2', tab: 'mystery', text: '[새 문제]로 수수께끼 하나 더 맞히기', ok: () => REC.mysterySolved >= 2, hint: solveHint },
+];
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = tab => MISSIONS.filter(m => m.tab === tab).every(m => MDONE.has(m.id));
+const sfxMission = () => [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 }));
+const sfxFanfare = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); };
+const sfxHint = () => [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }));
+let guide = null, save = null, missionKey = '', lastSnap = '';
+
+function progressExtra() {
+  return {
+    observedCount: REC.observed.length,
+    tableCorrect: REC.tableCorrect,
+    mysterySolved: REC.mysterySolved,
+    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g.tab) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(g => groupDone(g.tab)).map(g => g.tab);
+  if (!locked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!locked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (save && !locked()) {
+    const k = JSON.stringify(snapshot());
+    if (k !== lastSnap) { lastSnap = k; save.saveSoon(snapshot); }
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g.tab) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfxFanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfxFanfare(); }
+    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfxMission(); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    if (save) save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(g => groupDone(g.tab)).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  $('medalObserve').hidden = !groupDone('observe');
+  $('medalMystery').hidden = !groupDone('mystery');
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><div class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></div></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() { renderMissions(); const r = $('btnMission').getBoundingClientRect(); const pop = $('missionPop'); pop.style.top = `${Math.round(r.bottom + 6)}px`; pop.hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.click(); }
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.click(); } });
+
+// ───────── 이어 하기 (SimSave, 키 science-sim:save:22-2-3-1-02, version 1) ─────────
+function snapshot() {
+  return {
+    missions: [...MDONE], quality: S.quality,
+    mode: S.mode, type: S.type, d: S.d, beam: S.beam, dragged: S.dragged,
+    mystery: { type: S.mystery.type, guess: S.mystery.guess, solved: S.mystery.solved, last: S.mystery.last },
+    rec: {
+      observed: REC.observed, beamViewed: [...REC.beamViewed], table: REC.table, tableCorrect: REC.tableCorrect, tableChecks: REC.tableChecks,
+      mysteryTries: REC.mysteryTries, mysterySolved: REC.mysterySolved, marks: REC.marks, allCorrect: REC.allCorrect, mysZones: [...REC.mysZones],
+    },
+    tableMsg: { cls: el.tableMsg.className, text: el.tableMsg.textContent },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low' || d.quality === 'high') S.quality = d.quality;
+    if (d.keepMissions) return d;
+    if (TYPES[d.type]) {
+      S.type = d.type;
+      document.querySelectorAll('.card').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === S.type)));
+    }
+    if (Number.isFinite(d.d)) { S.d = clamp(Math.round(d.d), D_MIN, D_MAX); S.pos = S.d; }
+    S.dragged = !!d.dragged;
+    const r = d.rec || {};
+    const obsOk = k => typeof k === 'string' && ORDER.includes(k.split('-')[0]) && ZONE_ORDER.includes(k.split('-')[1]);
+    REC.observed = (r.observed || []).filter(obsOk).slice(0, 12);
+    (r.beamViewed || []).forEach(t => { if (TYPES[t]) REC.beamViewed.add(t); });
+    for (const [k, v] of Object.entries(r.table || {})) {
+      const [t, rr, z] = k.split('|');
+      if (TYPES[t] && CYCLE[rr] && ZONE_ORDER.includes(z) && CYCLE[rr].includes(v)) REC.table[k] = v;
+    }
+    for (const [k, v] of Object.entries(r.marks || {})) if (v === 'wrong' && k in REC.table) REC.marks[k] = 'wrong';
+    REC.tableCorrect = Number.isFinite(r.tableCorrect) ? r.tableCorrect : '';
+    REC.tableChecks = +r.tableChecks || 0;
+    REC.mysteryTries = +r.mysteryTries || 0;
+    REC.mysterySolved = +r.mysterySolved || 0;
+    REC.allCorrect = !!r.allCorrect;
+    (r.mysZones || []).forEach(z => { if (ZONE_ORDER.includes(z)) REC.mysZones.add(z); });
+    if (d.tableMsg && typeof d.tableMsg.text === 'string') {
+      el.tableMsg.className = /^tmsg( good| warn)?$/.test(d.tableMsg.cls) ? d.tableMsg.cls : 'tmsg';
+      el.tableMsg.textContent = d.tableMsg.text.slice(0, 200);
+    }
+    if (d.mode === 'mystery' && d.mystery && TYPES[d.mystery.type]) {
+      S.mode = 'mystery';
+      S.mystery = { type: d.mystery.type, guess: TYPES[d.mystery.guess] ? d.mystery.guess : null, solved: !!d.mystery.solved, last: d.mystery.type };
+      el.tabObserve.setAttribute('aria-pressed', 'false'); el.tabMystery.setAttribute('aria-pressed', 'true');
+      el.cards.hidden = true; el.mysteryPanel.hidden = false;
+      document.querySelectorAll('.gbtn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.guess === S.mystery.guess)));
+      if (S.mystery.solved) { el.qcard.classList.add('solved'); el.qcard.querySelector('b').textContent = '✔'; el.qcardName.textContent = TYPES[S.mystery.type].name; }
+    } else if (d.beam) {
+      S.beam = true; S.beamT0 = performance.now() - 2000;
+      el.btnBeam.setAttribute('aria-pressed', 'true'); el.btnBeam.querySelector('.lbl').textContent = '물체 보기로 돌아가기';
+    }
+    const I = info(); A.mag = I.blur ? 6 : Math.min(Math.abs(I.m), 12); A.rot = I.m < 0 && !I.blur ? Math.PI : 0; A.blur = I.blur ? 1 : 0;
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() {
+  const r = $('btnRestart').getBoundingClientRect(), pop = $('restartPop');
+  pop.style.top = `${Math.round(r.bottom + 6)}px`; pop.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+  pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.click();
+}
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+$('btnRestart').addEventListener('click', e => { if (locked()) return; e.stopPropagation(); closeMissions(); if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.click(); } });
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.click(); });
+$('rsSim').addEventListener('click', () => {
+  if (locked()) return;
+  // 종류·거리·관찰 기록·표·수수께끼만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('rsAll').addEventListener('click', () => {
+  if (locked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음
+let wasLocked = false;
+function applyLock() {
+  const L = locked();
+  if (L && !wasLocked) { if (save) save.saveNow(snapshot); closeMissions(); closeRestart(); guide && guide.hide(); }
+  wasLocked = L;
+  if (save) save.paused = L;
+}
+new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
 // ───────────────────────── 반복 ─────────────────────────
 function frame(now) {
   const dt = Math.min(0.05, (now - lastFrame) / 1000);
@@ -1167,10 +1407,34 @@ function frame(now) {
 // ───────────────────────── 시작 ─────────────────────────
 buildTable();
 drawIcons();
+save = new SimSave(UNIT, { version: 1 });
+const restored = restoreSaved();
 setupCanvas('obs', el.obs);
 setupCanvas('ray', el.ray);
 applyQuality();
 paintMute();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab],
+  currentTab: () => S.mode,
+  tabButton: tab => (tab === 'observe' ? el.tabObserve : el.tabMystery),
+  tabName: tab => (tab === 'observe' ? '🔍 관찰하기' : '❓ 수수께끼'),
+  sound: { hint: () => sfxHint() }, locked: () => locked(),
+  onShow: () => { if (!locked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 refresh();
 renderTable();
+checkMissions(true); renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
+applyLock();
 requestAnimationFrame(t => { lastFrame = t; frame(t); });
+// 자동 테스트용
+window.__sim = {
+  S, REC, missions: MDONE, get guide() { return guide; }, info,
+  objScreen: () => objScreen(),
+};

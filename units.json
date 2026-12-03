@@ -64,6 +64,8 @@
     "summary": "볼록·오목 거울과 렌즈 앞에서 물체를 가까이, 멀리, 매우 멀리 옮기며 상의 크기와 모양이 어떻게 바뀌는지 관찰해요",
     "path": "sims/22-2-3-1-02/",
     "source": "code",
+    "progress": true,
+    "hint": true,
     "dashboard": true,
     "gas": "2026-11-26"
   },

@@ -17,17 +17,20 @@
         <h1>거울과 렌즈 상 관찰대</h1>
         <span class="unit">22-2-3-1-02 · Ⅲ. 빛과 파동 · 1. 빛</span>
       </div>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 <span class="lbl">미션</span> <b id="mCount">0/10</b><i class="mbar"><i id="mBar"></i></i></button>
       <div class="tabs" role="group" aria-label="활동 고르기">
-        <button id="tabObserve" class="tab" aria-pressed="true">🔍 관찰하기</button>
-        <button id="tabMystery" class="tab" aria-pressed="false">❓ 수수께끼</button>
+        <button id="tabObserve" class="tab" aria-pressed="true">🔍 관찰하기<span class="medal" id="medalObserve" hidden> 🏅</span></button>
+        <button id="tabMystery" class="tab" aria-pressed="false">❓ 수수께끼<span class="medal" id="medalMystery" hidden> 🏅</span></button>
       </div>
       <div class="acts">
         <button id="btnPlay" class="btn" title="움직임 멈추기/다시 움직이기">⏸ <span class="lbl">일시정지</span></button>
         <button id="btnQuality" class="btn" title="그래픽 품질 바꾸기">✨ <span class="lbl">품질: 높음</span></button>
         <button id="btnMute" class="btn icon" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
-        <button id="btnReset" class="btn" title="거리·종류·나란한 빛을 처음으로">↺ <span class="lbl">초기화</span></button>
+        <button id="btnReset" class="btn" title="거리·종류·나란한 빛을 처음으로 (표·미션 기록은 그대로)">↺ <span class="lbl">초기화</span></button>
+        <button id="btnRestart" class="btn restart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">⏮ <span class="lbl">처음부터</span></button>
       </div>
     </header>
+    <div id="todoRow"><div id="todo"></div></div>
 
     <aside id="side" class="panel">
       <div id="cards">
@@ -88,6 +91,18 @@
         <p id="tableMsg" class="tmsg" aria-live="polite">관찰한 칸부터 열려요.</p>
       </div>
     </section>
+  </div>
+
+  <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+    <div class="mp-h"><b>미션</b><span id="mpSum">0/10 완료</span></div>
+    <ol id="mpList"></ol>
+    <p class="mp-f">대미션(①②)마다 소미션을 모두 끝내면 탭 옆에 🏅! 위쪽 탭 = 대미션이에요.</p>
+  </div>
+  <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+    <div class="mp-h"><b>처음부터 다시</b></div>
+    <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>종류·거리·관찰 기록·정리하기 표·수수께끼가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+    <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+    <button class="btn rs-cancel" id="rsCancel">취소</button>
   </div>
 
   <script src="../../lib/sim-bridge.js"></script>
