@@ -621,7 +621,7 @@ export class Spring {
     const t1 = Math.max(4, this.t), t0 = t1 - 4;
     const gx = tt => ml + (tt - t0) / 4 * (W - ml - mr);
     const gy = y => mt + (YMAX - y) / (2 * YMAX) * (H - mt - mb);
-    this.gl = { t0, t1, it: px => t0 + (px - ml) / (W - ml - mr) * 4 };
+    this.gl = { t0, t1, it: px => t0 + (px - ml) / (W - ml - mr) * 4, gx, gy };
     const font = (w, s) => `${w} ${s}px Pretendard, "Noto Sans KR", sans-serif`;
     c.fillStyle = '#fbfdfd'; c.fillRect(ml, mt, W - ml - mr, H - mt - mb);
     // 눈금
