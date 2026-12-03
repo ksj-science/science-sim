@@ -1131,7 +1131,8 @@
     "source": "code",
     "dashboard": true,
     "gas": "2026-12-02",
-    "progress": true
+    "progress": true,
+    "hint": true
   },
   {
     "id": "15-3-3-1-02",

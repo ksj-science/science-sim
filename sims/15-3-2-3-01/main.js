@@ -2,6 +2,7 @@
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, paintRange, toast } from '../../lib/utils.js';
 import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 import { createFrontsUI } from './fronts.js';
 
 const UNIT = '15-3-2-3-01';
@@ -53,6 +54,7 @@ const sfx = {
   wrong() { tone({ freq: 220, freq2: 185, type: 'triangle', dur: 0.35, vol: 0.18 }); },
   sand() { noise({ dur: 0.35, from: 3000, to: 900, vol: 0.09 }); },
   water() { sound.bubble(); },
+  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
 };
 /* ③ 전선 만들기 (3D는 탭을 처음 열 때 불러옴) */
 const fronts = createFrontsUI({
@@ -123,6 +125,7 @@ function flush() {
   dirty = false;
   SimBridge.setState(bridgeState());
   checkMissions();
+  guide && guide.refresh();
   if (!app.locked) save.saveSoon(snapshot);
 }
 setInterval(() => { if (dirty) flush(); }, 200);
@@ -248,6 +251,11 @@ function reach10() {
   if (W.left !== W.right) LOG.lastRec = r1(W.left === '모래' ? W.rec10[0] - W.rec10[1] : W.rec10[1] - W.rec10[0]);
   const combo = `${W.left}-${W.right}`;
   if (!LOG.materials.includes(combo)) LOG.materials.push(combo);
+  // 실험 순서는 10분 가열 → 예상 → 관찰. 10분 전에 한 예상은 10분에 다시 하게 함(향도 끔)
+  if (W.predicted && W.observe <= 0) {
+    W.predicted = false; W.predChoice = null; W.revealed = false;
+    if (W.incense) { W.incense = false; $('#btnIncense').setAttribute('aria-pressed', 'false'); }
+  }
   setPaused(true);
   sfx.dingdong();
   showBubble('10분이 지났어요. 물과 모래의 온도를 기록해 보세요. (재생을 누르면 계속 가열해요)', '', 6000);
@@ -652,12 +660,11 @@ function renderWindHTML() {
     $('#graphLegend').innerHTML = `<i style="color:${c[0]}">●</i> 왼쪽 ${W.left} &nbsp;<i style="color:${c[1]}">●</i> 오른쪽 ${W.right}`;
   }
   // 실험 순서
-  const stepNow = !W.reached10 ? '3' : !W.predicted ? 'p' : !W.revealed ? '4' : 'v';
-  const order = ['1', '2', '3', 'p', '4', 'v'];
+  // 실험 순서 ✓ = 미션 ✓ (1·2·3 → 가열, ? → 예상, 4 → 연기, 5 → 변인)
+  const nextWind = ['heat', 'predict', 'smoke', 'same'].find(id => !MDONE.has(id));
   document.querySelectorAll('#steps li').forEach(li => {
-    const k = li.dataset.step, idx = order.indexOf(k), cur = order.indexOf(stepNow);
-    const done = k === 'v' ? MDONE.has('same') : (idx < cur || (k === '4' && W.revealed));
-    li.className = done ? 'done' : k === stepNow ? 'now' : '';
+    const id = STEP_MISSION[li.dataset.step], d = MDONE.has(id);
+    li.className = d ? 'done' : id === nextWind ? 'now' : '';
   });
   setT('#btnLamp', W.lamp ? '💡 적외선등 끄기' : '💡 적외선등 켜기');
   setT('#btnIncense', W.incense ? '🔥 향 끄기' : '🔥 향 피우기');
@@ -893,6 +900,7 @@ function frame(now) {
 const FRONT_MID = { cold: 'cold', warm: 'warm' }, FRONT_SUFFIX = { full: 'Full', cut: 'Cut', rain: 'Rain', tag: 'Tag' };
 const fstep = (t, k) => () => fronts.stepDone(t, k);
 // 대미션(탭) → 소미션. 소미션 목록 = SimBridge.progress의 steps·labels
+const STEP_MISSION = { 1: 'heat', 2: 'heat', 3: 'heat', p: 'predict', 4: 'smoke', v: 'same' };
 const GROUPS = [
   { tab: 'wind', name: '① 바람 만들기' },
   { tab: 'torricelli', name: '② 토리첼리 실험' },
@@ -900,7 +908,8 @@ const GROUPS = [
 ];
 const MISSIONS = [
   { id: 'heat', label: '가열', tab: 'wind', text: '물과 모래를 10분 동안 가열해 온도 기록하기', ok: () => LOG.materials.some(c => c === '물-모래' || c === '모래-물') },
-  { id: 'smoke', label: '연기', tab: 'wind', text: '10분 가열 뒤 바람 방향을 예상하고 향 연기 관찰하기', ok: () => LOG.smoke10 > 0 },
+  { id: 'predict', label: '예상', tab: 'wind', text: '10분 가열 뒤 지표 부근 바람 방향 예상하기', ok: () => (W.predicted && W.reached10) || LOG.smoke10 > 0 },
+  { id: 'smoke', label: '연기', tab: 'wind', text: '10분 가열 뒤 향을 피워 연기가 움직이는 방향 관찰하기', ok: () => LOG.smoke10 > 0 },
   { id: 'same', label: '변인', tab: 'wind', text: '두 접시에 같은 재료를 담고 10분 가열해 보기', ok: () => LOG.materials.some(c => c === '물-물' || c === '모래-모래') },
   { id: 'tilt', label: '기울기', tab: 'torricelli', text: '유리관을 30° 이상 기울여 보기', ok: () => [...LOG.tilts].some(v => v >= 30) },
   { id: 'alt', label: '높이', tab: 'torricelli', text: '높이를 3 km 이상으로 올려 보기', ok: () => [...LOG.alts].some(v => v >= 3) },
@@ -913,6 +922,50 @@ const MISSIONS = [
   { id: 'warmRain', label: '온난비', tab: 'fronts', text: '온난 전선에서 마을을 비 내리는 곳으로 옮기기', ok: fstep('warm', 'rain') },
   { id: 'warmTag', label: '온난구름', tab: 'fronts', text: '온난 전선 구름에 알맞은 이름표 붙이기', ok: fstep('warm', 'tag') },
 ];
+/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js). 정답·결과는 말하지 않음 */
+const FT = { cold: '❄ 한랭 전선', warm: '☀ 온난 전선' };
+function heatHint(needDiff) {
+  if (needDiff && W.left === W.right) return { target: W.left === '물' ? '#rSand' : '#rWater', text: '두 접시에 <b>물</b>과 <b>모래</b>를 하나씩 담아요.' };
+  if (!needDiff && W.left !== W.right) return { target: W.left === '물' ? '#rWater' : '#rSand', text: '오른쪽 접시도 왼쪽과 <b>같은 재료</b>로 바꿔요.' };
+  if (W.reached10) return { target: '#btnReset', text: '<b>초기화</b>를 눌러 처음부터 다시 가열해요.' };
+  if (!W.lamp) return { target: '#btnLamp', text: '<b>적외선등 켜기</b>를 눌러 두 접시를 데워요.' };
+  if (app.paused) return { target: '#btnPlay', text: '<b>재생</b>을 눌러 계속 가열해요.' };
+  return { target: '#btnFast', text: '실험 시간이 <b>10분</b>이 될 때까지 기다려요. <b>빨리 감기</b>를 누르면 빨라져요.' };
+}
+function smokeHint() {
+  if (!W.reached10) return heatHint(true);
+  if (!$('#predict').hidden) return { target: '#predict .pbtns', action: 'look', text: '지표 부근에서 연기가 어느 쪽으로 갈지 <b>예상</b>을 하나 골라요.' };
+  if (!W.predicted) return W.incense
+    ? { target: '#btnIncense', text: '<b>향 끄기</b>를 누른 뒤 다시 눌러 예상부터 골라요.' }
+    : { target: '#btnIncense', text: '<b>향 피우기</b>를 누르고 바람 방향을 먼저 예상해요.' };
+  if (W.observe > 0) return { target: '#scene', at: [0.5, 0.75], action: 'look', text: '지표 부근 향 연기가 <b>어느 쪽으로</b> 움직이는지 지켜봐요.' };
+  return { target: '#btnReset', text: '<b>초기화</b>를 누르고 다시 10분 가열한 뒤 향을 피워요.' };
+}
+function frontHint(t, k) {
+  const F = fronts.F, pp = F.prog[t];
+  if (F.type !== t) return { target: t === 'cold' ? '#fTypeCold' : '#fTypeWarm', text: `<b>${FT[t]}</b> 단추를 눌러 이 전선으로 바꿔요.` };
+  if (k === 'full' || pp < 1) {
+    if (F.pushing) return { target: '#fProg', action: 'look', text: '기단이 밀려 전선이 <b>100 %</b>까지 만들어지는 것을 지켜봐요.' };
+    return { target: '#btnPush', text: '<b>기단 밀기</b>를 눌러 전선을 끝까지(100 %) 만들어요. (진행 슬라이더로 밀어도 돼요)' };
+  }
+  if (k === 'cut') return F.cut
+    ? { target: '#camFront', text: '<b>앞에서 보기</b>로 잘린 면에서 전선면의 기울기를 살펴요.' }
+    : { target: '#btnCut', text: '<b>단면 자르기</b>를 눌러 전선 속을 잘라 봐요.' };
+  if (k === 'rain') return { target: '#fVillage', action: 'slide', text: '관측 마을을 왼쪽·오른쪽으로 옮기며 <b>하늘</b> 날씨가 비로 바뀌는 곳을 찾아요.' };
+  return !$('#tagTray').hidden
+    ? { target: '#tagTray', action: 'drag', to: '#fHost', toPoint: () => fronts.cloudPoint(), text: '두 이름표 중 이 전선 구름에 알맞은 것을 골라 <b>구름 위로</b> 끌어 놓아요.' }
+    : { target: '#fHost', action: 'look', text: '구름의 모양(위로 솟는지, 옆으로 퍼지는지)을 살펴보고 이름표를 붙여요.' };
+}
+const HINTS = {
+  heat: () => heatHint(true),
+  predict: () => smokeHint(),
+  smoke: () => smokeHint(),
+  same: () => heatHint(false),
+  tilt: { target: '#tilt', action: 'slide', text: '<b>유리관 기울기</b> 슬라이더를 오른쪽으로 밀어 30° 이상 기울여요. 수은 기둥 높이를 지켜봐요.' },
+  alt: { target: '#alt', action: 'slide', text: '<b>높이(장소)</b> 슬라이더를 밀어 3 km 이상 올라가 봐요. 기압과 수은 기둥이 어떻게 되는지 봐요.' },
+};
+['cold', 'warm'].forEach(t => ['Full', 'Cut', 'Rain', 'Tag'].forEach(k => { HINTS[t + k] = () => frontHint(t, k.toLowerCase()); }));
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
 const MIDS = new Set(MISSIONS.map(m => m.id));
 const TABNUM = { wind: '①', torricelli: '②', fronts: '③' };
 const MDONE = new Set();
@@ -946,7 +999,9 @@ function progressExtra() {
   return { tempDiffC: rec != null ? rec : '', smokeDir: W.recDir || '', cloudLabels: fb.cloudLabels, bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' ') };
 }
 const progressExtraKey = () => JSON.stringify(progressExtra());
+let guide = null;
 function renderMissions() {
+  guide && guide.refresh();
   const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
   $('#mCount').textContent = `${n}/${N}`; $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
   $('#mBar').style.width = `${(n / N) * 100}%`;
@@ -1033,6 +1088,13 @@ const restored = restoreSaved();
 [elTilt, elAlt].forEach(paintRange);
 syncMatButtons(); renderRecord(); renderTorrHTML(); fronts.init();
 if (restored && ['wind', 'torricelli', 'fronts'].includes(restored.tab) && restored.tab !== 'wind') setTab(restored.tab, true);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
+  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
+  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 resize(); checkMissions(true); flush();
 renderMissions();
 if (restored) {

@@ -347,5 +347,11 @@ export function createFrontsUI(ctx) {
     init() { paint(elVil); renderUI(); },
     stepDone(t, k) { return stepDone(k, t); },
     refreshSteps() { stepsKey = ''; renderSteps(); },
+    /** 힌트용: 구름 가운데의 화면 좌표(없으면 null) */
+    cloudPoint() {
+      const r = eng && active && eng.cloudRect(); if (!r) return null;
+      const hr = host.getBoundingClientRect();
+      return { x: hr.left + (r.x0 + r.x1) / 2, y: hr.top + (r.y0 + r.y1) / 2 };
+    },
   };
 }
