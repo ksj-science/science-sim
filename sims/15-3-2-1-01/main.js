@@ -1,6 +1,8 @@
 // 15-3-2-1-01 지구의 온도는 변할까 — 복사 평형과 온실 효과
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, paintRange, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-2-1-01';
 SimBridge.init(UNIT);
@@ -44,7 +46,7 @@ const app = { mode: 'cup', paused: false, quality: 'high', locked: false, wasPau
 const C = {
   d: 30, color: 'black', phase: 'ready',  // ready | run | done
   heaterOn: false, fast: false, t: 0, T: T0, rec: [], // rec[i] = 온도 (i*2분)
-  eqShown: false, eqReached: false, offAfterEq: false,
+  eqShown: false, eqReached: false, offAfterEq: false, cooling: false, // cooling: 측정 끝 뒤 가열 장치를 꺼서 식는 중
   runs: [], // { d, color, temps:[...] }
   hx: 30, glow: 0, // 장면 애니메이션(가열 장치 위치·빛)
 };
@@ -64,6 +66,9 @@ const sfx = {
   eq() { tone({ freq: 784, type: 'sine', dur: 0.5, vol: 0.14 }); tone({ freq: 1175, type: 'sine', dur: 0.7, vol: 0.13, delay: 0.18 }); },
   end() { [988, 1319, 1568].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.35, vol: 0.13, delay: i * 0.11 })); },
   puff() { sound._noise({ dur: 0.38, from: 900, to: 160, vol: 0.14 }); tone({ freq: 90, freq2: 60, type: 'sine', dur: 0.3, vol: 0.1 }); },
+  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
   ting(up, T) { const f = 520 + (T + 20) * 14; tone({ freq: f, freq2: up ? f * 1.06 : f * 0.94, type: 'sine', dur: 0.12, vol: 0.06 }); },
 };
 // 가열 장치가 켜져 있는 동안 아주 작게 '웅—'
@@ -103,7 +108,13 @@ function bridgeState() {
     fossilClicks: E.fossilClicks,
   };
 }
-function flush() { dirty = false; SimBridge.setState(bridgeState()); }
+function flush() {
+  dirty = false;
+  if (!app.locked) SimBridge.setState(bridgeState());
+  checkMissions();
+  if (!app.locked) save.saveSoon(snapshot);
+  guide && guide.refresh();
+}
 setInterval(() => { if (dirty) flush(); }, 200);
 
 /* ═════════════ 캔버스 ═════════════ */
@@ -321,7 +332,7 @@ function drawCupScene(now) {
   const mm = Math.floor(secs / 60 + 1e-9), ss = Math.floor(secs % 60 + 1e-9);
   g.fillText(`${pad2(mm)}분 ${pad2(ss)}초`, sx + sr + 10, sy - 6);
   g.font = '600 12px "Pretendard","Noto Sans KR",system-ui,sans-serif'; g.fillStyle = '#586579';
-  g.fillText(C.phase === 'ready' ? '측정 전' : C.phase === 'done' ? '측정 끝' : C.fast ? '빨리 감기 ×4' : '측정 중', sx + sr + 10, sy + 12);
+  g.fillText(C.phase === 'ready' ? '측정 전' : C.phase === 'done' ? (C.cooling ? '측정 끝 · 식는 중' : '측정 끝') : C.fast ? '빨리 감기 ×4' : '측정 중', sx + sr + 10, sy + 12);
   // 실내 온도
   g.textAlign = 'right'; g.font = '600 12px "Pretendard","Noto Sans KR",system-ui,sans-serif'; g.fillStyle = '#586579';
   g.fillText(`실내 온도 ${T0.toFixed(1)} °C`, W - 10, 18);
@@ -547,6 +558,14 @@ function drawCupGraph() {
     }
     C.rec.forEach((v, i) => { g.fillStyle = '#dd4a2e'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(xOf(i * 2), F.yOf(v), 4.5, 0, Math.PI * 2); g.fill(); g.stroke(); });
   }
+  // 측정 끝 뒤 가열 장치를 껐을 때: 20분 점에서 지금 온도까지 식는 화살표
+  if (C.phase === 'done' && C.cooling && C.rec.length === 11) {
+    const x = xOf(20), y0 = F.yOf(C.rec[10]), y1 = F.yOf(C.T);
+    g.setLineDash([4, 3]); g.strokeStyle = '#2f7fe0'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(x - 1, y0); g.lineTo(x - 1, y1); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#2f7fe0'; g.beginPath(); g.arc(x - 1, y1, 4.5, 0, Math.PI * 2); g.fill();
+    pill(g, `가열 장치 끔 → 식는 중 ${f1(C.T)} °C`, x - 10, clamp(y1, F.Y1 + 12, F.Y0 - 14), { bg: 'rgba(47,127,224,.95)', fg: '#fff', font: '800 12px', align: 'right' });
+  }
   // 범례
   const items = past.map((r, k) => ({ t: `${r.d} cm·${COLOR_KO[r.color]}`, c: RUN_COLORS[(C.runs.length - past.length + k) % RUN_COLORS.length], a: 0.6 }));
   items.push({ t: `지금: ${C.d} cm·${COLOR_KO[C.color]}`, c: '#dd4a2e', a: 1 });
@@ -689,13 +708,14 @@ function renderCupUI() {
   el.btnBlack.setAttribute('aria-pressed', C.color === 'black'); el.btnWhite.setAttribute('aria-pressed', C.color === 'white');
   el.btnMeasure.textContent = ready ? '▶ 측정 시작' : C.phase === 'run' ? '■ 측정 그만두기' : '↻ 다시 측정';
   el.btnMeasure.classList.toggle('stop', C.phase === 'run');
-  el.btnHeater.disabled = C.phase !== 'run';
+  el.btnHeater.disabled = !(C.phase === 'run' || (C.phase === 'done' && C.heaterOn && C.eqReached));
   el.btnHeater.textContent = C.heaterOn ? '🔥 가열 장치 끄기' : '🔥 가열 장치 켜기';
   el.btnHeater.classList.toggle('heat-off', C.phase === 'run' && !C.heaterOn);
   el.btnFast.setAttribute('aria-pressed', C.fast);
   el.cupHint.innerHTML = ready ? '거리와 컵 색을 정하고 <b>[측정 시작]</b>을 누르세요. 2분마다 온도가 자동으로 기록돼요.'
     : C.phase === 'run' ? (C.heaterOn ? '흡수·방출 막대를 보세요. 온도가 일정해질 때 두 막대는 어떻게 되나요?' : '가열 장치를 껐어요. 흡수는 0인데 방출은 어떻게 되나요?')
-    : '측정 끝! <b>[다시 측정]</b>으로 거리나 컵 색을 바꿔 비교해 보세요.';
+    : C.cooling ? '가열 장치를 껐어요. 흡수는 0인데 방출은 어떻게 되나요? <b>[다시 측정]</b>으로 조건을 바꿔 비교할 수도 있어요.'
+      : '측정 끝! <b>[다시 측정]</b>으로 거리나 컵 색을 바꿔 비교해 보세요.';
   el.runLabel.textContent = `지금 실험: ${C.d} cm · ${COLOR_KO[C.color]}`;
 }
 function buildCupTable() {
@@ -735,11 +755,11 @@ function renderEarthUI() {
 
 /* ═════════════ ① 동작 ═════════════ */
 function cupSetup() {
-  Object.assign(C, { phase: 'ready', heaterOn: false, t: 0, T: T0, rec: [], eqShown: false, eqReached: false });
+  Object.assign(C, { phase: 'ready', heaterOn: false, t: 0, T: T0, rec: [], eqShown: false, eqReached: false, cooling: false });
   renderCupTable(); renderCupUI(); humSync(); mark();
 }
 function cupStart() {
-  Object.assign(C, { phase: 'run', heaterOn: true, t: 0, T: T0, rec: [T0], eqShown: false, eqReached: false });
+  Object.assign(C, { phase: 'run', heaterOn: true, t: 0, T: T0, rec: [T0], eqShown: false, eqReached: false, cooling: false });
   sfx.switchOn(); setTimeout(() => sound.record(), 120);
   renderCupTable(); renderCupUI(); humSync(); mark();
 }
@@ -755,6 +775,12 @@ function cupRecord() {
 }
 // 정확한 지수 갱신 — 2분 기록 시각에서 나누어 계산(프레임 속도와 관계없이 같은 기록값)
 function updateCup(dtSec) {
+  if (C.phase === 'done' && C.cooling) {
+    // 측정 끝 뒤 가열 장치를 끈 경우: 기록 표는 그대로, 컵만 실내 온도 쪽으로 계속 식음(같은 지수 모형)
+    const dm = dtSec / SEC_PER_MIN * (C.fast ? 4 : 1);
+    C.T = T0 + (C.T - T0) * Math.exp(-dm / TAU); C.t += dm; mark();
+    return;
+  }
   if (C.phase !== 'run') return;
   let dm = dtSec / SEC_PER_MIN * (C.fast ? 4 : 1);
   while (dm > 1e-12 && C.phase === 'run') {
@@ -771,6 +797,13 @@ function updateCup(dtSec) {
   mark();
 }
 function toggleHeater() {
+  if (C.phase === 'done') {
+    // 측정이 끝난 뒤에는 (복사 평형을 본 측정에서) 끄기만 할 수 있음 → 식는 모습이 이어짐
+    if (!C.heaterOn || !C.eqReached) return;
+    C.heaterOn = false; C.cooling = true; C.offAfterEq = true;
+    sfx.switchOff(); renderCupUI(); humSync(); mark();
+    return;
+  }
   if (C.phase !== 'run') return;
   C.heaterOn = !C.heaterOn;
   if (!C.heaterOn && C.eqReached) C.offAfterEq = true;
@@ -860,13 +893,14 @@ function setPaused(p) {
   humSync(); mark();
 }
 $('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); }));
-$('#btnQuality').addEventListener('click', guard(() => {
-  app.quality = app.quality === 'high' ? 'low' : 'high';
+function setQuality(q) {
+  app.quality = q;
   $('#qualityLbl').textContent = app.quality === 'high' ? '품질 높음' : '품질 낮음';
   $('#btnQuality .ic').textContent = app.quality === 'high' ? '✨' : '⚡';
   $('#btnQuality').setAttribute('aria-pressed', app.quality === 'low');
-  resize(); sound.click();
-}));
+  resize(); mark();
+}
+$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); }));
 const btnMute = $('#btnMute');
 const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', sound.muted); };
 btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
@@ -876,14 +910,15 @@ $('#btnReset').addEventListener('click', guard(() => {
   sound.reset();
 }));
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', guard(() => setMode(t.dataset.mode))));
-function setMode(m) {
-  if (m === app.mode) { sound.soft(); toast(m === 'cup' ? '지금 ① 복사 평형 실험을 하고 있어요' : '지금 ② 지구의 복사 평형을 보고 있어요', 1400); return; }
+function setMode(m, quiet = false) {
+  if (m === app.mode) { if (quiet) return; sound.soft(); toast(m === 'cup' ? '지금 ① 복사 평형 실험을 하고 있어요' : '지금 ② 지구의 복사 평형을 보고 있어요', 1400); return; }
   app.mode = m;
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.mode === m));
   document.querySelectorAll('[data-pane]').forEach(p => { p.hidden = p.dataset.pane !== m; });
   renderModeUI(); lastTag = ''; renderBars(); humSync();
   if (m === 'earth') renderEqTable();
-  sound.ding(); mark();
+  if (!quiet) sound.ding();
+  renderMissions(); mark();
 }
 // ①
 let lastD = C.d;
@@ -923,7 +958,9 @@ window.addEventListener('keydown', e => {
 /* ═════════════ 잠금 (웹앱 제출 후) ═════════════ */
 function applyLock(on) {
   if (on === app.locked) return;
+  if (on) { flush(); save.saveNow(snapshot); closeMissions(); closeRestart(); }
   app.locked = on;
+  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
   if (on) { app.wasPaused = app.paused; setPaused(true); }
   else setPaused(app.wasPaused);
   flush();
@@ -955,12 +992,229 @@ function frame(now) {
 }
 let frozen = performance.now();
 
+/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
+const GROUPS = [
+  { tab: 'cup', name: '① 복사 평형 실험' },
+  { tab: 'earth', name: '② 지구의 복사 평형' },
+];
+const TABNUM = { cup: '①', earth: '②' };
+const isStd = r => r.d === 30 && r.color === 'black';
+const MISSIONS = [
+  { id: 'start', label: '측정시작', tab: 'cup', text: '[측정 시작]을 눌러 2분마다 컵 속 온도 기록하기', ok: () => C.rec.length >= 2 || C.runs.length > 0 },
+  { id: 'eq', label: '평형보기', tab: 'cup', text: '흡수·방출 막대로 \'복사 평형\'이 되는 순간 확인하기', ok: () => C.eqReached },
+  { id: 'run20', label: '20분', tab: 'cup', text: '30 cm·검은색 컵으로 20분 측정을 끝까지 하기', ok: () => C.runs.some(isStd) },
+  { id: 'heatOff', label: '끄기', tab: 'cup', text: '복사 평형이 된 뒤 가열 장치를 꺼 보기', ok: () => C.offAfterEq },
+  { id: 'compare', label: '조건비교', tab: 'cup', text: '거리나 컵 색을 바꿔 20분 측정 한 번 더 하기', ok: () => C.runs.some(r => !isStd(r)) },
+  { id: 'noAtm', label: '대기없음', tab: 'earth', text: '[대기 없음]으로 바꾸고 복사 평형이 될 때까지 기다리기', ok: () => !E.atm && E.eq },
+  { id: 'detail', label: '자세히', tab: 'earth', text: '대기 있음에서 [자세히 보기]로 대기가 되돌려 보내는 에너지 보기', ok: () => E.atm && E.detail },
+  { id: 'fossil', label: '화석연료', tab: 'earth', text: '[화석 연료 사용]을 눌러 온실 기체 늘리기', ok: () => E.fossilClicks > 0 },
+  { id: 'newEq', label: '새평형', tab: 'earth', text: '온실 기체가 늘어난 뒤 새로운 복사 평형까지 기다리기', ok: () => E.atm && E.ghgPct > 100 && E.eq },
+];
+/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js) */
+// 기다려야 하는 단계: 일시정지 중이면 재생 단추부터
+const waitFor = (target, text) => (app.paused
+  ? { target: '#btnPlay', text: '지금 일시정지 중이에요. <b>재생</b>을 눌러 시간을 흐르게 해요.' }
+  : { target, action: 'look', text });
+const cupGo = text => ({ target: '#btnMeasure', text });
+const HINTS = {
+  start: () => (C.phase === 'run'
+    ? waitFor('#tableCard', '초시계가 흐르면 2분마다 <b>기록 표</b>에 온도가 채워져요. 지켜봐요.')
+    : cupGo('<b>[측정 시작]</b>을 눌러 가열 장치를 켜요.')),
+  eq: () => {
+    if (C.phase !== 'run') return cupGo(C.phase === 'done' ? '<b>[다시 측정]</b>을 누른 뒤 <b>[측정 시작]</b>으로 다시 재 봐요.' : '<b>[측정 시작]</b>을 누르고 흡수·방출 막대를 지켜봐요.');
+    if (!C.heaterOn) return { target: '#btnHeater', text: '가열 장치가 꺼져 있어요. <b>[가열 장치 켜기]</b>를 눌러요.' };
+    return waitFor('#barsCard', '노란 <b>흡수</b> 막대와 빨간 <b>방출</b> 막대의 길이를 비교하며 기다려요. (⏩ 빨리 감기를 써도 돼요)');
+  },
+  run20: () => {
+    if (C.phase === 'ready') {
+      if (C.d !== 30) return { target: '#dist', action: 'slide', text: '거리 슬라이더를 <b>30 cm</b>에 맞춰요.' };
+      if (C.color !== 'black') return { target: '#btnBlack', text: '컵 색을 <b>검은색</b>으로 골라요.' };
+      return cupGo('<b>[측정 시작]</b>을 눌러요.');
+    }
+    if (C.phase === 'done') return cupGo('<b>[다시 측정]</b>을 눌러 30 cm·검은색으로 다시 준비해요.');
+    if (!isStd(C)) return cupGo('지금은 다른 조건이에요. <b>[측정 그만두기]</b> 뒤 30 cm·검은색으로 다시 시작해요.');
+    return waitFor('#graphCard', '20분이 될 때까지 그래프를 지켜봐요. (⏩ 빨리 감기를 써도 돼요)');
+  },
+  heatOff: () => {
+    if (C.phase !== 'ready' && C.eqReached && C.heaterOn) return { target: '#btnHeater', text: '\'복사 평형\'을 봤어요. <b>[가열 장치 끄기]</b>를 눌러 컵 온도가 어떻게 되는지 봐요. (측정이 끝난 뒤에 눌러도 돼요)' };
+    if (C.phase === 'run' && !C.heaterOn) return { target: '#btnHeater', text: '<b>[가열 장치 켜기]</b>로 다시 켜고 복사 평형이 될 때까지 기다려요.' };
+    if (C.phase === 'run') return waitFor('#barsCard', '\'복사 평형\' 꼬리표가 뜰 때까지 기다렸다가 가열 장치를 꺼 봐요.');
+    return cupGo(C.phase === 'done' ? '<b>[다시 측정]</b>을 누른 뒤 다시 시작해요. 이번엔 복사 평형이 되면 가열 장치를 꺼 봐요.' : '<b>[측정 시작]</b>을 눌러요. 복사 평형이 되면 가열 장치를 꺼 볼 거예요.');
+  },
+  compare: () => {
+    if (C.phase === 'ready') {
+      if (isStd(C)) return { target: '#dist', action: 'slide', text: '거리 슬라이더를 옮기거나 컵 색 단추를 눌러 <b>조건을 바꿔요</b>.' };
+      return cupGo('바꾼 조건으로 <b>[측정 시작]</b>을 눌러요.');
+    }
+    if (C.phase === 'done') return cupGo('<b>[다시 측정]</b>을 눌러 거리나 컵 색을 바꿀 준비를 해요.');
+    if (isStd(C)) return waitFor('#graphCard', '이번 측정이 끝나면 거리나 컵 색을 바꿔 한 번 더 재요.');
+    return waitFor('#graphCard', '20분이 될 때까지 지켜보고 흐린 선(지난 실험)과 비교해요.');
+  },
+  noAtm: () => (E.atm ? { target: '#btnAtmOff', text: '<b>[대기 없음]</b>을 눌러요.' }
+    : !E.flowing ? { target: '#btnFlow', text: '<b>[시간 흐르기]</b>를 눌러 기온이 바뀌게 해요.' }
+      : waitFor('#barsCard', '두 막대가 같아져 \'복사 평형\'이 뜰 때까지 기다려요.')),
+  detail: () => (!E.atm ? { target: '#btnAtmOn', text: '먼저 <b>[대기 있음]</b>을 눌러요.' }
+    : { target: '#btnDetail', text: '<b>[자세히 보기]</b>를 눌러 지표면과 대기 사이의 화살표를 봐요.' }),
+  fossil: () => (!E.atm ? { target: '#btnAtmOn', text: '먼저 <b>[대기 있음]</b>을 눌러요.' }
+    : { target: '#btnFossil', text: '<b>[화석 연료 사용]</b>을 눌러 온실 기체를 늘려요.' }),
+  newEq: () => (!E.atm ? { target: '#btnAtmOn', text: '먼저 <b>[대기 있음]</b>을 눌러요.' }
+    : E.ghgPct <= 100 ? { target: '#btnFossil', text: '<b>[화석 연료 사용]</b>으로 온실 기체를 100 %보다 늘려요.' }
+      : !E.flowing ? { target: '#btnFlow', text: '<b>[시간 흐르기]</b>를 눌러 기온이 바뀌게 해요.' }
+        : waitFor('#barsCard', '방출 막대와 기온 변화를 보며 \'복사 평형\'이 다시 뜰 때까지 기다려요.')),
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '', guide = null;
+function progressExtra() {
+  const std = C.runs.filter(isStd).pop();
+  return {
+    cup20min: std ? r1(std.temps[10]).toFixed(1) : '',
+    cupRunsDone: C.runs.length,
+    earthTempC: r1(E.T),
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  if (app.locked) return;
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    const changedDone = !missionKey || missionKey.split('|')[0] !== key.split('|')[0];
+    missionKey = key;
+    const steps = {}, labels = {};
+    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+    SimBridge.progress(steps, labels, progressExtra());
+    if (changedDone) renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 2개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  document.querySelectorAll('.tab').forEach(b => {
+    const g = GROUPS.find(x => x.tab === b.dataset.mode), d = g && groupDone(g);
+    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+  });
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions(); if (!app.locked) setMode(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-2-1-01, version 1) ═════════════ */
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    mode: app.mode, quality: app.quality, missions: [...MDONE],
+    cup: {
+      d: C.d, color: C.color, phase: C.phase, heaterOn: C.heaterOn, fast: C.fast, t: C.t, T: C.T, rec: C.rec,
+      eqShown: C.eqShown, eqReached: C.eqReached, offAfterEq: C.offAfterEq, cooling: C.cooling, runs: C.runs,
+    },
+    earth: {
+      atm: E.atm, ghgPct: E.ghgPct, fossilExtra: E.fossilExtra, fossilClicks: E.fossilClicks, T: E.T,
+      flowing: E.flowing, detail: E.detail, eqLog: E.eqLog.map(({ key, atm, g, T }) => ({ key, atm, g, T })),
+    },
+  };
+}
+const num = (v, lo, hi, dflt) => (Number.isFinite(v) ? clamp(v, lo, hi) : dflt);
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') setQuality('low');
+    if (!d.keepMissions) {
+      const c = d.cup || {}, e = d.earth || {};
+      const dd = num(c.d, 20, 50, 30);
+      Object.assign(C, {
+        d: Math.round(dd / 5) * 5, color: c.color === 'white' ? 'white' : 'black',
+        phase: ['ready', 'run', 'done'].includes(c.phase) ? c.phase : 'ready',
+        heaterOn: !!c.heaterOn, fast: !!c.fast, t: num(c.t, 0, 1e4, 0), T: num(c.T, -50, 100, T0),
+        rec: Array.isArray(c.rec) ? c.rec.filter(Number.isFinite).slice(0, 11) : [],
+        eqShown: !!c.eqShown, eqReached: !!c.eqReached, offAfterEq: !!c.offAfterEq, cooling: c.phase === 'done' && !!c.cooling,
+        runs: Array.isArray(c.runs) ? c.runs.filter(r => r && Array.isArray(r.temps) && r.temps.length === 11).slice(-6) : [],
+      });
+      if (C.phase === 'ready') Object.assign(C, { heaterOn: false, t: 0, T: T0, rec: [] });
+      C.hx = C.d; el.dist.value = C.d; lastD = C.d;
+      Object.assign(E, {
+        atm: e.atm !== false, ghgPct: Math.round(num(e.ghgPct, 0, 200, 100) / 10) * 10,
+        fossilExtra: num(e.fossilExtra, 0, 200, 0), fossilClicks: num(e.fossilClicks, 0, 1e6, 0),
+        T: num(e.T, -40, 40, 15), flowing: e.flowing !== false, detail: !!e.detail,
+        eqLog: Array.isArray(e.eqLog) ? e.eqLog.filter(x => x && typeof x.key === 'string').slice(-6) : E.eqLog,
+      });
+      E.atmFade = E.atm ? 1 : 0; E.ghgShown = E.ghgPct / 20; E.lastHalf = Math.round(E.T * 2);
+      E.eq = Math.abs(E_ABS - earthOut(E.T)) <= 0.5;
+      E.hist = []; E.marks = []; E.t = 0;
+      paintRange(el.dist); renderCupTable(); renderRunList(); renderCupUI(); renderEarthUI(); renderEqTable();
+    }
+    return d;
+  } catch (err) { console.warn('저장된 기록 복원 실패', err); save.clear(); return null; }
+}
+function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', guard(() => {
+  // 실험 조작·기록만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, mode: app.mode, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+}));
+$('#rsAll').addEventListener('click', guard(() => {
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+}));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
+
 /* ═════════════ 시작 ═════════════ */
 buildCupTable(); renderCupTable(); renderRunList(); renderCupUI();
 earthInit(); renderEqTable();
 paintRange(el.dist); renderModeUI(); renderBars();
-resize(); flush();
+const restored = restoreSaved();
+if (restored && restored.mode === 'earth') setMode('earth', true);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => app.mode,
+  tabButton: t => document.querySelector(`.tab[data-mode="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
+  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+resize(); checkMissions(true); flush(); renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
 requestAnimationFrame(frame);
 
 // 콘솔 검산용 (모형 함수와 현재 상태만)
-window.__sim = { C, E, app, dTeq, absorbOf, emitOf, TeqOf, Sof, epsOf, earthOut, bridgeState };
+window.__sim = { C, E, app, dTeq, absorbOf, emitOf, TeqOf, Sof, epsOf, earthOut, bridgeState, missions: MDONE, guide };
