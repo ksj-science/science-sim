@@ -73,6 +73,8 @@
     "summary": "지구를 직접 돌려 보고, 우리나라 관측자의 눈으로 동·서·남·북 하늘에서 별이 어떻게 움직이는 것처럼 보이는지 비교해요",
     "path": "sims/22-1-7-2-01/",
     "source": "code",
+    "progress": true,
+    "hint": true,
     "dashboard": true,
     "gas": "2026-11-27",
     "web": [

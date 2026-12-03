@@ -23,7 +23,7 @@
   .top-actions button { padding: 6px 12px; font-size: 14px; min-height: 40px; }
   .top-actions .icon { min-width: 44px; padding: 6px 8px; font-size: 18px; }
 
-  .sim-main { flex: 1; min-height: 0; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 10px 14px; gap: 12px; }
+  .sim-main { flex: 1; min-height: 0; grid-template-columns: 340px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 8px 14px 10px; gap: 10px; }
   .col { display: grid; gap: 12px; min-height: 0; min-width: 0; }
   .left { grid-template-rows: auto minmax(0, 1fr); }
   .right { grid-template-rows: minmax(0, 1fr) auto; }
@@ -75,8 +75,44 @@
   .chips span { min-width: 34px; text-align: center; border-radius: 8px; padding: 1px 6px; font-weight: 700; border: 1px solid #d5c08a; color: #8a7a55; background: #fff; }
   .chips span.on { background: var(--good); border-color: var(--good); color: #fff; }
   .toast { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); background: rgba(255,207,77,.95); color: #3a2a00;
-           font-weight: 700; padding: 6px 14px; border-radius: 20px; font-size: 15px; opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
+           font-weight: 700; padding: 6px 14px; border-radius: 20px; font-size: 15px; opacity: 0; transition: opacity .3s; pointer-events: none;
+           width: max-content; max-width: calc(100% - 24px); text-align: center; word-break: keep-all; z-index: 3; }
   .toast.show { opacity: 1; }
+
+  /* 미션 칩·지금 할 일·고르기 창 */
+  #todo { flex: none; margin: 6px 14px 0; }
+  .mchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px 0 10px; border-radius: 999px;
+           border: 1.5px solid #e0b25a; background: #fff8e8; color: #6b4a0e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .mchip b { font-variant-numeric: tabular-nums; color: #a0560a; }
+  .mchip .mbar { display: inline-block; width: 38px; height: 6px; border-radius: 3px; background: #f0dfbb; overflow: hidden; }
+  .mchip .mbar i { display: block; height: 100%; width: 0; background: #e0901a; transition: width .5s ease; }
+  .mchip.all { background: #e8f7ee; border-color: #6cc290; color: #1f6a3c; }
+  .mchip.all b { color: #1f6a3c; } .mchip.all .mbar i { background: #2f9a5c; }
+  .mchip.pop { animation: chipPop .9s ease; }
+  @keyframes chipPop { 0% { transform: scale(1); } 25% { transform: scale(1.16); box-shadow: 0 0 0 6px rgba(224,144,26,.25); } 100% { transform: scale(1); } }
+  .mpop { position: fixed; top: 60px; right: 12px; z-index: 80; width: min(440px, calc(100% - 24px)); max-height: calc(100vh - 72px); overflow: auto;
+          background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(20,30,50,.25); padding: 10px 12px 8px; }
+  .mp-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 15px; }
+  .mp-h span { font-size: 13px; color: var(--muted); font-weight: 700; }
+  #mpList { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+  .mgroup { list-style: none; margin: 0 0 6px; }
+  .mgroup > ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .mg-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 14px; padding: 4px 4px 2px; color: #33404f; }
+  .mg-h small { font-size: 12px; color: var(--muted); }
+  .mgroup.done .mg-h { color: #22643d; } .mgroup.done .mg-h small { color: #2f9a5c; }
+  .mitem { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 9px; border: 1px solid transparent;
+           background: #f6f8fb; font-size: 13.5px; text-align: left; color: var(--ink); font-weight: 500; }
+  .mitem i { font-style: normal; width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #e3e8ee; color: #6b7686; font-weight: 700; }
+  .mitem.done { background: #f0f8f3; color: #2d6a46; } .mitem.done i { background: #2f9a5c; color: #fff; }
+  .mitem.next { background: #fff4df; border-color: #f0c070; } .mitem.next em { font-style: normal; color: #b0600a; font-weight: 700; }
+  .mp-f { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
+  .mpop.rpop { width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; }
+  .mpop[hidden] { display: none; }
+  .rs-opt { display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; padding: 9px 12px; gap: 3px; font-weight: 700; width: 100%; white-space: normal; }
+  .rs-opt small { font-weight: 500; font-size: 12.5px; color: var(--muted); line-height: 1.35; display: block; }
+  .rs-opt.danger { border-color: #e9a46a; background: #fff6ee; color: #a4501a; }
+  .rs-cancel { align-self: flex-end; min-height: 34px; }
+  .chips span.on::before { content: '✓'; margin-right: 2px; }
 
   /* 조작판 */
   .ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -97,7 +133,7 @@
   .zoomctl input { width: 110px; }
 
   /* 잠금 */
-  .sim-locked canvas, .sim-locked .tile, .sim-locked .slot, .sim-locked main button, .sim-locked main input, .sim-locked #resetAll { pointer-events: none; }
+  .sim-locked canvas, .sim-locked .tile, .sim-locked .slot, .sim-locked main button, .sim-locked main input, .sim-locked #btnRestart { pointer-events: none; }
   .sim-locked .top-actions .keep { pointer-events: auto; opacity: 1; }
 
   /* 세로 화면(태블릿)·좁은 화면: ①②를 위에 나란히, ③과 조작판은 아래 한 열 */
@@ -129,11 +165,24 @@
     <span class="unit">22-1-7-2-01 · Ⅶ. 태양계 · 2. 지구와 달<span class="q"> — 지구가 자전하면 별은 어떻게 움직이는 것처럼 보일까?</span></span>
   </div>
   <div class="top-actions">
-    <button id="resetAll" title="모든 조작을 처음 상태로 되돌려요">↺ 초기화</button>
+    <button class="mchip keep" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/10</b><i class="mbar"><i id="mBar"></i></i></button>
+    <button id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">↺ 처음부터</button>
     <button id="quality" class="keep" title="그래픽 품질 (낮음: 저사양 크롬북용)">✨ 품질: 높음</button>
     <button id="mute" class="icon keep" title="소리 끄기" aria-label="소리 켜기/끄기">🔊</button>
   </div>
 </header>
+<div id="todo"></div>
+<div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+  <div class="mp-h"><b>미션</b><span id="mpSum">0/10 완료</span></div>
+  <ol id="mpList"></ol>
+  <p class="mp-f">대미션(①②③④)마다 소미션을 모두 끝내면 🏅 완료!</p>
+</div>
+<div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+  <div class="mp-h"><b>처음부터 다시</b></div>
+  <button class="rs-opt" id="rsSim">🔄 실험만 처음으로<small>시간·궤적·시점·관측 위치·자전 방향과 ①의 카드가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+  <button class="rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓와 관찰 기록도 모두 지우고 완전히 새로 시작해요.</small></button>
+  <button class="rs-cancel" id="rsCancel">취소</button>
+</div>
 <main class="sim-main">
   <section class="col left">
     <div class="panel p1">
@@ -245,6 +294,8 @@
 <script src="../../lib/sim-bridge.js"></script>
 <script type="module">
 import { sound } from '../../lib/sound.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 (function () {
   /* 단순화: 북극성은 천구의 북극에 둠, 낮·태양·대기 효과 없음, 별 배치는 대부분 가상, 하루 = 항성일 */
   var D2R = Math.PI / 180, SPEED = 1;     // SPEED: 실제 1초에 흐르는 시간(느리게 0.5 / 보통 1 / 빠르게 3)
@@ -300,6 +351,9 @@ import { sound } from '../../lib/sound.js';
   var dirTarget = null;       // 바라보기 버튼으로 이동 중인 방향(누르자마자 선택 표시)
   var viewAz = 320, camEl = 22, zoom = 0, lookUp = 0;     // 바라보는 방위각, 천구 밖 카메라 높이, 시점(0 천구 밖 ~ 1 관측자)
   var viewed = {}, latsViewed = {}, placed = ['', '', '', ''], dirDone = false;
+  // 미션용 누적 시간(재생·② 지구 돌리기로 앞으로 흐른 시간만): ② 끌어 돌린 시간, 천구 밖에서 본 시간, '시계 방향(만약)'으로 본 시간, 가장 많이 지난 시간
+  var spinH = 0, outH = 0, cwH = 0, maxH = 0;
+  var lastPanel = 'p1';       // 학생이 마지막으로 만진 곳(①②③④) — 지금 할 일을 그 묶음에서 먼저 보여 줌
   var WIND = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
   function lst(h) { return LST0 + sense * h; }
   function norm(a) { a %= 360; return a < 0 ? a + 360 : a; }
@@ -910,14 +964,18 @@ import { sound } from '../../lib/sound.js';
     };
     var key = JSON.stringify(st);
     if (!force && key === lastSent) return;
-    lastSent = key; SimBridge.setState(st);
+    lastSent = key;
+    if (!locked()) { SimBridge.setState(st); save.saveSoon(snapshot); }
   }
   SimBridge.init('22-1-7-2-01');
   var lockApplied = false;
   function applyLock() {
-    if (lockApplied) return; lockApplied = true;
+    if (lockApplied) return;
+    save.saveNow(snapshot);
+    lockApplied = true; save.paused = true;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
+    closeMissions(); closeRestart(); if (guide) guide.hide();
     playing = false; stopCamAnim(); drag = null; dragA = null;
-    document.querySelectorAll('main button, main input, #resetAll').forEach(function (el) { el.disabled = true; });
+    document.querySelectorAll('main button, main input, #btnRestart').forEach(function (el) { el.disabled = true; });
     document.querySelectorAll('.slot').forEach(function (s) { s.tabIndex = -1; });
     if (selTile) { selTile.classList.remove('sel'); selTile = null; }
     render(); pushState(true);
@@ -960,14 +1018,23 @@ import { sound } from '../../lib/sound.js';
       var on = !!viewed[c.getAttribute('data-d')]; if (c.classList.contains('on') !== on) c.classList.toggle('on', on);
     });
   }
-  var toastT = null;
-  function toast(msg) {
-    var el = $('toast'); el.textContent = msg; el.classList.add('show');
-    clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('show'); }, 2200);
+  // 알림: 앞 알림이 막 떴으면 조금 뒤에 이어서 보여 줌 (방향 관찰 완료 → 미션 완료처럼 겹칠 때)
+  var toastT = null, toastQ = [], toastAt = 0;
+  function showToast(msg, ms) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('show'); toastAt = performance.now();
+    clearTimeout(toastT); toastT = setTimeout(function () {
+      if (toastQ.length) { var n = toastQ.shift(); showToast(n[0], n[1]); } else el.classList.remove('show');
+    }, ms);
+  }
+  function toast(msg, ms) {
+    ms = ms || 2200;
+    if ($('toast').classList.contains('show') && performance.now() - toastAt < 1300) { toastQ.push([msg, ms]); return; }
+    toastQ = []; showToast(msg, ms);
   }
   function render() {
     drawView(); drawTop(); updateUI();
     if (!playing || Math.round(hours * 2) !== Math.round((hours - 0.05) * 2)) pushState();
+    checkMissions();
   }
   // 끌기·휠·막대처럼 자주 오는 입력은 한 장면(requestAnimationFrame)에 한 번만 그림
   var rafPending = false;
@@ -993,13 +1060,18 @@ import { sound } from '../../lib/sound.js';
   // keepDay: 막대로 바꿀 때는 날(dayBase)을 그대로 둠
   function setHours(v, keepDay) {
     hours = Math.max(0, v);
+    if (hours > maxH) maxH = hours;
     if (!keepDay) dayBase = baseOf(hours);
     if (hours < trailFrom) trailFrom = hours;
   }
   // 관찰 시간 쌓기: 재생·② 지구 돌리기로 시간이 앞으로 흐를 때만 (막대로 건너뛴 시간, 되돌린 시간은 세지 않음)
   // 실제 자전 방향(시계 반대)에서 관측자 시선(시점 0.8 초과)일 때, 같은 방위(±30°)를 2시간 이상 지켜보면 완료
-  function accrue(dh) {
-    if (!(dh > 0) || dh > 1 || zoom <= 0.8 || sense <= 0) return;
+  function accrue(dh, byTop) {
+    if (!(dh > 0) || dh > 1) return;
+    if (byTop) spinH += dh;
+    if (sense < 0) cwH += dh;
+    if (zoom < 0.5) outH += dh;
+    if (zoom <= 0.8 || sense <= 0) return;
     var ln = LATNAME[String(latDeg)];
     watchLat[ln] = (watchLat[ln] || 0) + dh;
     if (watchLat[ln] >= 2) latsViewed[ln] = true;
@@ -1072,14 +1144,14 @@ import { sound } from '../../lib/sound.js';
     });
   }
   // 방향 버튼: 관측자 시선으로 들어가 그쪽 하늘을 바라봄
-  segBind('dirSeg', function (v) { sound.whoosh(); animateCam(+v, 1); dirTarget = +v; updateUI(); });
+  segBind('dirSeg', function (v) { lastPanel = 'p3'; sound.whoosh(); animateCam(+v, 1); dirTarget = +v; updateUI(); });
   segBind('speedSeg', function (v) { sound.click(); SPEED = +v; updateUI(); });
   $('zOut').onclick = function () { if (locked()) return; sound.whoosh(); animateCam(null, 0); };
   $('zIn').onclick = function () { if (locked()) return; sound.whoosh(); animateCam(null, 1); };
-  segBind('latSeg', function (v) { sound.click(); setLat(+v); trailFrom = hours; lookUp = 0; render(); pushState(); });
+  segBind('latSeg', function (v) { lastPanel = 'p4'; sound.click(); setLat(+v); trailFrom = hours; lookUp = 0; render(); pushState(); });
   segBind('senseSeg', function (v) {
     var ns = v === 'ccw' ? 1 : -1;
-    sound.click();
+    lastPanel = 'p4'; sound.click();
     if (ns !== sense) { sense = ns; trailFrom = 0; setHours(0); }
     render();
   });
@@ -1088,7 +1160,7 @@ import { sound } from '../../lib/sound.js';
   var cv = $('view'), drag = null;
   cv.addEventListener('pointerdown', function (e) {
     if (locked()) return;
-    stopCamAnim();
+    stopCamAnim(); lastPanel = 'p3';
     drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing');
   });
   cv.addEventListener('pointermove', function (e) {
@@ -1114,7 +1186,7 @@ import { sound } from '../../lib/sound.js';
   function angAt(e) { var r = topCv.getBoundingClientRect(); return Math.atan2(-(e.clientY - r.top - topGeom.cy), e.clientX - r.left - topGeom.cx); }
   topCv.addEventListener('pointerdown', function (e) {
     if (locked() || !topGeom) return;
-    playing = false; dragA = angAt(e); topCv.setPointerCapture(e.pointerId); sound.soft();
+    playing = false; lastPanel = 'p2'; dragA = angAt(e); topCv.setPointerCapture(e.pointerId); sound.soft();
   });
   topCv.addEventListener('pointermove', function (e) {
     if (dragA === null || locked()) return;
@@ -1122,7 +1194,7 @@ import { sound } from '../../lib/sound.js';
     if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
     var before = hours;
     dragA = a; setHours(hours + sense * d / D2R / 15);
-    accrue(hours - before);
+    accrue(hours - before, true);
     if (Math.floor(hours) !== Math.floor(before)) sound.tick((hours % 24) / 24);   // 1시간(15°)마다 '틱'
     requestRender();
   });
@@ -1137,7 +1209,7 @@ import { sound } from '../../lib/sound.js';
     var was = dirDone; dirDone = placed.every(Boolean);
     $('placeHint').hidden = dirDone; $('placeDone').hidden = !dirDone; tray.style.display = dirDone ? 'none' : '';   // 다 채우면 빈 쟁반은 숨김(칸의 카드를 누르면 다시 나옴)
     updateUI();
-    if (dirDone && !was) sound.chime();
+    if (dirDone && !was && !restoring) sound.chime();
     pushState(); drawTop();
   }
   function putIn(tile, slot) {
@@ -1167,7 +1239,7 @@ import { sound } from '../../lib/sound.js';
   document.querySelectorAll('.tile').forEach(function (t) {
     t.addEventListener('pointerdown', function (e) {
       if (locked()) return;
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault(); e.stopPropagation(); lastPanel = 'p1';
       start = { x: e.clientX, y: e.clientY, tile: t, moved: false };
       t.setPointerCapture(e.pointerId);
     });
@@ -1212,16 +1284,214 @@ import { sound } from '../../lib/sound.js';
   function paintMute() { $('mute').textContent = sound.muted ? '🔇' : '🔊'; $('mute').title = sound.muted ? '소리 켜기' : '소리 끄기'; }
   $('mute').onclick = function () { sound.toggleMute(); paintMute(); sound.click(); };
   $('quality').onclick = function () { perf.off = true; sound.click(); setQuality(quality === 'high' ? 'low' : 'high'); };
-  $('resetAll').onclick = function () {
-    if (locked()) return;
+  // [실험만 처음으로]: 시간·궤적·시점·관측 위치·자전 방향·① 카드만 처음으로 (미션 완료·관찰 기록 viewedDirs·latsViewed는 그대로)
+  function resetSim() {
     stopCamAnim(); playing = false;
-    trailFrom = 0; sense = 1; setLat(37.5); setHours(0);
-    viewAz = 320; camEl = 22; zoom = 0; lookUp = 0;
+    trailFrom = 0; sense = 1; setLat(37.5); maxH = 0; setHours(0);
+    viewAz = 320; camEl = 22; zoom = 0; lookUp = 0; SPEED = 1;
+    spinH = outH = cwH = 0; lastPanel = 'p1';
     if (selTile) { selTile.classList.remove('sel'); selTile = null; }
     ['동', '서', '남', '북'].forEach(function (d) { tray.appendChild(document.querySelector('.tile[data-d="' + d + '"]')); });
-    syncPlaced(); sound.reset(); render(); pushState();
-  };
+    syncPlaced(); sound.reset(); render(); pushState(true);
+  }
   paintMute(); paintQuality();
+
+  // ---------- 미션 (학생용 진행 표시 + SimBridge.progress) ----------
+  // 탭이 없어 화면의 묶음(①②③ 칸, ④ 아래 조작판) = 대미션. ③의 북·동·남·서 확인 칸은 그대로 소미션(같은 조건 viewed[d])
+  var GROUPS = [
+    { tab: 'p1', num: '①', name: '① 방향 정하기' },
+    { tab: 'p2', num: '②', name: '② 지구 돌리기' },
+    { tab: 'p3', num: '③', name: '③ 우리나라 밤하늘' },
+    { tab: 'p4', num: '④', name: '④ 다르게 비교하기' }
+  ];
+  var DIRV = { '북': 0, '동': 90, '남': 180, '서': 270 };
+  function el(sel) { return document.querySelector(sel); }
+  function lookingAt(d) { return zoom > 0.8 && Math.abs(angDiff(viewAz, DIRV[d])) <= 30; }
+  // 우리나라 관측자 눈으로 그 방향을 2시간: 조건을 하나씩 맞춰 가는 단계 힌트
+  function dirHint(d) {
+    return function () {
+      if (latDeg !== 37.5) return { target: '#latSeg button[data-v="37.5"]', action: 'click', text: '관측 위치를 <b>우리나라</b>로 바꿔요.' };
+      if (sense < 0) return { target: '#senseSeg button[data-v="ccw"]', action: 'click', text: '자전 방향을 <b>시계 반대 (실제)</b>로 돌려놓아요.' };
+      if (!lookingAt(d)) return { target: '#dirSeg button[data-v="' + DIRV[d] + '"]', action: 'click', text: '<b>👁 바라보기</b>에서 <b>' + d + '쪽</b>을 눌러 관측자 눈으로 그쪽 하늘을 봐요.' };
+      if (!playing) return { target: '#play', action: 'click', text: '<b>▶ 재생</b>을 눌러 별이 어느 쪽으로 움직이는지 2시간 동안 지켜봐요. (② 지구를 끌어 돌려도 돼요)' };
+      return { target: '#view', action: 'look', text: '별의 궤적 끝 화살촉을 보며 별이 어느 쪽으로 움직이는지 지켜봐요.' };
+    };
+  }
+  var MISSIONS = [
+    { id: 'place', label: '방향정하기', tab: 'p1', text: '① 우리나라 둘레 네 칸에 동·서·남·북 카드 놓기', ok: function () { return dirDone; },
+      hint: { target: '#tray .tile', action: 'drag', to: '#globe', toAt: [0.5, 0.42], text: '카드를 끌어 빨간 점(우리나라) 둘레의 빈 칸에 놓아요. 위쪽이 북극이에요. (카드를 눌러 고른 뒤 칸을 눌러도 돼요)' } },
+    { id: 'spin', label: '지구돌리기', tab: 'p2', text: '② 지구를 끌어 2시간 넘게 자전시키기', ok: function () { return spinH >= 2; },
+      hint: function () { return { target: '#top', at: [0.66, 0.5], action: 'drag', to: '#top', toAt: [0.5, 0.3], text: '② 지구를 잡고 노란 자전 화살표 방향으로 원을 그리듯 끌어 돌려요. 관측자(빨간 점)가 어디로 가는지 봐요. (' + Math.min(2, spinH).toFixed(1) + '/2시간)' }; } },
+    { id: 'sphere', label: '천구관찰', tab: 'p3', text: '③ 천구를 밖에서 보며 별이 2시간 넘게 도는 모습 보기', ok: function () { return outH >= 2; },
+      hint: function () {
+        if (zoom >= 0.5) return { target: '#zOut', action: 'click', text: '<b>천구 밖</b>을 눌러 천구를 바깥에서 봐요.' };
+        if (!playing) return { target: '#play', action: 'click', text: '<b>▶ 재생</b>을 눌러 별이 천구에서 어떻게 움직이는지 지켜봐요.' };
+        return { target: '#view', action: 'look', text: '노란 선과 주황 화살표를 보며 별이 어느 점을 중심으로 도는지 지켜봐요. (' + Math.min(2, outH).toFixed(1) + '/2시간)' };
+      } },
+    { id: 'north', label: '북쪽하늘', tab: 'p3', text: '③ 우리나라 관측자 눈으로 북쪽 하늘 2시간 지켜보기', ok: function () { return !!viewed['북']; }, hint: dirHint('북') },
+    { id: 'east', label: '동쪽하늘', tab: 'p3', text: '③ 우리나라 관측자 눈으로 동쪽 하늘 2시간 지켜보기', ok: function () { return !!viewed['동']; }, hint: dirHint('동') },
+    { id: 'south', label: '남쪽하늘', tab: 'p3', text: '③ 우리나라 관측자 눈으로 남쪽 하늘 2시간 지켜보기', ok: function () { return !!viewed['남']; }, hint: dirHint('남') },
+    { id: 'west', label: '서쪽하늘', tab: 'p3', text: '③ 우리나라 관측자 눈으로 서쪽 하늘 2시간 지켜보기', ok: function () { return !!viewed['서']; }, hint: dirHint('서') },
+    { id: 'otherLat', label: '다른위치', tab: 'p4', text: '④ 북극·적도·남극 중 한 곳에서 관측자 눈으로 2시간 지켜보기',
+      ok: function () { return !!(latsViewed['북극'] || latsViewed['적도'] || latsViewed['남극']); },
+      hint: function () {
+        if (latDeg === 37.5) return { target: '#latSeg', action: 'click', at: [0.6, 0.5], text: '<b>관측 위치</b>에서 북극·적도·남극 중 하나를 골라요.' };
+        if (sense < 0) return { target: '#senseSeg button[data-v="ccw"]', action: 'click', text: '자전 방향을 <b>시계 반대 (실제)</b>로 돌려놓아요.' };
+        if (zoom <= 0.8) return { target: '#zIn', action: 'click', text: '<b>관측자 시선</b>을 눌러 그곳 관측자 눈으로 봐요.' };
+        if (!playing) return { target: '#play', action: 'click', text: '<b>▶ 재생</b>을 눌러 2시간 동안 별의 움직임을 지켜봐요. 끌어서 여러 방향을 둘러봐도 돼요.' };
+        return { target: '#view', action: 'look', text: '우리나라에서 본 모습과 무엇이 다른지 비교해요.' };
+      } },
+    { id: 'cwSense', label: '반대자전', tab: 'p4', text: '④ 자전 방향을 시계 방향(만약?)으로 바꿔 2시간 지켜보기', ok: function () { return cwH >= 2; },
+      hint: function () {
+        if (sense > 0) return { target: '#senseSeg button[data-v="cw"]', action: 'click', text: '자전 방향을 <b>시계 (만약?)</b>로 바꿔요.' };
+        if (!playing) return { target: '#play', action: 'click', text: '<b>▶ 재생</b>을 눌러 별이 움직이는 방향이 실제와 어떻게 다른지 봐요.' };
+        return { target: '#view', action: 'look', text: '별이 움직이는 방향을 실제 자전 때와 비교해요. (' + Math.min(2, cwH).toFixed(1) + '/2시간)' };
+      } },
+    { id: 'fullDay', label: '한바퀴', tab: 'p4', text: '④ 전체 경과 시간을 24시간까지 흘려 지구가 회전한 각도 보기', ok: function () { return maxH >= 24 - 1e-6; },
+      hint: function () {
+        if (!playing) return { target: '#play', action: 'click', text: '<b>▶ 재생</b>을 눌러 24시간이 지날 때까지 두어요. <b>빠르게</b>를 고르면 금방이에요. (시간 막대를 끝까지 밀어도 돼요)' };
+        return { target: '#aOut', action: 'look', text: '<b>지구가 회전한 각도</b> 값이 어떻게 바뀌는지 지켜봐요.' };
+      } }
+  ];
+  var MIDS = {}; MISSIONS.forEach(function (m) { MIDS[m.id] = true; });
+  var MDONE = {}, missionKey = '', guide = null, restoring = false;
+  function doneN() { return MISSIONS.filter(function (m) { return MDONE[m.id]; }).length; }
+  function groupDone(g) { return MISSIONS.every(function (m) { return m.tab !== g.tab || MDONE[m.id]; }); }
+  function progressExtra() {
+    return {
+      hours: Math.round(hours * 10) / 10,
+      viewedDirs: ['북', '동', '남', '서'].filter(function (d) { return viewed[d]; }).join(',') || '-',
+      latsViewed: ['북극', '우리나라', '적도', '남극'].filter(function (d) { return latsViewed[d]; }).join(',') || '-',
+      bigMissions: GROUPS.map(function (g) { return g.num + (groupDone(g) ? '✓' : '○'); }).join(' ')
+    };
+  }
+  function checkMissions(quiet) {
+    var fresh = [], before = GROUPS.filter(groupDone).map(function (g) { return g.tab; });
+    MISSIONS.forEach(function (m) { if (!MDONE[m.id] && m.ok()) { MDONE[m.id] = true; fresh.push(m); } });
+    var ex = progressExtra(), key = Object.keys(MDONE).sort().join(',') + '|' + ex.viewedDirs + ex.latsViewed + ex.bigMissions;
+    if (key !== missionKey) {
+      missionKey = key;
+      if (!locked()) {
+        var steps = {}, labels = {};
+        MISSIONS.forEach(function (m) { steps[m.id] = !!MDONE[m.id]; labels[m.id] = m.label; });
+        SimBridge.progress(steps, labels, ex);
+      }
+      renderMissions();
+    }
+    if (fresh.length && !quiet) {
+      var n = doneN(), m = fresh[fresh.length - 1];
+      var newBig = GROUPS.filter(function (g) { return groupDone(g) && before.indexOf(g.tab) < 0; });
+      if (n === MISSIONS.length) { toast('🎉 모든 미션 완료! 대미션 4개·소미션 ' + n + '개', 4200); sfxFanfare(); }
+      else if (newBig.length) { toast('🏅 대미션 완료: ' + newBig[newBig.length - 1].name + '!', 3800); sfxFanfare(); }
+      else { toast('✓ 미션 완료: ' + m.text + ' (' + n + '/' + MISSIONS.length + ')', 3200); sfxMission(); }
+      var chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+      if (!locked()) save.saveNow(snapshot);
+    }
+  }
+  function sfxMission() { [880, 1319].forEach(function (f, i) { sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: 0.25 + i * 0.1 }); }); }
+  function sfxFanfare() { [523, 659, 784, 1047, 1319].forEach(function (f, i) { sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: 0.25 + i * 0.12 }); }); }
+  function sfxHint() { [660, 990].forEach(function (f, i) { sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }); }); }
+  function renderMissions() {
+    var n = doneN(), N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+    $('mCount').textContent = n + '/' + N;
+    $('mpSum').textContent = n === N ? '모두 완료!' : '대미션 ' + big + '/' + GROUPS.length + ' · 소미션 ' + n + '/' + N;
+    $('mBar').style.width = (n / N * 100) + '%';
+    $('btnMission').classList.toggle('all', n === N);
+    var next = guide ? guide.next() : MISSIONS.filter(function (m) { return !MDONE[m.id]; })[0];
+    $('mpList').innerHTML = GROUPS.map(function (g) {
+      var ms = MISSIONS.filter(function (m) { return m.tab === g.tab; }), k = ms.filter(function (m) { return MDONE[m.id]; }).length, gd = k === ms.length;
+      var items = ms.map(function (m) {
+        var d = !!MDONE[m.id], nx = next && next.id === m.id;
+        return '<li><div class="mitem' + (d ? ' done' : '') + (nx ? ' next' : '') + '"><i>' + (d ? '✓' : '○') + '</i><span>' + m.text + (nx ? ' <em>← 다음 할 일</em>' : '') + '</span></div></li>';
+      }).join('');
+      return '<li class="mgroup' + (gd ? ' done' : '') + '"><div class="mg-h"><span>' + (gd ? '🏅' : '🎯') + ' ' + g.name + '</span><small>' + (gd ? '완료!' : k + '/' + ms.length) + '</small></div><ol>' + items + '</ol></li>';
+    }).join('');
+    if (guide) guide.refresh();
+  }
+  function popAt(pop, btn) {
+    var r = btn.getBoundingClientRect();
+    pop.style.top = Math.round(r.bottom + 6) + 'px';
+    pop.style.right = Math.max(12, Math.round(window.innerWidth - r.right)) + 'px';
+    pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); sound.soft();
+  }
+  function closeMissions() { var p = $('missionPop'); if (p.hidden) return; p.hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+  function closeRestart() { var p = $('restartPop'); if (p.hidden) return; p.hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+  $('btnMission').addEventListener('click', function (e) {
+    e.stopPropagation(); closeRestart();
+    if ($('missionPop').hidden) { renderMissions(); popAt($('missionPop'), $('btnMission')); } else { closeMissions(); sound.softLow(); }
+  });
+  $('btnRestart').addEventListener('click', function (e) {
+    e.stopPropagation(); if (locked()) return; closeMissions();
+    if ($('restartPop').hidden) popAt($('restartPop'), $('btnRestart')); else { closeRestart(); sound.softLow(); }
+  });
+  $('rsCancel').addEventListener('click', function () { closeRestart(); sound.softLow(); });
+  $('rsSim').addEventListener('click', function () {
+    if (locked()) return;
+    closeRestart(); resetSim(); save.saveNow(snapshot);
+    toast('실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (' + doneN() + '/' + MISSIONS.length + ')', 3200);
+  });
+  $('rsAll').addEventListener('click', function () {
+    if (locked()) return;
+    save.paused = true; save.clear(); sound.reset();
+    setTimeout(function () { location.reload(); }, 150);
+  });
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+    if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+  // ---------- 이어 하기 (SimSave, 키 science-sim:save:22-1-7-2-01, version 1) ----------
+  var save = new SimSave('22-1-7-2-01', { version: 1 });
+  function snapshot() {
+    return {
+      missions: Object.keys(MDONE), placed: placed.slice(),
+      hours: hours, dayBase: dayBase, trailFrom: trailFrom, sense: sense, lat: latDeg, speed: SPEED,
+      viewAz: viewAz, camEl: camEl, zoom: zoom, lookUp: lookUp,
+      viewed: viewed, latsViewed: latsViewed, watchDir: watchDir, watchLat: watchLat,
+      spinH: spinH, outH: outH, cwH: cwH, maxH: maxH, panel: lastPanel,
+      quality: perf.off ? quality : null
+    };
+  }
+  function restoreSaved() {
+    var d = save.load(); if (!d) return null;
+    try {
+      (d.missions || []).forEach(function (id) { if (MIDS[id]) MDONE[id] = true; });
+      var num = function (v, a, b, def) { return typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : def; };
+      ['북', '동', '남', '서'].forEach(function (k) {
+        if (d.viewed && d.viewed[k]) viewed[k] = true;
+        if (d.watchDir && d.watchDir[k]) watchDir[k] = num(d.watchDir[k], 0, 1e6, 0);
+      });
+      ['북극', '우리나라', '적도', '남극'].forEach(function (k) {
+        if (d.latsViewed && d.latsViewed[k]) latsViewed[k] = true;
+        if (d.watchLat && d.watchLat[k]) watchLat[k] = num(d.watchLat[k], 0, 1e6, 0);
+      });
+      spinH = num(d.spinH, 0, 1e6, 0); outH = num(d.outH, 0, 1e6, 0); cwH = num(d.cwH, 0, 1e6, 0); maxH = num(d.maxH, 0, 1e6, 0);
+      if (LATNAME[String(d.lat)]) setLat(d.lat);
+      sense = d.sense === -1 ? -1 : 1;
+      if ([0.5, 1, 3].indexOf(d.speed) >= 0) SPEED = d.speed;
+      hours = num(d.hours, 0, 1e6, 0); dayBase = num(d.dayBase, 0, 1e6, baseOf(hours)); trailFrom = clamp(num(d.trailFrom, 0, 1e6, 0), 0, hours);
+      viewAz = norm(num(d.viewAz, -1e4, 1e4, 320)); camEl = num(d.camEl, -10, 80, 22); zoom = num(d.zoom, 0, 1, 0); lookUp = num(d.lookUp, 0, 60, 0);
+      if (/^p[1-4]$/.test(d.panel)) lastPanel = d.panel;
+      if (d.quality === 'low' || d.quality === 'high') { perf.off = true; quality = d.quality; paintQuality(); }
+      if (Array.isArray(d.placed)) {
+        restoring = true;
+        d.placed.forEach(function (dir, pos) {
+          var t = dir && document.querySelector('#tray .tile[data-d="' + dir + '"]'), sl = document.querySelector('.slot[data-pos="' + pos + '"]');
+          if (t && sl && !sl.querySelector('.tile')) sl.appendChild(t);
+        });
+        syncPlaced(); restoring = false;
+      }
+      return d;
+    } catch (err) { console.warn('저장된 기록 복원 실패', err); restoring = false; save.clear(); return null; }
+  }
+  var restored = restoreSaved();
+  guide = new SimGuide({
+    mount: '#todo', missions: MISSIONS, isDone: function (id) { return !!MDONE[id]; },
+    focus: function () { return lastPanel; },
+    sound: { hint: sfxHint }, locked: locked,
+    onShow: function () { if (!locked()) SimBridge.setState({ simHints: Object.assign({}, guide.count) }); }
+  });
 
   // 창 크기·레이아웃이 바뀌면(① 완료 문구, 세로 화면 등) 캔버스 크기를 맞추고 바로 다시 그림
   var ro = new ResizeObserver(function (ents) {
@@ -1234,6 +1504,13 @@ import { sound } from '../../lib/sound.js';
   });
   ro.observe($('view').parentNode); ro.observe($('top').parentNode);
   render(); pushState(true);
+  checkMissions(true); renderMissions();
+  if (restored) {
+    var tt = new Date(restored.savedAt || Date.now());
+    setTimeout(function () { toast('저장된 기록을 불러왔어요(' + tt.getHours() + '시 ' + tt.getMinutes() + '분) · 미션 ' + doneN() + '/' + MISSIONS.length, 3800); }, 400);
+  }
+  if (locked()) applyLock();
+  window.__sim = { missions: MDONE, guide: guide, state: function () { return { hours: hours, zoom: zoom, viewAz: viewAz, latDeg: latDeg, sense: sense, spinH: spinH, outH: outH, cwH: cwH, maxH: maxH, viewed: viewed, placed: placed.slice() }; } };
 })();
 </script>
 </body>
