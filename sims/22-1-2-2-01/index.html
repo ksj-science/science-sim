@@ -21,29 +21,77 @@
   .display { font-family: var(--display); font-weight: 400; letter-spacing: .2px; }
 
   /* ---------- 머리줄 ---------- */
-  header.top { height: 60px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 16px; }
-  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  header.top { height: 54px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .brand .back { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: #fff; border: 1px solid var(--line);
+                 color: var(--ink); font-size: 18px; font-weight: 700; text-decoration: none; box-shadow: 0 2px 6px rgba(34,50,74,.06); }
   .brand .badge { font-size: 12px; font-weight: 700; color: #fff; background: var(--violet); border-radius: 8px; padding: 3px 8px; white-space: nowrap; }
   .brand h1 { margin: 0; font-size: 24px; color: var(--ink); white-space: nowrap; }
-  .brand small { color: var(--muted); font-size: 13px; white-space: nowrap; }
-  .steps { flex: 1; display: flex; align-items: center; justify-content: center; gap: 0; margin: 0; padding: 0; list-style: none; }
-  .steps li { display: flex; align-items: center; gap: 6px; color: #9aa6b8; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-  .steps li .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #dfe5ee; color: #fff;
-                   font-family: var(--display); font-size: 15px; transition: background .3s, transform .3s; }
-  .steps li.done .dot { background: #b9a3ea; }
+  .brand small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .subbar { flex: none; display: flex; align-items: center; gap: 12px; padding: 0 14px 8px; min-width: 0; }
+  .steps { flex: none; display: flex; align-items: center; gap: 0; margin: 0; padding: 0; list-style: none; }
+  .steps li { display: flex; align-items: center; gap: 5px; color: #9aa6b8; font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .steps li .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #dfe5ee; color: #fff;
+                   font-family: var(--display); font-size: 14px; transition: background .3s, transform .3s; }
+  .steps li.done .dot { background: #2f9a5c; }
+  .steps li.done { color: #2d6a46; }
   .steps li.on { color: var(--ink); }
   .steps li.on .dot { background: var(--violet); transform: scale(1.12); box-shadow: 0 0 0 4px rgba(123,79,214,.18); }
-  .steps .bar { width: 14px; height: 3px; background: #dfe5ee; border-radius: 2px; margin: 0 6px; }
-  .steps .bar.done { background: #b9a3ea; }
-  @media (max-width: 900px) {
-    header.top { height: auto; flex-wrap: wrap; row-gap: 6px; padding: 8px 12px; }
-    .brand { flex: 1; }
-    .brand small { display: none; }
-    .steps { order: 3; flex-basis: 100%; }
-  }
-  .top-btns { display: flex; gap: 8px; }
+  .steps li.on.done .dot { background: #2f9a5c; box-shadow: 0 0 0 4px rgba(47,154,92,.2); }
+  .steps .bar { width: 10px; height: 3px; background: #dfe5ee; border-radius: 2px; margin: 0 5px; }
+  .steps .bar.done { background: #9fd7b5; }
+  #todo { flex: 1; min-width: 0; }
+  .top-btns { display: flex; gap: 8px; align-items: center; }
   .top-btns button { white-space: nowrap; min-height: 38px; padding: 6px 14px; border-radius: 12px; font-size: 14px; background: #fff; border: 1px solid var(--line); box-shadow: 0 2px 6px rgba(34,50,74,.06); }
   .top-btns #bChallenge { border-color: #f3c3b6; color: var(--coral-d); }
+  .top-btns #btnMute { width: 40px; padding: 0; font-size: 17px; }
+  @media (max-width: 1100px) { .brand small { display: none; } }
+  @media (max-width: 900px) {
+    header.top { height: auto; flex-wrap: wrap; row-gap: 6px; padding: 8px 12px; }
+    .brand h1 { font-size: 21px; }
+    .subbar { flex-wrap: wrap; row-gap: 6px; padding: 0 12px 8px; }
+    .steps { flex-basis: 100%; justify-content: center; }
+    .steps li:not(.on) .tx { display: none; }
+    #todo { flex-basis: 100%; }
+  }
+
+  /* 미션 칩·미션 목록·처음부터 고르기 창·알림 */
+  .mchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px 0 10px; border-radius: 999px;
+           border: 1.5px solid #e0b25a; background: #fff8e8; color: #6b4a0e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .mchip b { font-variant-numeric: tabular-nums; color: #a0560a; }
+  .mchip .mbar { display: inline-block; width: 38px; height: 6px; border-radius: 3px; background: #f0dfbb; overflow: hidden; }
+  .mchip .mbar i { display: block; height: 100%; width: 0; background: #e0901a; transition: width .5s ease; }
+  .mchip.all { background: #e8f7ee; border-color: #6cc290; color: #1f6a3c; }
+  .mchip.all b { color: #1f6a3c; } .mchip.all .mbar i { background: #2f9a5c; }
+  .mchip.pop { animation: chipPop .9s ease; }
+  @keyframes chipPop { 0% { transform: scale(1); } 25% { transform: scale(1.16); box-shadow: 0 0 0 6px rgba(224,144,26,.25); } 100% { transform: scale(1); } }
+  .mpop { position: fixed; top: 58px; right: 12px; z-index: 80; width: min(420px, calc(100% - 24px)); max-height: calc(100vh - 72px); overflow: auto;
+          background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(20,30,50,.25); padding: 10px 12px 8px; }
+  .mpop[hidden] { display: none; }
+  .mp-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 15px; color: var(--ink); }
+  .mp-h span { font-size: 13px; color: var(--muted); font-weight: 700; }
+  #mpList { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .mgroup { list-style: none; margin: 0 0 4px; }
+  .mgroup > ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+  .mg-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 14px; padding: 4px 4px 2px; color: #33404f; }
+  .mg-h small { font-size: 12px; color: var(--muted); }
+  .mgroup.done .mg-h { color: #22643d; } .mgroup.done .mg-h small { color: #2f9a5c; }
+  .mitem { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px; border-radius: 9px; border: 1px solid transparent;
+           background: #f6f8fb; font-size: 13.5px; color: var(--ink); }
+  .mitem i { font-style: normal; width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #e3e8ee; color: #6b7686; font-weight: 700; }
+  .mitem.done { background: #f0f8f3; color: #2d6a46; } .mitem.done i { background: #2f9a5c; color: #fff; }
+  .mitem.next { background: #fff4df; border-color: #f0c070; } .mitem.next em { font-style: normal; color: #b0600a; font-weight: 700; }
+  .mp-f { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
+  .mpop.rpop { width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; }
+  .mpop.rpop[hidden] { display: none; }
+  .rs-opt { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 9px 12px; gap: 3px; font-weight: 700; font-size: 14px;
+            width: 100%; white-space: normal; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .rs-opt small { font-weight: 500; font-size: 12.5px; color: var(--muted); line-height: 1.35; display: block; }
+  .rs-opt.danger { border-color: #e9a46a; background: #fff6ee; color: #a4501a; }
+  .rs-cancel { align-self: flex-end; min-height: 36px; padding: 4px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-size: 14px; }
+  .toast { position: fixed; left: 50%; top: 60px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none; padding: 9px 18px; border-radius: 999px;
+           background: rgba(30, 28, 60, .93); color: #fff; font-size: 15px; font-weight: 600; transition: all .3s ease; z-index: 95; max-width: calc(100% - 24px); text-align: center; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
   /* ---------- 본문 ---------- */
   main.stage-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 350px; gap: 12px; padding: 0 12px 12px; }
@@ -159,7 +207,16 @@
   .pred-row .nm { width: 92px; color: var(--muted); font-weight: 600; }
   .pred-row .val { font-weight: 700; }
   .pred-row .res { margin-left: auto; font-family: var(--display); font-size: 18px; }
-  .sim-locked .btn, .sim-locked .top-btns button { opacity: .5; pointer-events: none; }
+  .sim-locked .btn, .sim-locked .top-btns button:not(#btnMute), .sim-locked .speed, .sim-locked #scene { opacity: .5; pointer-events: none; }
+  .sim-locked #scene { opacity: 1; }
+  /* 세로 화면(태블릿): 장면 위, 무리 카드는 아래 한 줄 */
+  @media (max-aspect-ratio: 1/1) {
+    main.stage-main { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 300px; }
+    aside.side { display: grid; grid-template-columns: 1fr 1fr 180px; }
+    .side-card.pred { align-self: stretch; }
+    .pred-row { flex-wrap: wrap; gap: 2px 8px; }
+    .pred-row .nm { width: auto; }
+  }
 
   .loading { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(#8ec1e6, #9ec46a); color: #fff; font-size: 26px; text-shadow: 0 2px 6px rgba(0,0,0,.3); z-index: 5; }
   .ico { display: inline-block; vertical-align: middle; object-fit: contain; }
@@ -172,16 +229,34 @@
 
 <header class="top">
   <div class="brand">
+    <a class="back" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
     <span class="badge" title="단원 ID (2022 개정 과학1 Ⅱ-2)">22-1-2-2-01</span>
     <h1 class="display">토끼 무리의 대모험</h1>
-    <small>변이와 생물의 다양성</small>
+    <small>Ⅱ. 생물의 구성과 다양성 · 2. 생물의 다양성</small>
   </div>
-  <ol class="steps" id="steps"></ol>
+  <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/9</b><i class="mbar"><i id="mBar"></i></i></button>
   <div class="top-btns">
     <button id="bChallenge" disabled title="변이가 없다면? — 본 실험에서 10세대를 관찰하면 열려요">도전 실험</button>
-    <button id="bReset">처음부터</button>
+    <button id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+    <button id="bReset" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
   </div>
 </header>
+<div class="subbar">
+  <ol class="steps" id="steps" aria-label="장면 순서"></ol>
+  <div id="todo"></div>
+</div>
+
+<div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+  <div class="mp-h"><b>미션</b><span id="mpSum">0/9 완료</span></div>
+  <ol id="mpList"></ol>
+  <p class="mp-f">대미션(①~⑥)마다 소미션을 모두 끝내면 🏅 완료! 위쪽 장면 순서의 ✓와 같아요.</p>
+</div>
+<div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+  <div class="mp-h"><b>처음부터 다시</b></div>
+  <button class="rs-opt" id="rsSim">🔄 실험만 처음으로<small>토끼 무리·강·세대·예측이 처음 장면으로 돌아가요. 미션 기록은 그대로예요.</small></button>
+  <button class="rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+  <button class="rs-cancel" id="rsCancel">취소</button>
+</div>
 
 <main class="stage-main">
   <section class="scene-wrap" id="wrap">
@@ -241,8 +316,9 @@
 <script src="../../lib/sim-bridge.js"></script>
 <script src="scene.js"></script>
 <script>
-function startSim() {
+function startSim(M) {
   'use strict';
+  var sound = M.sound, toast = M.toast;
   /* =========================================================
    *  모델 — 단순화한 내용은 단원설계서/22-1-2-2-01.md 참고
    * ========================================================= */
@@ -258,7 +334,8 @@ function startSim() {
   var S = {
     mode: 'var', stage: 1, gen: 0, merged: false, busy: false, playing: false, speed: 1,
     found: {}, predict: { L: null, R: null }, resultShown: false, cross: false, same: false, mainDone: false,
-    noVarTried: false, noVarSurv: null, lastVar: null, lastVarGen: 0, locked: false
+    noVarTried: false, noVarSurv: null, lastVar: null, lastVarGen: 0, locked: false,
+    scene: 's1', riverPts: null
   };
   var pop = [], hist = { L: [], R: [] }, token = 0, selected = null;
 
@@ -339,6 +416,7 @@ function startSim() {
       return sleep(T(i * gap)).then(function () {
         if (tok !== token) return;
         r.hold = true; r.move = null;
+        sound.swishDown();
         return SC.hunt(r, side, T).then(function () { detach(r); renderSide(); });
       });
     });
@@ -361,6 +439,7 @@ function startSim() {
       all.splice(CAP).forEach(function (o) { if (o.old) { detach(o.old); SC.fade(o.old, T(600)); } });   // 먹이·공간 한계
       all.forEach(function (o) { if (o.parent) births.push({ side: side, p: o.parent }); });
     });
+    if (births.length) sound.bubble();
     births.forEach(function (b, i) {
       setTimeout(function () {
         if (tok !== token) return;
@@ -376,7 +455,8 @@ function startSim() {
     await sleep(T(births.length * 60 + 900));
     if (tok !== token) return;
     S.gen++;
-    snapshot(); renderAll(); push();
+    snapshot(); renderAll();
+    S.atGenEnd = true; push(); S.atGenEnd = false;     // 세대가 끝난 때는 진행 중이어도 저장(새로고침하면 이 세대에서 멈춘 채 이어 함)
   }
 
   async function play(once, tok) {
@@ -400,15 +480,16 @@ function startSim() {
   /* =========================================================
    *  화면 갱신
    * ========================================================= */
-  var STEPS = ['변이 관찰', '서식지 나뉨', '천적과 생존', '자손 남기기', '다른 종류로'];
+  var STEPS = ['변이 관찰', '서식지 나뉨', '천적과 생존', '자손 남기기', '다른 종류로', '도전: 변이가 없다면?'];
   function setStep(n) { S.stage = n; renderSteps(); }
   function renderSteps() {
-    var h = '';
+    // 단계 점의 ✓는 그 대미션(소미션 모두)을 끝냈을 때 — 미션 목록의 🏅와 같음
+    var h = '', on = S.mode === 'none' ? 6 : (S.stage === 4 ? 3 : S.stage);
     STEPS.forEach(function (t, i) {
-      var n = i + 1, cls = n === S.stage ? 'on' : (n < S.stage ? 'done' : '');
-      if (S.stage === 4 && n === 3) cls = 'on';
-      if (i) h += '<span class="bar ' + (n <= S.stage ? 'done' : '') + '"></span>';
-      h += '<li class="' + cls + '"><span class="dot">' + n + '</span>' + t + '</li>';
+      var n = i + 1, g = GROUPS[i], d = groupDone(g);
+      var cls = (n === on || (S.mode !== 'none' && S.stage === 4 && n === 4) ? 'on' : '') + (d ? ' done' : '');
+      if (i) h += '<span class="bar ' + (d ? 'done' : '') + '"></span>';
+      h += '<li class="' + cls + '" title="' + g.name + (d ? ' — 완료!' : '') + '"><span class="dot">' + (d ? '✓' : n) + '</span><span class="tx">' + t + '</span></li>';
     });
     $('steps').innerHTML = h;
   }
@@ -423,9 +504,9 @@ function startSim() {
     hudDef.forEach(function (b) {
       if (b.show && !b.show()) return;
       var e = document.createElement('button');
-      e.className = 'btn ' + (b.cls || ''); e.textContent = typeof b.label === 'function' ? b.label() : b.label;
+      e.className = 'btn ' + (b.cls || ''); if (b.id) e.id = b.id; e.textContent = typeof b.label === 'function' ? b.label() : b.label;
       e.disabled = S.locked || (b.enabled ? !b.enabled() : false);
-      e.onclick = function () { if (!S.locked) b.go(); };
+      e.onclick = function () { if (!S.locked) { sound.click(); b.go(); } };
       box.appendChild(e);
     });
     var split = SC.hasRiver() && !S.merged;
@@ -514,7 +595,17 @@ function startSim() {
    *  SimBridge
    * ========================================================= */
   SimBridge.init('22-1-2-2-01');
-  SimBridge.onLock = function () { S.locked = true; S.playing = false; renderHud(); };
+  var save = new M.SimSave('22-1-2-2-01', { version: 1 });   // 키 science-sim:save:22-1-2-2-01
+  function applyLock(on) {
+    if (on === S.locked) return;
+    if (on) { persist(true); S.playing = false; closePops(); }
+    S.locked = on;
+    save.paused = on;               // 잠근 뒤에는 저장 내용을 바꾸지 않음
+    renderHud();
+  }
+  SimBridge.onLock = function () { applyLock(true); };
+  new MutationObserver(function () { applyLock(document.documentElement.classList.contains('sim-locked')); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   function push() {
     if (S.mode === 'var' && hist.L.length && !S.merged) { S.lastVar = { left: count('L'), right: count('R') }; S.lastVarGen = S.gen; }
     SimBridge.setState({
@@ -527,14 +618,100 @@ function startSim() {
       merged: S.merged, crossPairTried: S.cross,
       noVariationTried: S.noVarTried, noVariationSurvivors: S.noVarSurv
     });
+    checkMissions();
+    persist();
   }
+
+  /* =========================================================
+   *  미션 (대미션 = 위쪽 장면 순서 6단계, 소미션 9개)
+   * ========================================================= */
+  var GROUPS = [
+    { id: 'g1', num: '①', name: '① 변이 관찰' },
+    { id: 'g2', num: '②', name: '② 서식지 나뉨' },
+    { id: 'g3', num: '③', name: '③ 천적과 생존' },
+    { id: 'g4', num: '④', name: '④ 자손 남기기' },
+    { id: 'g5', num: '⑤', name: '⑤ 다른 종류로' },
+    { id: 'g6', num: '⑥', name: '⑥ 도전: 변이가 없다면?' }
+  ];
+  var isVar = function () { return S.mode === 'var'; };
+  var MISSIONS = [
+    { id: 'find', tab: 'g1', label: '털색찾기', text: '토끼를 눌러 털색 3가지 모두 찾기', ok: function () { return isVar() && Object.keys(S.found).length === 3; } },
+    { id: 'river', tab: 'g2', label: '강만들기', text: '장면에 강을 그어 서식지 나누기', ok: function () { return isVar() && S.scene === 's2' && SC.hasRiver() && !S.busy; } },
+    { id: 'predict', tab: 'g3', label: '예측', text: '두 무리에서 많아질 털색 예측하기', ok: function () { return !!(S.predict.L && S.predict.R); } },
+    { id: 'hunt', tab: 'g3', label: '1세대', text: '매가 나타나는 1세대 지켜보기', ok: function () { return isVar() && S.gen >= 1; } },
+    { id: 'gen10', tab: 'g4', label: '10세대', text: '10세대까지 진행해 털색 변화 보기', ok: function () { return isVar() && S.gen >= GOAL; } },
+    { id: 'same', tab: 'g5', label: '같은짝', text: '같은 무리 출신끼리 짝짓기 해 보기', ok: function () { return S.same; } },
+    { id: 'cross', tab: 'g5', label: '다른짝', text: '다른 무리 출신끼리 짝짓기 해 보기', ok: function () { return S.cross; } },
+    { id: 'nvStart', tab: 'g6', label: '도전시작', text: '털색이 모두 같은 무리로 실험 시작하기', ok: function () { return S.mode === 'none' && (S.scene === 'chRun' || S.scene === 'chDone'); } },
+    { id: 'nvEnd', tab: 'g6', label: '도전결과', text: '도전 실험을 끝까지 보고 결과 확인하기', ok: function () { return S.noVarTried; } }
+  ];
+  var MIDS = {}; MISSIONS.forEach(function (m) { MIDS[m.id] = true; });
+  var MDONE = {};
+  function groupDone(g) { return MISSIONS.every(function (m) { return m.tab !== g.id || MDONE[m.id]; }); }
+  function doneCount() { return Object.keys(MDONE).length; }
+  var missionKey = '';
+  function progressExtra() {
+    return {
+      generation: S.lastVarGen,
+      predict: (S.predict.L ? NAME[S.predict.L] : '-') + '/' + (S.predict.R ? NAME[S.predict.R] : '-'),
+      noVarSurvivors: S.noVarSurv == null ? '' : S.noVarSurv,
+      bigMissions: GROUPS.map(function (g) { return g.num + (groupDone(g) ? '✓' : '○'); }).join(' ')
+    };
+  }
+  function checkMissions(quiet) {
+    var fresh = [], before = GROUPS.filter(groupDone).map(function (g) { return g.id; });
+    MISSIONS.forEach(function (m) { if (!MDONE[m.id] && m.ok()) { MDONE[m.id] = true; fresh.push(m); } });
+    var key = Object.keys(MDONE).sort().join(',') + '|' + JSON.stringify(progressExtra());
+    if (key !== missionKey) {
+      missionKey = key;
+      if (!S.locked) {
+        var steps = {}, labels = {};
+        MISSIONS.forEach(function (m) { steps[m.id] = !!MDONE[m.id]; labels[m.id] = m.label; });
+        SimBridge.progress(steps, labels, progressExtra());
+      }
+      renderMissions();
+    }
+    if (fresh.length && !quiet && !booting) {
+      var n = doneCount(), m = fresh[fresh.length - 1], g = GROUPS.find(function (x) { return x.id === m.tab; });
+      var newBig = GROUPS.filter(function (x) { return groupDone(x) && before.indexOf(x.id) < 0; });
+      if (n === MISSIONS.length) { toast('🎉 모든 미션 완료! 대미션 6개·소미션 ' + n + '개', 4200); sound.bell(); }
+      else if (newBig.length) { toast('🏅 대미션 완료: ' + newBig[newBig.length - 1].name + '!', 3800); sound.bell(); }
+      else { toast('✓ 미션 완료: ' + g.num + ' ' + m.text + ' (' + n + '/' + MISSIONS.length + ')', 3200); sound.chime(); }
+      var chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+      persist(true);
+    }
+  }
+  function renderMissions() {
+    var n = doneCount(), N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+    $('mCount').textContent = n + '/' + N;
+    $('mpSum').textContent = n === N ? '모두 완료!' : '대미션 ' + big + '/' + GROUPS.length + ' · 소미션 ' + n + '/' + N;
+    $('mBar').style.width = (n / N * 100) + '%';
+    $('btnMission').classList.toggle('all', n === N);
+    var next = guide ? guide.next() : MISSIONS.find(function (m) { return !MDONE[m.id]; });
+    $('mpList').innerHTML = GROUPS.map(function (g) {
+      var ms = MISSIONS.filter(function (m) { return m.tab === g.id; }), k = ms.filter(function (m) { return MDONE[m.id]; }).length, gd = k === ms.length;
+      var items = ms.map(function (m) {
+        var d = !!MDONE[m.id], nx = next && next.id === m.id;
+        return '<li class="mitem' + (d ? ' done' : '') + (nx ? ' next' : '') + '"><i>' + (d ? '✓' : '○') + '</i><span>' + m.text + (nx ? ' <em>← 다음 할 일</em>' : '') + '</span></li>';
+      }).join('');
+      return '<li class="mgroup' + (gd ? ' done' : '') + '"><div class="mg-h"><span>' + (gd ? '🏅' : '🎯') + ' ' + g.name + '</span><small>' + (gd ? '완료!' : k + '/' + ms.length) + '</small></div><ol>' + items + '</ol></li>';
+    }).join('');
+    renderSteps();
+    if (guide) guide.refresh();
+  }
+  var guide = null;
+  function closePops() { closeMissions(); closeRestart(); }
+  function openMissions() { renderMissions(); $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+  function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+  $('btnMission').addEventListener('click', function (e) { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.softLow(); } });
+  document.addEventListener('pointerdown', function (e) { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
 
   /* =========================================================
    *  장면 진행
    * ========================================================= */
   function clearScene() {
     token++;
-    S.busy = false; S.playing = false; S.merged = false; S.gen = 0; selected = null;
+    S.busy = false; S.playing = false; S.merged = false; S.gen = 0; selected = null; S.riverPts = null;
     pop = []; hist = { L: [], R: [] };
     SC.actors.length = 0; SC.clearHawks(); SC.clearRiver(); SC.setTrail(null);
     $('drawHint').classList.add('hidden');
@@ -548,10 +725,14 @@ function startSim() {
     S.mode = 'var'; S.found = {}; S.predict = { L: null, R: null }; S.resultShown = false; S.cross = false; S.same = false;
     var list = []; COLORS.forEach(function (c) { for (var i = 0; i < 8; i++) list.push(c); });
     shuffle(list).forEach(function (c) { makeRabbit(c, null, spot(null)); });
+    scene1UI();
+    renderAll(); push();
+  }
+  function scene1UI() {
+    S.scene = 's1';
     setStep(1);
     mission1();
-    hud([{ label: '다음 장면 ▶', cls: 'primary pulse', enabled: function () { return Object.keys(S.found).length === 3; }, go: scene2 }]);
-    renderAll(); push();
+    hud([{ id: 'hudNext1', label: '다음 장면 ▶', cls: 'primary pulse', enabled: function () { return Object.keys(S.found).length === 3; }, go: scene2 }]);
   }
   function mission1() {
     var n = Object.keys(S.found).length;
@@ -566,6 +747,7 @@ function startSim() {
       if (!r.move) { var p = spot(null, r, 40); SC.hopTo(r, p.x, p.y, 0.8); }
       var first = !S.found[r.color];
       S.found[r.color] = true;
+      if (first) sound.ding(); else sound.tap();
       bubble(r.x, r.y - 95 * SC.depth(r.y), ico(r.color, 'front', 18, 22) + ' ' + NAME[r.color] + ' 털 토끼' + (first ? ' · 발견!' : ''), 1500);
       mission1(); renderHud(); push();
     } else if (S.stage === 5 && S.merged) {
@@ -576,10 +758,11 @@ function startSim() {
   // ---- 장면 2: 강 그리기 ----
   var DEFAULT_RIVER = [[505, 286], [478, 360], [540, 440], [512, 520], [462, 610], [492, 712]];
   function scene2() {
+    S.scene = 's2';
     setStep(2);
     mission('장면 2', '서식지가 나뉘어요',
       '어느 날 서식지 한가운데로 강이 생겨요. 풀밭 <b>가운데를 위에서 아래로 길게 그어</b> 강을 만들어 보세요.');
-    hud([{ label: '자동으로 강 만들기', go: function () { makeRiver(DEFAULT_RIVER.map(function (p) { return p.slice(); })); } }]);
+    hud([{ id: 'hudAutoRiver', label: '자동으로 강 만들기', go: function () { makeRiver(DEFAULT_RIVER.map(function (p) { return p.slice(); })); } }]);
     $('scene').classList.add('drawing'); $('drawHint').classList.remove('hidden');
     renderAll(); push();
   }
@@ -636,6 +819,8 @@ function startSim() {
     var tok = token;
     $('scene').classList.remove('drawing'); $('drawHint').classList.add('hidden');
     S.busy = true; renderHud();
+    S.riverPts = pts.map(function (p) { return p.slice(); });
+    sound.whoosh(); sound.rustle();
     SC.setRiver(pts);
     var reveal = SC.revealRiver(1500);
     // 서 있던 쪽으로 무리를 나누고, 털색마다 양쪽에 3마리 이상 있게 맞춤
@@ -666,12 +851,14 @@ function startSim() {
     if (tok !== token) return;
     snapshot();
     S.busy = false;
-    if (S.mode === 'var') {
-      mission('장면 2', '서식지가 나뉘어요',
-        '강 왼쪽은 <b>초록 풀밭</b>, 오른쪽은 <b>모래가 많은 사막</b>이 되었어요. 두 무리는 이제 서로 만날 수 없어요.');
-      hud([{ label: '다음 장면 ▶', cls: 'primary pulse', go: showPredict }]);
-    }
+    if (S.mode === 'var') riverUI();
     renderAll(); push();
+  }
+
+  function riverUI() {
+    mission('장면 2', '서식지가 나뉘어요',
+      '강 왼쪽은 <b>초록 풀밭</b>, 오른쪽은 <b>모래가 많은 사막</b>이 되었어요. 두 무리는 이제 서로 만날 수 없어요.');
+    hud([{ id: 'hudNext2', label: '다음 장면 ▶', cls: 'primary pulse', go: showPredict }]);
   }
 
   // ---- 예측 ----
@@ -689,7 +876,8 @@ function startSim() {
       '<div class="actions"><button class="btn primary" id="goHunt" disabled>매가 나타나요! ▶</button></div>');
     $('card').querySelectorAll('.pick').forEach(function (b) {
       b.onclick = function () {
-        tmp[b.dataset.s] = b.dataset.c;
+        if (S.locked) return;
+        tmp[b.dataset.s] = b.dataset.c; sound.tap();
         $('card').querySelectorAll('.pick[data-s="' + b.dataset.s + '"]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
         $('goHunt').disabled = !(tmp.L && tmp.R);
       };
@@ -699,15 +887,16 @@ function startSim() {
 
   // ---- 장면 3·4 ----
   function scene3() {
-    setStep(3);
+    S.scene = 's3';
+    if (S.stage < 3) setStep(3); else renderSteps();
     mission('장면 3 · 4', '천적과 생존, 그리고 자손',
       '매는 <b>눈에 잘 띄는 토끼</b>를 더 쉽게 잡아요. 살아남은 토끼는 <b>자신과 같은 털색의 자손</b>을 남겨요. 10세대 동안 지켜보세요.');
     hud([
-      { label: function () { return S.playing ? '⏸ 멈춤' : '▶ 자동 진행'; }, cls: 'primary', show: function () { return !S.merged; },
+      { id: 'hudPlay', label: function () { return S.playing ? '⏸ 멈춤' : '▶ 자동 진행'; }, cls: 'primary', show: function () { return !S.merged; },
         enabled: function () { return pop.length > 0 && (S.playing || !S.busy); },
         go: function () { if (S.playing) { S.playing = false; renderHud(); } else play(false, token); } },
-      { label: '1세대만', show: function () { return !S.merged; }, enabled: function () { return !S.busy && pop.length > 0; }, go: function () { play(true, token); } },
-      { label: '다음 장면 ▶', cls: 'teal', show: function () { return S.gen >= GOAL && !S.merged; }, enabled: function () { return !S.busy; }, go: scene5 }
+      { id: 'hudOne', label: '1세대만', show: function () { return !S.merged; }, enabled: function () { return !S.busy && pop.length > 0; }, go: function () { play(true, token); } },
+      { id: 'hudNext3', label: '다음 장면 ▶', cls: 'teal', show: function () { return S.gen >= GOAL && !S.merged; }, enabled: function () { return !S.busy; }, go: scene5 }
     ]);
     renderAll(); push();
   }
@@ -733,7 +922,7 @@ function startSim() {
     var tok = token;
     S.busy = true; S.playing = false; renderHud();
     S.lastVar = { left: count('L'), right: count('R') }; S.lastVarGen = S.gen;
-    $('timelapse').classList.add('show');
+    $('timelapse').classList.add('show'); sound.sweep();
     await sleep(700);
     var years = [100, 1000, 5000, 10000, 50000, 100000];
     for (var i = 0; i < years.length; i++) { $('tlYear').textContent = years[i].toLocaleString('ko-KR') + '년'; await sleep(260); }
@@ -747,17 +936,21 @@ function startSim() {
     if (tok !== token) return;
     $('timelapse').classList.remove('show');
     S.busy = false;
+    scene5UI();
+    renderAll(); push();
+  }
+  function scene5UI() {
+    S.scene = 's5'; S.merged = true; setStep(5);
     mission('장면 5', '서로 다른 종류가 되었을까?',
       '강이 사라져 두 무리가 다시 만났어요. 토끼 <b>두 마리를 차례로 눌러</b> 짝을 지어 보세요.<br>' +
       '<span class="legend-ring" style="border-color:#2b7bd6"></span>풀밭 무리 출신<span class="legend-ring" style="border-color:#ef8a2b"></span>사막 무리 출신',
-      '<span class="chip" id="chipSame">같은 무리끼리</span><span class="chip" id="chipCross">다른 무리끼리</span>');
+      '<span class="chip' + (S.same ? ' ok' : '') + '" id="chipSame">같은 무리끼리</span><span class="chip' + (S.cross ? ' ok' : '') + '" id="chipCross">다른 무리끼리</span>');
     hud([]);
-    renderAll(); push();
   }
   function pairTap(r) {
     if (S.busy) return;
-    if (!selected) { selected = r; r.hold = true; r.selected = true; return; }
-    if (selected === r) { r.selected = false; r.hold = false; selected = null; return; }
+    if (!selected) { selected = r; r.hold = true; r.selected = true; sound.tap(); return; }
+    if (selected === r) { r.selected = false; r.hold = false; selected = null; sound.softLow(); return; }
     var a = selected, b = r; selected = null;
     b.hold = true; b.selected = true; S.busy = true;
     var mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -767,6 +960,7 @@ function startSim() {
       a.dir = 1; b.dir = -1;
       var same = a.origin === b.origin, d = SC.depth(my);
       SC.fx(same ? 'love' : 'broken', mx, my - 105 * d, 2.2 * d);
+      if (same) sound.chime(); else sound.off();
       bubble(mx, my - 135 * d, same ? '같은 무리 출신: 자손을 남길 수 있어요' : '다른 무리 출신: 자손을 남기지 못해요', 2200);
       if (same) { S.same = true; $('chipSame') && $('chipSame').classList.add('ok'); }
       else { S.cross = true; $('chipCross') && $('chipCross').classList.add('ok'); }
@@ -790,16 +984,16 @@ function startSim() {
   // ---- 도전 실험 ----
   function challenge() {
     clearScene();
-    S.mode = 'none'; setStep(1);
+    S.mode = 'none'; S.scene = 'ch'; setStep(1);
     for (var i = 0; i < 24; i++) makeRabbit('white', null, spot(null));
     mission('도전 실험', '변이가 없다면?',
       '이번에는 <b>모든 토끼의 털색이 흰색으로 똑같아요.</b> 앞의 실험과 같은 강과 매를 만나면 어떻게 될까요?');
-    hud([{ label: '실험 시작 ▶', cls: 'primary pulse', go: runChallenge }]);
+    hud([{ id: 'hudChStart', label: '실험 시작 ▶', cls: 'primary pulse', go: runChallenge }]);
     renderAll(); push();
   }
   async function runChallenge() {
     var tok = token;
-    hud([]);
+    hud([]); S.scene = 'chRun';
     S.speed = 0.5; syncSpeed();
     setStep(2);
     await makeRiver(DEFAULT_RIVER.map(function (p) { return p.slice(); }));
@@ -809,9 +1003,9 @@ function startSim() {
     await play(false, tok);
   }
   function finishNoVar() {
-    S.noVarTried = true; S.noVarSurv = pop.length;
+    S.noVarTried = true; S.noVarSurv = pop.length; S.scene = 'chDone';
     var n = pop.length;
-    if (n === 0) $('stamp').classList.add('show');
+    if (n === 0) { $('stamp').classList.add('show'); sound.thud(0.8); }
     setTimeout(function () {
       $('stamp').classList.add('mini');
       openModal('<h3 class="display">' + (n === 0 ? '토끼 무리가 모두 사라졌어요' : '토끼가 ' + n + '마리밖에 남지 않았어요') + '</h3>' +
@@ -819,26 +1013,235 @@ function startSim() {
         '변이가 다양하면 환경이 급격하게 변하거나 전염병이 유행해도 그 변화에 적응할 수 있는 생물이 있어 <b>멸종할 확률이 낮아져요.</b></p>' +
         '<div class="actions"><button class="btn" id="close2">결과 보기</button><button class="btn primary" id="again">처음 실험으로 ▶</button></div>');
       $('close2').onclick = closeModal;
-      $('again').onclick = function () { S.speed = 1; syncSpeed(); scene1(); };
+      $('again').onclick = function () { sound.click(); backToVar(); };
     }, n === 0 ? 1400 : 300);
-    mission('도전 실험', '변이가 없다면?', n === 0 ? '<b>멸종</b>: 환경에 적응할 수 있는 변이가 없었어요.' : '무리가 크게 줄었어요. 처음 실험 결과와 비교해 보세요.');
+    chDoneUI();
     renderAll(); push();
+  }
+  function chDoneUI() {
+    var n = S.noVarSurv || 0;
+    mission('도전 실험', '변이가 없다면?', n === 0 ? '<b>멸종</b>: 환경에 적응할 수 있는 변이가 없었어요.' : '무리가 크게 줄었어요. 처음 실험 결과와 비교해 보세요.');
+    hud([{ id: 'hudBackVar', label: '처음 실험으로 ▶', cls: 'teal', go: backToVar }]);
+  }
+  function backToVar() { closeModal(); S.speed = 1; syncSpeed(); scene1(); 
   }
 
   /* ---------- 공통 버튼 ---------- */
   function syncSpeed() {
     $('speed').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(S.speed < 1 ? b.dataset.sp !== '1' : b.dataset.sp === '1')); });
   }
-  $('speed').querySelectorAll('button').forEach(function (b) { b.onclick = function () { S.speed = +b.dataset.sp; syncSpeed(); }; });
-  $('bReset').onclick = function () { S.speed = 1; syncSpeed(); scene1(); };
-  $('bChallenge').onclick = challenge;
+  $('speed').querySelectorAll('button').forEach(function (b) { b.onclick = function () { if (S.locked) return; S.speed = +b.dataset.sp; syncSpeed(); sound.click(); persist(); }; });
+  $('bChallenge').onclick = function () { if (S.locked) return; sound.click(); challenge(); };
   window.addEventListener('resize', function () { renderCharts(); });
+  var btnMute = $('btnMute');
+  function showMute() { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', String(sound.muted)); }
+  btnMute.onclick = function () { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); };
+  showMute();
 
-  window.__sim = { pop: function () { return pop; }, SC: SC };   // 자동 점검용
-  scene1();
+  /* ---------- [처음부터] 고르기 창 ---------- */
+  function openRestart() { $('restartPop').hidden = false; $('bReset').setAttribute('aria-expanded', 'true'); sound.soft(); }
+  function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('bReset').setAttribute('aria-expanded', 'false'); }
+  $('bReset').onclick = function (e) { e.stopPropagation(); if (S.locked) return; closeMissions(); if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.softLow(); } };
+  $('rsCancel').onclick = function () { closeRestart(); sound.softLow(); };
+  $('rsSim').onclick = function () {      // 장면만 처음으로 — 미션 기록은 남김
+    if (S.locked) return;
+    closeRestart(); sound.reset();
+    S.speed = 1; syncSpeed(); scene1(); persist(true);
+    toast('실험을 처음 장면으로 돌렸어요 · 미션 기록은 그대로예요 (' + doneCount() + '/' + MISSIONS.length + ')', 3000);
+  };
+  $('rsAll').onclick = function () {
+    if (S.locked) return;
+    closeRestart(); sound.reset();
+    save.paused = true; save.clear();
+    setTimeout(function () { location.reload(); }, 150);
+  };
+  document.addEventListener('pointerdown', function (e) { if (!e.target.closest('#restartPop, #bReset')) closeRestart(); });
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePops(); });
+
+  /* =========================================================
+   *  이어 하기 (SimSave 키 science-sim:save:22-1-2-2-01, version 1)
+   *  missions·speed·keep(도전 실험 기록·마지막 변이 있음 결과) + sc(지금 장면: 토끼 무리·강·세대 기록·예측)
+   * ========================================================= */
+  var lastScene = null, booting = true;
+  function sceneData() {
+    var sc = S.scene;
+    if (sc === 'chRun') return { scene: 'ch' };          // 도전 실험 도중이면 실험 시작 전으로
+    if (S.busy && !S.atGenEnd) return lastScene;          // 강이 생기는 중·사냥 중·시간이 흐르는 중에는 마지막 안정된 장면
+    return {
+      scene: sc, stage: S.stage, mode: S.mode, gen: S.gen, merged: S.merged,
+      found: S.found, predict: S.predict, resultShown: S.resultShown, same: S.same, cross: S.cross,
+      river: S.merged ? null : S.riverPts, hist: hist,
+      rabbits: pop.map(function (r) {
+        var x = r.move ? r.move.tx : r.x, y = r.move ? r.move.ty : r.y;
+        return [r.color, r.side, r.origin, Math.round(x), Math.round(y)];
+      })
+    };
+  }
+  function saveData() {
+    return {
+      missions: Object.keys(MDONE), speed: S.speed,
+      keep: { mainDone: S.mainDone, noVarTried: S.noVarTried, noVarSurv: S.noVarSurv, lastVar: S.lastVar, lastVarGen: S.lastVarGen },
+      sc: lastScene
+    };
+  }
+  function persist(now) {
+    if (S.locked || booting) return;
+    lastScene = sceneData() || lastScene;
+    if (now) save.saveNow(saveData); else save.saveSoon(saveData);
+  }
+  function restoreScene(d) {
+    if (d.scene === 'ch') { challenge(); return; }
+    clearScene();
+    S.mode = d.mode || 'var'; S.found = d.found || {}; S.predict = d.predict || { L: null, R: null };
+    S.resultShown = !!d.resultShown; S.same = !!d.same; S.cross = !!d.cross; S.gen = d.gen || 0;
+    (d.rabbits || []).forEach(function (a) { var r = makeRabbit(a[0], a[1], { x: a[3], y: a[4] }); r.origin = a[2]; });
+    hist = d.hist && d.hist.L ? d.hist : { L: [], R: [] };
+    if (d.river && !d.merged) { S.riverPts = d.river; SC.setRiver(d.river.map(function (p) { return p.slice(); })); SC.revealRiver(1); }
+    if (d.scene === 's1') scene1UI();
+    else if (d.scene === 's2') {
+      if (SC.hasRiver()) { S.scene = 's2'; setStep(2); riverUI(); } else scene2();
+    } else if (d.scene === 's3') { S.stage = d.stage || 3; scene3(); }
+    else if (d.scene === 's5') {
+      pop.forEach(function (r) { r.side = r.origin; r.ring = r.origin === 'L' ? '#2b7bd6' : '#ef8a2b'; });
+      scene5UI();
+    } else if (d.scene === 'chDone') {
+      S.scene = 'chDone'; S.stage = d.stage || 4;
+      if (!S.noVarSurv) $('stamp').classList.add('show', 'mini');
+      chDoneUI();
+    } else { scene1(); return; }
+    renderAll(); push();
+  }
+
+  /* =========================================================
+   *  지금 할 일·힌트 (SimGuide)
+   * ========================================================= */
+  function modalOpen() { return $('modal').classList.contains('show'); }
+  function client(x, y) { var b = $('scene').getBoundingClientRect(), p = SC.toScreen(x, y); return { x: b.left + p.x, y: b.top + p.y }; }
+  var hintR = null;
+  function rabbitPt() {      // 장면 가운데쯤의 아무 토끼 하나(정답 위치를 가리키지 않음)
+    if (!hintR || pop.indexOf(hintR) < 0) {
+      hintR = pop.slice().sort(function (a, b) { return Math.abs(a.x - 500) + Math.abs(a.y - 470) - Math.abs(b.x - 500) - Math.abs(b.y - 470); })[0] || null;
+    }
+    if (!hintR) return null;
+    return client(hintR.x, hintR.y - 38 * SC.depth(hintR.y));
+  }
+  function backHint() {
+    if (modalOpen() && $('again')) return { target: '#again', action: 'click', text: '<b>처음 실험으로</b>를 눌러 털색이 다양한 무리로 돌아가요.' };
+    if ($('hudBackVar')) return { target: '#hudBackVar', action: 'click', text: '<b>처음 실험으로</b>를 눌러 털색이 다양한 무리로 돌아가요.' };
+    return { target: '#bReset', action: 'click', text: '<b>처음부터</b> → <b>실험만 처음으로</b>를 눌러 처음 실험으로 돌아가요.' };
+  }
+  // 지금 장면에서 앞으로 나아가는 곳(다른 미션 차례일 때 공통)
+  function forward() {
+    if (S.mode === 'none') return backHint();
+    if (S.scene === 's3' && S.playing) return { target: '#genBadge', action: 'look', text: '세대 수가 늘어나는 동안 두 무리의 털색을 지켜봐요.' };
+    if (S.busy) return { target: '#scene', action: 'look', text: '움직임이 끝날 때까지 장면을 지켜봐요.' };
+    if (S.scene === 's1') {
+      if (Object.keys(S.found).length < 3) return { target: '#scene', point: rabbitPt, action: 'click', text: '풀밭의 토끼를 하나씩 눌러 털색을 살펴봐요.' };
+      return { target: '#hudNext1', action: 'click', text: '<b>다음 장면</b>을 눌러요.' };
+    }
+    if (S.scene === 's2') {
+      if (!SC.hasRiver()) return { target: '#scene', point: function () { return client(500, 300); }, toPoint: function () { return client(500, 640); }, action: 'drag',
+        text: '장면 가운데를 <b>위에서 아래로 길게</b> 그어 강을 만들어요. (아래 <b>자동으로 강 만들기</b>도 있어요)' };
+      if (modalOpen()) {
+        var rows = document.querySelectorAll('#card .pick-row');
+        for (var i = 0; i < rows.length; i++) if (!rows[i].querySelector('.pick[aria-pressed="true"]'))
+          return { target: rows[i].querySelector('.picks'), action: 'click', text: '이 무리에서 가장 많아질 것 같은 털색을 <b>하나</b> 골라요.' };
+        return { target: '#goHunt', action: 'click', text: '두 무리 모두 골랐으면 <b>매가 나타나요!</b>를 눌러요.' };
+      }
+      return { target: '#hudNext2', action: 'click', text: '<b>다음 장면</b>을 눌러 예측해요.' };
+    }
+    if (S.scene === 's3') {
+      if (modalOpen() && $('next')) return { target: '#next', action: 'click', text: '<b>다음 장면</b>을 눌러요.' };
+      if (S.gen >= GOAL && !S.playing) return { target: '#hudNext3', action: 'click', text: '<b>다음 장면</b>을 눌러요.' };
+      if (S.playing) return { target: '#genBadge', action: 'look', text: '세대 수가 늘어나는 동안 두 무리의 털색을 지켜봐요.' };
+      return { target: '#hudPlay', action: 'click', text: '<b>▶ 자동 진행</b>(또는 <b>1세대만</b>)을 눌러요.' };
+    }
+    if (S.scene === 's5') {
+      if (modalOpen() && $('ch')) return { target: '#ch', action: 'click', text: '<b>도전 실험</b>을 눌러요.' };
+      return { target: '#scene', point: rabbitPt, action: 'click', text: '토끼 <b>두 마리를 차례로</b> 눌러 짝을 지어요. 발밑 고리 색이 출신 무리예요.' };
+    }
+    return null;
+  }
+  var HINTS = {
+    find: function () { return forward(); },
+    river: function () { return forward(); },
+    predict: function () { return forward(); },
+    hunt: function () {
+      if (S.scene === 's3' && S.playing) return { target: '#scene', action: 'look', text: '매가 어떤 토끼를 잡아 가는지 지켜봐요.' };
+      return forward();
+    },
+    gen10: function () {
+      if (S.scene === 's3' && !S.playing && S.gen < GOAL) return { target: '#hudPlay', action: 'click', text: '<b>▶ 자동 진행</b>을 눌러 <b>10세대</b>까지 진행해요.' };
+      return forward();
+    },
+    same: function () {
+      var h = forward();
+      if (S.scene === 's5' && h && h.point) h.text = '<b>같은 색 고리</b>를 가진 토끼 두 마리를 차례로 눌러 짝을 지어요.';
+      return h;
+    },
+    cross: function () {
+      var h = forward();
+      if (S.scene === 's5' && h && h.point) h.text = '<b>다른 색 고리</b>를 가진 토끼 두 마리를 차례로 눌러 짝을 지어요.';
+      return h;
+    },
+    nvStart: function () {
+      if (S.mode === 'none') {
+        if (S.scene === 'ch') return { target: '#hudChStart', action: 'click', text: '<b>실험 시작</b>을 눌러요.' };
+        return { target: '#scene', action: 'look', text: '실험이 진행되는 모습을 지켜봐요.' };
+      }
+      if (modalOpen() && $('ch')) return { target: '#ch', action: 'click', text: '<b>도전 실험</b>을 눌러요.' };
+      if ($('bChallenge').disabled) return forward();
+      return { target: '#bChallenge', action: 'click', text: '위쪽 <b>도전 실험</b>을 눌러요.' };
+    },
+    nvEnd: function () {
+      if (S.mode === 'none' && S.scene === 'chRun') return { target: '#scene', action: 'look', text: '털색이 모두 같은 무리가 어떻게 되는지 끝까지 지켜봐요.' };
+      return HINTS.nvStart();
+    }
+  };
+  MISSIONS.forEach(function (m) { m.hint = HINTS[m.id]; });
+
+  /* ---------- 시작 ---------- */
+  window.__sim = { pop: function () { return pop; }, SC: SC, S: S, missions: MDONE };   // 자동 점검용
+  var saved = save.load(), restored = null;
+  try {
+    if (saved) {
+      (saved.missions || []).forEach(function (id) { if (MIDS[id]) MDONE[id] = true; });
+      var k = saved.keep || {};
+      S.mainDone = !!k.mainDone; S.noVarTried = !!k.noVarTried; S.noVarSurv = k.noVarSurv == null ? null : k.noVarSurv;
+      S.lastVar = k.lastVar || null; S.lastVarGen = k.lastVarGen || 0;
+      S.speed = saved.speed || 1; syncSpeed();
+      if (saved.sc) restoreScene(saved.sc); else scene1();
+      restored = saved;
+    } else scene1();
+  } catch (e) {
+    console.warn('저장된 기록 복원 실패', e);
+    save.clear(); MDONE = {}; restored = null; scene1();
+  }
+  guide = new M.SimGuide({
+    mount: '#todo', missions: MISSIONS, isDone: function (id) { return !!MDONE[id]; },
+    prefix: function (m) { return GROUPS.find(function (g) { return g.id === m.tab; }).num; },
+    focus: function () { return S.mode === 'none' ? 'g6' : 'g' + S.stage; },
+    sound: { hint: function () { sound.sparkle(); } },
+    locked: function () { return S.locked; },
+    onShow: function () { if (!S.locked) SimBridge.setState({ simHints: Object.assign({}, guide.count) }); }
+  });
+  window.__sim.guide = guide;
+  checkMissions(true); renderMissions();
+  booting = false;
+  persist(true);
   $('loading').remove();
+  if (restored) {
+    var t = new Date(restored.savedAt || Date.now());
+    setTimeout(function () { toast('저장된 기록을 불러왔어요(' + t.getHours() + '시 ' + t.getMinutes() + '분) · 미션 ' + doneCount() + '/' + MISSIONS.length, 3800); }, 500);
+  }
 }
-requestAnimationFrame(function () { setTimeout(startSim, 30); });
+</script>
+<script type="module">
+import { SimGuide } from '../../lib/sim-guide.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { sound } from '../../lib/sound.js';
+import { toast } from '../../lib/utils.js';
+requestAnimationFrame(() => setTimeout(() => startSim({ SimGuide, SimSave, sound, toast }), 30));
 </script>
 </body>
 </html>

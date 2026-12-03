@@ -690,6 +690,7 @@
     }
     var rt = null;
     window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(resize, 150); });
+    if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(resize, 120); }).observe(wrap);   // 배치가 바뀌어도(세로 화면 등) 캔버스 크기 맞춤
     resize();
 
     // ---------- 움직임 ----------
