@@ -1,6 +1,8 @@
 // 15-3-3-1-02 떨어지는 물체의 빠르기는 (자유 낙하 운동)
 import { sound } from '../../lib/sound.js';
 import { clamp, ease, toast, FpsMonitor } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-3-1-02';
 const G = 9.8;                 // 중력 가속도 상수 — 1초마다 속력 9.8 m/s 증가
@@ -56,6 +58,7 @@ const M = {                                   // 질량 비교
   t: 0, playing: false, run: null, landed: [false, false],
   landTimes: [null, null], landSpeeds: [null, null], lastPred: null,
   drops: [], vacPairs: 0, airFeather: false, flashes: [], lastAirResult: null, message: null,
+  flash01Done: false, airFeatherPairs: [], vacAfterAir: false,   // 미션 판정용
 };
 
 let dirty = true, needPush = true;
@@ -1092,7 +1095,14 @@ function finishMass() {
   const resText = { left: `왼쪽(${M.L})이 먼저`, right: `오른쪽(${M.R})이 먼저`, same: '동시에' }[res];
   const kgDiff = OBJ[M.L].kg !== OBJ[M.R].kg;
   if (!M.air && kgDiff) M.vacPairs++;
-  if (M.air && (M.L === '깃털' || M.R === '깃털')) M.airFeather = true;
+  const hasFeather = M.L === '깃털' || M.R === '깃털';
+  if (M.air && hasFeather) M.airFeather = true;
+  if (M.flash === 0.1) M.flash01Done = true;
+  {
+    const pk = [M.L, M.R].sort().join('+');
+    if (M.air && hasFeather && kgDiff && !M.airFeatherPairs.includes(pk)) M.airFeatherPairs.push(pk);
+    if (!M.air && M.airFeatherPairs.includes(pk)) M.vacAfterAir = true;
+  }
   M.drops.push({ objects: [M.L, M.R], air: M.air, prediction: M.lastPred, landTimesS: [...M.landTimes] });
   if (M.drops.length > 10) M.drops.shift();
   let extra = '';
@@ -1108,7 +1118,7 @@ function finishMass() {
 }
 
 // ═════════════════════ 탭·단계·공통 ═════════════════════
-function setMode(m) {
+function setMode(m, quiet = false) {
   if (S.mode === m) return;
   if (R.playing) { R.playing = false; }
   if (M.playing) { M.playing = false; }
@@ -1118,8 +1128,7 @@ function setMode(m) {
   document.body.className = 'mode-' + m;
   setPressed($('#tabRecord'), $('#tabMass'), m === 'record');
   const b = m === 'record' ? $('#tabRecord') : $('#tabMass');
-  b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse');
-  sound.whoosh();
+  if (!quiet) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); sound.whoosh(); }
   updateCtrl(); setMassBtn(); massCards(); push(); mark();
 }
 $('#tabRecord').addEventListener('click', () => setMode('record'));
@@ -1131,11 +1140,7 @@ function updateSteps() {
   while (reach < 5 && done[reach - 1]) reach++;
   if (done[4]) reach = 5;
   S.step = Math.max(S.step, reach);
-  document.querySelectorAll('.chip').forEach(ch => {
-    const n = +ch.dataset.step;
-    ch.classList.toggle('done', done[n - 1]);
-    ch.classList.toggle('now', !done[n - 1] && n === done.findIndex(d => !d) + 1);
-  });
+  push();    // 활동 순서 칩(✓)은 미션 목록과 같은 판정으로 renderSteps()가 그림
 }
 
 $('#btnReset').addEventListener('click', () => {
@@ -1181,11 +1186,19 @@ window.addEventListener('keydown', e => { if (e.key === 'Escape') { confirmTbl.h
 
 // ── SimBridge ───────────────────────────────────────
 window.SimBridge.init(UNIT);
+let lockedNow = false;
 function lockStop() {
   if (R.playing || M.playing) { R.playing = false; M.playing = false; stopTone(); updateCtrl(); setMassBtn(); needPush = false; sendState(); }
+  onLockChange(true);
+}
+function onLockChange(on) {
+  if (on === lockedNow) return;
+  if (on) { save.saveNow(snapshotSave); closeMissions(); closeRestart(); guide && guide.hide(); }
+  lockedNow = on;
+  save.paused = on;            // 잠근 뒤에는 저장 내용을 바꾸지 않음
 }
 window.SimBridge.onLock = lockStop;
-new MutationObserver(() => { if (isLocked()) lockStop(); })
+new MutationObserver(() => { if (isLocked()) lockStop(); else onLockChange(false); })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 const numOrNull = s => { const v = num(s); return v == null || Number.isNaN(v) ? null : v; };
 function sendState() {
@@ -1224,6 +1237,296 @@ function sendState() {
     vacuumPairsTried: M.vacPairs,
     airFeatherTried: M.airFeather,
   });
+  if (!missionsReady) return;
+  checkMissions();
+  if (!isLocked()) save.saveSoon(snapshotSave);
+}
+
+// ── 미션 (학생용 진행 표시 + SimBridge.progress) ─────────
+var missionsReady = false;
+const sfxTone = o => sound._tone(o);
+const sfx = {
+  mission() { [880, 1319].forEach((f, i) => sfxTone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => sfxTone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sfxTone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sfxTone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
+};
+const tabs = { record: $('#tabRecord'), mass: $('#tabMass') };
+const GROUPS = [
+  { tab: 'record', name: '① 자유 낙하 기록' },
+  { tab: 'mass', name: '② 질량 비교' },
+];
+const TABNUM = { record: '①', mass: '②' };
+const pairDiff = () => OBJ[M.L].kg !== OBJ[M.R].kg;
+const hasFeather = () => M.L === '깃털' || M.R === '깃털';
+// step: 자유 낙하 기록 탭의 '활동 순서' 칩 이름 (칩 ✓ = 미션 ✓)
+const MISSIONS = [
+  { id: 'drop5', label: '떨어뜨림', tab: 'record', step: '떨어뜨리기', text: '1 kg 공을 5초까지 떨어뜨려 1초마다 잔상 남기기', ok: () => R.reached5 },
+  { id: 'table', label: '표', tab: 'record', step: '표', text: '구간 이동 거리·속력 표 10칸을 채우고 [표 확인]으로 완성하기', ok: () => R.tableCorrect === 10 },
+  { id: 'graph', label: '그래프', tab: 'record', step: '그래프', text: '속력을 점으로 찍고 [그래프 확인]으로 시간-속력 그래프 완성하기', ok: () => R.vtCorrect },
+  { id: 'stair', label: '1초계단', tab: 'record', step: '1초 계단', text: '[1초 계단]으로 1초 동안 속력이 얼마나 늘어나는지 보기', ok: () => R.stair.tries.size > 0 },
+  { id: 'compare', label: '등속비교', tab: 'record', step: '등속 비교', text: '[등속 운동과 비교]를 켠 채로 5초까지 떨어뜨리기', ok: () => R.compareDone },
+  { id: 'gravity', label: '중력', tab: 'record', step: '중력 방향', text: '[중력 화살표]를 켜서 공에 작용하는 중력의 방향 보기', ok: () => R.gravityShown },
+  { id: 'predict', label: '예상낙하', tab: 'mass', text: '어느 것이 먼저 닿을지 예상을 고른 뒤 두 물체를 동시에 떨어뜨리기', ok: () => M.drops.some(d => d.prediction) },
+  { id: 'vacPair', label: '진공비교', tab: 'mass', text: '[진공]에서 질량이 다른 두 물체를 떨어뜨려 도착 시간 비교하기', ok: () => M.vacPairs > 0 },
+  { id: 'flash01', label: '섬광간격', tab: 'mass', text: '섬광 간격을 [0.1초]로 바꿔 떨어뜨리고 잔상 간격 보기', ok: () => M.flash01Done },
+  { id: 'airFeather', label: '공기깃털', tab: 'mass', text: '[공기 있음]에서 깃털과 다른 물체를 함께 떨어뜨리기', ok: () => M.airFeatherPairs.length > 0 },
+  { id: 'vacFeather', label: '진공깃털', tab: 'mass', text: '공기 있음에서 떨어뜨린 두 물체 그대로 [진공]에서도 떨어뜨리기', ok: () => M.vacAfterAir },
+];
+
+// 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게만 알려 주고 값·결과는 말하지 않음 (lib/sim-guide.js)
+const firstCell = cls => cells.find(c => (cls ? c.classList.contains(cls) : !c.value));
+const dropHint = text => (R.playing
+  ? { target: '#recScene', action: 'look', text: '공이 떨어지는 동안 1초마다 잔상과 위치 값이 남는 것을 지켜봐요.' }
+  : { target: '#btnDrop', action: 'click', text });
+const massDone = () => M.run && M.t > 0 && M.t >= massTEnd() - EPS;
+const massDropHint = (text, needPred = false) => {
+  if (M.playing) return { target: '#massScene', action: 'look', text: '두 물체가 떨어지는 동안 잔상과 그래프를 지켜봐요.' };
+  if (needPred && !M.pred && (M.t === 0 || massDone())) return { target: () => $('#prL').parentElement, action: 'click', text: '어느 것이 먼저 지면에 닿을지 <b>예상</b> 하나를 골라요.' };
+  return { target: '#btnMassDrop', action: 'click', text };
+};
+const HINTS = {
+  drop5: () => dropHint('<b>▶ 떨어뜨리기</b>를 눌러 5초까지 떨어뜨려요. (<b>1초씩 ▶</b>로 끊어 가도 돼요)'),
+  table: () => {
+    if (!R.reached5) return dropHint('먼저 <b>▶ 떨어뜨리기</b>로 5초까지의 잔상을 남겨요.');
+    const fix = firstCell('fix');
+    if (fix) return { target: fix, action: 'type', text: '주황 칸을 다시 계산해서 고쳐 써요. 장면의 위치 값을 다시 살펴봐요.' };
+    const c = firstCell();
+    if (c) return { target: c, action: 'type', text: c.dataset.k === 'd'
+      ? '구간 이동 거리 = <b>나중 위치 − 처음 위치</b>로 구해 써요. (Enter로 다음 칸)'
+      : '속력 = <b>구간 이동 거리 ÷ 걸린 시간(1 s)</b>으로 구해 써요.' };
+    return { target: '#btnTblCheck', action: 'click', text: '다 썼으면 <b>표 확인</b>을 눌러요.' };
+  },
+  graph: () => {
+    if (R.ptMarks && R.ptMarks.includes('fix')) return { target: '#vtGraph', at: [0.3, 0.25], action: 'click', text: '주황 점은 다시 눌러 지우고, 표의 속력을 <b>시간 구간의 가운데</b> 시각에 다시 찍어요.' };
+    if (R.pts.length < 5) return { target: '#vtGraph', at: [0.3, 0.25], action: 'click', text: '표의 속력을 <b>시간 구간의 가운데</b> 시각에 맞춰 그래프를 눌러 점으로 찍어요.' };
+    return { target: '#vtCheck', action: 'click', text: '점을 다 찍었으면 <b>그래프 확인</b>을 눌러요.' };
+  },
+  stair: () => (R.vtCorrect
+    ? { target: '#btnStair', action: 'click', text: '<b>1초 계단</b>을 눌러 1초 동안 속력이 얼마나 늘어나는지 봐요.' }
+    : { target: '#vtCheck', action: 'click', text: '먼저 그래프를 맞게 완성하면 <b>1초 계단</b>이 열려요.' }),
+  compare: () => (!R.compareOn
+    ? { target: '#btnCompare', action: 'click', text: '<b>등속 운동과 비교</b>를 눌러 켜요.' }
+    : dropHint('비교를 켠 채로 <b>▶ 떨어뜨리기</b>를 눌러 5초까지 두 공을 함께 떨어뜨려요.')),
+  gravity: { target: '#btnGravity', action: 'click', text: '<b>중력 화살표</b>를 눌러 공에 작용하는 중력의 방향을 봐요.' },
+  predict: () => massDropHint('예상을 골랐으면 <b>▶ 동시에 떨어뜨리기</b>를 눌러요.', true),
+  vacPair: () => {
+    if (M.air) return { target: '#airVac', action: 'click', text: '<b>진공</b>을 골라요.' };
+    if (!pairDiff()) return { target: '#selR', action: 'click', text: '두 물체의 <b>질량이 다르게</b> 골라요.' };
+    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 두 물체의 도착 시간을 비교해요.');
+  },
+  flash01: () => (M.flash !== 0.1
+    ? { target: '#fl1', action: 'click', text: '섬광 간격 <b>0.1초</b>를 골라요.' }
+    : massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 촘촘한 잔상의 간격을 살펴봐요.')),
+  airFeather: () => {
+    if (!M.air) return { target: '#airOn', action: 'click', text: '<b>공기 있음</b>을 골라요.' };
+    if (!hasFeather() || !pairDiff()) return { target: hasFeather() ? '#selL' : '#selR', action: 'click', text: '한쪽은 <b>깃털</b>, 다른 쪽은 다른 물체로 골라요.' };
+    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러요.');
+  },
+  vacFeather: () => {
+    if (!M.airFeatherPairs.length) return HINTS.airFeather();
+    if (M.air) return { target: '#airVac', action: 'click', text: '물체는 그대로 두고 <b>진공</b>을 골라요.' };
+    if (!M.airFeatherPairs.includes([M.L, M.R].sort().join('+'))) return { target: '#selR', action: 'click', text: '공기 있음에서 떨어뜨렸던 <b>같은 두 물체</b>를 골라요.' };
+    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 공기 있음 때와 비교해요.');
+  },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '';
+let guide = null;
+function progressExtra() {
+  return {
+    table: `${R.tableCorrect}/10`,
+    graph: R.vtCorrect ? '완성' : `점 ${R.pts.length}개`,
+    massDrops: M.drops.length,
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      window.SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    setTimeout(() => {
+      if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+      else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+      else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    }, 250);
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshotSave);
+  }
+}
+function renderSteps() {
+  const ms = MISSIONS.filter(m => m.tab === 'record');
+  const next = ms.find(m => !MDONE.has(m.id));
+  const num = '①②③④⑤⑥⑦⑧⑨';
+  $('#steps').innerHTML = ms.map((m, i) =>
+    `<span class="chip${MDONE.has(m.id) ? ' done' : ''}${next === m ? ' now' : ''}" data-step="${i + 1}">${num[i]} ${m.step}</span>`).join('');
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  for (const g of GROUPS) {
+    const d = groupDone(g);
+    tabs[g.tab].classList.toggle('done', d); tabs[g.tab].title = d ? '대미션 완료!' : '';
+  }
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  renderSteps();
+  guide && guide.refresh();
+}
+function placePop(pop, btn) {
+  const cr = btn.getBoundingClientRect();
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`;
+}
+function openMissions() { renderMissions(); placePop($('#missionPop'), $('#btnMission')); $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions();
+  setMode(b.dataset.tab);
+  guide && guide.refresh();
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// ── 이어 하기 (SimSave, 키 science-sim:save:15-3-3-1-02, version 1) ──
+const save = new SimSave(UNIT, { version: 1 });
+function snapshotSave() {
+  const finished = !M.playing && massDone();
+  return {
+    mode: S.mode, quality: S.quality, missions: [...MDONE], step: S.step,
+    R: {
+      t: R.playing ? r1(R.t) : R.t, rate: R.rate, drops: R.drops, reached5: R.reached5,
+      gravityOn: R.gravityOn, gravityShown: R.gravityShown, compareOn: R.compareOn, compareDone: R.compareDone,
+      dist: [...R.dist], spd: [...R.spd], mD: [...R.mD], mS: [...R.mS],
+      tableCorrect: R.tableCorrect, tableChecks: R.tableChecks, cumMist: R.cumMist, brackets: [...R.brackets],
+      pts: R.pts.map(p => [...p]), ptMarks: R.ptMarks ? [...R.ptMarks] : null, vtCorrect: R.vtCorrect,
+      vtIntMist: R.vtIntMist, graphChecks: R.graphChecks, bands: R.bands, erase: R.erase,
+      stair: { on: R.stair.on, start: R.stair.start, used: R.stair.used, tries: [...R.stair.tries] },
+    },
+    M: {
+      L: M.L, R: M.R, air: M.air, flash: M.flash, rate: M.rate, pred: M.pred, lastPred: M.lastPred,
+      drops: M.drops, vacPairs: M.vacPairs, airFeather: M.airFeather, lastAirResult: M.lastAirResult,
+      flash01Done: M.flash01Done, airFeatherPairs: [...M.airFeatherPairs], vacAfterAir: M.vacAfterAir,
+      finished, landTimes: finished ? [...M.landTimes] : null, landSpeeds: finished ? [...M.landSpeeds] : null,
+    },
+    msg: {
+      tbl: [tblMsg.innerHTML, tblMsg.className], g: [gMsg.innerHTML, gMsg.className],
+      res: M.playing || (M.t > 0 && !finished) ? null : [resultLine.textContent, resultLine.className],
+    },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') setQuality('low');
+    if (!d.keepMissions) {
+      if (typeof d.step === 'number') S.step = d.step;
+      if (d.R) {
+        const { stair, brackets, ...r } = d.R;
+        Object.assign(R, r);
+        R.t = clamp(+R.t || 0, 0, T_MAX);
+        R.brackets = new Set(brackets || []);
+        if (stair) Object.assign(R.stair, { on: !!stair.on, start: stair.start ?? 2, shown: stair.start ?? 2, used: !!stair.used, tries: new Set(stair.tries || []), anim: 1 });
+        R.lineAnim = 1;
+      }
+      if (d.M) {
+        const { finished, landTimes, landSpeeds, ...m } = d.M;
+        Object.assign(M, m);
+        if (!OBJ[M.L]) M.L = '구슬';
+        if (!OBJ[M.R]) M.R = '깃털';
+        M.run = null; M.t = 0;
+        if (finished && landTimes) {
+          M.t = massTEnd(); M.landed = [true, true]; M.landTimes = landTimes; M.landSpeeds = landSpeeds;
+        }
+      }
+      if (d.msg) {
+        if (d.msg.tbl) { tblMsg.innerHTML = d.msg.tbl[0]; tblMsg.className = d.msg.tbl[1]; }
+        if (d.msg.g) { gMsg.innerHTML = d.msg.g[0]; gMsg.className = d.msg.g[1]; }
+        if (d.msg.res) { resultLine.textContent = d.msg.res[0]; resultLine.className = d.msg.res[1]; }
+      }
+      // 화면 단추·칸 맞추기
+      cells.forEach(c => {
+        const i = +c.dataset.i, dk = c.dataset.k === 'd';
+        c.value = (dk ? R.dist : R.spd)[i] || '';
+        const mk = (dk ? R.mD : R.mS)[i];
+        c.classList.toggle('ok', mk === 'ok'); c.classList.toggle('fix', mk === 'fix');
+      });
+      setPressed($('#rate1'), $('#rate2'), R.rate === 1);
+      $('#btnGravity').setAttribute('aria-pressed', String(R.gravityOn));
+      $('#btnCompare').setAttribute('aria-pressed', String(R.compareOn));
+      setPressed($('#vtDraw'), $('#vtErase'), !R.erase);
+      selL.value = M.L; selR.value = M.R;
+      setPressed($('#airVac'), $('#airOn'), !M.air);
+      setPressed($('#fl3'), $('#fl1'), M.flash !== 0.1);
+      for (const [i2, r2v] of [['#mr1', 1], ['#mr4', 0.25], ['#mr10', 0.1]]) $(i2).setAttribute('aria-pressed', String(r2v === M.rate));
+      paintPred();
+    }
+    if (d.mode === 'mass' || d.mode === 'record') setMode(d.mode, true);
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() { placePop($('#restartPop'), $('#btnRestart')); $('#restartPop').hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 표·그래프 점·떨어뜨린 기록·도구만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, mode: S.mode, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+
+const restored = restoreSaved();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => S.mode,
+  tabButton: t => tabs[t], tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) window.SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+missionsReady = true;
+checkMissions(true);
+renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
 }
 
 // ── 반복 ────────────────────────────────────────────
@@ -1258,3 +1561,6 @@ const ro = new ResizeObserver(() => mark());
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(mark);
 updateCtrl(); updateTools(); updateSteps(); setMassBtn(); massCards(); sendState();
 requestAnimationFrame(frame);
+
+// 콘솔·자동 점검 확인용 (모형 상태만)
+window.__sim = { S, R, M, missions: MDONE, guide };
