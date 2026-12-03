@@ -12,6 +12,8 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { sound } from '../../lib/sound.js';
 import { clamp, DEG, damp, fmt, paintRange, toast, FpsMonitor, ease } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 // ───────────────────────── 상수 / 데이터 ─────────────────────────
 const W = 9, H = 3.4, D = 2.4;     // 물질 블록 크기 (가로, 높이, 깊이)
@@ -44,6 +46,10 @@ const state = structuredClone(DEFAULT_STATE);
 state.quality = (navigator.hardwareConcurrency || 4) <= 2 ? 'low' : 'high';
 
 SimBridge.init('22-2-3-1-01'); // 제출 후 잠금은 style.css의 .sim-locked 규칙이 처리
+const isLocked = () => !!SimBridge.locked || document.documentElement.classList.contains('sim-locked');
+// 미션 판정에 쓰는 기록(화면에 보인 결과)
+const flags = { normal: false, seen: new Set(), pulseT: 0, reverse: false, tir: false, graphOpen: false, graphMove: false };
+let explainKind = 'off', missionAcc = 0;
 
 // 화면에 보이는 값 (목표값을 부드럽게 따라감)
 const disp = { angle: state.angle, n1: state.n1, n2: state.n2, laser: 1, color: new THREE.Color(LASER_COLORS.red.hex) };
@@ -500,6 +506,7 @@ function setAngle(a, { silent = false } = {}) {
   paintRange(angleInput);
   $('angleOut').textContent = `${a}°`;
   if (!silent) sound.tick(a / 89);
+  if (!silent && !$('graphPanel').hidden) flags.graphMove = true;
   updateGraphPoint(true);
 }
 
@@ -611,6 +618,7 @@ $('btnGraphClose').addEventListener('click', () => toggleGraph(false));
 
 window.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
+  if (isLocked()) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setAngle(clamp(state.angle - 1, 0, 89));
   else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setAngle(clamp(state.angle + 1, 0, 89));
   else if (e.key === ' ') { e.preventDefault(); setPlaying(!state.playing); sound.click(); }
@@ -634,6 +642,7 @@ function toggleGraph(force) {
   $('btnGraph').setAttribute('aria-pressed', open);
   sound.click();
   if (open && !chart && window.Chart) buildChart();
+  if (open) flags.graphOpen = true;
   if (open) { updateGraphCurve(); updateGraphPoint(true); }
 }
 
@@ -685,6 +694,7 @@ function pushBridge() {
   };
   const key = JSON.stringify(s);
   if (key === bridgeKey) return;
+  if (isLocked()) return;
   bridgeKey = key;
   SimBridge.setState(s);
 }
@@ -750,14 +760,15 @@ function updateReadout(phys) {
   // 설명 문장
   const m1 = mediumName(1), m2 = mediumName(2);
   let msg, isTir = false;
+  explainKind = 'off';
   if (!state.laserOn) msg = '🔦 레이저를 켜서 빛을 비춰 보세요.';
-  else if (Math.abs(state.n1 - state.n2) < 0.005) msg = `두 물질에서 빛의 속력이 같아서 빛이 꺾이지 않고 그대로 나아가요.`;
+  else if (Math.abs(state.n1 - state.n2) < 0.005) { msg = `두 물질에서 빛의 속력이 같아서 빛이 꺾이지 않고 그대로 나아가요.`; explainKind = 'same'; }
   else if (tir) {
-    isTir = true;
+    isTir = true; explainKind = 'tir';
     msg = `⚠️ <b>전반사!</b> 입사각이 임계각(${fmt(Math.asin(state.n2 / state.n1) / DEG)}°)보다 커서 빛이 ${withRo(m2)} 나가지 못하고 모두 반사돼요. 광섬유가 이 원리를 이용해요.`;
-  } else if (state.angle === 0) msg = `빛이 경계면에 <b>수직</b>으로 들어가면 꺾이지 않고 똑바로 나아가요. (빛의 속력만 바뀌어요)`;
-  else if (state.n2 > state.n1) msg = `빛이 ${m1}에서 ${withRo(m2)} 들어가며 <b>느려져서</b> 법선 <b>쪽으로</b> 꺾여요. → 굴절각 &lt; 입사각`;
-  else msg = `빛이 ${m1}에서 ${withRo(m2)} 나가며 <b>빨라져서</b> 법선에서 <b>멀어지게</b> 꺾여요. → 굴절각 &gt; 입사각`;
+  } else if (state.angle === 0) { msg = `빛이 경계면에 <b>수직</b>으로 들어가면 꺾이지 않고 똑바로 나아가요. (빛의 속력만 바뀌어요)`; explainKind = 'normal'; }
+  else if (state.n2 > state.n1) { msg = `빛이 ${m1}에서 ${withRo(m2)} 들어가며 <b>느려져서</b> 법선 <b>쪽으로</b> 꺾여요. → 굴절각 &lt; 입사각`; explainKind = 'slow'; }
+  else { msg = `빛이 ${m1}에서 ${withRo(m2)} 나가며 <b>빨라져서</b> 법선에서 <b>멀어지게</b> 꺾여요. → 굴절각 &gt; 입사각`; explainKind = 'fast'; }
   setHTML('roExplain', msg);
   $('roExplain').classList.toggle('tir', isTir);
   pushBridge();
@@ -921,9 +932,20 @@ function update(dt) {
   }
   if (!tirNow) lblTir.obj.visible = false;
   wasTir = tirNow;
+  if (tirNow) flags.tir = true;
+  // '빛의 빠르기 비교' 펄스가 실제로 움직이는 시간(두 물질이 다를 때)
+  if (state.show.pulse && state.laserOn && state.playing && Math.abs(state.n1 - state.n2) >= 0.005) flags.pulseT += dt;
 
   updateReadout({ ...ph, a1: disp.angle });
   updateGraphPoint();
+  // 미션에 쓰는 화면 상태(설명 문장과 같은 조건)
+  if (Math.abs(disp.angle - state.angle) < 0.05) {
+    if (explainKind === 'slow' && state.m1 === 'air' && COMPARE.includes(state.m2)) flags.seen.add(state.m2);
+    if (explainKind === 'normal') flags.normal = true;
+    if (explainKind === 'fast') flags.reverse = true;
+  }
+  missionAcc += dt;
+  if (missionAcc >= 0.2) { missionAcc = 0; checkMissions(); }
 }
 
 function updatePulses(ph, L2, Lr) {
@@ -991,20 +1013,233 @@ function loop() {
   labelRenderer.render(scene, camera);
 }
 
+// ───────────────────────── 미션 (학생 진행 표시 + SimBridge.progress) ─────────────────────────
+// 탭은 없고, 빛이 나아가는 방향(느려지는 물질로 / 빨라지는 물질로)으로 대미션 두 개를 묶음.
+// 소미션은 '❓ 탐구 활동' 순서 1~5와 같음(+ 그래프 보기). 판정은 화면의 설명 문장·'전반사!' 표시와 같은 조건.
+const UNIT = '22-2-3-1-01';
+const COMPARE = ['water', 'glass', 'diamond'];
+const GROUPS = [
+  { tab: 'slow', name: '① 빛이 느려지는 물질로' },
+  { tab: 'fast', name: '② 빛이 빨라지는 물질로' },
+];
+const GNUM = { slow: '①', fast: '②' };
+
+/* 힌트 공통: 레이저가 꺼져 있으면 먼저 켜기 */
+const laserFirst = () => (!state.laserOn ? { target: '#btnLaser', text: '먼저 <b>레이저 켜기</b>를 눌러 빛을 비춰요.' } : null);
+const chipOf = (slot, id) => document.querySelector(`#m${slot}chips .chip[data-id="${id}"]`);
+const MISSIONS = [
+  { id: 'normal', label: '수직입사', tab: 'slow', text: '입사각을 0°로 맞춰 빛이 꺾이는지 보기', ok: () => flags.normal,
+    hint: () => laserFirst()
+      || (Math.abs(state.n1 - state.n2) < 0.005 ? { target: '#m2chips', text: '두 물질이 같으면 비교가 안 돼요. <b>아래쪽 물질</b>을 다른 것으로 골라요.' }
+        : { target: '#angle', action: 'slide', text: '<b>입사각</b> 슬라이더를 밀거나 레이저를 끌어서 <b>0°</b>에 맞춰요. 키보드 ← → 도 돼요.' }) },
+  { id: 'compare', label: '물질비교', tab: 'slow', text: '공기에서 물 → 유리 → 다이아몬드로 바꿔 가며 굴절각 비교하기', ok: () => COMPARE.every(id => flags.seen.has(id)),
+    hint: () => {
+      const l = laserFirst(); if (l) return l;
+      if (state.m1 !== 'air') return { target: chipOf(1, 'air'), text: '<b>위쪽 물질</b>을 <b>공기</b>로 골라요.' };
+      if (state.angle === 0) return { target: '#angle', action: 'slide', text: '<b>입사각</b>을 0°보다 크게 해야 꺾이는 정도를 비교할 수 있어요.' };
+      const next = COMPARE.find(id => !flags.seen.has(id) && id !== state.m2) || COMPARE.find(id => !flags.seen.has(id));
+      return { target: chipOf(2, next), text: '<b>아래쪽 물질</b>을 바꾸고 <b>굴절각</b> 값을 살펴봐요. 입사각은 그대로 두면 비교하기 쉬워요.' };
+    } },
+  { id: 'speed', label: '빠르기', tab: 'slow', text: '‘빛의 빠르기 비교’를 켜고 두 물질에서 빛이 나아가는 빠르기 보기', ok: () => flags.pulseT >= 3,
+    hint: () => laserFirst()
+      || (!state.show.pulse ? { target: () => $('tPulse').closest('label'), text: '<b>빛의 빠르기 비교</b>를 켜요.' }
+        : !state.playing ? { target: '#btnPlay', text: '<b>▶ 재생</b>을 눌러 빛 알갱이가 움직이게 해요.' }
+          : Math.abs(state.n1 - state.n2) < 0.005 ? { target: '#m2chips', text: '두 물질을 <b>다르게</b> 골라요.' }
+            : { target: '#canvasWrap', action: 'look', point: () => boundaryScreen(), text: '경계면 위와 아래에서 <b>빛 알갱이 사이 간격</b>을 잠깐 지켜봐요.' }) },
+  { id: 'graph', label: '그래프', tab: 'slow', text: '그래프를 열고 입사각을 바꿔 입사각-굴절각 관계 보기', ok: () => flags.graphOpen && flags.graphMove,
+    hint: () => ($('graphPanel').hidden ? { target: '#btnGraph', text: '<b>📈 그래프</b>를 눌러 열어요.' }
+      : { target: '#angle', action: 'slide', text: '그래프를 연 채로 <b>입사각</b>을 바꾸며 주황색 점이 어떻게 움직이는지 봐요.' }) },
+  { id: 'reverse', label: '반대로', tab: 'fast', text: '‘두 물질 바꾸기’로 물에서 공기로 빛을 보내 꺾이는 방향 보기', ok: () => flags.reverse,
+    hint: () => laserFirst()
+      || (state.n1 <= state.n2 + 0.005 ? { target: '#btnSwap', text: '<b>⇅ 두 물질 바꾸기</b>를 눌러 빛이 나아가는 방향을 바꿔요.' }
+        : { target: '#angle', action: 'slide', text: '<b>입사각</b>을 0°보다 조금 크게 해서 꺾이는 방향을 봐요.' }) },
+  { id: 'tir', label: '전반사', tab: 'fast', text: '물에서 공기로 갈 때 입사각을 크게 해 빛이 모두 반사되는 순간(전반사) 찾기', ok: () => flags.tir,
+    hint: () => laserFirst()
+      || (state.n1 <= state.n2 + 0.005 ? { target: '#btnSwap', text: '먼저 <b>⇅ 두 물질 바꾸기</b>로 빛이 물에서 공기로 나가게 해요.' }
+        : { target: '#angle', action: 'slide', text: '<b>입사각</b>을 조금씩 키우며 굴절되는 빛과 <b>빛의 세기</b> 막대를 지켜봐요.' }) },
+];
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = tab => MISSIONS.filter(m => m.tab === tab).every(m => MDONE.has(m.id));
+const sfxMission = () => [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 }));
+const sfxFanfare = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); };
+const sfxHint = () => [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }));
+let guide = null, save = null, missionKey = '';
+
+function boundaryScreen() {
+  const p = new THREE.Vector3(0.9, 0, 0).project(camera);
+  const r = renderer.domElement.getBoundingClientRect();
+  return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
+}
+
+function progressExtra() {
+  return {
+    incidence: state.angle,
+    media: `${mediumName(1)}→${mediumName(2)}`,
+    compared: COMPARE.filter(id => flags.seen.has(id)).map(id => mediumById(id).name).join(',') || '-',
+    tirSeen: [...tirSeen].join(',') || '-',
+    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g.tab) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(g => groupDone(g.tab)).map(g => g.tab);
+  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (save && !isLocked()) {
+    const k = JSON.stringify(snapshot());
+    if (k !== lastSnap) { lastSnap = k; save.saveSoon(snapshot); }
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g.tab) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfxFanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfxFanfare(); }
+    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfxMission(); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    if (save) save.saveNow(snapshot);
+  }
+}
+let lastSnap = '';
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(g => groupDone(g.tab)).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><div class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></div></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  // '❓ 탐구 활동' 단계 목록의 ✓도 미션과 같게
+  document.querySelectorAll('#helpSteps li[data-m]').forEach(li => li.classList.toggle('done', MDONE.has(li.dataset.m)));
+  guide && guide.refresh();
+}
+function openMissions() { renderMissions(); const r = $('btnMission').getBoundingClientRect(); $('missionPop').style.top = `${Math.round(r.bottom + 6)}px`; $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.click(); }
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.click(); } });
+
+// ───────── 이어 하기 (SimSave, 키 science-sim:save:22-2-3-1-01, version 1) ─────────
+function snapshot() {
+  return {
+    missions: [...MDONE], quality: state.quality,
+    angle: state.angle, m1: state.m1, n1: state.n1, m2: state.m2, n2: state.n2,
+    laserOn: state.laserOn, color: state.color, show: { ...state.show }, graph: !$('graphPanel').hidden,
+    flags: { normal: flags.normal, seen: [...flags.seen], pulseT: Math.min(3, Math.round(flags.pulseT * 10) / 10), reverse: flags.reverse, tir: flags.tir, graphOpen: flags.graphOpen, graphMove: flags.graphMove },
+    tirSeen: [...tirSeen],
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low' || d.quality === 'high') state.quality = d.quality;
+    if (d.keepMissions) return d;
+    const okN = n => typeof n === 'number' && n >= 1 && n <= 2.5;
+    if (Number.isFinite(d.angle)) setAngle(clamp(Math.round(d.angle), 0, 89), { silent: true });
+    for (const slot of [1, 2]) {
+      const id = d[`m${slot}`], n = d[`n${slot}`];
+      if (okN(n) && (id === 'custom' || mediumById(id))) setMedium(slot, id, n, { silent: true });
+    }
+    if (LASER_COLORS[d.color]) setColor(d.color, true);
+    if (d.show) for (const k in state.show) if (typeof d.show[k] === 'boolean') setShow(k, d.show[k]);
+    if (d.laserOn === false) { state.laserOn = false; $('btnLaser').classList.add('off'); $('btnLaser').innerHTML = '⭕ <span class="lbl">레이저 켜기</span>'; }
+    const f = d.flags || {};
+    flags.normal = !!f.normal; flags.reverse = !!f.reverse; flags.tir = !!f.tir; flags.graphOpen = !!f.graphOpen; flags.graphMove = !!f.graphMove;
+    flags.pulseT = +f.pulseT || 0;
+    (f.seen || []).forEach(id => { if (COMPARE.includes(id)) flags.seen.add(id); });
+    (d.tirSeen || []).forEach(x => { if (typeof x === 'string' && x.length < 40) tirSeen.add(x); });
+    if (d.graph) setTimeout(() => { if ($('graphPanel').hidden) toggleGraph(true); }, 300);
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() { const r = $('btnRestart').getBoundingClientRect(); const pop = $('restartPop'); pop.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.click(); }
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+$('btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.click(); } });
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.click(); });
+$('rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 실험 조작·측정만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: state.quality, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음
+let wasLocked = false;
+function applyLock() {
+  const L = isLocked();
+  if (L && !wasLocked) { if (save) save.saveNow(snapshot); closeMissions(); closeRestart(); guide && guide.hide(); }
+  wasLocked = L;
+  if (save) save.paused = L;
+}
+new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+// 힌트 대상이 오른쪽 조작판 안에 있으면(좁은 화면에서 스크롤로 가려질 수 있음) 보이게 함
+function revealHintTarget(m) {
+  let h = m && m.hint; try { if (typeof h === 'function') h = h(); } catch { h = null; }
+  let el = h && h.target; if (typeof el === 'string') el = document.querySelector(el);
+  if (!(el instanceof Element)) return;
+  const det = el.closest('details'); if (det && !det.open) det.open = true;
+  if (el.closest('#controls')) el.scrollIntoView({ block: 'nearest' });
+}
+
 // ───────────────────────── 시작 ─────────────────────────
 setAngle(state.angle, { silent: true });
 setMedium(1, state.m1, null, { silent: true });
 setMedium(2, state.m2, null, { silent: true });
 setColor(state.color, true);
+save = new SimSave(UNIT, { version: 1 });
+const restored = restoreSaved();
+disp.angle = state.angle; disp.n1 = state.n1; disp.n2 = state.n2; disp.laser = state.laserOn ? 1 : 0;
 applyQuality(state.quality, true);
 updateBlock(block1, state.m1, state.n1, 10); // 처음에는 바로 목표 색으로
 updateBlock(block2, state.m2, state.n2, 10);
 resize();
 resetView(false);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab],
+  // 탭은 없지만 지금 빛이 빨라지는 물질로 나가고 있으면 ② 묶음의 할 일을 먼저 보여 줌
+  focus: () => (state.n1 > state.n2 + 0.005 ? 'fast' : 'slow'),
+  sound: { hint: () => sfxHint() }, locked: () => isLocked(),
+  onShow: m => { revealHintTarget(m); if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true); renderMissions();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
+applyLock();
 renderer.setAnimationLoop(loop);
 // 자동 테스트용: 레이저의 화면 좌표 등을 확인할 수 있게 공개
 window.__sim = {
-  state, disp, physics,
+  state, disp, physics, flags, missions: MDONE, boundaryScreen, get guide() { return guide; },
   laserScreen() {
     const p = laser.localToWorld(new THREE.Vector3(-0.9, 0, 0)).project(camera);
     const r = renderer.domElement.getBoundingClientRect();

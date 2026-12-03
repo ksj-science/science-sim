@@ -22,8 +22,9 @@
       <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
       <div class="title">
         <h1>빛의 굴절</h1>
-        <p>22-2-3-1-01 · 빛이 다른 물질로 들어갈 때 어떻게 꺾일까?</p>
+        <p title="빛이 다른 물질로 들어갈 때 어떻게 꺾일까?">22-2-3-1-01 · Ⅲ. 빛과 파동 · 1. 빛</p>
       </div>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 <span class="lbl">미션</span> <b id="mCount">0/6</b><i class="mbar"><i id="mBar"></i></i></button>
       <div class="top-actions">
         <button class="btn" id="btnGraph" aria-pressed="false" title="입사각-굴절각 그래프">📈 <span class="lbl">그래프</span></button>
         <button class="btn" id="btnHelp" title="탐구 활동">❓ <span class="lbl">탐구 활동</span></button>
@@ -31,6 +32,7 @@
         <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
       </div>
     </header>
+    <div id="todoRow"><div id="todo"></div></div>
 
     <main id="stage">
       <div id="canvasWrap"></div>
@@ -59,7 +61,8 @@
         <button class="btn" id="btnPlay" title="일시정지 (스페이스바)">⏸ <span class="lbl">일시정지</span></button>
         <button class="btn primary" id="btnLaser" title="레이저 켜기/끄기">🔴 <span class="lbl">레이저 끄기</span></button>
         <button class="btn" id="btnView" title="처음 시점으로">🎥 <span class="lbl">시점</span></button>
-        <button class="btn" id="btnReset" title="모두 처음 상태로">↺ <span class="lbl">초기화</span></button>
+        <button class="btn" id="btnReset" title="장면만 처음 상태로 (미션 기록은 남아요)">↺ <span class="lbl">초기화</span></button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">⏮ <span class="lbl">처음부터</span></button>
       </div>
 
       <div id="graphPanel" class="panel" hidden>
@@ -118,16 +121,29 @@
   <div id="helpModal" class="modal" hidden>
     <div class="modal-card panel">
       <h2>🔍 탐구 활동</h2>
-      <ol>
-        <li><b>수직으로 비추기</b> — 입사각을 <b>0°</b>로 맞춰 보세요. 빛이 꺾이나요?</li>
-        <li><b>물질 비교</b> — 아래쪽 물질을 물 → 유리 → 다이아몬드로 바꿔 보세요. 굴절각은 어떻게 변하나요?</li>
-        <li><b>빛의 빠르기</b> — ‘빛의 빠르기 비교’를 켜 보세요. 어느 물질에서 빛이 더 느린가요? 느린 물질로 들어갈 때 빛은 법선 쪽으로 꺾일까요, 멀어질까요?</li>
-        <li><b>반대로 나오기</b> — ‘두 물질 바꾸기’를 눌러 물에서 공기로 빛을 보내 보세요. 꺾이는 방향은?</li>
-        <li><b>도전!</b> — 물에서 공기로 갈 때 입사각을 점점 크게 해 보세요. 빛이 공기로 나가지 못하고 모두 반사되는 순간(전반사)을 찾아보세요.</li>
+      <ol id="helpSteps">
+        <li data-m="normal"><b>수직으로 비추기</b> — 입사각을 <b>0°</b>로 맞춰 보세요. 빛이 꺾이나요?</li>
+        <li data-m="compare"><b>물질 비교</b> — 아래쪽 물질을 물 → 유리 → 다이아몬드로 바꿔 보세요. 굴절각은 어떻게 변하나요?</li>
+        <li data-m="speed"><b>빛의 빠르기</b> — ‘빛의 빠르기 비교’를 켜 보세요. 어느 물질에서 빛이 더 느린가요? 느린 물질로 들어갈 때 빛은 법선 쪽으로 꺾일까요, 멀어질까요?</li>
+        <li data-m="reverse"><b>반대로 나오기</b> — ‘두 물질 바꾸기’를 눌러 물에서 공기로 빛을 보내 보세요. 꺾이는 방향은?</li>
+        <li data-m="tir"><b>도전!</b> — 물에서 공기로 갈 때 입사각을 점점 크게 해 보세요. 빛이 공기로 나가지 못하고 모두 반사되는 순간(전반사)을 찾아보세요.</li>
       </ol>
+      <p class="tip">📈 <b>그래프</b>를 열고 입사각을 바꾸면 입사각과 굴절각의 관계를 한눈에 볼 수 있어요. 다 한 활동에는 ✓가 붙어요(🎯 미션과 같아요).</p>
       <p class="tip">💡 마우스로 끌면 화면이 돌아가고, 휠(두 손가락)로 확대할 수 있어요. 키보드 ← → 로 입사각, 스페이스바로 일시정지.</p>
       <button class="btn primary" id="btnHelpClose">알겠어요!</button>
     </div>
+  </div>
+
+  <div id="missionPop" class="mpop panel" role="dialog" aria-label="미션 목록" hidden>
+    <div class="mp-h"><b>미션</b><span id="mpSum">0/6 완료</span></div>
+    <ol id="mpList"></ol>
+    <p class="mp-f">대미션(①②)마다 소미션을 모두 끝내면 🏅 완료! ‘❓ 탐구 활동’ 순서와 같아요.</p>
+  </div>
+  <div id="restartPop" class="mpop rpop panel" role="dialog" aria-label="처음부터 다시" hidden>
+    <div class="mp-h"><b>처음부터 다시</b></div>
+    <button class="rs-opt" id="rsSim">🔄 실험만 처음으로<small>입사각·물질·보기 설정이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+    <button class="rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+    <button class="btn rs-cancel" id="rsCancel">취소</button>
   </div>
 
   <script src="../../lib/sim-bridge.js"></script>
