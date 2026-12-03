@@ -3,6 +3,8 @@
 // 완전 연소 시 산화 마그네슘 = 마그네슘 × 5/3. 가열 모형: T = 4 + 4m (초), s = min(1, t/T), f = s²(3 − 2s).
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, ease, damp } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const $ = id => document.getElementById(id);
 const r2 = v => Math.round(v * 100) / 100;
@@ -14,7 +16,8 @@ const isLocked = () => document.documentElement.classList.contains('sim-locked')
 const COL = ['가', '나', '다', '라', '마', '바'];
 const MAXROWS = 6;
 
-SimBridge.init('15-3-1-2-02');
+const UNIT = '15-3-1-2-02';
+SimBridge.init(UNIT);
 
 // ───────── 공통 상태 ─────────
 const app = { tab: 'mg', paused: false, quality: 'high' };
@@ -30,15 +33,183 @@ const mg = {
   mini: [],                       // 지금 리본의 [{x: 가열 시간, y: 저울 값}]
   eqOpen: false,
   particles: [], glow: 0,
+  stat: { eqSeen: false, preWeighed: false, ignited: false, weighedComplete: false, reweighAfter: false },
 };
-const comp = { cur: 'water', mass: { water: 9.0, cuo: 5.0, mgo: 2.0 }, viewed: new Set(['water']), lawShown: false, frac: 1 / 9 };
-const toastSt = { bread: 6, egg: 4, made: 0, started: 0, batches: [], shown: false };
+const comp = { cur: 'water', mass: { water: 9.0, cuo: 5.0, mgo: 2.0 }, viewed: new Set(['water']), lawShown: false, frac: 1 / 9, slid: false };
+const toastSt = { bread: 6, egg: 4, made: 0, started: 0, batches: [], shown: false, combos: [] };
 
 const COMPOUNDS = {
   water: { name: '물', a: '수소', b: '산소', fa: 1 / 9, ca: '#8fb4d9', cb: '#e5533d', min: 0.9, max: 18, step: 0.9, ratio: '수소 : 산소 = 1 : 8' },
   cuo: { name: '산화 구리(Ⅱ)', a: '구리', b: '산소', fa: 4 / 5, ca: '#c8743a', cb: '#e5533d', min: 1, max: 10, step: 0.5, ratio: '구리 : 산소 = 4 : 1' },
   mgo: { name: '산화 마그네슘', a: '마그네슘', b: '산소', fa: 3 / 5, ca: '#9aa5b1', cb: '#e5533d', min: 0.5, max: 5, step: 0.5, ratio: '마그네슘 : 산소 = 3 : 2' },
 };
+
+// ═════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════
+// 탭 = 대미션, 탭 안의 할 일 = 소미션. ② 실험대의 '실험 순서' 4단계는 STEP_IDS 소미션과 같음.
+const GROUPS = [
+  { tab: 'toast', name: '① 생각 열기: 토스트' },
+  { tab: 'mg', name: '② 마그네슘 태우기' },
+  { tab: 'compound', name: '③ 여러 화합물의 질량비' },
+];
+const TABNUM = { toast: '①', mg: '②', compound: '③' };
+const completeRows = () => mg.rows.filter(r => r.complete);
+const distinctComplete = () => new Set(completeRows().map(r => r.mg)).size;
+const oxyOkComplete = () => completeRows().filter(r => r.oOk).length;
+const MISSIONS = [
+  { id: 'toastMake', label: '토스트', tab: 'toast', text: '[토스트 만들기]로 토스트를 만들어 보기', ok: () => toastSt.made > 0 && toastSt.combos.length > 0 },
+  { id: 'toastVary', label: '재료바꿈', tab: 'toast', text: '식빵·달걀 수를 바꿔 한 번 더 만들어 보기', ok: () => toastSt.combos.length >= 2 },
+  { id: 'eq', label: '반응식', tab: 'mg', text: '[반응식 보기]로 반응물질과 생성물질 확인하기', ok: () => mg.stat.eqSeen },
+  { id: 'weigh0', label: '전질량', tab: 'mg', text: '가열 전 질량을 재고 도가니를 삼발이로 옮기기', ok: () => mg.stat.preWeighed },
+  { id: 'ignite', label: '불붙이기', tab: 'mg', text: '삼발이에 올린 도가니에 불 붙여 가열하기', ok: () => mg.stat.ignited },
+  { id: 'complete', label: '완전연소', tab: 'mg', text: '불 끄고 저울로 재기를 되풀이해 완전히 연소한 질량 재기', ok: () => mg.stat.weighedComplete },
+  { id: 'oxygen', label: '산소질량', tab: 'mg', text: '표에 기록하고 산소의 질량 구해 넣기', ok: () => oxyOkComplete() >= 1 },
+  { id: 'more', label: '더가열', tab: 'mg', text: '완전히 연소한 뒤 더 가열하고 다시 재 보기', ok: () => mg.stat.reweighAfter },
+  { id: 'three', label: '3번실험', tab: 'mg', text: '마그네슘 질량을 바꿔 완전히 연소한 실험 3개 기록하기', ok: () => distinctComplete() >= 3 },
+  { id: 'line', label: '선잇기', tab: 'mg', text: '산소의 질량을 3개 이상 넣고 두 그래프에 선 이어 보기', ok: () => mg.lineDrawn && completeRows().length >= 3 && oxyOkComplete() >= 3 },
+  { id: 'ratio', label: '질량비', tab: 'mg', text: '질량비 정리 두 줄을 모두 가장 간단한 정수비로 구하기', ok: () => !!mg.ratioMgO && !!mg.ratioMgMgO },
+  { id: 'viewAll', label: '세화합물', tab: 'compound', text: '물·산화 구리(Ⅱ)·산화 마그네슘 원그래프를 모두 보기', ok: () => comp.viewed.size >= 3 },
+  { id: 'massVary', label: '질량바꿈', tab: 'compound', text: '화합물의 질량을 바꾸며 부채꼴 크기 비교하기', ok: () => comp.slid },
+  { id: 'law', label: '법칙', tab: 'compound', text: '[법칙 이름 보기]로 프루스트가 발견한 법칙 확인하기', ok: () => comp.lawShown },
+];
+const STEP_IDS = ['weigh0', 'ignite', 'complete', 'oxygen'];
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+
+// 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게만, 결과·정답은 말하지 않음
+// 지금 리본으로 다음 단계 — goal 'record': 완전히 연소한 값을 표에 기록 / 'more': 완전히 연소한 뒤 더 가열하고 다시 재기
+function burnFlow(goal = 'record') {
+  const rb = mg.ribbon, over = rb.heat - T_OF(rb.m);
+  const fireOn = { target: '#btnFire', text: '<b>불 붙이기</b>를 눌러 가열해요. (실험대의 버너를 눌러도 돼요)' };
+  const weigh = { target: '#btnScale', text: '<b>불 끄기</b> 뒤 <b>저울에 올려 재기</b>를 눌러 질량을 재요.' };
+  if (mg.burning) {
+    if (goal === 'more' && over < 1) return { target: '#heatOut', action: 'look', text: '불을 바로 끄지 말고 <b>가열 시간</b>을 보며 잠시 더 가열해 봐요.' };
+    return { target: '#btnFire', text: '조금 가열했으면 <b>불 끄기</b>를 누르고 저울에 올려 재요. 저울 값이 더 늘지 않을 때까지 되풀이해요.' };
+  }
+  if (mg.atScale) {
+    if (goal === 'record' && rb.complete) return { target: '#btnRecord', text: '저울 값을 확인하고 <b>표에 기록</b>을 눌러요.' };
+    return { target: '#btnScale', text: '<b>삼발이로 옮기기</b>를 눌러 도가니를 버너 위로 옮겨요.' };
+  }
+  if (goal === 'more') return over >= 1 ? weigh : { ...fireOn, text: '<b>불 붙이기</b>로 다시 가열해 봐요.' };
+  return rb.complete ? weigh : fireOn;
+}
+const firstOxyInput = () => { const r = completeRows().find(x => !x.oOk); return r && document.querySelector(`#tableWrap input[data-row="${r.id}"]`); };
+const HINTS = {
+  toastMake: { target: '#toastMake', text: '<b>토스트 만들기</b>를 눌러 식빵과 달걀이 어떻게 쓰이는지 봐요.' },
+  toastVary: () => (toastSt.combos.includes(`${toastSt.bread}-${toastSt.egg}`)
+    ? { target: '#breadPlus', text: '식빵이나 달걀의 <b>+ / −</b>를 눌러 재료 수를 바꿔요.' }
+    : { target: '#toastMake', text: '바꾼 재료로 <b>토스트 만들기</b>를 다시 눌러요.' }),
+  eq: { target: '#eqBtn', text: '<b>반응식 보기</b>를 눌러 무엇과 무엇이 반응해 무엇이 생기는지 읽어 봐요.' },
+  weigh0: () => (mg.atScale && mg.ribbon.heat === 0
+    ? { target: '#btnScale', text: '저울 숫자 창에서 <b>가열 전 질량</b>을 읽고 <b>삼발이로 옮기기</b>를 눌러요.' }
+    : { target: '#btnNew', text: '<b>새 리본 넣기</b>를 눌러 가열 전 질량부터 재요.' }),
+  ignite: () => (mg.atScale
+    ? { target: '#btnScale', text: '<b>삼발이로 옮기기</b>를 눌러 도가니를 버너 위로 옮겨요.' }
+    : { target: '#btnFire', text: '<b>불 붙이기</b>를 눌러 가열해요. (실험대의 버너를 눌러도 돼요)' }),
+  complete: () => burnFlow('record'),
+  oxygen: () => {
+    const inp = firstOxyInput();
+    if (inp) return { target: inp, action: 'type', text: '산화 마그네슘의 질량과 마그네슘의 질량으로 <b>산소의 질량</b>을 구해 적고 <b>Enter</b>를 눌러요.' };
+    return burnFlow('record');
+  },
+  more: () => (mg.ribbon.complete ? burnFlow('more') : burnFlow('record')),
+  three: () => {
+    const rb = mg.ribbon, done = mg.rows.some(r => r.ribbonId === rb.id && r.complete);
+    if (done || (rb.complete && completeRows().some(r => r.mg === rb.m))) return { target: '#mgSlider', action: 'slide', text: `<b>마그네슘의 질량</b>을 다른 값으로 바꾸고 <b>새 리본 넣기</b>를 눌러요. (지금 ${distinctComplete()}/3)` };
+    return burnFlow('record');
+  },
+  line: () => {
+    if (distinctComplete() < 3 && completeRows().length < 3) return HINTS.three();
+    const inp = firstOxyInput();
+    if (inp) return { target: inp, action: 'type', text: '완전히 연소한 실험마다 <b>산소의 질량</b>을 구해 적고 Enter를 눌러요.' };
+    return { target: '#btnLine', text: '<b>선 이어 보기</b>를 눌러 두 그래프의 점들을 이어 봐요.' };
+  },
+  ratio: () => {
+    const row = mg.rows.find(r => r.id === +ratioSel.value);
+    if (!row || !row.complete || !row.oOk) return { target: '#ratioSel', action: 'look', text: '완전히 연소했고 산소의 질량을 넣은 실험을 <b>골라요</b>.' };
+    return { target: mg.ratioMgO ? '#r2btn' : '#r1btn', text: '<b>가장 간단한 정수비로</b>를 눌러 두 줄을 모두 구해 봐요.' };
+  },
+  viewAll: () => ({ target: document.querySelector(`[data-comp]:not([data-comp="${comp.cur}"])${[...comp.viewed].map(k => `:not([data-comp="${k}"])`).join('')}`) || '.comp-seg', text: '다른 화합물 단추를 눌러 원그래프를 봐요.' }),
+  massVary: { target: '#compSlider', action: 'slide', text: '<b>화합물의 질량</b> 슬라이더를 움직이며 부채꼴 크기를 살펴봐요.' },
+  law: { target: '#lawBtn', text: '<b>법칙 이름 보기</b>를 눌러 프루스트가 발견한 법칙을 읽어 봐요.' },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+
+const sfx = {
+  mission() { [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
+};
+
+let missionKey = '';
+let simGuide = null;
+function progressExtra() {
+  return {
+    completeRows: completeRows().length,
+    oxygenOk: mg.rows.filter(r => r.oOk).length,
+    ratioMgO: mg.ratioMgO,
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  document.querySelectorAll('.tabs [data-tab]').forEach(b => {
+    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
+    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+  });
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  if (mg.ribbon) syncSteps();
+  simGuide && simGuide.refresh();
+}
+function openMissions() { renderMissions(); const cr = $('btnMission').getBoundingClientRect(); $('missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions(); if (!isLocked()) setTab(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+// 조작이 끝날 때마다(push 뒤) — 미션 판정·자동 저장
+function afterChange() {
+  checkMissions();
+  if (!isLocked()) save.saveSoon(snapshot);
+}
 
 // ───────── SimBridge (0.15초 모아서 보냄) ─────────
 let pushTimer = null;
@@ -72,6 +243,7 @@ function push() {
       toastEgg: toastSt.egg,
       toastMade: toastSt.made,
     });
+    afterChange();
   }, 150);
 }
 
@@ -136,7 +308,11 @@ function syncSteps() {
   const rb = mg.ribbon;
   const recorded = mg.rows.some(r => r.ribbonId === rb.id && r.mgo === mg.scaleReading);
   const now = rb.heat === 0 ? 1 : (mg.burning || !mg.atScale || mg.move) ? 2 : recorded ? 4 : 3;
-  document.querySelectorAll('#stepsCard li').forEach((li, i) => { li.className = i < now ? 'done' : i === now ? 'now' : ''; });
+  // ✓ = 미션 완료(미션 목록과 같음), 굵게 = 지금 리본으로 할 단계
+  document.querySelectorAll('#stepsCard li').forEach((li, i) => {
+    li.classList.toggle('done', MDONE.has(STEP_IDS[i]));
+    li.classList.toggle('now', i === now);
+  });
 }
 function syncMgUI() {
   const rb = mg.ribbon, moving = !!mg.move;
@@ -173,6 +349,7 @@ $('btnNew').addEventListener('click', () => {
   if (isLocked() || mg.burning || mg.move) return;
   sound.swish(0.16);
   newRibbon(sliderVal());
+  mg.stat.preWeighed = true;
   syncMgUI(); push();
 });
 
@@ -187,6 +364,7 @@ $('btnFire').addEventListener('click', toggleFire);
 
 function toggleScale() {
   if (isLocked() || mg.move || mg.burning) return;
+  if (mg.atScale && mg.ribbon.heat === 0) mg.stat.preWeighed = true;   // 가열 전 질량을 읽고 삼발이로
   mg.move = { t: 0, toScale: !mg.atScale };
   sound.soft();
   syncMgUI();
@@ -214,7 +392,7 @@ $('btnRecord').addEventListener('click', () => {
   setTimeout(() => { const inp = document.querySelector(`input[data-row="${row.id}"]`); if (inp && !matchMedia('(pointer: coarse)').matches) inp.focus(); }, 30);
 });
 
-$('eqBtn').addEventListener('click', () => { if (isLocked()) return; mg.eqOpen = !mg.eqOpen; sound.soft(); syncMgUI(); });
+$('eqBtn').addEventListener('click', () => { if (isLocked()) return; mg.eqOpen = !mg.eqOpen; if (mg.eqOpen) mg.stat.eqSeen = true; sound.soft(); syncMgUI(); push(); });
 
 // 실험대 직접 누르기 (버너 → 불, 도가니 → 옮기기)
 const benchCv = $('benchCv');
@@ -435,6 +613,10 @@ function stepMg(dt) {
       mg.atScale = mg.move.toScale; mg.move = null;
       if (mg.atScale) {
         mg.scaleReading = readingOf(rb);
+        if (rb.complete) {
+          mg.stat.weighedComplete = true;
+          if (rb.heat - T_OF(rb.m) >= 1) mg.stat.reweighAfter = true;   // 완전히 연소한 뒤 1초 넘게 더 가열하고 다시 잼
+        }
         const last = mg.mini[mg.mini.length - 1];
         if (!last || last.x !== r1(rb.heat)) mg.mini.push({ x: r1(rb.heat), y: mg.scaleReading, full: rb.complete });
         updateMini(); beep();
@@ -445,6 +627,7 @@ function stepMg(dt) {
   if (mg.burning && rb) {
     rb.heat += dt;
     rb.f = fOf(rb);
+    mg.stat.ignited = true;
     if (rb.f >= 1 && !rb.complete) {
       rb.complete = true; rb.f = 1; sound.ding();
       if (sizzle) { sizzle.stop(); sizzle = null; }
@@ -680,7 +863,11 @@ function stepToast(dt) {
     if (b.landed) continue;
     b.t += dt;
     if (b.t >= b.delay && !b.started) { b.started = true; toastSt.started++; }
-    if (b.t >= b.delay + 0.75) { b.landed = true; toastSt.made++; sound.bubble(); syncToastUI(); push(); }
+    if (b.t >= b.delay + 0.75) {
+      b.landed = true; toastSt.made++; sound.bubble();
+      if (toastSt.batches.every(x => x.landed)) { const k = `${toastSt.bread}-${toastSt.egg}`; if (!toastSt.combos.includes(k)) toastSt.combos.push(k); }
+      syncToastUI(); push();
+    }
   }
 }
 function changeStock(key, d) {
@@ -821,6 +1008,7 @@ compSlider.addEventListener('input', () => {
   if (isLocked()) return;
   const c = COMPOUNDS[comp.cur];
   comp.mass[comp.cur] = r1(clamp(Math.round(+compSlider.value / c.step) * c.step, c.min, c.max));
+  comp.slid = true;
   sound.tick((comp.mass[comp.cur] - c.min) / (c.max - c.min));
   syncCompUI(); push();
 });
@@ -897,21 +1085,23 @@ function setTab(t) {
   $('viewToast').hidden = t !== 'toast'; $('viewMg').hidden = t !== 'mg'; $('viewCompound').hidden = t !== 'compound';
   sound.whoosh(); sound._tone({ freq: 520, freq2: 780, type: 'sine', dur: 0.1, vol: 0.06 });
   if (t === 'compound') comp.viewed.add(comp.cur);
-  disarmReset();
+  closeMissions();
   push();
 }
 document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => { if (!isLocked()) setTab(b.dataset.tab); }));
 
 function syncPause() {
-  $('btnPause').textContent = app.paused ? '▶ 재생' : '⏸ 일시정지';
+  $('btnPause').innerHTML = app.paused ? '▶<span class="lbl"> 재생</span>' : '⏸<span class="lbl"> 일시정지</span>';
   if (hiss) hiss.pause(app.paused); if (sizzle) sizzle.pause(app.paused);
 }
-$('btnPause').addEventListener('click', () => { if (isLocked()) return; app.paused = !app.paused; sound.soft(); syncPause(); });
+$('btnPause').addEventListener('click', () => { if (isLocked()) return; app.paused = !app.paused; sound.soft(); syncPause(); toast(app.paused ? '일시정지했어요 (▶로 다시 재생)' : '다시 재생해요', 1600); });
 $('btnQuality').addEventListener('click', () => {
   if (isLocked()) return;
   app.quality = app.quality === 'high' ? 'low' : 'high';
   if (app.quality === 'low') mg.particles = [];
-  $('btnQuality').textContent = app.quality === 'high' ? '✨ 품질: 높음' : '⚡ 품질: 낮음';
+  $('btnQuality').innerHTML = app.quality === 'high' ? '✨<span class="lbl"> 품질: 높음</span>' : '⚡<span class="lbl"> 품질: 낮음</span>';
+  $('btnQuality').title = app.quality === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
+  toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (불꽃 튐·연기·그림자를 줄여요)', 1800);
   sound.click();
 });
 const muteBtn = $('btnMute');
@@ -919,28 +1109,10 @@ const syncMute = () => { muteBtn.textContent = sound.muted ? '🔇' : '🔊'; mu
 muteBtn.addEventListener('click', () => { sound.toggleMute(); syncMute(); sound.click(); });
 syncMute();
 
-let resetArmed = null;
-function disarmReset() { clearTimeout(resetArmed); resetArmed = null; $('btnReset').classList.remove('confirm'); $('btnReset').textContent = '↺ 초기화'; }
-$('btnReset').addEventListener('click', () => {
-  if (isLocked()) return;
-  const needConfirm = app.tab === 'mg' && (mg.rows.length > 0 || (mg.ribbon && mg.ribbon.heat > 0));
-  if (needConfirm && !resetArmed) {
-    $('btnReset').classList.add('confirm'); $('btnReset').textContent = '한 번 더 누르면 지워져요';
-    sound.softLow();
-    resetArmed = setTimeout(disarmReset, 3000);
-    return;
-  }
-  disarmReset();
-  sound.reset();
-  if (app.tab === 'mg') resetMg();
-  else if (app.tab === 'compound') resetCompound();
-  else resetToast();
-  push();
-});
-
 function resetMg() {
   if (mg.burning) { mg.burning = false; stopFlameSound(); }
-  Object.assign(mg, { rows: [], lineDrawn: false, ratioMgO: '', ratioMgMgO: '', heatAfterComplete: 0, eqOpen: false, particles: [], glow: 0 });
+  Object.assign(mg, { rows: [], lineDrawn: false, ratioMgO: '', ratioMgMgO: '', heatAfterComplete: 0, eqOpen: false, particles: [], glow: 0,
+    stat: { eqSeen: false, preWeighed: false, ignited: false, weighedComplete: false, reweighAfter: false } });
   ratioShown = { r1: '', r2: '' };
   slider.value = 0.6;
   newRibbon(0.6);
@@ -948,13 +1120,108 @@ function resetMg() {
   renderTable(); updateGraphs(); renderRatio(); syncMgUI(); renderCompoundText();
 }
 function resetCompound() {
-  comp.mass = { water: 9.0, cuo: 5.0, mgo: 2.0 }; comp.lawShown = false; comp.viewed = new Set(['water']);
+  comp.mass = { water: 9.0, cuo: 5.0, mgo: 2.0 }; comp.lawShown = false; comp.viewed = new Set(['water']); comp.slid = false;
   setCompound('water');
 }
-function resetToast() { Object.assign(toastSt, { bread: 6, egg: 4, made: 0, started: 0, batches: [], shown: false }); syncToastUI(); }
+function resetToast() { Object.assign(toastSt, { bread: 6, egg: 4, made: 0, started: 0, batches: [], shown: false, combos: [] }); syncToastUI(); }
 
-// 잠금 시 진행 중인 것 멈춤
-SimBridge.onLock = () => { if (mg.burning) { mg.burning = false; stopFlameSound(); syncMgUI(); push(); } };
+
+// ═════════ 잠금 ═════════
+function applyLock(on) {
+  if (on) {
+    if (mg.burning) { mg.burning = false; stopFlameSound(); syncMgUI(); }
+    save.saveNow(snapshot);
+    closeMissions(); closeRestart();
+  }
+  save.paused = on;            // 잠근 뒤에는 저장 내용을 바꾸지 않음
+}
+SimBridge.onLock = () => applyLock(true);
+new MutationObserver(() => applyLock(isLocked()))
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
+// ═════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-1-2-02, version 1) ═════════
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  const rb = mg.ribbon;
+  const atScale = mg.move ? mg.move.toScale : mg.atScale;
+  return {
+    tab: app.tab, quality: app.quality, missions: [...MDONE],
+    mg: {
+      ribbon: rb ? { id: rb.id, m: rb.m, heat: rb.heat, f: rb.f, complete: rb.complete } : null,
+      ribbonSeq: mg.ribbonSeq, atScale, scaleReading: atScale && rb ? readingOf(rb) : mg.scaleReading,
+      heatAfterComplete: mg.heatAfterComplete, rows: mg.rows, rowSeq: mg.rowSeq, lineDrawn: mg.lineDrawn,
+      ratioMgO: mg.ratioMgO, ratioMgMgO: mg.ratioMgMgO, mini: mg.mini, eqOpen: mg.eqOpen, stat: mg.stat,
+      slider: +slider.value, ratioSel: +ratioSel.value || null, ratioShown,
+      r1out: $('r1out').textContent, r1cls: $('r1out').className, r2out: $('r2out').textContent, r2cls: $('r2out').className,
+    },
+    comp: { cur: comp.cur, mass: comp.mass, viewed: [...comp.viewed], lawShown: comp.lawShown, slid: comp.slid },
+    toast: { bread: toastSt.bread, egg: toastSt.egg, made: toastSt.made, shown: toastSt.shown, combos: toastSt.combos },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') { app.quality = 'low'; $('btnQuality').innerHTML = '⚡<span class="lbl"> 품질: 낮음</span>'; $('btnQuality').title = '그래픽 품질: 낮음 (누르면 높음)'; }
+    if (d.keepMissions) return d;
+    const m = d.mg;
+    if (m && m.ribbon) {
+      mg.ribbon = { ...m.ribbon }; mg.ribbonSeq = m.ribbonSeq; mg.atScale = !!m.atScale; mg.move = null; mg.burning = false;
+      mg.scaleReading = m.scaleReading; mg.heatAfterComplete = m.heatAfterComplete || 0;
+      mg.rows = Array.isArray(m.rows) ? m.rows.slice(0, MAXROWS) : []; mg.rowSeq = m.rowSeq || mg.rows.length;
+      mg.lineDrawn = !!m.lineDrawn; mg.ratioMgO = m.ratioMgO || ''; mg.ratioMgMgO = m.ratioMgMgO || '';
+      mg.mini = Array.isArray(m.mini) && m.mini.length ? m.mini : [{ x: 0, y: mg.ribbon.m }];
+      mg.eqOpen = !!m.eqOpen; mg.stat = { ...mg.stat, ...(m.stat || {}) };
+      if (m.ratioShown) ratioShown = m.ratioShown;
+      slider.value = m.slider || mg.ribbon.m;
+      updateMini();
+    }
+    const c = d.comp;
+    if (c) {
+      if (COMPOUNDS[c.cur]) comp.cur = c.cur;
+      Object.keys(comp.mass).forEach(k => { if (c.mass && isFinite(c.mass[k])) comp.mass[k] = c.mass[k]; });
+      comp.viewed = new Set((c.viewed || ['water']).filter(k => COMPOUNDS[k]));
+      comp.lawShown = !!c.lawShown; comp.slid = !!c.slid;
+    }
+    const t = d.toast;
+    if (t) Object.assign(toastSt, { bread: t.bread, egg: t.egg, made: t.made, started: t.made, batches: [], shown: !!t.shown, combos: t.combos || [] });
+    if (['toast', 'mg', 'compound'].includes(d.tab) && d.tab !== app.tab) {
+      app.tab = d.tab;
+      document.querySelectorAll('.tabs [data-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === d.tab)));
+      $('viewToast').hidden = d.tab !== 'toast'; $('viewMg').hidden = d.tab !== 'mg'; $('viewCompound').hidden = d.tab !== 'compound';
+    }
+    d.ratioSel = m && m.ratioSel;
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function restoreRatioOut(d) {
+  const m = d.mg; if (!m) return;
+  const row = mg.rows.find(r => r.id === +ratioSel.value); if (!row) return;
+  if (ratioShown.r1 === row.id + ':' + row.mgo + ':' + row.oOk && m.r1out) { $('r1out').textContent = m.r1out; $('r1out').className = m.r1cls || 'rout'; }
+  if (ratioShown.r2 === row.id + ':' + row.mgo && m.r2out) { $('r2out').textContent = m.r2out; $('r2out').className = m.r2cls || 'rout'; }
+}
+function openRestart() { const cr = $('btnRestart').getBoundingClientRect(); const pop = $('restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+$('btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('rsSim').addEventListener('click', () => {
+  // 실험 조작·기록만 처음으로, 미션 완료 기록은 그대로
+  if (isLocked()) return;
+  closeRestart();
+  sound.reset();
+  resetMg(); resetCompound(); resetToast();
+  save.saveNow(snapshot);
+  toast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3200);
+  push();
+});
+$('rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  closeRestart();
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
 
 // ═════════ 루프 ═════════
 let last = performance.now();
@@ -971,7 +1238,24 @@ function frame(now) {
 
 // 시작
 newRibbon(0.6);
-renderTable(); updateGraphs(); renderRatio(); syncMgUI();
-setCompound('water'); syncToastUI(); syncPause();
+const restored = restoreSaved();
+renderTable(); updateGraphs(); renderRatio(restored && restored.ratioSel); syncMgUI();
+setCompound(comp.cur); syncToastUI(); syncPause();
+if (restored) restoreRatioOut(restored);
+simGuide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
+  tabButton: t => document.querySelector(`.tabs [data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...simGuide.count } }); },
+});
+checkMissions(true); renderMissions();
 push();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
+}
 requestAnimationFrame(frame);
+
+// 콘솔 확인용 (모형 상태만)
+window.__sim = { app, mg, comp, toastSt, missions: MDONE, get guide() { return simGuide; } };

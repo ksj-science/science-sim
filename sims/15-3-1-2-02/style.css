@@ -14,7 +14,6 @@ body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 .tools { margin-left: auto; display: flex; gap: 6px; flex: none; }
 .tools button { padding: 6px 10px; font-size: 14px; min-height: 36px; }
 .tools button.icon { width: 40px; padding: 0; }
-#btnReset.confirm { background: #fff1ee; border-color: var(--warm); color: var(--warm); }
 button.sm { min-height: 34px; padding: 5px 10px; font-size: 13px; }
 
 .views { flex: 1; min-height: 0; padding: 10px 12px; }
@@ -37,6 +36,7 @@ button.sm { min-height: 34px; padding: 5px 10px; font-size: 13px; }
                background: rgba(255,255,255,.9); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; color: var(--muted); }
 .steps-card li { padding: 1px 0; }
 .steps-card li.done { color: var(--good); }
+.steps-card li.done::after { content: ' ✓'; font-weight: 800; }
 .steps-card li.now { color: var(--ink); font-weight: 800; }
 .steps-card small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
 .mini-box { position: absolute; right: 10px; top: 10px; width: 236px; height: 156px; background: rgba(255,255,255,.95);
@@ -141,6 +141,58 @@ table.rtab .empty { color: #c2c8d2; }
 .sim-locked select { opacity: .5; }
 .sim-locked .back { pointer-events: auto; }
 
+
+/* 미션 칩·목록·처음부터 고르기 창·지금 할 일 */
+#todo { flex: none; margin: 6px 12px 0; }
+.tabs [data-tab].done::after { content: ' 🏅'; }
+.mchip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; border-radius: 999px;
+  border: 1.5px solid #e0b25a; background: #fff8e8; color: #6b4a0e; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.mchip b { font-variant-numeric: tabular-nums; color: #a0560a; }
+.mchip .mbar { display: inline-block; width: 38px; height: 6px; border-radius: 3px; background: #f0dfbb; overflow: hidden; }
+.mchip .mbar i { display: block; height: 100%; width: 0; background: #e0901a; transition: width .5s ease; }
+.mchip.all { background: #e8f7ee; border-color: #6cc290; color: #1f6a3c; }
+.mchip.all b { color: #1f6a3c; } .mchip.all .mbar i { background: #2f9a5c; }
+.mchip.pop { animation: chipPop .9s ease; }
+@keyframes chipPop { 0% { transform: scale(1); } 25% { transform: scale(1.16); box-shadow: 0 0 0 6px rgba(224,144,26,.25); } 100% { transform: scale(1); } }
+.mpop {
+  position: fixed; top: 60px; right: 12px; z-index: 80; width: min(440px, calc(100% - 24px)); max-height: calc(100vh - 72px); overflow: auto;
+  background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 14px 40px rgba(20, 30, 50, .25); padding: 10px 12px 8px;
+}
+.mp-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 15px; }
+.mp-h span { font-size: 13px; color: var(--muted); font-weight: 700; }
+#mpList { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.mgroup { list-style: none; margin: 0 0 6px; }
+.mgroup > ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; }
+.mg-h { display: flex; justify-content: space-between; align-items: baseline; font-weight: 700; font-size: 14px; padding: 4px 4px 2px; color: #33404f; }
+.mg-h small { font-size: 12px; color: var(--muted); }
+.mgroup.done .mg-h { color: #22643d; }
+.mgroup.done .mg-h small { color: #2f9a5c; }
+.mitem {
+  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: 9px;
+  border: 1px solid transparent; background: #f6f8fb; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; color: var(--ink); font-weight: 500;
+}
+.mitem:hover { border-color: var(--line); }
+.mitem i { font-style: normal; width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #e3e8ee; color: #6b7686; font-weight: 700; }
+.mitem.done { background: #f0f8f3; color: #2d6a46; }
+.mitem.done i { background: #2f9a5c; color: #fff; }
+.mitem.next { background: #fff4df; border-color: #f0c070; }
+.mitem.next em { font-style: normal; color: #b0600a; font-weight: 700; }
+.mp-f { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
+.mpop.rpop { width: min(340px, calc(100% - 24px)); display: flex; flex-direction: column; gap: 8px; }
+.rs-opt { display: flex; flex-direction: column; align-items: flex-start; text-align: left; height: auto; padding: 9px 12px; gap: 3px; font-weight: 700; width: 100%; white-space: normal; }
+.rs-opt small { font-weight: 500; font-size: 12.5px; color: var(--muted); line-height: 1.35; white-space: normal; display: block; }
+.rs-opt.danger { border-color: #e9a46a; background: #fff6ee; color: #a4501a; }
+.rs-cancel { align-self: flex-end; min-height: 34px; }
+.sim-locked .mchip { pointer-events: auto; }
+
+/* 가로 화면에서 위 띠를 한 줄로: 일시정지·품질은 아이콘만(이름은 title) */
+@media (min-aspect-ratio: 1/1) and (max-width: 1500px) {
+  .tools .lbl { display: none; }
+  .tools #btnPause, .tools #btnQuality { width: 40px; padding: 0; }
+}
+
 /* 가로가 좁은 화면 (1280 이하) */
 @media (max-width: 1300px) {
   .titles { max-width: 330px; }
@@ -154,19 +206,21 @@ table.rtab .empty { color: #c2c8d2; }
   .sim-header.top { padding: 6px 8px; row-gap: 6px; }
   .tabs button { flex: 1; min-height: 40px; }
   .tools button { min-height: 40px; }
+  .mchip { min-height: 40px; }
+  #todo { margin: 6px 8px 0; }
   .views { padding: 8px; }
   .view { gap: 8px; }
   .view-mg { display: flex; flex-direction: column; }
   .col-left { flex: 1 1 auto; gap: 8px; }
   .col-right { flex: none; gap: 8px; }
-  .bench-panel { flex: 1; min-height: 200px; }
+  .bench-panel { flex: 1; min-height: 150px; }
   .mini-box { width: 196px; height: 124px; }
   .steps-card { display: none; }
   .ctrl-panel { padding: 6px 10px; gap: 4px; }
   .table-panel, .graphs-panel, .ratio-panel { padding: 6px 10px; }
   table.rtab th, table.rtab td { height: 30px; padding: 1px 4px; }
   table.rtab thead th { height: 32px; }
-  .graphs-panel { flex: none; height: 178px; }
+  .graphs-panel { flex: none; height: 168px; }
   .rline { min-height: 34px; }
   button.sm { min-height: 40px; }
   .tmsg { min-height: 0; }
