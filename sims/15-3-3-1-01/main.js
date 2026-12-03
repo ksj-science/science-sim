@@ -1,6 +1,8 @@
 // 15-3-3-1-01 빠르기가 일정하다는 것은 (등속 운동)
 import { sound } from '../../lib/sound.js';
 import { clamp, ease, toast, FpsMonitor } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-3-1-01';
 const V_TEXT = 25;          // 교과서 실험 자동차 속력(cm/s) — 화면에는 표시하지 않음
@@ -34,8 +36,9 @@ const TB = {                       // 교과서 실험 기록
   stCorrect: false, vtCorrect: false, stUnlocked: false, vtUnlocked: false,
   stAnim: 1, vtAnim: 1, vtHint: false,
   msg1: ['', ''], msg2: ['', ''],
+  slopeSeen: false, areaSeen: false,   // 교과서 실험에서 기울기·넓이 보기를 켜 봤는지(미션)
 };
-const VR = { t: 0, speed: 25, history: [], variedSpeeds: [] };   // 속력 바꾸기
+const VR = { t: 0, speed: 25, history: [], variedSpeeds: [], slopeSpeeds: [], areaSpeeds: [] };   // 속력 바꾸기
 const S = {
   mode: 'textbook', quality: 'high', playing: false, stopAt: T_MAX,
   runs: 0, step: 1, magnifierUses: 0, tableChecks: 0, graphChecks: 0,
@@ -1192,8 +1195,14 @@ function updateTools() {
   if (S.slope.on && sa) {
     S.slope.t1 = S.slope.T1; S.slope.t2 = S.slope.T2;
     S.slope.value = r1(v * (S.slope.T2 - S.slope.T1) / (S.slope.T2 - S.slope.T1));
+    if (S.mode === 'textbook') TB.slopeSeen = true;
+    else if (!VR.slopeSpeeds.includes(VR.speed)) VR.slopeSpeeds.push(VR.speed);
   }
-  if (S.area.on && aa) { S.area.tUsed = S.area.T; S.area.value = r1(v * S.area.T); }
+  if (S.area.on && aa) {
+    S.area.tUsed = S.area.T; S.area.value = r1(v * S.area.T);
+    if (S.mode === 'textbook') TB.areaSeen = true;
+    else if (!VR.areaSpeeds.includes(VR.speed)) VR.areaSpeeds.push(VR.speed);
+  }
 }
 
 function updateSteps() {
@@ -1204,11 +1213,7 @@ function updateSteps() {
   if (TB.ran4 && t1ok && t2ok) s = 4;
   if (TB.ran4 && t1ok && t2ok && TB.stUnlocked && TB.vtUnlocked) s = 5;
   S.step = Math.max(S.step, s);
-  document.querySelectorAll('.chip').forEach(ch => {
-    const n = +ch.dataset.step;
-    ch.classList.toggle('done', n < S.step || (n === 5 && (S.slope.used || S.area.used) && S.step === 5));
-    ch.classList.toggle('now', n === S.step);
-  });
+  if (missionsReady) checkMissions();
 }
 
 // 초기화 (기록 값은 남김)
@@ -1258,9 +1263,17 @@ window.addEventListener('keydown', e => {
 
 // ── SimBridge ───────────────────────────────────────
 window.SimBridge.init(UNIT);
-window.SimBridge.onLock = () => { if (S.playing) { pause(); needPush = false; sendState(); } };
+let lockedNow = false;
+function onLockChange(on) {
+  if (on && S.playing) { pause(); needPush = false; sendState(); }
+  if (on === lockedNow) return;
+  if (on) { save.saveNow(snapshotSave); closeMissions(); closeRestart(); guide && guide.hide(); }
+  lockedNow = on;
+  save.paused = on;            // 잠근 뒤에는 저장 내용을 바꾸지 않음
+}
+window.SimBridge.onLock = () => onLockChange(true);
 // 잠금 클래스가 붙으면(웹앱 제출 뒤) 달리던 자동차도 멈춤
-new MutationObserver(() => { if (isLocked() && S.playing) { pause(); needPush = false; sendState(); } })
+new MutationObserver(() => onLockChange(isLocked()))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 function sendState() {
   const m = cur(), v = speed();
@@ -1292,6 +1305,261 @@ function sendState() {
     areaValue: S.area.used ? S.area.value : null,
     variedSpeeds: [...VR.variedSpeeds],
   });
+  if (!missionsReady) return;
+  checkMissions();
+  if (!isLocked()) save.saveSoon(snapshotSave);
+}
+
+
+// ── 미션 (학생용 진행 표시 + SimBridge.progress) ─────────
+var missionsReady = false;
+const tone = o => sound._tone(o);
+const sfx = {
+  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
+};
+const GROUPS = [
+  { tab: 'textbook', name: '① 교과서 실험' },
+  { tab: 'vary', name: '② 속력 바꾸기' },
+];
+const TABNUM = { textbook: '①', vary: '②' };
+const MISSIONS = [
+  { id: 'run4', label: '잔상', tab: 'textbook', step: '잔상 남기기', text: '자동차를 4초까지 달리게 해 1초마다 잔상 남기기', ok: () => TB.ran4 },
+  { id: 'table1', label: '표1', tab: 'textbook', step: '표 1', text: '확대경으로 잔상을 읽어 표 1(이동 거리) 완성하기', ok: () => TB.table1Correct === 5 },
+  { id: 'table2', label: '표2', tab: 'textbook', step: '표 2', text: '표 2(구간 이동 거리·속력) 완성하기', ok: () => TB.table2Correct === 8 },
+  { id: 'stGraph', label: '거리그래프', tab: 'textbook', step: '거리 그래프', text: '시간-이동 거리 그래프에 점을 찍고 [그래프 확인]으로 완성하기', ok: () => TB.stUnlocked },
+  { id: 'vtGraph', label: '속력그래프', tab: 'textbook', step: '속력 그래프', text: '시간-속력 그래프에 점을 찍고 [그래프 확인]으로 완성하기', ok: () => TB.vtUnlocked },
+  { id: 'slope', label: '기울기', tab: 'textbook', step: '기울기', text: '[기울기 보기]로 이동 거리 그래프의 기울기 살펴보기', ok: () => TB.slopeSeen },
+  { id: 'area', label: '넓이', tab: 'textbook', step: '넓이', text: '[넓이 보기]로 속력 그래프 아랫부분의 넓이 살펴보기', ok: () => TB.areaSeen },
+  { id: 'vary1', label: '속력바꿈', tab: 'vary', step: '다른 속력으로 달리기', text: '25 cm/s가 아닌 속력을 골라 4초까지 달리기', ok: () => VR.variedSpeeds.some(v => v !== V_TEXT) },
+  { id: 'vary3', label: '3속력', tab: 'vary', step: '속력 3가지 비교', text: '서로 다른 속력 3가지로 4초까지 달려 그래프 선 비교하기', ok: () => VR.variedSpeeds.length >= 3 },
+  { id: 'varySlope', label: '기울기비교', tab: 'vary', step: '기울기 비교', text: '[기울기 보기]를 켜고 두 속력에서 기울기 비교하기', ok: () => VR.slopeSpeeds.length >= 2 },
+  { id: 'varyArea', label: '넓이비교', tab: 'vary', step: '넓이 비교', text: '[넓이 보기]를 켜고 두 속력에서 넓이 비교하기', ok: () => VR.areaSpeeds.length >= 2 },
+];
+
+// 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게만 알려 주고 값은 말하지 않음 (lib/sim-guide.js)
+function scenePt(cm, dyFrac) {
+  const r = cvScene.getBoundingClientRect(), g = sceneGeom(r.width, r.height);
+  return { x: r.left + g.X(cm), y: r.top + g.rulerTop + g.rulerH * dyFrac };
+}
+function lensPt() {
+  const r = cvScene.getBoundingClientRect(), g = sceneGeom(r.width, r.height), c = lensCenter(g);
+  return { x: r.left + c.cx, y: r.top + c.cy };
+}
+const firstEmpty = sel => [...document.querySelectorAll(sel)].find(c => !c.value);
+const runHint = text => (S.playing
+  ? { target: '#scene', action: 'look', text: '자동차가 달리는 동안 1초마다 잔상이 남는 것을 지켜봐요.' }
+  : { target: '#btnPlay', text });
+const HINTS = {
+  run4: () => runHint('<b>▶ 출발</b>을 눌러 자동차를 4초까지 달리게 해요. (<b>1초씩 ▶</b>로 끊어 가도 돼요)'),
+  table1: () => {
+    if (!TB.ran4) return runHint('먼저 <b>▶ 출발</b>로 자동차를 4초까지 달리게 해요.');
+    if (S.magnifierUses === 0) {
+      const k = [1, 2, 3, 4].find(i => TB.m1[i] !== 'ok') || 1;
+      return { target: '#scene', point: lensPt, action: 'drag', toPoint: () => scenePt(V_TEXT * k, 0.2),
+        text: '<b>확대경</b>을 끌어 잔상의 <b>뒤 끝</b>에 대고 자 눈금을 읽어요.' };
+    }
+    const c = firstEmpty('.cell[data-t="1"]');
+    if (c) return { target: c, action: 'type', text: '확대경으로 읽은 이동 거리를 <b>표 1</b> 칸에 써요. (Enter로 다음 칸)' };
+    return { target: '#btnCheck1', text: '다 썼으면 <b>표 확인</b>을 눌러요. 주황색 칸은 확대경으로 다시 읽어요.' };
+  },
+  table2: () => {
+    const c = firstEmpty('.cell[data-t="2d"]') || firstEmpty('.cell[data-t="2s"]');
+    if (c) return { target: c, action: 'type', text: c.dataset.t === '2d'
+      ? '구간 이동 거리 = <b>나중 위치 − 처음 위치</b>로 구해 써요.'
+      : '속력 = <b>구간 이동 거리 ÷ 걸린 시간(1 s)</b>으로 구해 써요.' };
+    return { target: '#btnCheck2', text: '다 썼으면 <b>표 확인</b>을 눌러요.' };
+  },
+  stGraph: () => (TB.st.length < 5
+    ? { target: '#cvST', at: [0.5, 0.5], action: 'click', text: '<b>표 1</b>의 (시간, 이동 거리)마다 그래프 칸을 눌러 점을 찍어요.' }
+    : { target: '#stCheck', text: '점을 다 찍었으면 <b>그래프 확인</b>을 눌러요.' }),
+  vtGraph: () => (TB.vt.length < 4
+    ? { target: '#cvVT', at: [0.5, 0.5], action: 'click', text: '<b>표 2</b>의 속력을 각 시간 구간의 <b>가운데</b> 시각에 점으로 찍어요.' }
+    : { target: '#vtCheck', text: '점을 다 찍었으면 <b>그래프 확인</b>을 눌러요.' }),
+  slope: () => (TB.stUnlocked
+    ? { target: '#stSlope', text: '<b>기울기 보기</b>를 눌러 두 시각 사이의 기울기를 살펴봐요.' }
+    : { target: '#stCheck', text: '먼저 이동 거리 그래프를 맞게 완성하면 <b>기울기 보기</b>가 열려요.' }),
+  area: () => (TB.vtUnlocked
+    ? { target: '#vtArea', text: '<b>넓이 보기</b>를 눌러 그래프 아랫부분의 넓이를 살펴봐요.' }
+    : { target: '#vtCheck', text: '먼저 속력 그래프를 맞게 완성하면 <b>넓이 보기</b>가 열려요.' }),
+  vary1: () => (VR.speed === V_TEXT
+    ? { target: '#speedRange', action: 'slide', text: '<b>속력</b> 막대를 밀어 다른 속력을 골라요.' }
+    : runHint('<b>▶ 출발</b>을 눌러 4초까지 달리게 해요.')),
+  vary3: () => (VR.variedSpeeds.includes(VR.speed)
+    ? { target: '#speedRange', action: 'slide', text: `아직 안 달려 본 속력을 골라요. (지금 ${VR.variedSpeeds.length}/3가지)` }
+    : runHint('<b>▶ 출발</b>을 눌러 4초까지 달리게 해요.')),
+  varySlope: () => (S.slope.on
+    ? { target: '#speedRange', action: 'slide', text: '기울기 보기를 켠 채로 <b>속력</b>을 바꿔 기울기를 비교해요.' }
+    : { target: '#stSlope', text: '<b>기울기 보기</b>를 눌러 켜요.' }),
+  varyArea: () => (S.area.on
+    ? { target: '#speedRange', action: 'slide', text: '넓이 보기를 켠 채로 <b>속력</b>을 바꿔 넓이를 비교해요.' }
+    : { target: '#vtArea', text: '<b>넓이 보기</b>를 눌러 켜요.' }),
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '';
+let guide = null;
+function progressExtra() {
+  return {
+    table1: `${TB.table1Correct}/5`,
+    table2: `${TB.table2Correct}/8`,
+    graphs: `거리${TB.stUnlocked ? '✓' : '○'} 속력${TB.vtUnlocked ? '✓' : '○'}`,
+    speeds: VR.variedSpeeds.join(','),
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      window.SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    setTimeout(() => {
+      if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+      else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+      else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    }, 250);
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshotSave);
+  }
+}
+function renderSteps() {
+  const ms = MISSIONS.filter(m => m.tab === 'textbook');
+  const next = ms.find(m => !MDONE.has(m.id));
+  const num = '①②③④⑤⑥⑦⑧⑨';
+  $('#steps').innerHTML = '<span class="steps-title">활동 순서</span>' + ms.map((m, i) =>
+    `<span class="chip${MDONE.has(m.id) ? ' done' : ''}${next === m ? ' now' : ''}" data-step="${i + 1}">${num[i]} ${m.step}</span>`).join('');
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  for (const g of GROUPS) {
+    const d = groupDone(g);
+    tabs[g.tab].classList.toggle('done', d); tabs[g.tab].title = d ? '대미션 완료!' : '';
+  }
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  renderSteps();
+  guide && guide.refresh();
+}
+function placePop(pop, btn) {
+  const cr = btn.getBoundingClientRect();
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`;
+}
+function openMissions() { renderMissions(); placePop($('#missionPop'), $('#btnMission')); $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions();
+  setMode(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// ── 이어 하기 (SimSave, 키 science-sim:save:15-3-3-1-01, version 1) ──
+const save = new SimSave(UNIT, { version: 1 });
+function snapshotSave() {
+  const { stAnim, vtAnim, ...tb } = TB;
+  return {
+    mode: S.mode, quality: S.quality, missions: [...MDONE],
+    TB: tb, VR: { ...VR },
+    S: {
+      runs: S.runs, step: S.step, magnifierUses: S.magnifierUses, tableChecks: S.tableChecks, graphChecks: S.graphChecks,
+      cumulativeMistakes: S.cumulativeMistakes, vtIntegerMistakes: S.vtIntegerMistakes, lens: { ...S.lens },
+      slope: { on: S.slope.on, T1: S.slope.T1, T2: S.slope.T2, used: S.slope.used, value: S.slope.value, t1: S.slope.t1, t2: S.slope.t2 },
+      area: { on: S.area.on, T: S.area.T, used: S.area.used, value: S.area.value, tUsed: S.area.tUsed },
+    },
+    gmsg: { st: G.st.msg, vt: G.vt.msg },
+  };
+}
+function applyModeUI() {
+  document.body.classList.toggle('mode-vary', S.mode === 'vary');
+  for (const k in tabs) tabs[k].setAttribute('aria-pressed', String(k === S.mode));
+  speedRange.value = String(VR.speed);
+  SG = null;
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') setQuality('low');
+    if (d.mode === 'vary' || d.mode === 'textbook') S.mode = d.mode;
+    if (!d.keepMissions) {
+      if (d.TB) Object.assign(TB, d.TB, { stAnim: 1, vtAnim: 1 });
+      if (d.VR) Object.assign(VR, d.VR);
+      if (d.S) {
+        const { slope, area, lens, ...rest } = d.S;
+        Object.assign(S, rest);
+        if (lens) S.lens = { ...S.lens, ...lens };
+        if (slope) Object.assign(S.slope, slope, { anim: 1 });
+        if (area) Object.assign(S.area, area, { shown: area.T || S.area.T });
+      }
+      if (d.gmsg) { G.st.msg = d.gmsg.st || ['', '']; G.vt.msg = d.gmsg.vt || ['', '']; }
+    }
+    applyModeUI();
+    showGmsg('st'); showGmsg('vt');
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() { placePop($('#restartPop'), $('#btnRestart')); $('#restartPop').hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 표·점·달린 기록·도구만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, mode: S.mode, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+
+const restored = restoreSaved();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => S.mode,
+  tabButton: t => tabs[t], tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) window.SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+missionsReady = true;
+checkMissions(true);
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
 }
 
 // ── 반복 ────────────────────────────────────────────
@@ -1335,3 +1603,6 @@ ro.observe(cvScene); ro.observe(GC.st.cv); ro.observe(GC.vt.cv);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { _font = null; SG = null; mark(); });
 renderTables(); updateTools(); updateCtrl(); updateSteps(); sendState();
 requestAnimationFrame(frame);
+
+// 콘솔·자동 점검 확인용 (모형 상태만)
+window.__sim = { S, TB, VR, missions: MDONE, guide };

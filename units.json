@@ -1079,6 +1079,8 @@
     "summary": "장난감 자동차의 1초 간격 잔상을 확대경으로 읽어 표와 그래프로 나타내고, 기울기는 속력·넓이는 이동 거리임을 확인해요",
     "path": "sims/15-3-3-1-01/",
     "source": "code",
+    "progress": true,
+    "hint": true,
     "dashboard": true,
     "gas": "2026-11-28"
   },
