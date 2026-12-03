@@ -5,6 +5,8 @@ import {
   NOTES, INST, periodMs, shape, upCrossings, ampAt, kalA0, recA, FINGERING, strengthWord, strengthShort,
 } from './model.js';
 import { playKalimba, startRecorder, setRecorderAmp, releaseRecorder, stopVoice, setAir } from './audio.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 SimBridge.init('22-2-3-2-02');
 
@@ -47,6 +49,7 @@ const st = {
   density: 1,          // 공기 비율 (공기 빼기 → 0)
   quality: 'high',
   blowing: false,
+  hold: false,         // [계속 불기] 켜짐
   drag: null,
 };
 let cur = null;        // 지금 소리(신호) 하나
@@ -57,10 +60,12 @@ const rec = {
   vacuumTried: false, analysisShown: false,
   measured: {},        // 음 이름 → 잰 주기(ms)
   overlayViewed: new Set(),
+  overlayCompared: new Set(),   // A·B가 모두 있을 때 겹쳐 보기를 켠 단계(미션 판정)
   labels: ['', '', ''],
   played1: false,
 };
 const steps = { 1: { A: null, B: null, done: false }, 2: { A: null, B: null, done: false }, 3: { A: null, B: null, done: false }, 4: { A: null, B: null, done: false } };
+const MDONE = new Set();   // 완료한 미션 id (한 번 완료하면 남음)
 
 // ── SimBridge (0.15초 단위로 모아 보냄) ──
 let pushTimer = 0, lastAmpSent = null;
@@ -99,7 +104,11 @@ function stateNow() {
 }
 function pushState() {
   if (pushTimer) return;
-  pushTimer = setTimeout(() => { pushTimer = 0; const s = stateNow(); lastAmpSent = s.amplitudeNow; SimBridge.setState(s); }, 150);
+  pushTimer = setTimeout(() => {
+    pushTimer = 0; const s = stateNow(); lastAmpSent = s.amplitudeNow;
+    if (!locked()) SimBridge.setState(s);
+    checkMissions();
+  }, 150);
 }
 SimBridge.setState(stateNow());
 
@@ -283,7 +292,13 @@ function startBlow(changeNote = false) {
   noteRecord(sig);
   kick(); pushState();
 }
+function setHold(on) {
+  st.hold = on;
+  const b = $('#btnHold');
+  b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '계속 불기 끄기' : '계속 불기';
+}
 function endBlow() {
+  if (st.hold) setHold(false);
   if (!st.blowing) return;
   st.blowing = false; blowBtn.classList.remove('on'); $('#rWaves').classList.remove('on');
   if (!cur || cur.inst !== 'recorder') return;
@@ -305,6 +320,12 @@ blowBtn.addEventListener('keydown', e => {
   else if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
 });
 blowBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); endBlow(); } });
+// [계속 불기]: 손을 떼도 소리가 이어지게(화면 멈춤·저장 단추를 누를 수 있게). 다시 누르면 멈춤
+$('#btnHold').addEventListener('click', () => {
+  if (locked() || st.inst !== 'recorder') return;
+  if (st.hold) { endBlow(); sfx.soft(); return; }
+  startBlow(); setHold(true);
+});
 
 // ═════════ 소리 내기 ═════════
 function retire(t) {
@@ -623,7 +644,9 @@ $('#btnOverlay').addEventListener('click', () => {
   if (st.overlay) {
     rec.overlayViewed.add(st.step);
     const S = steps[st.step];
-    if (S && !S.A && !S.B) toast('A·B에 저장한 파형이 있으면 점선으로 겹쳐 보여요');
+    if (S && S.A && S.B) rec.overlayCompared.add(st.step);
+    else if (S && !S.A && !S.B) toast('A·B에 저장한 파형이 있으면 점선으로 겹쳐 보여요');
+    else if (S) toast('A와 B를 모두 저장하면 두 파형을 겹쳐 비교할 수 있어요');
   }
   sfx.soft(); renderGuide(); drawScope(); pushState();
 });
@@ -646,6 +669,7 @@ function save(slot) {
     return;
   }
   S[slot] = { inst: d.sig.inst, note: d.sig.note, ni: d.sig.ni, f: d.sig.f, amp: r2(A), pct: Math.round(d.sig.pct) };
+  if (st.overlay && S.A && S.B) rec.overlayCompared.add(st.step);
   sfx.shutter();
   drawMinis(); checkStep(st.step); renderGuide(); drawScope(); pushState();
 }
@@ -678,13 +702,8 @@ function checkStep(step) {
   const c = condOf(step, S.A, S.B);
   const was = S.done;
   S.done = c === true;
-  if (S.done && !was) {
-    setTimeout(() => sfx.done(), 120);
-    const next = { 2: '3', 3: '4', 4: 'summary' }[step];
-    const nb = $(`#stepTabs [data-step="${next}"]`);
-    if (nb) { nb.classList.remove('flash'); void nb.offsetWidth; nb.classList.add('flash'); }
-    toast('이 단계를 마쳤어요! 겹쳐 보기로 비교하고 다음 단계로 가 보세요', 2600);
-  } else if (typeof c === 'string') toast(c, 2600);
+  // 조건을 채우면 미션 완료 알림·효과음이 나오므로(checkMissions) 여기서는 까닭 알림만
+  if (!(S.done && !was) && typeof c === 'string') toast(c, 2600);
   renderTabs();
 }
 
@@ -761,7 +780,7 @@ $('#btnNo').addEventListener('click', () => { $('#confirm').hidden = true; sfx.s
 $('#btnYes').addEventListener('click', () => {
   $('#confirm').hidden = true;
   for (const k of Object.keys(steps)) steps[k] = { A: null, B: null, done: false };
-  rec.labels = ['', '', '']; rec.overlayViewed.clear(); rec.played1 = false;
+  rec.labels = ['', '', '']; rec.overlayViewed.clear(); rec.overlayCompared.clear(); rec.played1 = false;
   sfx.reset(); renderTabs(); renderGuide(); renderSummary(); drawMinis(); pushState();
 });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#confirm').hidden) $('#confirm').hidden = true; });
@@ -778,24 +797,17 @@ const NUM = { 1: '①', 2: '②', 3: '③', 4: '④', summary: '✓' };
 function renderGuide() {
   $('#guideNum').textContent = NUM[st.step];
   $('#guideText').innerHTML = GUIDE[st.step];
-  const S = steps[st.step], c = [];
-  if (st.step === '1') {
-    c.push(['연주해 보기', rec.played1 || rec.plucks + rec.blows > 0]);
-    c.push(['진공에서 연주해 보기', rec.vacuumTried]);
-  } else if (S) {
-    c.push(['A 저장', !!S.A], ['B 저장', !!S.B]);
-    c.push([{ 2: '같은 음 · 세기 차이', 3: '같은 악기 · 다른 음 · 비슷한 세기', 4: '다른 악기 · 같은 음 · 같은 진폭' }[st.step], S.done]);
-    c.push(['겹쳐 보기', rec.overlayViewed.has(st.step)]);
-  } else {
-    c.push(...CHIPS.map((_, k) => [`상자 ${k + 1}`, !!rec.labels[k]]));
-  }
+  // 단계 체크 = 이 탭(대미션)의 소미션 — 미션 목록의 ✓와 늘 같음
+  const c = MISSIONS.filter(m => m.tab === st.step).map(m => [m.check, MDONE.has(m.id)]);
   $('#guideChecks').innerHTML = c.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${t}</li>`).join('');
 }
 function renderTabs() {
   $$('#stepTabs button').forEach(b => {
     const s = b.dataset.step;
     b.setAttribute('aria-selected', String(s === st.step));
-    b.classList.toggle('done', !!(steps[s] && steps[s].done && s !== '1'));
+    const gd = groupDone(s);
+    b.classList.toggle('done', !gd && !!(steps[s] && steps[s].done && s !== '1'));
+    const md = b.querySelector('.medal'); if (md) md.hidden = !gd;
   });
 }
 function setStep(s) {
@@ -808,7 +820,7 @@ function setStep(s) {
   $('#layout').classList.toggle('sum', sum);
   $('#summary').hidden = !sum;
   sfx.whoosh(); sfx.soft();
-  renderTabs(); renderGuide();
+  renderTabs(); renderGuide(); guide && guide.refresh();
   requestAnimationFrame(() => { drawAll(); if (sum) renderSummary(); });
   pushState();
 }
@@ -985,7 +997,7 @@ $('#btnQuality').addEventListener('click', () => {
   st.quality = st.quality === 'high' ? 'low' : 'high';
   $('#btnQuality span').textContent = st.quality === 'high' ? '품질 높음' : '품질 낮음';
   $('#btnQuality').setAttribute('aria-label', `그래픽 품질 ${st.quality === 'high' ? '높음' : '낮음'}, 눌러서 바꾸기`);
-  makeParticles(); sfx.click(); drawAll();
+  makeParticles(); sfx.click(); drawAll(); pushState();
 });
 $('#btnReset').addEventListener('click', () => {
   if (locked()) return;
@@ -1014,10 +1026,329 @@ window.addEventListener('keyup', e => { if (e.key === ' ' && st.blowing && !typi
 window.addEventListener('blur', endBlow);
 
 // 잠금
-SimBridge.onLock = () => { endBlow(); stopVoice(); retire(nowS()); st.drag = null; pop.hidden = true; kick(); };
+SimBridge.onLock = () => { endBlow(); stopVoice(); retire(nowS()); st.drag = null; pop.hidden = true; kick(); applySaveLock(); };
+new MutationObserver(() => applySaveLock()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 // 크기 바뀔 때 다시 그리기
 const ro = new ResizeObserver(() => drawAll());
 [wrap, airC, $('#miniA'), $('#miniB'), $('#sboxes')].forEach(el => ro.observe(el));
 
+// ═════════ 미션 (학생 진행 표시 + SimBridge.progress) ═════════
+// 단계 탭 = 대미션(① 준비 ② 세기 ③ 높낮이 ④ 음색 정리), 단계 안내 띠의 체크 = 소미션(화면 ✓ = 미션 ✓).
+// 판정은 화면에 남는 결과로: 연주 횟수, 진공 연주, A·B 칸에 저장된 파형, 단계 조건 표시, 잰 주기, 겹쳐 보기, 상자 제목.
+const UNIT = '22-2-3-2-02';
+const GROUPS = [
+  { tab: '1', name: '① 준비' }, { tab: '2', name: '② 세기' }, { tab: '3', name: '③ 높낮이' },
+  { tab: '4', name: '④ 음색' }, { tab: 'summary', name: '정리' },
+];
+const GNUM = { 1: '①', 2: '②', 3: '③', 4: '④', summary: '정리' };
+
+// ── 힌트 도우미 (무엇을 어떻게만 — 결과·정답은 말하지 않음) ──
+const sounding = () => dispAmp(dispNow()) > 0.05;
+function tinePoint(i, dy = 0) {
+  const svg = $('#kalimba'), t = tines[i];
+  if (!t || $('#kalBox').hidden) return null;
+  const m = svg.getScreenCTM(); if (!m) return null;
+  const p = svg.createSVGPoint(); p.x = t.x; p.y = TOP + t.L - 8 + dy;
+  const q = p.matrixTransform(m);
+  return { x: q.x, y: q.y };
+}
+const instBtn = inst => `#instSeg [data-inst="${inst}"]`;
+// 소리 내기: 칼림바는 건반 끌기, 리코더는 [계속 불기]
+function playHint(text, tine = st.selTine) {
+  if (st.inst === 'kalimba') {
+    return { target: '#kalimba', action: 'drag', point: () => tinePoint(tine), toPoint: () => tinePoint(tine, 46),
+      text: `${text} <small>(건반 끝을 아래로 끌었다 놓아요 · 끌수록 세게)</small>` };
+  }
+  return { target: st.blowing ? '#btnFreeze' : '#btnHold', action: 'click',
+    text: st.blowing ? '[화면 멈춤]을 눌러 파형을 멈춰요.' : `${text} <small>(<b>[계속 불기]</b>를 켜면 손을 떼도 소리가 이어져요)</small>` };
+}
+// 소리 내기 → 화면 멈춤 → A/B에 저장
+function snapFlow(slot, text, tine) {
+  if (st.frozen && !sounding()) return { target: '#btnFreeze', text: '<b>[다시 보기]</b>를 눌러 멈춤을 풀고 다시 소리를 내요.' };
+  if (st.frozen) return { target: slot === 'A' ? '#btnSaveA' : '#btnSaveB', text: `<b>[${slot}에 저장]</b>을 눌러요.` };
+  if (sounding()) return { target: '#btnFreeze', text: '소리가 나는 동안 <b>[화면 멈춤]</b>을 눌러 파형을 멈춰요.' };
+  return playHint(text, tine);
+}
+// A·B를 다 저장했지만 단계 조건이 안 맞을 때: 까닭(기존 안내 문구)을 보여 주고 다시 소리 내기로
+function retryHint(step, tine) {
+  const S = steps[step];
+  if (!S.A || !S.B || S.done) return null;
+  const why = condOf(step, S.A, S.B);
+  const d = dispNow(), a = r2(dispAmp(d));
+  const same = st.frozen && d.sig && [S.A, S.B].some(x => x.inst === d.sig.inst && x.ni === d.sig.ni && Math.abs(x.amp - a) < 0.006);
+  if (same || (st.frozen && !sounding())) return { target: '#btnFreeze', text: `${why}. <b>[다시 보기]</b>를 누르고 다시 소리를 내서 A나 B에 다시 저장해요.` };
+  if (!st.frozen && !sounding()) return playHint(`${why}.`, tine);
+  return null;
+}
+const other = inst => (inst === 'kalimba' ? 'recorder' : 'kalimba');
+const overlayHint = step => () => {
+  const S = steps[step];
+  if (!S.A || !S.B) return snapFlow(!S.A ? 'A' : 'B', '소리를 내요.');
+  return { target: '#btnOverlay', text: '<b>[겹쳐 보기]</b>를 켜고 A(초록 점선)·B(보라 점선) 파형을 지금 화면과 견주어 봐요.' };
+};
+function hint2() {
+  const S = steps[2];
+  if (st.inst !== 'kalimba') return { target: instBtn('kalimba'), text: '② 단계는 <b>칼림바</b>로 해요.' };
+  if (!S.A) return snapFlow('A', '건반 하나를 <b>약하게</b> 튕겨요.');
+  if (!S.B || !S.done) return retryHint('2', S.A.ni) || snapFlow('B', `A와 <b>같은 건반(${S.A.note})</b>을 이번엔 <b>세게</b> 튕겨요.`, S.A.ni);
+  return null;
+}
+function hint3() {
+  const S = steps[3];
+  if (!S.A) return snapFlow('A', '건반 하나를 튕겨요.');
+  if (st.inst !== S.A.inst) return { target: instBtn(S.A.inst), text: `③ 단계는 A와 같은 악기(<b>${INST[S.A.inst].ko}</b>)로 해요.` };
+  const alt = S.A.ni === 7 ? 0 : 7;
+  const rt = retryHint('3', alt); if (rt) return rt;
+  if (st.inst === 'recorder' && st.recNote === S.A.ni && !st.frozen) return { target: `#noteChips [data-n="${alt}"]`, text: 'A와 <b>다른 음</b>을 골라요.' };
+  return snapFlow('B', `A와 <b>다른 건반</b>을 A와 비슷한 세기로 튕겨요. 파란 진폭 커서로 진폭을 견주어 봐요.`, alt);
+}
+function hintPer() {
+  const n = Object.keys(rec.measured).length;
+  const again = n ? '이번엔 <b>다른 음</b>을 내요.' : '소리를 내요.';
+  if (!sounding()) {
+    if (st.frozen) return { target: '#btnFreeze', text: '<b>[다시 보기]</b>를 눌러 멈춤을 풀어요.' };
+    return playHint(again, n ? (cur && cur.ni === 0 ? 7 : 0) : st.selTine);
+  }
+  if (!st.frozen) return { target: '#btnFreeze', text: '<b>[화면 멈춤]</b>을 눌러 파형을 멈춰요.' };
+  const d = dispNow();
+  if (rec.measured[d.sig.note] != null) return { target: '#btnFreeze', text: `'${d.sig.note}'은 이미 쟀어요. <b>[다시 보기]</b>를 누르고 다른 음을 내요.` };
+  return { target: '#curL', action: 'slide',
+    text: '노란 선 하나를 파형이 O를 <b>위로 지나는 곳</b>에, 다른 선을 <b>바로 다음 같은 곳</b>에 끌어 놓아요(가까우면 붙어요). Δt를 읽어요.' };
+}
+function hint4() {
+  const S = steps[4];
+  if (!S.A) return snapFlow('A', '악기 하나로 음 하나(예: 솔)를 내요.');
+  if (st.inst === S.A.inst) return { target: instBtn(other(S.A.inst)), text: `이번엔 <b>${INST[other(S.A.inst)].ko}</b>로 바꿔요.` };
+  if (st.inst === 'recorder' && st.recNote !== S.A.ni) return { target: `#noteChips [data-n="${S.A.ni}"]`, text: `A와 같은 음 <b>'${S.A.note}'</b>을 골라요.` };
+  if (S.B && !S.done && !st.frozen && !sounding() && st.inst === 'recorder' && S.A.ni === S.B.ni && S.A.inst !== S.B.inst) {
+    return { target: '#blowStr', action: 'slide', text: '<b>부는 세기</b>를 바꿔 A와 진폭이 같아지게 해 보고 다시 B에 저장해요.' };
+  }
+  const rt = retryHint('4', S.A.ni); if (rt) return rt;
+  return snapFlow('B', `A와 같은 음 <b>'${S.A.note}'</b>을 내요. 파란 진폭 커서로 A와 진폭을 맞춰요.`, S.A.ni);
+}
+function hintSum() {
+  const k = rec.labels.findIndex(v => !v);
+  return { target: () => $$('#sboxes .chips')[Math.max(0, k)], action: 'click',
+    text: `상자 ${k + 1}의 A·B 파형을 보고, 무엇이 다른지 생각해 <b>소리의 (  )</b> 칩 하나를 골라요.` };
+}
+
+const MISSIONS = [
+  { id: 'play', label: '연주', tab: '1', check: '연주해 보기', text: '칼림바 건반을 튕기거나 리코더를 불어 소리 내 보기',
+    ok: () => rec.plucks + rec.blows > 0, hint: () => playHint('소리를 내 보고 아래 알갱이와 분석 화면을 봐요.') },
+  { id: 'vac', label: '진공연주', tab: '1', check: '진공에서 연주해 보기', text: '[공기 빼기]를 켜고 연주해 보기', ok: () => rec.vacuumTried,
+    hint: () => (!st.vacuum ? { target: '#btnVacuum', text: '<b>[공기 빼기(진공)]</b>를 눌러 공기 알갱이를 빼요.' }
+      : playHint('공기를 뺀 채로 다시 연주하고, 분석 화면과 알갱이를 살펴봐요.')) },
+  { id: 'w2', label: '세기저장', tab: '2', check: 'A·B 저장', text: '같은 건반을 약하게·세게 튕겨 A·B에 저장하기', ok: () => !!(steps[2].A && steps[2].B), hint: hint2 },
+  { id: 'c2', label: '세기조건', tab: '2', check: '같은 음 · 세기 차이', text: '같은 음 · 세기 차이가 나게 A·B 맞추기', ok: () => steps[2].done, hint: hint2 },
+  { id: 'o2', label: '세기비교', tab: '2', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('2'), hint: overlayHint('2') },
+  { id: 'w3', label: '높낮저장', tab: '3', check: 'A·B 저장', text: '같은 악기로 두 음을 A·B에 저장하기', ok: () => !!(steps[3].A && steps[3].B), hint: hint3 },
+  { id: 'c3', label: '높낮조건', tab: '3', check: '같은 악기 · 다른 음 · 비슷한 세기', text: '같은 악기 · 다른 음 · 비슷한 세기로 A·B 맞추기', ok: () => steps[3].done, hint: hint3 },
+  { id: 'per', label: '주기재기', tab: '3', check: '두 음의 주기 재기', text: '화면 멈춤 뒤 노란 주기 커서로 두 음의 주기 재기', ok: () => Object.keys(rec.measured).length >= 2, hint: hintPer },
+  { id: 'o3', label: '높낮비교', tab: '3', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('3'), hint: overlayHint('3') },
+  { id: 'w4', label: '음색저장', tab: '4', check: 'A·B 저장', text: '칼림바와 리코더로 같은 음을 내 A·B에 저장하기', ok: () => !!(steps[4].A && steps[4].B), hint: hint4 },
+  { id: 'c4', label: '음색조건', tab: '4', check: '다른 악기 · 같은 음 · 같은 진폭', text: '다른 악기 · 같은 음 · 같은 진폭으로 A·B 맞추기', ok: () => steps[4].done, hint: hint4 },
+  { id: 'o4', label: '음색비교', tab: '4', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('4'), hint: overlayHint('4') },
+  { id: 'sum', label: '3요소', tab: 'summary', check: '상자 3개 제목 고르기', text: '세 상자의 소리의 (  ) 칸 모두 고르기', ok: () => rec.labels.every(Boolean), hint: hintSum },
+];
+const MIDS = new Set(MISSIONS.map(m => m.id));
+function groupDone(tab) { const ms = MISSIONS.filter(m => m.tab === tab); return ms.length > 0 && ms.every(m => MDONE.has(m.id)); }
+const sfxMission = () => [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 }));
+const sfxFanfare = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); };
+const sfxHint = () => [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }));
+let guide = null, store = null, missionKey = '', lastSnap = '';
+
+function progressExtra() {
+  return {
+    measuredPeriods: Object.entries(rec.measured).map(([k, v]) => `${k}:${f2(v)}`).join(', '),
+    plays: rec.plucks + rec.blows,
+    summaryLabels: rec.labels.join(','),
+    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g.tab) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(g => groupDone(g.tab)).map(g => g.tab);
+  if (!locked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const ex = progressExtra();
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(ex);
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!locked()) {
+      const stp = {}, labels = {};
+      MISSIONS.forEach(m => { stp[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(stp, labels, ex);
+    }
+    renderMissions();
+  } else if (guide) guide.refresh();
+  if (store && !locked()) {
+    const k = JSON.stringify(snapshot());
+    if (k !== lastSnap) { lastSnap = k; store.saveSoon(snapshot); }
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g.tab) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfxFanfare(); }
+    else if (newBig.length) {
+      const g = newBig[newBig.length - 1];
+      toast(`🏅 대미션 완료: ${g.name}! 다음 단계 탭으로 가 보세요`, 4000); sfxFanfare();
+      const i = GROUPS.findIndex(x => x.tab === g.tab), nb = GROUPS[i + 1] && $(`#stepTabs [data-step="${GROUPS[i + 1].tab}"]`);
+      if (nb && !groupDone(GROUPS[i + 1].tab)) { nb.classList.remove('flash'); void nb.offsetWidth; nb.classList.add('flash'); }
+    } else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfxMission(); }
+    const chip = $('#btnMission'); chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
+    if (store) store.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(g => groupDone(g.tab)).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><div class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></div></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  renderTabs(); renderGuide();
+  if (guide) guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const r = $('#btnMission').getBoundingClientRect(), p = $('#missionPop');
+  p.style.top = `${Math.round(r.bottom + 6)}px`;
+  p.hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sfx.click();
+}
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('#missionPop').hidden) openMissions(); else { closeMissions(); sfx.click(); } });
+
+// ═════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-3-2-02, version 1) ═════════
+const snapOk = s => s && INST[s.inst] && Number.isInteger(s.ni) && s.ni >= 0 && s.ni < 8 && Number.isFinite(s.amp);
+function snapshot() {
+  return {
+    missions: [...MDONE], quality: st.quality,
+    step: st.step, inst: st.inst, selTine: st.selTine, recNote: st.recNote, blowPct: st.blowPct,
+    range: st.range, tL: st.tL, tR: st.tR, amp: st.amp, overlay: st.overlay, analysis: st.analysis, vacuum: st.vacuum,
+    rec: {
+      note: rec.note, noteHz: rec.noteHz, strengthPct: rec.strengthPct, plucks: rec.plucks, blows: rec.blows,
+      vacuumTried: rec.vacuumTried, analysisShown: rec.analysisShown, measured: { ...rec.measured },
+      overlayViewed: [...rec.overlayViewed], overlayCompared: [...rec.overlayCompared], labels: [...rec.labels], played1: rec.played1,
+    },
+    steps: Object.fromEntries(Object.entries(steps).map(([k, S]) => [k, { A: S.A, B: S.B, done: S.done }])),
+  };
+}
+const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
+function setQuality(q) {
+  st.quality = q;
+  $('#btnQuality span').textContent = q === 'high' ? '품질 높음' : '품질 낮음';
+  $('#btnQuality').setAttribute('aria-label', `그래픽 품질 ${q === 'high' ? '높음' : '낮음'}, 눌러서 바꾸기`);
+  makeParticles();
+}
+function restoreSaved() {
+  const d = store.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if ((d.quality === 'low' || d.quality === 'high') && d.quality !== st.quality) setQuality(d.quality);
+    if (d.keepMissions) return d;
+    const r = d.rec || {};
+    rec.note = typeof r.note === 'string' ? r.note : ''; rec.noteHz = num(r.noteHz, 0, 5000, 0); rec.strengthPct = num(r.strengthPct, 0, 100, 0);
+    rec.plucks = Math.round(num(r.plucks, 0, 1e6, 0)); rec.blows = Math.round(num(r.blows, 0, 1e6, 0));
+    rec.vacuumTried = !!r.vacuumTried; rec.analysisShown = !!r.analysisShown; rec.played1 = !!r.played1;
+    const names = new Set(NOTES.map(n => n.name));
+    Object.entries(r.measured || {}).forEach(([k, v]) => { if (names.has(k) && Number.isFinite(+v)) rec.measured[k] = +v; });
+    const okStep = v => ['1', '2', '3', '4'].includes(v);
+    (r.overlayViewed || []).filter(okStep).forEach(v => rec.overlayViewed.add(v));
+    (r.overlayCompared || []).filter(okStep).forEach(v => rec.overlayCompared.add(v));
+    if (Array.isArray(r.labels)) rec.labels = [0, 1, 2].map(k => (CHIPS.includes(r.labels[k]) ? r.labels[k] : ''));
+    for (const k of Object.keys(steps)) {
+      const S = (d.steps || {})[k] || {};
+      steps[k] = { A: snapOk(S.A) ? S.A : null, B: snapOk(S.B) ? S.B : null, done: false };
+      steps[k].done = condOf(k, steps[k].A, steps[k].B) === true;
+    }
+    // 조작 상태
+    if (d.inst === 'recorder') setInst('recorder', true);
+    selectTine(Math.round(num(d.selTine, 0, 7, 0)));
+    st.recNote = Math.round(num(d.recNote, 0, 7, 4)); drawFingering();
+    $$('#noteChips button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.n === st.recNote)));
+    setBlowPct(Math.round(num(d.blowPct, 0, 100, 50)));
+    const rg = [5, 10, 20].includes(d.range) ? d.range : DEF.range;
+    st.tL = num(d.tL, 0, rg, DEF.tL); st.tR = num(d.tR, 0, rg, DEF.tR); st.amp = num(d.amp, 0, 5, DEF.amp);
+    setRange(rg, true);
+    st.overlay = !!d.overlay; $('#btnOverlay').setAttribute('aria-pressed', String(st.overlay));
+    st.analysis = !!d.analysis; $('#btnAnalysis').setAttribute('aria-pressed', String(st.analysis));
+    if (d.vacuum) {
+      st.vacuum = true; st.density = 0; setAir(0);
+      $('#btnVacuum').setAttribute('aria-pressed', 'true'); $('#btnVacuum').textContent = '공기 넣기';
+    }
+    if (['1', '2', '3', '4', 'summary'].includes(d.step) && d.step !== st.step) {
+      st.step = d.step;
+      const sum = d.step === 'summary';
+      $('#layout').classList.toggle('sum', sum); $('#summary').hidden = !sum;
+    }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); store.clear(); return null; }
+}
+function openRestart() {
+  const r = $('#btnRestart').getBoundingClientRect(), p = $('#restartPop');
+  p.style.top = `${Math.round(r.bottom + 6)}px`; p.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+  p.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sfx.click();
+}
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', e => { if (locked()) return; e.stopPropagation(); closeMissions(); if ($('#restartPop').hidden) openRestart(); else { closeRestart(); sfx.click(); } });
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sfx.click(); });
+$('#rsSim').addEventListener('click', () => {
+  if (locked()) return;
+  // 측정값·저장 파형·조작 상태만 지우고 미션 완료 기록은 남김
+  store.paused = false; store.saveNow(() => ({ missions: [...MDONE], quality: st.quality, keepMissions: true }));
+  store.paused = true; sfx.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (locked()) return;
+  store.paused = true; store.clear(); sfx.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음
+let wasLocked = false;
+function applySaveLock() {
+  const L = locked();
+  if (L && !wasLocked) { if (store) store.saveNow(snapshot); closeMissions(); closeRestart(); if (guide) guide.hide(); $('#confirm').hidden = true; }
+  wasLocked = L;
+  if (store) store.paused = L;
+}
+
+// ═════════ 시작 ═════════
+store = new SimSave(UNIT, { version: 1 });
+const restored = restoreSaved();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab],
+  currentTab: () => st.step,
+  tabButton: tab => $(`#stepTabs [data-step="${tab}"]`),
+  tabName: tab => GROUPS.find(g => g.tab === tab).name,
+  sound: { hint: () => sfxHint() }, locked: () => locked(),
+  onShow: () => { if (!locked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 renderTabs(); renderGuide(); updateReadouts(); drawAll();
+if (st.step === 'summary') requestAnimationFrame(() => renderSummary());
+checkMissions(true); renderMissions();
+lastSnap = JSON.stringify(snapshot());
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+  pushState();
+}
+applySaveLock();
+// 자동 점검용 (값 읽기)
+window.__sim = { st, rec, steps, missions: MDONE, get guide() { return guide; } };

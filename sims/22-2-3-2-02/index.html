@@ -20,13 +20,14 @@
     <span class="unit">22-2-3-2-02 · Ⅲ. 빛과 파동 · 2. 파동</span>
   </div>
   <nav class="tabs" id="stepTabs" role="tablist" aria-label="탐구 단계">
-    <button role="tab" data-step="1" aria-selected="true">① 준비</button>
-    <button role="tab" data-step="2" aria-selected="false">② 세기</button>
-    <button role="tab" data-step="3" aria-selected="false">③ 높낮이</button>
-    <button role="tab" data-step="4" aria-selected="false">④ 음색</button>
-    <button role="tab" data-step="summary" aria-selected="false">정리</button>
+    <button role="tab" data-step="1" aria-selected="true">① 준비<span class="medal" id="medal1" hidden>🏅</span></button>
+    <button role="tab" data-step="2" aria-selected="false">② 세기<span class="medal" id="medal2" hidden>🏅</span></button>
+    <button role="tab" data-step="3" aria-selected="false">③ 높낮이<span class="medal" id="medal3" hidden>🏅</span></button>
+    <button role="tab" data-step="4" aria-selected="false">④ 음색<span class="medal" id="medal4" hidden>🏅</span></button>
+    <button role="tab" data-step="summary" aria-selected="false">정리<span class="medal" id="medalsummary" hidden>🏅</span></button>
   </nav>
   <div class="tools">
+    <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 <span class="lbl">미션</span> <b id="mCount">0/13</b><i class="mbar"><i id="mBar"></i></i></button>
     <button id="btnPlay" class="tool" aria-pressed="false" title="화면 일시정지/재생 (P)">
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path class="ic-pause" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/><path class="ic-play" d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
       <span>일시정지</span>
@@ -40,6 +41,10 @@
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12a7 7 0 107-7H8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M9 1.5L5.5 5 9 8.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>초기화</span>
     </button>
+    <button id="btnRestart" class="tool restart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 4v16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 5L9 12l10 7z" fill="currentColor"/></svg>
+      <span>처음부터</span>
+    </button>
   </div>
 </header>
 
@@ -48,6 +53,7 @@
   <p id="guideText"></p>
   <ul id="guideChecks" class="checks"></ul>
 </div>
+<div id="todoRow"><div id="todo"></div></div>
 
 <main class="layout" id="layout">
   <section class="panel stage" id="stage" aria-label="악기 무대">
@@ -80,6 +86,7 @@
         <button id="btnBlow" class="primary blow" aria-label="불기 (누르고 있는 동안 소리, 스페이스)">불기 <small>누르고 있기</small></button>
         <label class="blowlab" for="blowStr"><span>부는 세기</span> <output id="blowOut">50 %</output></label>
         <input type="range" id="blowStr" min="0" max="100" step="1" value="50" aria-label="부는 세기">
+        <button id="btnHold" class="hold" aria-pressed="false" title="누르지 않아도 계속 불어요. 한 번 더 누르면 멈춰요">계속 불기</button>
       </div>
       <p class="hint small">실제 리코더는 너무 세게 불면 음이 바뀔 수 있지만, 여기서는 같은 음을 유지해요.</p>
     </div>
@@ -144,9 +151,21 @@
 
 <div class="modal" id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirmMsg">
   <div class="mbox">
-    <p id="confirmMsg">모든 단계에 저장한 파형과 체크를 지울까요?</p>
+    <p id="confirmMsg">모든 단계에 저장한 파형과 상자 제목을 지울까요? (미션 기록은 그대로예요)</p>
     <div class="mbtns"><button id="btnNo">아니요</button><button id="btnYes" class="primary">지우기</button></div>
   </div>
+</div>
+
+<div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+  <div class="mp-h"><b>미션</b><span id="mpSum">0/13 완료</span></div>
+  <ol id="mpList"></ol>
+  <p class="mp-f">위쪽 단계 탭 하나가 대미션이에요. 소미션을 모두 끝내면 탭 옆에 🏅!</p>
+</div>
+<div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+  <div class="mp-h"><b>처음부터 다시</b></div>
+  <button class="rs-opt" id="rsSim">🔄 실험만 처음으로<small>악기·커서·저장한 파형·잰 주기·상자 제목이 처음 상태로 돌아가요. 미션 기록(✓)은 그대로예요.</small></button>
+  <button class="rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+  <button class="rs-cancel" id="rsCancel">취소</button>
 </div>
 
 <script type="module" src="main.js"></script>

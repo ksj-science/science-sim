@@ -1071,6 +1071,8 @@
     "source": "code",
     "dashboard": true,
     "gas": "2026-11-26",
+    "progress": true,
+    "hint": true,
     "web": [
       "22-2-3-2-02"
     ]
