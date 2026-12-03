@@ -20,13 +20,27 @@
     <button id="tabLight" data-tab="light" role="tab" aria-pressed="false">② 빛의 양 조절</button>
     <button id="tabFocus" data-tab="focus" role="tab" aria-pressed="false">③ 초점 조절</button>
   </div>
+  <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/11</b><i class="mbar"><i id="mBar"></i></i></button>
   <div class="hdr-right">
-    <button id="btnPlay" title="애니메이션·타이머 멈추기 (스페이스바)">⏸ 일시정지</button>
-    <button id="btnQuality" title="그래픽 품질 바꾸기">품질: 높음</button>
-    <button id="btnReset" title="지금 탭의 조작을 처음으로 (기록은 남아요)">↺ 초기화</button>
+    <button id="btnPlay" title="애니메이션·타이머 멈추기 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span><span class="bt" id="playTxt"> 일시정지</span></button>
+    <button id="btnQuality" title="그래픽 품질 바꾸기" aria-label="그래픽 품질 바꾸기"><span class="ic">✨</span><span class="bt" id="qualTxt"> 품질: 높음</span></button>
+    <button id="btnReset" title="지금 탭의 조작을 처음으로 (기록은 남아요)" aria-label="초기화"><span class="ic">↺</span><span class="bt"> 초기화</span></button>
     <button id="btnMute" class="icon" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+    <button id="btnRestart" class="restart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
   </div>
 </header>
+<div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+  <div class="mp-h"><b>미션</b><span id="mpSum">0/11 완료</span></div>
+  <ol id="mpList"></ol>
+  <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+</div>
+<div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+  <div class="mp-h"><b>처음부터 다시</b></div>
+  <button class="rs-opt" id="rsSim">🔄 실험만 처음으로<small>붙인 이름표·밝기·비교 칸·거리·섬모체가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+  <button class="rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+  <button class="rs-cancel" id="rsCancel">취소</button>
+</div>
+<div id="todo"></div>
 
 <main class="app">
   <section class="panel stage" id="stage">

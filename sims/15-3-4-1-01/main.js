@@ -1,6 +1,8 @@
 // 15-3-4-1-01 빛을 보는 눈 — 홍채·동공의 빛의 양 조절, 섬모체·수정체의 초점 조절
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, ease, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 import {
   makeView, drawEye, drawTag, drawLightRays, drawFocusRays, drawObject, drawCiliaryArrows,
   drawFront, paintFar, paintNear, drawLook, STRUCTS, PATH, G, lensHalfH,
@@ -42,13 +44,13 @@ const POS_TXT = { front: '망막 앞', retina: '망막에 맺힘', behind: '망�
 
 // ── 상태 ───────────────────────────────────────────────
 const S = { tab: 'structure', paused: false, quality: 'high', time: 0 };
-const T = { placed: {}, mistakes: 0, miss: {}, selected: null, pathShown: false, path: null, pop: {} };
+const T = { placed: {}, mistakes: 0, miss: {}, selected: null, pathShown: false, pathDone: false, path: null, pop: {} };
 const L = {
   level: 3, phase: 'open', pupil: 5.0, anim: null, guess: null, predictions: [], tried: new Set(),
   coverLeft: 0, coverReady: false, coverDone: false, lastTock: 0,
   flashT: 0, flashCaptured: false, flashlightDone: false, cmpOpen: null, cmpLight: null, hoverIris: false,
 };
-const F = { di: 4, mode: 'auto', c: 0, anim: null, tried: new Set(), hits: new Set(), wasFocus: true };
+const F = { di: 4, mode: 'auto', c: 0, anim: null, tried: new Set(), hits: new Set(), wasFocus: true, autoTried: new Set(), sawRelaxNear: false };
 
 // ── 캔버스 ─────────────────────────────────────────────
 const eyeCv = $('eye'), eyeCtx = eyeCv.getContext('2d');
@@ -91,14 +93,16 @@ function setTab(tab, quiet) {
   $('paneFocus').hidden = tab !== 'focus';
   if (tab !== 'structure') cancelSelect();
   if (!quiet) sound.whoosh();
+  closeMissions();
   updateNote();
+  if (guide) guide.refresh();
   requestAnimationFrame(() => { resize(); dirtySide = true; });
   push();
 }
 $('btnPlay').addEventListener('click', () => {
   if (isLocked()) return;
   S.paused = !S.paused;
-  $('btnPlay').textContent = S.paused ? '▶ 재생' : '⏸ 일시정지';
+  $('playIco').textContent = S.paused ? '▶' : '⏸'; $('playTxt').textContent = S.paused ? ' 재생' : ' 일시정지';
   $('btnPlay').setAttribute('aria-pressed', String(S.paused));
   $('pausedBadge').hidden = !S.paused;
   sound.click();
@@ -106,7 +110,8 @@ $('btnPlay').addEventListener('click', () => {
 $('btnQuality').addEventListener('click', () => {
   if (isLocked()) return;
   S.quality = S.quality === 'high' ? 'low' : 'high';
-  $('btnQuality').textContent = '품질: ' + (S.quality === 'high' ? '높음' : '낮음');
+  $('qualTxt').textContent = ' 품질: ' + (S.quality === 'high' ? '높음' : '낮음');
+  $('btnQuality').title = '그래픽 품질: ' + (S.quality === 'high' ? '높음' : '낮음') + ' (누르면 바뀜)';
   sound.click(); resize(); dirtySide = true;
 });
 $('btnMute').addEventListener('click', () => {
@@ -349,6 +354,7 @@ function setDist(i) {
   if (isLocked()) return;
   const same = F.di === i;
   F.di = i; F.tried.add(DISTS[i].cm);
+  if (F.mode === 'auto') F.autoTried.add(DISTS[i].cm);
   sound.whoosh();
   const d = DISTS[i];
   if (F.mode === 'auto') {
@@ -397,6 +403,7 @@ const ciliaryTxt = c => (Math.round(c) <= 0 ? '이완 (0 %)' : `수축 ${Math.ro
 
 // ── 키보드 ─────────────────────────────────────────────
 window.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeMissions(); closeRestart(); }
   if (isLocked()) return;
   const tag = (e.target.tagName || '').toLowerCase();
   if (e.key === 'Escape') { cancelSelect(); return; }
@@ -501,6 +508,8 @@ function updateReadouts() {
 let lastPush = '';
 function push() {
   if (isLocked()) return;
+  if (F.mode === 'manual' && DISTS[F.di].cm === 25 && Math.round(F.c) === 0) F.sawRelaxNear = true;
+  checkMissions();
   const d = r1(L.pupil), a = areaOf(d), cm = DISTS[F.di].cm;
   const st = {
     mode: S.tab,
@@ -530,6 +539,7 @@ function push() {
   if (j === lastPush) return;
   lastPush = j;
   SimBridge.setState(st);
+  save.saveSoon(snapshot);
 }
 
 // ── 시간 흐름 ───────────────────────────────────────────
@@ -588,7 +598,7 @@ function update(dt) {
       if (node.key) sound.pling(PATH.slice(1, P.step + 1).filter(n => n.key).length - 1);
     }
     if (len >= PATH_LEN[PATH_LEN.length - 1] && !P.done) {
-      P.done = true;
+      P.done = true; T.pathDone = true;
       setMsg('msgStructure', '빛이 지나간 순서대로 이름표에 번호가 붙었어요. 망막에서 받아들인 자극은 시각 신경을 따라 뇌로 전달돼요.', 'good');
     }
   }
@@ -789,10 +799,228 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// ── 미션 (학생용 진행 표시 + SimBridge.progress) ─────────────
+const tone = o => sound._tone(o);
+const sfx = {
+  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
+};
+const GROUPS = [
+  { tab: 'structure', name: '① 눈의 구조' },
+  { tab: 'light', name: '② 빛의 양 조절' },
+  { tab: 'focus', name: '③ 초점 조절' },
+];
+const TABNUM = { structure: '①', light: '②', focus: '③' };
+const placedN = () => STRUCTS.filter(s => T.placed[s.key]).length;
+const MISSIONS = [
+  { id: 'label4', label: '이름표4', tab: 'structure', text: '이름표 4개를 알맞은 점선 원에 붙이기', ok: () => placedN() >= 4 },
+  { id: 'label8', label: '이름표8', tab: 'structure', text: '이름표 8개를 모두 붙이기', ok: () => placedN() >= 8 },
+  { id: 'path', label: '빛의길', tab: 'structure', text: '[빛의 길 보기]로 빛이 지나가는 순서 끝까지 보기', ok: () => T.pathDone },
+  { id: 'predict', label: '예측', tab: 'light', text: '동공 변화를 예측하고 밝기 단계 바꾸기', ok: () => L.predictions.length >= 1 },
+  { id: 'levels', label: '밤·햇빛', tab: 'light', text: '‘어두운 밤’과 ‘맑은 날 햇빛’을 모두 골라 동공 넓이 읽기', ok: () => L.tried.has(1) && L.tried.has(5) },
+  { id: 'cover', label: '눈가리기', tab: 'light', text: '[눈 가리기 (1분)] 뒤 [눈 뜨기] 하기', ok: () => L.coverDone },
+  { id: 'flash', label: '손전등', tab: 'light', text: '눈을 뜬 뒤 [손전등 비추기]로 비교 칸 채우기', ok: () => L.flashlightDone },
+  { id: 'autoDist', label: '자동조절', tab: 'focus', text: '[자동 조절]에서 25 cm를 포함해 거리 3가지 이상 바꿔 보기', ok: () => F.autoTried.has(25) && F.autoTried.size >= 3 },
+  { id: 'relaxNear', label: '이완25', tab: 'focus', text: '[직접 조절]에서 섬모체를 이완(0 %)으로 두고 25 cm 책 보기', ok: () => F.sawRelaxNear },
+  { id: 'hit1', label: '맞추기1', tab: 'focus', text: '[직접 조절]로 섬모체를 움직여 상을 망막에 맞추기', ok: () => F.hits.size >= 1 },
+  { id: 'hit2', label: '맞추기2', tab: 'focus', text: '다른 거리에서도 직접 조절로 상을 망막에 맞추기 (거리 2곳)', ok: () => F.hits.size >= 2 },
+];
+// 힌트(교사가 웹앱 대시보드에서 켬) — 강조할 곳·손가락 동작만, 정답 자리·값은 가리키지 않음
+const firstChip = () => CHIP_ORDER.map(k => chipEls[k]).find(b => !b.classList.contains('done'));
+const lvBtn = n => document.querySelector(`#levels .lv[data-n="${n}"]`);
+const distBtn = i => document.querySelector(`#dists .lv[data-i="${i}"]`);
+const toManual = { target: '#btnManual', text: '<b>직접 조절</b>을 눌러 섬모체를 내 손으로 움직일 수 있게 해요.' };
+const coverHint = () => L.phase === 'covered'
+  ? (L.coverReady ? { target: '#btnOpen', text: '1분이 지났어요. <b>눈 뜨기</b>를 눌러 그 순간의 동공을 봐요.' }
+    : { target: '#btnCover', action: 'look', text: '눈을 가리고 기다리는 중이에요. 시간이 다 지나면 <b>눈 뜨기</b>가 열려요.' })
+  : { target: '#btnCover', text: '<b>눈 가리기 (1분)</b>를 눌러 눈을 감고 기다려요.' };
+const HINTS = {
+  label4: () => ({ target: firstChip, action: 'drag', to: '#cvWrap', toAt: [0.5, 0.2], text: `이름표를 끌어 눈 단면의 알맞은 <b>점선 원</b>에 놓아요. (지금 ${placedN()}/4)` }),
+  label8: () => ({ target: firstChip, action: 'drag', to: '#cvWrap', toAt: [0.5, 0.2], text: `남은 이름표도 끌어 <b>점선 원</b>에 붙여요. 두 번 틀린 자리에는 첫 글자 힌트가 생겨요. (지금 ${placedN()}/8)` }),
+  path: () => T.path && !T.pathDone
+    ? { target: '#cvWrap', action: 'look', text: '빛이 어느 구조를 차례로 지나는지 끝까지 따라가 봐요.' }
+    : { target: '#btnPath', text: '<b>✨ 빛의 길 보기</b>를 눌러요.' },
+  predict: () => L.guess
+    ? { target: '#levels', text: '이제 <b>밝기 단계</b> 하나를 눌러 예측이 맞는지 확인해요.' }
+    : { target: '#predict', text: '먼저 동공이 어떻게 될지 <b>예측</b> 단추 하나를 골라요.' },
+  levels: () => ({ target: () => lvBtn(L.tried.has(1) ? 5 : 1), text: '이 밝기 단계를 눌러 <b>동공 넓이</b>를 읽어 봐요.' }),
+  cover: coverHint,
+  flash: () => (L.coverDone || L.phase === 'covered' ? (L.phase === 'covered' ? coverHint() : { target: '#btnFlash', text: '<b>손전등 비추기</b>를 눌러 동공이 어떻게 변하는지 봐요.' }) : coverHint()),
+  autoDist: () => F.mode !== 'auto'
+    ? { target: '#btnAuto', text: '<b>자동 조절</b>을 눌러요.' }
+    : { target: () => distBtn(F.autoTried.has(25) ? [1, 2, 3, 4].find(i => !F.autoTried.has(DISTS[i].cm)) ?? 4 : 0), text: `거리 단계를 바꾸며 섬모체와 수정체를 봐요. (${F.autoTried.size}/3)` },
+  relaxNear: () => F.mode !== 'manual' ? toManual
+    : F.di !== 0 ? { target: () => distBtn(0), text: '<b>25 cm</b> 거리를 골라요.' }
+      : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 왼쪽 끝 <b>이완 0 %</b>까지 밀어요.' },
+  hit1: () => F.mode !== 'manual' ? toManual
+    : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 천천히 밀며 <b>상의 위치</b>가 어떻게 바뀌는지 봐요.' },
+  hit2: () => F.mode !== 'manual' ? toManual
+    : F.hits.has(DISTS[F.di].cm) ? { target: '#dists', text: '<b>다른 거리</b> 단계를 골라요. 섬모체는 그대로 남아 있어요.' }
+      : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 움직여 이 거리에서도 상을 맞춰 봐요.' },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '';
+let guide = null;
+function progressExtra() {
+  return {
+    labels: `${placedN()}/8`,
+    compare: L.cmpOpen == null && L.cmpLight == null ? '' : `${L.cmpOpen == null ? '—' : f1(L.cmpOpen)}→${L.cmpLight == null ? '—' : f1(L.cmpLight)} mm`,
+    focusHits: F.hits.size,
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  document.querySelectorAll('.tabs button').forEach(b => {
+    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
+    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+  });
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  if (guide) guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('btnMission').getBoundingClientRect();
+  $('missionPop').style.top = `${Math.round(cr.bottom + 6)}px`;
+  $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions(); if (S.tab !== b.dataset.tab) setTab(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+// ── 이어 하기 (SimSave, 키 science-sim:save:15-3-4-1-01, version 1) ──
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    tab: S.tab, quality: S.quality, missions: [...MDONE],
+    T: { placed: Object.keys(T.placed).filter(k => T.placed[k]), mistakes: T.mistakes, miss: T.miss, pathShown: T.pathShown, pathDone: T.pathDone },
+    L: { level: L.level, tried: [...L.tried], predictions: L.predictions, coverDone: L.coverDone, flashlightDone: L.flashlightDone, cmpOpen: L.cmpOpen, cmpLight: L.cmpLight },
+    F: { di: F.di, mode: F.mode, c: Math.round(F.c), tried: [...F.tried], hits: [...F.hits], autoTried: [...F.autoTried], sawRelaxNear: F.sawRelaxNear },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') { S.quality = 'low'; $('qualTxt').textContent = ' 품질: 낮음'; }
+    if (!d.keepMissions) {
+      const t = d.T || {}, l = d.L || {}, f = d.F || {};
+      (t.placed || []).forEach(k => { if (SBY[k]) T.placed[k] = true; });
+      T.mistakes = t.mistakes || 0; T.miss = t.miss || {}; T.pathShown = !!t.pathShown; T.pathDone = !!t.pathDone;
+      if (T.pathDone && allPlaced()) T.path = { t: 999, step: PATH.length - 1, done: true };
+      if (l.level >= 1 && l.level <= 5) { L.level = l.level; L.pupil = LEVELS[l.level - 1].d; }
+      (l.tried || []).forEach(n => L.tried.add(n));
+      L.predictions = Array.isArray(l.predictions) ? l.predictions : [];
+      L.coverDone = !!l.coverDone; L.flashlightDone = !!l.flashlightDone;
+      L.cmpOpen = l.cmpOpen ?? null; L.cmpLight = l.cmpLight ?? null;
+      if (f.di >= 0 && f.di < DISTS.length) F.di = f.di;
+      if (f.mode === 'manual' || f.mode === 'auto') F.mode = f.mode;
+      F.c = F.mode === 'auto' ? needOf(DISTS[F.di].cm) * 100 : clamp(+f.c || 0, 0, 100);
+      (f.tried || []).forEach(v => F.tried.add(v)); (f.hits || []).forEach(v => F.hits.add(v)); (f.autoTried || []).forEach(v => F.autoTried.add(v));
+      F.sawRelaxNear = !!f.sawRelaxNear;
+      F.wasFocus = imagePosOf(F.c, DISTS[F.di].cm) === 'retina';
+    }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() {
+  const cr = $('btnRestart').getBoundingClientRect(), pop = $('restartPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+$('btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 실험 조작·기록만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, tab: S.tab, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
+
+// ── 잠금 ──
+let lockedNow = false;
+function applyLock(on) {
+  if (on === lockedNow) return;
+  if (on) { checkMissions(true); save.saveNow(snapshot); }
+  lockedNow = on;
+  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
+  if (on) { closeMissions(); closeRestart(); cancelSelect(); }
+}
+SimBridge.onLock = () => applyLock(true);
+new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
 // 시작
-SimBridge.onLock = () => { cancelSelect(); };
-setTab('structure', true);
+const restored = restoreSaved();
+setTab(restored && ['structure', 'light', 'focus'].includes(restored.tab) ? restored.tab : 'structure', true);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => S.tab,
+  tabButton: t => document.querySelector(`.tabs button[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true);
+renderMissions();
 syncUI();
 resize();
 push();
+if (restored) {
+  if (T.pathDone && allPlaced()) setMsg('msgStructure', '빛이 지나간 순서대로 이름표에 번호가 붙어 있어요.', 'good');
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
 requestAnimationFrame(frame);
+window.__sim = { S, T, L, F, missions: MDONE, guide };
