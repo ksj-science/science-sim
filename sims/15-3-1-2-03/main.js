@@ -2,6 +2,8 @@
 // 단순화: 반응은 항상 완전히 일어나고, 생긴 수증기는 실온에서 물(액체)이 되어 부피를 0으로 본다(설계서 참고).
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, ease, damp, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-1-2-03';
 const SB = window.SimBridge;
@@ -33,6 +35,9 @@ const sfx = {
   whoosh() { sound.whoosh(); },
   reset() { sound.reset(); },
   vent() { sound._noise({ dur: 0.6, from: 600, to: 2400, vol: 0.1 }); },
+  mission() { [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
 };
 
 // ─────────────────────────── 원자·분자 모형 ───────────────────────────
@@ -133,7 +138,7 @@ const lab = {
   o2: 0, h2: 0,                 // 지금 관 속 산소·수소 부피(mL)
   injO2: 0, injH2: 0,           // 마지막 반응 뒤 넣은 양
   resid: 0, residGas: '없음',    // 마지막 반응에서 남아 있던 기체
-  ignitions: 0, last: null, log: [], molView: true, sinceIgnite: false,
+  ignitions: 0, last: null, log: [], molView: true, sinceIgnite: false, again: false,
   disp: 0, mols: [], drops: [], anim: null, syr: null, spark: 0, btnPress: 0, flash: 0, fog: 0,
 };
 const labView = makeView($('labCanvas'), G.W, G.H);
@@ -216,6 +221,7 @@ function labIgnite() {
   if (H >= 2 * O) { remain = half(H - 2 * O); gas = remain > 0 ? '수소' : '없음'; lab.h2 = remain; lab.o2 = 0; }
   else { remain = half(O - H / 2); gas = '산소'; lab.o2 = remain; lab.h2 = 0; }
   if (remain === 0) gas = '없음';
+  if (lab.ignitions >= 1 && lab.injH2 >= 6) lab.again = true;   // ⑦ 수소 6 mL 더 넣고 다시 점화
   lab.ignitions++;
   lab.last = { o2: O, h2: H, remain, gas };
   lab.log.push({ o2: O, h2: H, before, remain, gas, no: lab.ignitions });
@@ -277,19 +283,8 @@ function labEmpty() {
 function resetLab() {
   lab.anim = null;
   Object.assign(lab, { valveOpen: false, gas: 'o2', inj: 6, o2: 0, h2: 0, injO2: 0, injH2: 0, resid: 0, residGas: '없음',
-    ignitions: 0, last: null, log: [], molView: true, sinceIgnite: false, disp: 0, mols: [], drops: [], syr: null,
+    ignitions: 0, last: null, log: [], molView: true, sinceIgnite: false, again: false, disp: 0, mols: [], drops: [], syr: null,
     spark: -9, btnPress: -9, flash: 0, fog: 0 });
-}
-
-function labStep() {
-  if (lab.ignitions === 0) {
-    if (!lab.valveOpen && (lab.injO2 < 6 || lab.injH2 < 6)) return 0;
-    if (lab.injO2 < 6) return 1;
-    if (lab.injH2 < 6) return 2;
-    if (lab.valveOpen) return 3;
-    return 4;
-  }
-  return lab.sinceIgnite ? 6 : 5;
 }
 
 function updateLabUI() {
@@ -320,12 +315,7 @@ function updateLabUI() {
   const lastNo = rows.length ? String(rows[rows.length - 1].no) : '';
   if (lastNo && lastNo !== prevTop) body.lastElementChild.classList.add('newrow');
   body.dataset.last = lastNo;
-  // 단계 안내
-  const cur = labStep();
-  document.querySelectorAll('#labSteps li').forEach((li, i) => {
-    li.classList.toggle('now', i === cur);
-    li.classList.toggle('done', i < cur || (i === 6 && lab.ignitions >= 2 && cur === 5));
-  });
+  renderSteps();
 }
 
 // ── 장치 그리기 ──
@@ -488,6 +478,7 @@ function drawLab(dt) {
 
   // 눈금 읽기 돋보기 (피스톤 아래)
   const mx = clamp(px, 150, 520), my = bot + 34, mw = 180, mh = 78, zoom = 34;
+  G.mag = { x: mx, y: my + mh / 2 };
   c.strokeStyle = 'rgba(229,83,61,.6)'; c.setLineDash([3, 3]); c.lineWidth = 1.2;
   c.beginPath(); c.moveTo(px, bot + 2); c.lineTo(mx, my); c.stroke(); c.setLineDash([]);
   c.save();
@@ -570,13 +561,13 @@ const CARDS = [
   { key: '다', mols: [['NH', 0, 0]] },
   { key: '라', mols: [['N2', 0, -1.35], ['H2', 0, 1.6]] },
 ];
-const cube = { rx: 'water', st: {}, anim: null, sel: null, nh3Solved: false, nh3Tries: 0, pops: [], order: [] };
+const cube = { rx: 'water', st: {}, anim: null, sel: null, nh3Solved: false, nh3Tries: 0, pops: [], order: [], seen: {} };
 const cubeView = makeView($('cubeCanvas'), K.W, K.H);
 
 function initCube() {
   cube.st = {};
   for (const k in RX) cube.st[k] = { A: RX[k].init[0], B: RX[k].init[1], reacted: false, n: 0 };
-  cube.rx = 'water'; cube.anim = null; cube.sel = null; cube.nh3Solved = false; cube.nh3Tries = 0; cube.pops = [];
+  cube.rx = 'water'; cube.anim = null; cube.sel = null; cube.nh3Solved = false; cube.nh3Tries = 0; cube.pops = []; cube.seen = {};
   cube.order = CARDS.map((_, i) => i).sort(() => Math.random() - 0.5);
   buildCards();
 }
@@ -648,6 +639,10 @@ function cubeReact(fromCard = false) {
   if (st.reacted) { st.reacted = false; }
   const n = reactN(rx, st);
   st.n = n; st.reacted = true;
+  if (n > 0) {   // 미션: 비 표가 채워진 반응, 남은 기체가 보인 반응
+    cube.seen[cube.rx] = true;
+    if (st.A - rx.a * n > 0 || st.B - rx.b * n > 0) cube.seen.left = true;
+  }
   if (n === 0) { sfx.thud(); publish(); updateCubeUI(); return; }
   // 원자 이동 애니메이션 만들기
   const { S, u } = K;
@@ -809,6 +804,7 @@ function showBubble(x, y) {
   const b = $('bubble'), p = cubeView.toCss(x, y);
   b.textContent = '일정한 온도와 압력에서 같은 부피 속 분자 수는 기체 종류와 관계없이 같아요(분자 사이 거리가 분자 크기보다 훨씬 멀어서).';
   b.hidden = false;
+  if (!cube.seen.bubble) { cube.seen.bubble = true; mark(); }
   const w = cubeView.cw;
   b.style.left = clamp(p.x, 150, Math.max(150, w - 150)) + 'px';
   b.style.top = Math.max(p.y, 110) + 'px';
@@ -1022,6 +1018,7 @@ function publish() {
     volBefore: st.A + st.B, volAfter: st.reacted ? rx.c * n + (st.A - rx.a * n) + (st.B - rx.b * n) : null,
     reacted: st.reacted, nh3Solved: cube.nh3Solved, nh3Tries: cube.nh3Tries,
   });
+  mark();
 }
 
 let lastT = performance.now(), lastMsgCheck = 0;
@@ -1033,7 +1030,7 @@ function frame(now) {
     if (lab.anim) {
       const a = lab.anim, p = clamp((simT - a.t0) / a.dur, 0, 1);
       a.step(p);
-      if (p >= 1) { finishLabAnim(); updateLabUI(); }
+      if (p >= 1) { finishLabAnim(); updateLabUI(); mark(); }
     }
     drawLab(paused ? 0 : dt);
   } else {
@@ -1042,9 +1039,10 @@ function frame(now) {
   }
 }
 
-function setMode(m) {
+function setMode(m, quiet = false) {
   if (locked()) return;
   if (m === mode) {
+    if (quiet) return;
     const g = $('guide'); g.classList.remove('flash'); void g.offsetWidth; g.classList.add('flash');
     sfx.soft(); return;
   }
@@ -1054,7 +1052,8 @@ function setMode(m) {
   $('tabLab').setAttribute('aria-selected', String(m === 'lab')); $('tabCube').setAttribute('aria-selected', String(m === 'cube'));
   hideBubble();
   requestAnimationFrame(() => { labView.fit(); cubeView.fit(); });
-  sfx.whoosh(); publish();
+  if (!quiet) sfx.whoosh();
+  publish();
 }
 
 // ── 이벤트 ──
@@ -1070,20 +1069,16 @@ $('btnPlay').addEventListener('click', () => {
 const muteBtn = $('btnMute');
 muteBtn.setAttribute('aria-pressed', String(sound.muted));
 muteBtn.addEventListener('click', () => { const m = sound.toggleMute(); muteBtn.setAttribute('aria-pressed', String(m)); if (!m) sfx.soft(); });
-$('btnQuality').addEventListener('click', () => {
-  if (locked()) return;
-  quality = quality === 'high' ? 'low' : 'high';
+function setQuality(q) {
+  quality = q;
   $('btnQuality').querySelector('span').textContent = quality === 'high' ? '품질 높음' : '품질 낮음';
   sprites.clear(); labView.fit(); cubeView.fit();
   document.querySelectorAll('.card').forEach(b => drawCard(b.querySelector('canvas'), CARDS[+b.dataset.i]));
-  sfx.clack();
-});
-$('btnReset').addEventListener('click', () => {
+}
+$('btnQuality').addEventListener('click', () => {
   if (locked()) return;
-  resetLab(); initCube(); msgOverride = null; hideBubble();
-  if (paused) $('btnPlay').click();
-  sfx.reset(); publish(); updateLabUI(); updateCubeUI();
-  toast('처음 상태로 돌아갔어요');
+  setQuality(quality === 'high' ? 'low' : 'high');
+  sfx.clack(); mark();
 });
 
 document.querySelectorAll('[data-gas]').forEach(b => b.addEventListener('click', () => {
@@ -1144,7 +1139,244 @@ $('cubeCanvas').addEventListener('pointermove', e => {
 });
 SB.onLock = () => { cube.sel = null; hideBubble(); };
 
+// ═══════════════════════════ 미션 (학생 진행 표시 + SimBridge.progress) ═══════════════════════════
+// 탭 = 대미션. 탭 ①의 소미션은 화면 위 '실험 순서' 7단계와 같다(화면 ✓ = 미션 ✓).
+const GROUPS = [
+  { tab: 'lab', name: '① 물 합성 장치 실험' },
+  { tab: 'cube', name: '② 부피 상자 모형' },
+];
+const TABNUM = { lab: '①', cube: '②' };
+const MISSIONS = [
+  { id: 'open', label: '주입구열기', tab: 'lab', step: '① 주입구 열기', text: '기체 주입구 열기', ok: () => lab.valveOpen },
+  { id: 'o2', label: '산소넣기', tab: 'lab', step: '② 산소 6 mL', text: '산소 기체 6 mL 넣기', ok: () => lab.injO2 >= 6 },
+  { id: 'h2', label: '수소넣기', tab: 'lab', step: '③ 수소 6 mL', text: '수소 기체 6 mL 넣기', ok: () => lab.injH2 >= 6 },
+  { id: 'close', label: '주입구닫기', tab: 'lab', step: '④ 주입구 닫기', text: '기체를 넣은 뒤 기체 주입구 닫기', ok: () => MDONE.has('open') && !lab.valveOpen && gasVol() > 0 },
+  { id: 'ignite', label: '점화', tab: 'lab', step: '⑤ 점화', text: '점화기를 눌러 산소와 수소 반응시키기', ok: () => lab.ignitions >= 1 },
+  { id: 'read', label: '눈금읽기', tab: 'lab', step: '⑥ 눈금 읽기', text: '피스톤이 멈추면 남은 기체 부피 눈금 읽기', ok: () => lab.ignitions >= 1 && !lab.anim },
+  { id: 'again', label: '다시점화', tab: 'lab', step: '⑦ 수소 6 mL 더 넣고 다시 점화', text: '남은 기체에 수소 기체 6 mL를 더 넣고 다시 점화하기', ok: () => lab.again && !lab.anim },
+  { id: 'water', label: '수증기', tab: 'cube', text: '수증기 생성 반응을 반응시키고 부피비 보기', ok: () => !!cube.seen.water },
+  { id: 'hcl', label: '염화수소', tab: 'cube', text: '염화 수소 생성 반응을 반응시키고 부피비 보기', ok: () => !!cube.seen.hcl },
+  { id: 'nh3', label: '암모니아', tab: 'cube', text: '암모니아 생성: 빈 상자에 알맞은 분자 모형 카드 넣기', ok: () => cube.nh3Solved },
+  { id: 'left', label: '남는기체', tab: 'cube', text: '상자 수를 바꿔 반응하지 않고 남는 기체가 생기게 해 보기', ok: () => !!cube.seen.left },
+  { id: 'bubble', label: '상자보기', tab: 'cube', text: '상자를 눌러 같은 부피 속 분자 수 알아보기', ok: () => !!cube.seen.bubble },
+];
+const MIDS = new Set(MISSIONS.map(m => m.id));
+var MDONE = new Set();
+var missionKey = '', ready = false, guide = null;
+
+// 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게만 알려 줌
+const canvasPt = (view, p) => () => {
+  const pt = typeof p === 'function' ? p() : p;
+  if (!pt) return null;
+  const r = view.canvas.getBoundingClientRect(), c = view.toCss(pt.x, pt.y);
+  return { x: r.left + c.x, y: r.top + c.y };
+};
+const gasStep = (gas, name) => {
+  if (!lab.valveOpen) return { target: '#btnValve', text: '먼저 <b>기체 주입구 열기</b>를 눌러요.' };
+  if (lab.gas !== gas) return { target: `[data-gas="${gas}"]`, text: `<b>${name} 기체</b> 주사기를 골라요.` };
+  if (lab.inj !== 6) return { target: '#volRange', action: 'slide', text: '넣을 부피를 <b>6 mL</b>로 맞춰요. (−/+ 단추나 화살표 키로도 돼요)' };
+  return { target: '#btnInject', text: `<b>주사기로 넣기</b>를 눌러 ${name} 기체를 넣어요.` };
+};
+const rxChip = k => ({ target: `[data-rx="${k}"]`, text: '위의 반응 단추를 눌러 이 반응을 골라요.' });
+const HINTS = {
+  open: { target: '#btnValve', text: '<b>기체 주입구 열기</b>를 눌러요. (장치 그림의 꼭지를 눌러도 돼요)' },
+  o2: () => gasStep('o2', '산소'),
+  h2: () => gasStep('h2', '수소'),
+  close: () => gasVol() > 0 ? { target: '#btnValve', text: '기체를 넣었으면 <b>기체 주입구 닫기</b>를 눌러요.' } : gasStep(lab.gas, lab.gas === 'o2' ? '산소' : '수소'),
+  ignite: () => lab.valveOpen ? { target: '#btnValve', text: '점화하기 전에 <b>기체 주입구를 닫아요</b>.' }
+    : { target: '#btnIgnite', text: '<b>점화기 누르기</b>를 눌러요. 피스톤이 어떻게 움직이는지 지켜봐요.' },
+  read: { target: '#labCanvas', point: canvasPt(labView, () => G.mag), action: 'look', text: '피스톤이 멈추면 <b>돋보기 칸</b>에서 피스톤 가장자리가 가리키는 눈금을 읽어요.' },
+  again: () => {
+    if (lab.injH2 < 6) return gasStep('h2', '수소');
+    if (lab.valveOpen) return { target: '#btnValve', text: '<b>기체 주입구를 닫고</b> 다시 점화해요.' };
+    return { target: '#btnIgnite', text: '<b>점화기 누르기</b>로 다시 점화해요.' };
+  },
+  water: () => cube.rx !== 'water' ? rxChip('water') : { target: '#btnReact', text: '<b>반응시키기</b>를 누르고 오른쪽 부피 합과 비 표를 봐요.' },
+  hcl: () => cube.rx !== 'hcl' ? rxChip('hcl') : { target: '#btnReact', text: '<b>반응시키기</b>를 누르고 오른쪽 부피 합과 비 표를 봐요.' },
+  nh3: () => cube.rx !== 'nh3' ? rxChip('nh3')
+    : { target: () => document.querySelector('#cardList .card'), action: 'drag', to: '#cubeCanvas',
+        toPoint: canvasPt(cubeView, () => { const e = (cube.empties || [])[0]; return e && { x: e.x + e.s / 2, y: e.y + e.s / 2 }; }),
+        text: '아래 분자 모형 <b>카드</b>를 끌어 반응 후의 <b>빈 상자</b>에 놓아요. 반응 전 원자 수를 세어 봐요.' },
+  left: () => {
+    if (nh3Locked()) return rxChip('water');
+    const st = curSt();
+    if (st.reacted) return { target: '#aPlus', text: '<b>+</b>/<b>−</b>로 한쪽 기체 상자 수를 바꾼 뒤 다시 반응시켜요.' };
+    return { target: '#btnReact', text: '상자 수를 정했으면 <b>반응시키기</b>를 눌러 남는 기체가 있는지 봐요.' };
+  },
+  bubble: { target: '#cubeCanvas', point: canvasPt(cubeView, () => { const h = (cube.hits || [])[0]; return h && { x: h.x + h.s / 2, y: h.y + h.s / 2 }; }),
+    text: '모형 속 <b>상자</b> 하나를 눌러 말풍선을 읽어요.' },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+function progressExtra() {
+  return {
+    ignitions: lab.ignitions,
+    lastRemain: lab.last ? `${fmtV(lab.last.remain)} mL ${lab.last.gas}` : '',
+    nh3Tries: cube.nh3Tries,
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!locked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SB.progress(steps, labels, progressExtra());
+    }
+  }
+  renderMissions();
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+    else { setTimeout(() => sfx.mission(), 250); toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3000); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    if (!locked()) save.saveNow(snapshot);
+  }
+}
+function mark() {
+  if (!ready) return;
+  checkMissions();
+  if (!locked()) save.saveSoon(snapshot);
+}
+function renderSteps() {
+  if (!ready) return;
+  const ms = MISSIONS.filter(m => m.tab === 'lab');
+  const next = ms.find(m => !MDONE.has(m.id));
+  const html = ms.map(m => `<li class="${MDONE.has(m.id) ? 'done' : ''}${next === m ? ' now' : ''}">${MDONE.has(m.id) ? '✓ ' : ''}${m.step}</li>`).join('');
+  const el = $('labSteps');
+  if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  for (const g of GROUPS) {
+    const b = $(g.tab === 'lab' ? 'tabLab' : 'tabCube'), d = groupDone(g);
+    b.classList.toggle('done', d); b.title = d ? '대미션 완료!' : '';
+  }
+  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  renderSteps();
+  guide && guide.refresh();
+}
+function openPop(pop, btn) {
+  const cr = $(btn).getBoundingClientRect();
+  $(pop).style.top = `${Math.round(cr.bottom + 6)}px`; $(pop).hidden = false; $(btn).setAttribute('aria-expanded', 'true'); sfx.soft();
+}
+function closePop(pop, btn) { if ($(pop).hidden) return; $(pop).hidden = true; $(btn).setAttribute('aria-expanded', 'false'); }
+const closeMissions = () => closePop('missionPop', 'btnMission');
+const closeRestart = () => closePop('restartPop', 'btnReset');
+$('btnMission').addEventListener('click', e => {
+  e.stopPropagation(); closeRestart();
+  if ($('missionPop').hidden) { renderMissions(); openPop('missionPop', 'btnMission'); } else { closeMissions(); sound.softLow(); }
+});
+$('mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b) return;
+  closeMissions(); setMode(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+  if (!e.target.closest('#restartPop, #btnReset')) closeRestart();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+
+// ═══════════════════════════ 이어 하기 (SimSave 키 science-sim:save:15-3-1-2-03, version 1) ═══════════════════════════
+const save = new SimSave(UNIT, { version: 1 });
+const LAB_KEYS = ['valveOpen', 'gas', 'inj', 'o2', 'h2', 'injO2', 'injH2', 'resid', 'residGas', 'ignitions', 'last', 'log', 'molView', 'sinceIgnite', 'again'];
+function snapshot() {
+  const labS = {}; LAB_KEYS.forEach(k => { labS[k] = lab[k]; });
+  labS.drops = lab.drops.map(d => ({ u: d.u, r: d.r, s: d.s }));
+  return { mode, quality, missions: [...MDONE], lab: labS,
+    cube: { rx: cube.rx, st: cube.st, nh3Solved: cube.nh3Solved, nh3Tries: cube.nh3Tries, order: cube.order, seen: cube.seen } };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') setQuality('low');
+    if (d.lab) {
+      LAB_KEYS.forEach(k => { if (d.lab[k] !== undefined) lab[k] = d.lab[k]; });
+      lab.drops = Array.isArray(d.lab.drops) ? d.lab.drops.slice(0, 40) : [];
+      reconcile(); lab.disp = gasVol();
+    }
+    if (d.cube) {
+      for (const k in RX) if (d.cube.st && d.cube.st[k]) Object.assign(cube.st[k], d.cube.st[k]);
+      if (RX[d.cube.rx]) cube.rx = d.cube.rx;
+      cube.nh3Solved = !!d.cube.nh3Solved; cube.nh3Tries = d.cube.nh3Tries || 0; cube.seen = d.cube.seen || {};
+      if (Array.isArray(d.cube.order) && d.cube.order.length === CARDS.length) { cube.order = d.cube.order; buildCards(); }
+    }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function resetExperiment() {
+  resetLab(); initCube(); msgOverride = null; hideBubble();
+  if (paused) $('btnPlay').click();
+  updateLabUI(); updateCubeUI();
+}
+$('btnReset').addEventListener('click', e => {
+  if (locked()) return;
+  e.stopPropagation(); closeMissions();
+  if ($('restartPop').hidden) openPop('restartPop', 'btnReset'); else { closeRestart(); sound.softLow(); }
+});
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('rsSim').addEventListener('click', () => {
+  if (locked()) return;
+  closeRestart(); resetExperiment(); sfx.reset();
+  publish(); save.saveNow(snapshot);
+  toast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3000);
+});
+$('rsAll').addEventListener('click', () => {
+  if (locked()) return;
+  closeRestart(); save.clear(); MDONE.clear(); missionKey = '';
+  resetExperiment(); sfx.reset();
+  publish(); save.clear();
+  toast('미션 기록까지 모두 지우고 처음부터 시작해요', 3000);
+});
+
+// ── 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음 ──
+let wasLocked = false;
+function applyLock() {
+  const on = locked();
+  if (on === wasLocked) return;
+  if (on) { save.saveNow(snapshot); closeMissions(); closeRestart(); cube.sel = null; hideBubble(); }
+  wasLocked = on; save.paused = on;
+}
+SB.onLock = () => applyLock();
+new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+
 // ── 시작 ──
 resetLab(); initCube();
-updateLabUI(); updateCubeUI(); publish();
+const restored = restoreSaved();
+if (restored && restored.mode === 'cube') setMode('cube', true);
+ready = true;
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => mode,
+  tabButton: t => $(t === 'lab' ? 'tabLab' : 'tabCube'), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked,
+  onShow: () => { if (!locked()) SB.setState({ simHints: { ...guide.count } }); },
+});
+updateLabUI(); updateCubeUI();
+checkMissions(true); publish();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
+}
 requestAnimationFrame(frame);
+window.__sim = { lab, cube, missions: MDONE, guide };
