@@ -1021,6 +1021,7 @@
     "path": "sims/22-1-7-2-05/",
     "source": "code",
     "progress": true,
+    "hint": true,
     "dashboard": true,
     "gas": "2026-12-02",
     "web": [

@@ -2,13 +2,14 @@
 import { sound } from '../../lib/sound.js';
 import { clamp, toast, FpsMonitor } from '../../lib/utils.js';
 import {
-  BODIES, SCENES, MISSIONS, START_RIG, PARTS, MAIN_PARTS, FEATURES, TARGETS, TARGET_TIME, SLEW, ALT_MIN, ALT_MAX,
+  BODIES, SCENES, MISSIONS as MISSIONS_META, START_RIG, PARTS, MAIN_PARTS, FEATURES, TARGETS, TARGET_TIME, SLEW, ALT_MIN, ALT_MAX,
   FOCUS_STAR, focusAccuracy, magnification, trueFov, angSep, delta, wrap360, dirName, dirShort, DIRS8, vec, DEG,
 } from './model.js';
 import { renderView, targetInfo, insideCrop, fieldRadius, SKY_FOV } from './view.js';
 import { makeAll } from './bodies.js';
 import { Scene3D } from './scene3d.js';
 import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 SimBridge.init('22-1-7-2-05');
 const $ = s => document.querySelector(s);
@@ -57,7 +58,189 @@ const sfx = {
   detach() { sound.soft(); },
   metal() { sound.tap(); },
   done() { sound.rise(); },
+  mission() { [523, 659, 784, 1047].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.35, vol: 0.13, delay: i * 0.09 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.6, vol: 0.05, delay: 0.36 }); },
+  small() { [784, 1175].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.22, vol: 0.12, delay: i * 0.08 })); },
+  hint() { [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
 };
+
+// ── 대미션·소미션 (미션 목록 = 미션 카드 단계 = SimBridge.progress steps·labels) ──
+const GROUPS = [
+  { tab: 'parts', num: '①', name: '① 부품 익히기' },
+  { tab: 'sun', num: '②', name: '② 태양 관측' },
+  { tab: 'moon', num: '③', name: '③ 달 관측' },
+  { tab: 'planets', num: '④', name: '④ 행성 관측' },
+  { tab: 'record', num: '⑤', name: '⑤ 관측 기록' },
+];
+const seenN = () => MAIN_PARTS.filter(p => S.partsSeen.has(p)).length;
+const MISSIONS = [
+  { id: 'partsSee', label: '부품보기', tab: 'parts', text: '망원경 부품 6개를 하나씩 눌러 이름과 하는 일 알아보기',
+    card: () => `망원경 부품을 하나씩 눌러 이름과 하는 일을 알아봐요 (${seenN()}/6)`, ok: () => seenN() >= 6 },
+  { id: 'partsMatch', label: '이름맞히기', tab: 'parts', text: '이름 카드를 고른 뒤 그 부품을 눌러 6개 모두 맞히기',
+    card: () => `이름 카드를 고른 뒤 그 부품을 눌러 맞혀요 (${S.partsMatched.size}/6)`, ok: () => S.partsMatched.size >= 6 },
+  { id: 'sunCap', label: '뚜껑', tab: 'sun', text: '파인더 뚜껑 닫기',
+    card: () => '파인더 뚜껑 닫기 <small>(태양은 파인더로 보지 않아요)</small>', ok: () => !!S.steps.sun.cap },
+  { id: 'sunMethod', label: '관측방법', tab: 'sun', text: '관측 방법 고르기: 태양 필터 끼우기 또는 태양 투영판 달기', ok: () => !!S.steps.sun.method },
+  { id: 'sunAim', label: '태양겨누기', tab: 'sun', text: '가대로 경통을 태양 쪽으로 — 경통 그림자가 가장 짧아지게', ok: () => !!S.steps.sun.aim },
+  { id: 'sunCenter', label: '태양중앙', tab: 'sun', text: '접안렌즈(필터) 또는 투영판 창에서 태양을 시야 중앙에 넣고 초점 맞추기', ok: () => !!S.steps.sun.focus },
+  { id: 'sunPhoto', label: '태양사진', tab: 'sun', text: '태양 촬영하기', card: () => '촬영하기', ok: () => !!S.steps.sun.photo },
+  { id: 'moonGuide', label: '관측안내', tab: 'moon', text: '관측 안내 카드 확인하기', ok: () => !!S.steps.moon.guide },
+  { id: 'moonNaked', label: '맨눈달', tab: 'moon', text: "'맨눈 하늘' 창에서 초승달 모양 보기", ok: () => !!S.nakedEyeMoonViewed },
+  { id: 'moonFinder', label: '달파인더', tab: 'moon', text: '파인더 창에서 달을 십자선 가운데로', ok: () => !!S.steps.moon.finder },
+  { id: 'moonCenter', label: '달중앙', tab: 'moon', text: '접안렌즈 창에서 달을 시야 중앙에 넣고 초점 맞추기', ok: () => !!S.steps.moon.center },
+  { id: 'moonPhoto', label: '달사진', tab: 'moon', text: '달 촬영하기', card: () => '촬영하기', ok: () => !!S.steps.moon.photo },
+  { id: 'jupFind', label: '목성찾기', tab: 'planets', sub: 'jupiter', text: '파인더로 목성 찾기', card: () => '파인더로 찾기', ok: () => !!S.steps.jupiter.finder },
+  { id: 'jupCenter', label: '목성중앙', tab: 'planets', sub: 'jupiter', text: '접안렌즈로 목성을 시야 중앙에 넣고 초점 맞추기', card: () => '접안렌즈로 시야 중앙·초점', ok: () => !!S.steps.jupiter.center },
+  { id: 'jupPhoto', label: '목성사진', tab: 'planets', sub: 'jupiter', text: '목성 촬영하기', card: () => '촬영하기', ok: () => !!S.steps.jupiter.photo },
+  { id: 'satFind', label: '토성찾기', tab: 'planets', sub: 'saturn', text: '파인더로 토성 찾기', card: () => '파인더로 찾기', ok: () => !!S.steps.saturn.finder },
+  { id: 'satCenter', label: '토성중앙', tab: 'planets', sub: 'saturn', text: '접안렌즈로 토성을 시야 중앙에 넣고 초점 맞추기', card: () => '접안렌즈로 시야 중앙·초점', ok: () => !!S.steps.saturn.center },
+  { id: 'satPhoto', label: '토성사진', tab: 'planets', sub: 'saturn', text: '토성 촬영하기', card: () => '촬영하기', ok: () => !!S.steps.saturn.photo },
+  { id: 'record', label: '기록표', tab: 'record', text: '관측 기록 정리표를 채우고 [기록 마치기] 누르기',
+    card: () => '관측한 대상마다 방향·특징 2개 이상·사진을 골라 [기록 마치기]', ok: () => !!S.done.m5Record },
+];
+
+// 힌트(교사가 웹앱 결과 대시보드에서 켬, lib/sim-guide.js) — 어디를 어떻게 조작할지만. 정답·결과는 말하지 않음
+const TABKO = { sky: '맨눈 하늘', finder: '파인더', eyepiece: '접안렌즈', projection: '투영판' };
+const BODYKO = { sun: '태양', moon: '달', jupiter: '목성', saturn: '토성' };
+const tabBtn = t => `.vtabs [data-tab="${t}"]`;
+const devBtn = k => `.toggles [data-dev="${k}"]`;
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c % 28 ? a : b; };
+// 대상을 tab 창의 시야 가운데(+초점)로 — 지금 상태에 맞는 한 단계
+function viewHint(body, tab, needFocus) {
+  const nm = BODYKO[body], eul = nm + josa(nm, '을', '를');
+  if (tab === 'finder' && R.finderCapOn) return { target: devBtn('finderCapOn'), text: '<b>파인더 뚜껑</b>을 눌러 열어야 파인더로 볼 수 있어요.' };
+  if (R.viewTab !== tab) return { target: tabBtn(tab), text: `시야 창 위의 <b>${TABKO[tab]}</b> 탭을 눌러요.` };
+  const ti = targetInfo(viewOpts(), tab);
+  if (!(ti && ti.id === body && ti.centered)) {
+    const how = body === 'sun' ? '경통 그림자 창도 함께 보며' : '관측 안내 카드의 방향(방위·고도)을 보고';
+    return { target: '.dpad', text: `${how} 가대 단추(▲▼◀▶)로 ${eul} 시야 <b>가운데</b>로 옮겨요. 가까워지면 <b>천천히</b>로 바꿔요.` };
+  }
+  if (needFocus && curAccuracy() < 90) return { target: '#knob', action: 'slide', text: '<b>초점 조절 장치</b>를 돌리며 상이 가장 또렷해지는 곳을 찾아요.' };
+  return null;
+}
+function sunViewHint(needFocus) {
+  if (!R.filterOn && !R.projectionOn) return { target: '.toggles', action: 'look', text: '먼저 <b>태양 필터</b>나 <b>태양 투영판</b> 중 하나를 골라 끼워요.' };
+  return viewHint('sun', R.filterOn ? 'eyepiece' : 'projection', needFocus);
+}
+const shootHint = h => h || { target: '#btnShoot', text: '시야 가운데·초점을 확인하고 <b>촬영</b>을 눌러요. 작은 천체는 2×·4× 확대도 써 봐요.' };
+function partsSeeHint() {
+  const id = MAIN_PARTS.find(p => !S.partsSeen.has(p));
+  return { target: '#scene3d', point: () => {
+    const r = $('#scene3d').getBoundingClientRect(), p = scene3d.screenOf(id);
+    if (!p || p.behind) return null;
+    return { x: r.left + p.x, y: r.top + p.y };
+  }, text: '3D 망원경에서 아직 안 눌러 본 <b>부품</b>을 눌러 말풍선을 읽어요. 끌면 망원경을 돌려 볼 수 있어요.' };
+}
+function recordHint() {
+  if ($('#recordDlg').hidden) return { target: '#missions [data-m="record"]', text: '<b>관측 기록</b>을 눌러 정리표를 열어요.' };
+  for (const t of TARGETS.filter(observed)) {
+    const nm = t === 'moon' ? '달' : BODIES[t].name;
+    if (!S.record.dir[t]) return { target: `#rtable select[data-dir="${t}"]`, text: `${nm}${josa(nm, '을', '를')} 본 <b>방향</b>을 골라요(관측할 때 경통이 향한 방위를 떠올려요).` };
+    if (S.record.features[t].length < 2) return { target: () => $(`#rtable [data-chip^="${t}:"]`)?.closest('.chips'), action: 'look', text: `사진과 시야 창에서 본 ${nm}의 <b>특징</b>을 2개 이상 골라요.` };
+    if (!S.record.photo[t]) return { target: () => $(`#rtable [data-pick^="${t}:"]`)?.closest('.pick'), text: `${nm} 칸에 붙일 <b>내 사진</b>을 하나 골라요.` };
+  }
+  return { target: '#recDone', text: '다 채웠으면 <b>기록 마치기</b>를 눌러요.' };
+}
+const HINTS = {
+  partsSee: partsSeeHint,
+  partsMatch: () => S.selCard
+    ? { target: '#scene3d', action: 'look', text: '고른 이름 카드에 맞는 부품을 3D 망원경에서 찾아 눌러요. 말풍선 설명을 떠올려 봐요.' }
+    : { target: '.ncards button:not(.matched):not([disabled])', text: '아래 <b>이름 카드</b>를 하나 골라요.' },
+  sunCap: { target: devBtn('finderCapOn'), text: '<b>파인더 뚜껑</b> 단추를 눌러 파인더를 덮어요.' },
+  sunMethod: { target: '.toggles', action: 'look', text: '<b>태양 필터</b> 또는 <b>태양 투영판</b> 중 하나를 골라 눌러요.' },
+  sunAim: { target: '.dpad', text: '가대 단추로 경통을 움직이며 오른쪽 아래 <b>경통 그림자</b>가 점선 동그라미만큼 짧아지게 해요.' },
+  sunCenter: () => sunViewHint(true),
+  sunPhoto: () => shootHint(sunViewHint(true)),
+  moonGuide: () => $('#mcard').classList.contains('folded')
+    ? { target: '.mhead', text: '<b>미션 카드</b>를 눌러 펼쳐요.' }
+    : { target: '#guideOk', text: '관측 안내 카드를 읽고 <b>확인했어요</b>를 눌러요.' },
+  moonNaked: () => R.viewTab !== 'sky'
+    ? { target: tabBtn('sky'), text: '시야 창 위의 <b>맨눈 하늘</b> 탭을 눌러요.' }
+    : { target: '.dpad', text: '관측 안내 카드의 방향으로 경통을 돌려 맨눈 하늘 창에 <b>초승달</b>이 들어오게 해요.' },
+  moonFinder: () => viewHint('moon', 'finder', false),
+  moonCenter: () => viewHint('moon', 'eyepiece', true),
+  moonPhoto: () => shootHint(viewHint('moon', 'eyepiece', true)),
+  jupFind: () => viewHint('jupiter', 'finder', false),
+  jupCenter: () => viewHint('jupiter', 'eyepiece', true),
+  jupPhoto: () => shootHint(viewHint('jupiter', 'eyepiece', true)),
+  satFind: () => viewHint('saturn', 'finder', false),
+  satCenter: () => viewHint('saturn', 'eyepiece', true),
+  satPhoto: () => shootHint(viewHint('saturn', 'eyepiece', true)),
+  record: recordHint,
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const GNUM = Object.fromEntries(GROUPS.map(g => [g.tab, g.num]));
+const MDONE = new Set();
+let booted = false, guide = null;
+function groupDone(g) { return !!g && MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id)); }
+function checkMissions() {
+  const before = GROUPS.filter(groupDone).map(g => g.tab), fresh = [];
+  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  guide && guide.refresh();
+  if (!fresh.length) return;
+  renderMissions(); renderMissionCard(); updateHeader();
+  if (!booted) return;
+  const n = MDONE.size, N = MISSIONS.length, m = fresh[fresh.length - 1];
+  const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+  if (n === N) { celebrate('🎉 모든 미션 완료! 확인 문제를 풀어 봐요'); }
+  else if (newBig.length) {
+    const g = newBig[newBig.length - 1];
+    celebrate(`🏅 대미션 완료: ${g.name}!${g.tab === 'parts' ? ' 이제 ②~④를 골라요' : ''}`);
+  } else { setTimeout(() => toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${N})`, 3200), 0); sfx.small(); } // 촬영 알림 뒤에 보이게
+  const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+  saveAllNow();
+}
+let progKey = '';
+function sendProgress() {
+  const steps = {}, labels = {};
+  MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+  const extra = { 사진: S.photos.length, 안전위반: S.violations.length, 시간: Math.floor((performance.now() - S.t0) / 60000) + '분',
+    대미션: GROUPS.map(g => g.num + (groupDone(g) ? '✓' : '○')).join(' ') };
+  const k = JSON.stringify([steps, extra]);
+  if (k === progKey) return;
+  progKey = k;
+  SimBridge.progress(steps, labels, extra);
+}
+function renderMissions() {
+  guide && guide.refresh();
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('#btnMission').getBoundingClientRect(), pop = $('#missionPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false;
+  $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => {
+  const b = e.target.closest('.mitem'); if (!b || isLocked()) return;
+  closeMissions(); if (b.dataset.tab !== S.mission || b.dataset.tab === 'record') setMission(b.dataset.tab);
+});
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+});
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
+function openRestart() {
+  const cr = $('#btnRestart').getBoundingClientRect(), pop = $('#restartPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false;
+  $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
 
 // ── 미션 ─────────────────────────────────────
 function missionUnlocked(id) { return id === 'parts' || id === 'record' || S.done.m1Parts; }
@@ -69,7 +252,7 @@ function setMission(id, quiet = false) {
   } else {
     S.mission = id; S.lastObs = id;
     R = S.rigs[id];
-    S.scene = MISSIONS.find(m => m.id === id).scene;
+    S.scene = MISSIONS_META.find(m => m.id === id).scene;
     scene3d.setScene(S.scene);
     if (!quiet) scene3d.camPreset('close');
   }
@@ -109,55 +292,35 @@ function syncDevices3d() {
 }
 
 // ── 미션 카드 ─────────────────────────────────
+// 미션 카드의 단계 = 그 대미션의 소미션(미션 목록과 같은 배열, ✓도 같은 판정)
 function stepList(items) {
   let nowSet = false;
-  return '<ul class="steps">' + items.map(([ok, text, opt]) => {
+  return '<ul class="steps">' + items.map(([ok, text]) => {
     let cls = ok ? 'ok' : '';
-    if (!ok && !nowSet && !opt) { cls = 'now'; nowSet = true; }
-    return `<li class="${cls}${opt ? ' opt' : ''}">${text}</li>`;
+    if (!ok && !nowSet) { cls = 'now'; nowSet = true; }
+    return `<li class="${cls}">${text}</li>`;
   }).join('') + '</ul>';
 }
+const subSteps = (tab, sub) => stepList(MISSIONS.filter(m => m.tab === tab && (!sub || m.sub === sub)).map(m => [MDONE.has(m.id), m.card ? m.card() : m.text]));
+// 선택 도전(미션에는 넣지 않음): 단계 목록과 구분해 한 줄로
+const extraLine = (ok, text) => `<p class="extra${ok ? ' ok' : ''}"><span class="star">★</span> 선택 도전 · ${text}${ok ? ' <b>했어요 ✓</b>' : ''}</p>`;
 function renderMissionCard() {
-  const m = MISSIONS.find(x => x.id === S.mission);
-  $('#mTitle').textContent = `${m.num} ${m.name}`;
+  const m = MISSIONS_META.find(x => x.id === S.mission);
+  $('#mTitle').textContent = `${m.num} ${m.name}${groupDone(GROUPS.find(g => g.tab === m.id)) ? ' 🏅' : ''}`;
   $('#mTime').textContent = SCENES[S.scene].label;
   const b = $('#mBody');
   const st = S.steps;
   if (S.mission === 'parts') {
-    const seen = MAIN_PARTS.filter(p => S.partsSeen.has(p)).length;
-    b.innerHTML = stepList([
-      [seen >= 6, `망원경 부품을 하나씩 눌러 이름과 하는 일을 알아봐요 (${seen}/6)`],
-      [S.partsMatched.size >= 6, `이름 카드를 고른 뒤 그 부품을 눌러 맞혀요 (${S.partsMatched.size}/6)`],
-    ]) + '<p class="note">마우스를 올리거나 눌러 보세요. 끌면 돌려 볼 수 있어요. 삼각대·균형추도 눌러 볼 수 있어요.</p>';
+    b.innerHTML = subSteps('parts') + '<p class="note">마우스를 올리거나 눌러 보세요. 끌면 돌려 볼 수 있어요. 삼각대·균형추도 눌러 볼 수 있어요.</p>';
   } else if (S.mission === 'sun') {
-    b.innerHTML = stepList([
-      [st.sun.cap, '파인더 뚜껑 닫기 <small>(태양은 파인더로 보지 않아요)</small>'],
-      [st.sun.method, '관측 방법 고르기: 태양 필터 끼우기 또는 태양 투영판 달기'],
-      [st.sun.aim, '가대로 경통을 태양 쪽으로 — 경통 그림자가 가장 짧아지게'],
-      [st.sun.center, '접안렌즈(필터) 또는 투영판 창에서 태양을 시야 중앙에'],
-      [st.sun.focus, '초점 조절 장치로 초점 맞추기'],
-      [st.sun.photo, '촬영하기'],
-      [st.sun.both, '<span class="star">★</span> 필터·투영판 두 방법 모두 해 보기 <small>(선택)</small>', true],
-    ]) + '<p class="note">투영판으로 볼 때는 필터를 빼야 상이 밝게 맺혀요.</p>';
+    b.innerHTML = subSteps('sun') + extraLine(st.sun.both, '필터·투영판 두 방법 모두 해 보기') + '<p class="note">투영판으로 볼 때는 필터를 빼야 상이 밝게 맺혀요.</p>';
   } else if (S.mission === 'moon') {
-    b.innerHTML = stepList([
-      [st.moon.guide, '관측 안내 카드 확인하기'],
-      [S.nakedEyeMoonViewed, "'맨눈 하늘' 창에서 초승달 모양 보기"],
-      [st.moon.finder, '파인더 창에서 십자선 가운데로'],
-      [st.moon.center, '접안렌즈 창에서 시야 중앙에 넣고 초점 맞추기'],
-      [st.moon.filter, '달 필터 끼우기 <small>(권장)</small>', true],
-      [st.moon.photo, '촬영하기'],
-    ]) + `<div class="guide"><b>관측 안내 (천체 관측 프로그램)</b>초승달 — 19:00, 남서쪽 낮은 하늘(방위 230°, 고도 18°)
+    b.innerHTML = subSteps('moon') + extraLine(st.moon.filter, '달 필터 끼우기 <small>(권장)</small>') + `<div class="guide"><b>관측 안내 (천체 관측 프로그램)</b>초승달 — 19:00, 남서쪽 낮은 하늘(방위 230°, 고도 18°)
       <button id="guideOk">${st.moon.guide ? '✓ 확인했어요' : '확인했어요'}</button></div>`;
     $('#guideOk').addEventListener('click', () => { if (isLocked()) return; st.moon.guide = true; sound.soft(); renderMissionCard(); dirty(); });
   } else if (S.mission === 'planets') {
-    const row = (id, nm) => stepList([
-      [st[id].finder, '파인더로 찾기'],
-      [st[id].center, '접안렌즈로 시야 중앙·초점'],
-      [st[id].hi, '10 mm 접안렌즈로 바꿔 다시 초점 <small>(권장)</small>', true],
-      [st[id].photo, `촬영하기${S.done[id === 'jupiter' ? 'm4Jupiter' : 'm4Saturn'] ? ' ✓' : ''}`],
-    ]);
-    b.innerHTML = `<h4>목성</h4>${row('jupiter')}<h4>토성</h4>${row('saturn')}
+    b.innerHTML = `<h4>목성</h4>${subSteps('planets', 'jupiter')}<h4>토성</h4>${subSteps('planets', 'saturn')}
+      ${extraLine(st.jupiter.hi && st.saturn.hi, '10 mm 접안렌즈로 바꿔 다시 초점 <small>(권장)</small>')}
       <div class="guide"><b>관측 안내 (천체 관측 프로그램) — 이름을 누르면 3D 하늘에 표시돼요</b>
       <button data-hl="saturn">토성 — 21:00, 남서쪽 하늘(방위 220°, 고도 30°)</button>
       <button data-hl="jupiter">목성 — 21:00, 동쪽 하늘(방위 80°, 고도 25°)</button></div>
@@ -167,7 +330,7 @@ function renderMissionCard() {
       S.highlight = btn.dataset.hl; scene3d.setHighlight(btn.dataset.hl); sound.sparkle(); requestView();
     }));
   } else {
-    b.innerHTML = `<p class="note" style="font-size:13px;color:var(--ink)">관측한 대상마다 방향·특징·사진을 정리해요. 태양·달·목성·토성 가운데 접안렌즈나 투영판으로 사진을 찍은 대상만 적을 수 있어요.</p>
+    b.innerHTML = subSteps('record') + `<p class="note" style="font-size:13px;color:var(--ink)">관측한 대상마다 방향·특징·사진을 정리해요. 태양·달·목성·토성 가운데 접안렌즈나 투영판으로 사진을 찍은 대상만 적을 수 있어요.</p>
       <button class="primary big" id="openRec">관측 기록 정리표 열기</button>`;
     $('#openRec').addEventListener('click', () => { if (isLocked()) return; openRecord(); sound.soft(); });
   }
@@ -190,18 +353,14 @@ $('#btnFold').addEventListener('click', () => {
 });
 
 function updateHeader() {
-  const map = { parts: 'm1Parts', sun: 'm2Sun', moon: 'm3Moon', planets: null, record: 'm5Record' };
   $$('#missions button').forEach(b => {
     const id = b.dataset.m;
-    const done = id === 'planets' ? S.done.m4Jupiter && S.done.m4Saturn : S.done[map[id]];
+    const done = groupDone(GROUPS.find(g => g.tab === id));
     b.classList.toggle('done', !!done);
     b.classList.toggle('locked', !missionUnlocked(id));
     if (S.mission === id) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
-    b.title = !missionUnlocked(id) ? '① 부품 익히기를 끝내면 열려요' : (done ? '완료' : '');
+    b.title = !missionUnlocked(id) ? '① 부품 익히기를 끝내면 열려요' : (done ? '대미션 완료!' : '');
   });
-  const pct = Math.round(Object.values(S.done).filter(Boolean).length / 6 * 100);
-  $('#progPct').textContent = pct + '%';
-  $('#progBar').style.width = pct + '%';
   const vc = S.violations.length;
   $('#violCount').textContent = vc;
   $('#violBadge').classList.toggle('has', vc > 0);
@@ -209,12 +368,12 @@ function updateHeader() {
   $('#albumCount').textContent = S.photos.length;
 }
 function celebrate(text) {
-  const c = $('#celebrate'); c.textContent = text; c.classList.add('show'); sfx.done();
-  clearTimeout(celebrate.t); celebrate.t = setTimeout(() => c.classList.remove('show'), 2000);
+  const c = $('#celebrate'); c.textContent = text; c.classList.add('show'); sfx.mission();
+  clearTimeout(celebrate.t); celebrate.t = setTimeout(() => c.classList.remove('show'), 3000);
 }
 function complete(key, text) {
   if (S.done[key]) return;
-  S.done[key] = true; celebrate(text); updateHeader(); dirty();
+  S.done[key] = true; updateHeader(); dirty();
   saveAllNow();
 }
 
@@ -798,7 +957,7 @@ $('#recDone').addEventListener('click', () => {
   }
   if (miss.length) { msg.className = 'rmsg'; msg.textContent = '아직 비었어요 — ' + miss.join(' / '); sfx.thud(); return; }
   msg.className = 'rmsg good'; msg.textContent = '기록을 저장했어요. 사진을 친구들과 공유해 봐요!';
-  if (!S.done.m5Record) { S.done.m5Record = true; celebrate('관측 기록 완성!'); sound.bell(); updateHeader(); } else sound.record();
+  if (!S.done.m5Record) { S.done.m5Record = true; updateHeader(); } else sound.record();
   saveAllNow();
   $('#recDone').textContent = '기록 다시 저장';
   dirty();
@@ -847,7 +1006,7 @@ $('#btnPause').addEventListener('click', () => {
 
 // ── SimBridge ─────────────────────────────────
 let bridgeDirty = true;
-function dirty() { bridgeDirty = true; saveDirty = true; }
+function dirty() { bridgeDirty = true; saveDirty = true; checkMissions(); }
 function bridgeState() {
   const inTab = R.viewTab === 'projection' ? 'projection' : 'eyepiece';
   const ti = targetInfo(viewOpts(), inTab);
@@ -880,7 +1039,6 @@ function bridgeState() {
     elapsedSec: Math.floor((performance.now() - S.t0) / 1000),
   };
 }
-const PROGRESS_LABELS = { m1Parts: '부품', m2Sun: '태양', m3Moon: '달', m4Jupiter: '목성', m4Saturn: '토성', m5Record: '기록표' };
 let lastSec = -1;
 setInterval(() => {
   if (isLocked()) return;
@@ -890,11 +1048,10 @@ setInterval(() => {
   if (!bridgeDirty) return;
   bridgeDirty = false;
   SimBridge.setState(bridgeState());
-  SimBridge.progress(S.done, PROGRESS_LABELS,
-    { 사진: S.photos.length, 안전위반: S.violations.length, 시간: Math.floor((performance.now() - S.t0) / 60000) + '분' });
+  sendProgress();
 }, 200);
 // 잠금: 조작 멈춤
-function applyLock() { if (isLocked()) { stopSlew(true); } }
+function applyLock() { if (isLocked()) { stopSlew(true); store.paused = true; photoStore.paused = true; closeMissions(); closeRestart(); } }
 SimBridge.onLock = applyLock;
 new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
@@ -920,7 +1077,7 @@ const setHdr = () => document.documentElement.style.setProperty('--hdr', $('.top
 new ResizeObserver(setHdr).observe($('.top'));
 
 // 검수용 읽기 손잡이 (정답 없음 — 상태만)
-window.__telescope = { S, get rig() { return R; }, setMission, bridgeState };
+window.__telescope = { S, get rig() { return R; }, setMission, bridgeState, missions: MDONE, MISSIONS, get guide() { return guide; } };
 
 
 // ── 자동 저장 (새로고침해도 기록 유지) ─────────────
@@ -933,7 +1090,7 @@ function snapshot() {
     mission: S.mission, lastObs: S.lastObs, speed: S.speed, quality: S.quality,
     rigs: S.rigs, done: S.done,
     partsSeen: [...S.partsSeen], partsMatched: [...S.partsMatched], partsWrong: S.partsWrong,
-    steps: S.steps, nakedEyeMoonViewed: S.nakedEyeMoonViewed,
+    steps: S.steps, nakedEyeMoonViewed: S.nakedEyeMoonViewed, missions: [...MDONE],
     violations: S.violations, photoSeq: S.photoSeq,
     record: S.record, sunMethods: [...S.sunMethods],
     elapsedSec: Math.floor((performance.now() - S.t0) / 1000),
@@ -945,13 +1102,14 @@ function photosChanged() { photoStore.saveSoon(photoSnapshot); dirty(); }
 function saveAllNow() { photoStore.saveNow(photoSnapshot); store.saveNow(snapshot); }
 function restoreSaved() {
   const d = store.load();
-  if (!d) return false;
+  if (!d) return null;
   try {
     for (const m of ['parts', 'sun', 'moon', 'planets']) if (d.rigs && d.rigs[m]) S.rigs[m] = { ...START_RIG, ...d.rigs[m] };
     Object.assign(S.done, d.done || {});
     S.partsSeen = new Set(d.partsSeen || []); S.partsMatched = new Set(d.partsMatched || []); S.partsWrong = d.partsWrong || 0;
     for (const t of Object.keys(S.steps)) S.steps[t] = (d.steps && d.steps[t]) || {};
     S.nakedEyeMoonViewed = !!d.nakedEyeMoonViewed;
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
     S.violations = d.violations || [];
     S.photoSeq = d.photoSeq || 0;
     S.sunMethods = new Set(d.sunMethods || []);
@@ -971,34 +1129,53 @@ function restoreSaved() {
     S.mission = d.mission === 'record' ? (d.lastObs || 'parts') : (d.mission || 'parts');
     S.lastObs = d.lastObs || S.mission;
     R = S.rigs[S.mission] || S.rigs.parts;
-    return true;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); store.clear(); photoStore.clear(); return false; }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); store.clear(); photoStore.clear(); MDONE.clear(); return null; }
 }
-// 새로 시작: 3초 안에 두 번 눌러야 지움(실수 방지)
-let restartArm = 0;
-$('#btnRestart').addEventListener('click', () => {
+// [처음부터]: 고르기 창 — 실험만 처음으로(미션 기록 유지, 기본) / 미션 기록까지 모두 지우기 / 취소
+$('#btnRestart').addEventListener('click', e => {
   if (isLocked()) return;
-  const b = $('#btnRestart');
-  if (Date.now() - restartArm > 3000) {
-    restartArm = Date.now(); b.classList.add('armed'); b.querySelector('span').textContent = '한 번 더!';
-    toast('한 번 더 누르면 미션 기록·사진이 모두 지워지고 처음부터 시작해요', 3000); sfx.thud();
-    setTimeout(() => { if (Date.now() - restartArm >= 2900) { b.classList.remove('armed'); b.querySelector('span').textContent = '새로 시작'; } }, 3050);
-    return;
-  }
+  e.stopPropagation(); closeMissions();
+  $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow());
+});
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 망원경·사진·기록표·부품 맞추기 등 실험 상태는 지우고, 미션 완료(✓)·안전 위반 기록·걸린 시간·품질만 남김
+  store.paused = false;
+  store.saveNow(() => ({ done: S.done, missions: [...MDONE], violations: S.violations, quality: S.quality, speed: S.speed,
+    elapsedSec: Math.floor((performance.now() - S.t0) / 1000), keepMissions: true }));
+  store.paused = true; photoStore.paused = true; photoStore.clear();
+  sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
   store.paused = true; photoStore.paused = true;
-  store.clear(); photoStore.clear();
-  location.reload();
+  store.clear(); photoStore.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
 });
 const restored = restoreSaved();
 
 // ── 시작 ─────────────────────────────────────
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => GNUM[m.tab], currentTab: () => S.mission,
+  tabButton: t => document.querySelector(`#missions button[data-m="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
 setMission(restored ? S.mission : 'parts', true);
+checkMissions();
+renderMissions(); renderMissionCard(); updateHeader();
+booted = true;
 if (restored) {
   if (S.quality !== 'high') setQuality(S.quality);
   $$('#speedSeg button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.speed === S.speed)));
-  updateHeader();
-  const n = Object.values(S.done).filter(Boolean).length;
-  setTimeout(() => toast(`지난 기록을 이어서 불러왔어요 (미션 ${n}/6 완료 · 사진 ${S.photos.length}장)`, 3500), 400);
+  const t = new Date(restored.savedAt || Date.now()), n = MDONE.size, N = MISSIONS.length;
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${n}/${N})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${n}/${N} · 사진 ${S.photos.length}장`;
+  setTimeout(() => toast(msg, 3800), 400);
 }
 updateFocusUI();
 drawShadow();
