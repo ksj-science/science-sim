@@ -1172,7 +1172,9 @@
     "path": "sims/15-3-3-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": "2026-11-29"
+    "gas": "2026-11-29",
+    "progress": true,
+    "hint": true
   },
   {
     "id": "15-3-4-1-01",

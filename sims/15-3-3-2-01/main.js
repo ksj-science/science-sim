@@ -1,6 +1,8 @@
 // 15-3-3-2-01 중력이 일을 하면 에너지가 생겨 (운동 에너지)
 import { sound } from '../../lib/sound.js';
 import { clamp, lerp, ease, toast, FpsMonitor } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 
 const UNIT = '15-3-3-2-01';
 const G = 9.8;                     // 교과서: 중력이 한 일 = 9.8 × 질량 × 낙하한 거리
@@ -635,7 +637,7 @@ const F = {
   pending: null,                   // { v, bump, key }
   rec: {},                         // key → [{ v, bump }]
   sel: null,                       // { key, i }
-  drops: 0, bumpRecorded: 0, bumpDiscarded: 0,
+  drops: 0, bumpRecorded: 0, bumpDiscarded: 0, bumpFixed: 0,
   work: {}, ek: {}, correct: {}, unitMistakes: 0, transferUsed: 0,
   lastMeter: null, landT: 0,
 };
@@ -850,6 +852,7 @@ function discard() {
 function deleteSel() {
   if (isLocked() || !F.sel) return;
   const a = F.rec[F.sel.key];
+  if (a && a[F.sel.i] && a[F.sel.i].bump) F.bumpFixed++;
   if (a) a.splice(F.sel.i, 1);
   delete F.correct[F.sel.key];
   F.sel = null;
@@ -1294,13 +1297,14 @@ function updateSegs() {
   $('#tabCart').setAttribute('aria-pressed', String(S.tab === 'cart'));
   $('#tabFall').setAttribute('aria-pressed', String(S.tab === 'fall'));
 }
-function setTab(t) {
-  if (t === S.tab) { pulse($(t === 'cart' ? '#tabCart' : '#tabFall')); sound.soft(); return; }
-  S.tab = t; sound.whoosh(); sound.tick(0.5);
+function setTab(t, quiet = false) {
+  if (t === S.tab) { if (!quiet) { pulse($(t === 'cart' ? '#tabCart' : '#tabFall')); sound.soft(); } return; }
+  S.tab = t; if (!quiet) { sound.whoosh(); sound.tick(0.5); }
   $('#app').className = 'mode-' + t;
   closeCalc();
   Object.keys(dirty).forEach(k => { dirty[k] = true; });
   updateSegs(); push();
+  guide && guide.refresh();
 }
 function setPaused(p) {
   S.paused = p;
@@ -1529,7 +1533,7 @@ cvCart.addEventListener('pointerdown', () => { if (!isLocked()) cvCart.focus(); 
 
 window.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    closeCalc(); $('#cartConfirm').hidden = true; $('#fallConfirm').hidden = true;
+    closeCalc(); $('#cartConfirm').hidden = true; $('#fallConfirm').hidden = true; closeMissions(); closeRestart();
     return;
   }
   if (e.code === 'Space') {
@@ -1550,14 +1554,14 @@ if (window.SimBridge) SimBridge.onLock = () => {
 // ── 웹앱으로 보내기 ─────────────────────────────────────
 function pushState() {
   needPush = false;
-  if (!window.SimBridge) return;
+  if (!window.SimBridge) { checkMissions(); return; }
   const records = {}, avg = {}, work = {}, ek = {}, corr = {};
   for (const [k, a] of Object.entries(F.rec)) if (a.length) records[k] = a.map(r => r.v);
   for (const k of Object.keys(F.rec)) { const v = avgOf(k); if (v != null) avg[k] = v; }
   for (const [k, s] of Object.entries(F.work)) { const v = num(s); if (v != null) work[k] = v; }
   for (const [k, s] of Object.entries(F.ek)) { const v = num(s); if (v != null) ek[k] = v; }
   for (const [k, c] of Object.entries(F.correct)) corr[k] = { work: !!c.work, ek: !!c.ek };
-  SimBridge.setState({
+  if (!isLocked()) SimBridge.setState({
     tab: S.tab,
     cartMassG: C.mass, cartSpeed: C.speed, lastBlockDist: C.lastDist,
     cartTable: { ...C.table }, cartPushes: C.pushes,
@@ -1569,7 +1573,255 @@ function pushState() {
     workInput: work, ekInput: ek, summaryCorrect: corr, unitMistakes: F.unitMistakes,
     transferViewUsed: F.transferUsed, slowMotion: F.slow,
   });
+  checkMissions();
+  if (!isLocked()) save.saveSoon(snapshot);
 }
+
+// ════════════════════════════════════════════════════════
+//  미션 (학생 진행 표시 + SimBridge.progress) · 지금 할 일·힌트 · 이어 하기
+// ════════════════════════════════════════════════════════
+const sfx = {
+  mission() { [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
+  hint() { [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
+  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); },
+};
+const HS = [10, 20, 30];
+const hasCart = k => C.table[k] != null;
+const avgCount = m => HS.filter(h => avgOf(fKey(m, h)) != null).length;
+const okCell = k => !!(F.correct[k] && F.correct[k].work && F.correct[k].ek);
+const anyRec = () => Object.values(F.rec).some(a => a && a.length);
+const anyAvg = () => Object.keys(F.rec).some(k => avgOf(k) != null);
+const fullSum = m => HS.every(h => okCell(fKey(m, h)));
+
+const GROUPS = [
+  { tab: 'cart', name: '① 수레와 나무 도막' },
+  { tab: 'fall', name: '② 자유 낙하' },
+];
+const TABNUM = { cart: '①', fall: '②' };
+const MISSIONS = [
+  { id: 'cFirst', label: '첫밀기', tab: 'cart', text: '수레를 밀어 나무 도막의 이동 거리 재기', ok: () => Object.keys(C.table).length > 0 },
+  { id: 'cSpeed', label: '속력바꿈', tab: 'cart', text: '300 g 수레를 1·2·3 m/s로 모두 밀어 보기', ok: () => [1, 2, 3].every(v => hasCart(`300-${v}`)) },
+  { id: 'cMass', label: '질량바꿈', tab: 'cart', text: '1 m/s로 300·600·900 g 수레를 모두 밀어 보기', ok: () => [300, 600, 900].every(m => hasCart(`${m}-1`)) },
+  { id: 'cGraph', label: '그래프', tab: 'cart', text: '그래프 가로축을 질량·(속력)²으로 바꿔 보기', ok: () => C.graphXUsed.includes('mass') && C.graphXUsed.includes('speed2') },
+  { id: 'cFormula', label: '식보기', tab: 'cart', text: '운동 에너지 식 보기를 켜서 수레의 운동 에너지 보기', ok: () => C.showF },
+  { id: 'fDrop', label: '첫낙하', tab: 'fall', text: '추를 떨어뜨려 속력 측정기 값을 표에 기록하기', ok: anyRec },
+  { id: 'fFive', label: '5회평균', tab: 'fall', text: '한 높이에서 5회 재어 평균 구하기', ok: anyAvg },
+  { id: 'fBump', label: '부딪침', tab: 'fall', text: '관에 부딪친 결과는 버리고 다시 재기', ok: () => F.bumpDiscarded > 0 || F.bumpFixed > 0 },
+  { id: 'fSum', label: '정리표', tab: 'fall', text: '정리 표에 한 높이의 두 값을 계산해 쓰고 확인하기', ok: () => Object.keys(F.correct).some(okCell) },
+  { id: 'fTransfer', label: '전환보기', tab: 'fall', text: '[전환 보기]를 켜고 추 떨어뜨리기', ok: () => F.transferUsed > 0 },
+  { id: 'fHeights', label: '세높이', tab: 'fall', text: '같은 추로 10·20·30 cm 모두 평균 구하기', ok: () => avgCount(100) === 3 || avgCount(200) === 3 },
+  { id: 'fSumAll', label: '정리완성', tab: 'fall', text: '정리 표 세 높이를 모두 맞게 채우기', ok: () => fullSum(100) || fullSum(200) },
+  { id: 'f200', label: '200g', tab: 'fall', text: '200 g 추로도 한 높이에서 5회 재어 평균 구하기', ok: () => avgCount(200) > 0 },
+];
+
+/* 힌트 — 무엇을 어떻게만 (정답·결과는 말하지 않음) */
+const dropOrRecord = (txt) => F.pending
+  ? { target: '#btnRecord', text: '방금 잰 값을 <b>[표에 기록]</b>해요.' }
+  : { target: '#btnDrop', text: txt };
+const btn = (seg, attr, v) => () => $(`${seg} [data-${attr}="${v}"]`);
+function cartRowHint(kind) {
+  // kind 'speed': 300 g 고정, 속력 바꾸기 / 'mass': 1 m/s 고정, 질량 바꾸기
+  if (kind === 'speed' && C.mass !== 300) return { target: btn('#segCartMass', 'm', 300), text: '수레의 질량을 <b>300 g</b>으로 골라요.' };
+  if (kind === 'mass' && C.speed !== 1) return { target: btn('#segCartSpeed', 'v', 1), text: '밀기 속력을 <b>1 m/s</b>로 골라요.' };
+  if (!hasCart(`${C.mass}-${C.speed}`)) return { target: '#btnPush', text: '<b>[밀기]</b>를 눌러 나무 도막이 얼마나 밀려나는지 봐요.' };
+  if (kind === 'speed') {
+    const v = [1, 2, 3].find(x => !hasCart(`300-${x}`));
+    return { target: btn('#segCartSpeed', 'v', v), text: '아직 안 민 <b>속력</b>을 골라 다시 밀어요.' };
+  }
+  const m = [300, 600, 900].find(x => !hasCart(`${x}-1`));
+  return { target: btn('#segCartMass', 'm', m), text: '아직 안 민 <b>질량</b>(추 얹기)을 골라 다시 밀어요.' };
+}
+function sumHint(allH) {
+  const m = F.mass;
+  const cols = HS.filter(h => avgOf(fKey(m, h)) != null && !okCell(fKey(m, h)));
+  if (!cols.length) {
+    if (allH) {
+      const h = HS.find(x => avgOf(fKey(m, x)) == null);
+      if (h != null && h !== F.h && !F.pending) return { target: btn('#segFallH', 'h', h), text: '평균이 아직 없는 <b>높이</b>를 골라 5회 재요.' };
+    }
+    return dropOrRecord('먼저 측정 표에서 5회 재어 <b>평균</b>을 구해요.');
+  }
+  const inp = cols.flatMap(h => [`#summaryTable .cell[data-h="${h}"][data-r="work"]`, `#summaryTable .cell[data-h="${h}"][data-r="ek"]`])
+    .map(s => $(s)).find(i => i && !i.disabled && (i.value === '' || i.classList.contains('fix')));
+  if (inp) return { target: inp, action: 'type', text: '질량은 kg, 거리는 m로 바꿔 <b>계산한 값</b>을 써요. (🧮 계산기를 써도 돼요)' };
+  return { target: '#btnCheck', text: '다 썼으면 <b>[계산 확인]</b>을 눌러요.' };
+}
+const HINTS = {
+  cFirst: () => (C.phase !== 'idle'
+    ? { target: '#btnPush', text: '<b>[밀기]</b>를 누르고 나무 도막이 멈출 때까지 봐요.' }
+    : { target: '#btnPush', text: '질량과 속력을 고르고 <b>[밀기]</b>를 눌러요.' }),
+  cSpeed: () => cartRowHint('speed'),
+  cMass: () => cartRowHint('mass'),
+  cGraph: () => ({ target: btn('#segGraphX', 'x', C.graphXUsed.includes('mass') ? 'speed2' : 'mass'), text: '결과 그래프의 <b>가로축</b> 단추를 바꿔 점이 어떻게 놓이는지 비교해요.' }),
+  cFormula: { target: '#btnFormula', text: '<b>[운동 에너지 식 보기]</b>를 눌러 켜요.' },
+  fDrop: () => dropOrRecord('높이를 고르고 <b>[떨어뜨리기]</b>를 눌러요.'),
+  fFive: () => {
+    const n = (F.rec[fKey()] || []).length;
+    return dropOrRecord(`같은 높이에서 계속 떨어뜨려 <b>5회</b> 기록해요. (지금 높이 ${n}/5)`);
+  },
+  fBump: () => {
+    if (F.pending && F.pending.bump) return { target: '#justBox', action: 'look', text: '추가 관에 부딪쳤어요. 실험 길잡이대로 이 값을 어떻게 할지 골라요.' };
+    const s = F.sel && F.rec[F.sel.key] && F.rec[F.sel.key][F.sel.i];
+    if (s && s.bump) return { target: '#btnDelCell', text: '<b>[이 값 지우기]</b>를 눌러요.' };
+    const b = $('#measureTable .rec .bang');
+    if (b) return { target: b.closest('.rec'), text: '<b>!</b> 표시 칸은 관에 부딪친 값이에요. 눌러서 지워요.' };
+    return dropOrRecord('계속 재다가 추가 <b>관에 부딪치면</b> 그 값은 표에 넣지 않아요.');
+  },
+  fSum: () => sumHint(false),
+  fTransfer: () => {
+    if (transferOk()) return F.transfer ? { target: '#btnDrop', text: '<b>[떨어뜨리기]</b>를 눌러 두 막대가 차오르는 모습을 봐요.' } : { target: '#btnTransfer', text: '<b>[전환 보기]</b>를 켜요.' };
+    const h = HS.find(x => okCell(fKey(F.mass, x)));
+    if (h != null) return { target: btn('#segFallH', 'h', h), text: '정리 표를 맞게 쓴 <b>높이</b>를 고르면 [전환 보기]가 열려요.' };
+    return sumHint(false);
+  },
+  fHeights: () => {
+    const h = HS.find(x => avgOf(fKey(F.mass, x)) == null);
+    if (h != null && h !== F.h && !F.pending && avgOf(fKey()) != null) return { target: btn('#segFallH', 'h', h), text: '평균이 아직 없는 <b>낙하 높이</b>를 골라요.' };
+    const n = (F.rec[fKey()] || []).length;
+    return dropOrRecord(`이 높이에서 <b>5회</b> 재어 기록해요. (지금 ${n}/5)`);
+  },
+  fSumAll: () => sumHint(true),
+  f200: () => {
+    if (F.mass !== 200 && !F.pending) return { target: btn('#segFallMass', 'm', 200), text: '추를 <b>200 g</b>으로 바꿔요.' };
+    const n = (F.rec[fKey()] || []).length;
+    return dropOrRecord(`200 g 추로 한 높이에서 <b>5회</b> 재어 기록해요. (지금 ${n}/5)`);
+  },
+};
+MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map(m => m.id));
+const MDONE = new Set();
+const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
+let missionKey = '';
+let guide = null;
+function progressExtra() {
+  const fAvg = Object.keys(F.rec).filter(k => avgOf(k) != null).length;
+  return {
+    cartCells: `${Object.keys(C.table).length}/9`,
+    fallAvgs: `${fAvg}/6`,
+    sumOk: `${Object.keys(F.correct).filter(okCell).length}/6`,
+    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
+  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked() && window.SimBridge) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  } else if (guide) guide.refresh();
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 2개·소미션 ${n}개`, 4200); sfx.fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
+    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
+    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('#mCount').textContent = `${n}/${N}`;
+  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('#mBar').style.width = `${(n / N) * 100}%`;
+  $('#btnMission').classList.toggle('all', n === N);
+  for (const g of GROUPS) {
+    const b = $(g.tab === 'cart' ? '#tabCart' : '#tabFall'), d = groupDone(g);
+    b.classList.toggle('done', d); b.title = d ? '대미션 완료!' : '';
+  }
+  const next = MISSIONS.find(m => !MDONE.has(m.id));
+  $('#mpList').innerHTML = GROUPS.map(g => {
+    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map(m => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('#btnMission').getBoundingClientRect();
+  const pop = $('#missionPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, cr.left))}px`;
+  pop.hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
+$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
+$('#mpList').addEventListener('click', e => { const b = e.target.closest('.mitem'); if (!b) return; closeMissions(); setTab(b.dataset.tab); });
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
+  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
+});
+
+/* 이어 하기 (SimSave, 키 science-sim:save:15-3-3-2-01, version 1) */
+const save = new SimSave(UNIT, { version: 1 });
+function snapshot() {
+  return {
+    tab: S.tab, quality: S.quality, missions: [...MDONE],
+    cart: { mass: C.mass, speed: C.speed, table: { ...C.table }, lastKey: C.lastKey, lastDist: C.lastDist, pushes: C.pushes,
+      graphX: C.graphX, graphXUsed: [...C.graphXUsed], showF: C.showF },
+    fall: { mass: F.mass, h: F.h, slow: F.slow, rec: F.rec, drops: F.drops, bumpAt: F.bumpAt, bumpHappened: F.bumpHappened,
+      bumpRecorded: F.bumpRecorded, bumpDiscarded: F.bumpDiscarded, bumpFixed: F.bumpFixed, work: F.work, ek: F.ek, correct: F.correct,
+      unitMistakes: F.unitMistakes, transferUsed: F.transferUsed, lastMeter: F.lastMeter },
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low') setQuality('low');
+    if (!d.keepMissions && d.cart && d.fall) {
+      const c = d.cart, f = d.fall, pick = (v, ok, def) => (ok.includes(v) ? v : def);
+      C.mass = pick(c.mass, [300, 600, 900], 300); C.speed = pick(c.speed, [1, 2, 3], 1);
+      C.table = c.table || {}; C.lastKey = c.lastKey || null; C.lastDist = c.lastDist ?? null; C.pushes = c.pushes || 0;
+      C.graphX = pick(c.graphX, ['mass', 'speed', 'speed2'], 'speed'); C.graphXUsed = Array.isArray(c.graphXUsed) ? c.graphXUsed : ['speed'];
+      C.showF = !!c.showF;
+      F.mass = pick(f.mass, [100, 200], 100); F.h = pick(f.h, HS, 10); F.slow = f.slow !== false;
+      F.rec = f.rec || {}; F.drops = f.drops || 0; F.bumpAt = f.bumpAt || F.bumpAt; F.bumpHappened = !!f.bumpHappened;
+      F.bumpRecorded = f.bumpRecorded || 0; F.bumpDiscarded = f.bumpDiscarded || 0; F.bumpFixed = f.bumpFixed || 0;
+      F.work = f.work || {}; F.ek = f.ek || {}; F.correct = f.correct || {};
+      F.unitMistakes = f.unitMistakes || 0; F.transferUsed = f.transferUsed || 0; F.lastMeter = f.lastMeter ?? null;
+      fallSetHang();
+      dirty.graph = true;
+    }
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() {
+  const cr = $('#btnRestart').getBoundingClientRect(), pop = $('#restartPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
+$('#btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
+$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('#rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 실험 조작·표만 지우고 미션 완료 기록은 남김
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, tab: S.tab, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('#rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+
+/* 잠금 뒤에는 저장 내용을 바꾸지 않음 */
+let lockedNow = false;
+function applyLock(on) {
+  if (on === lockedNow) return;
+  if (on) { save.saveNow(snapshot); closeMissions(); closeRestart(); }
+  lockedNow = on; save.paused = on;
+}
+new MutationObserver(() => applyLock(isLocked())).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 // ── 반복 ────────────────────────────────────────────────
 const fpsMon = new FpsMonitor(() => {
@@ -1597,6 +1849,25 @@ function frame(now) {
 }
 
 // 시작
+const restored = restoreSaved();
 renderCartTable(false); updateFormula(); renderMeasure(); renderSummary(); renderJustBox(); updateTransferBtn(); updateSegs();
-pushState();
+if (restored && restored.tab === 'fall') setTab('fall', true);
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
+  prefix: m => TABNUM[m.tab], currentTab: () => S.tab,
+  tabButton: t => $(t === 'cart' ? '#tabCart' : '#tabFall'), tabName: t => GROUPS.find(g => g.tab === t).name,
+  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked() && window.SimBridge) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true); pushState(); renderMissions();
+const hasData = MDONE.size || Object.keys(C.table).length || Object.keys(F.rec).length;
+if (restored && (restored.keepMissions || hasData)) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
 requestAnimationFrame(frame);
+
+// 콘솔 확인용
+window.__sim = { S, C, F, missions: MDONE, guide, save };
