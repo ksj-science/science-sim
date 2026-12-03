@@ -14,6 +14,8 @@
   --font: "Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
+/* hidden 속성은 늘 숨김 — .rpop{display:flex} 같은 규칙이 덮어써 창이 계속 보이던 문제 방지 */
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body {
   font-family: var(--font);
