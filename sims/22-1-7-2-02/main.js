@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { sound } from '../../lib/sound.js';
 import { clamp, ease, toast } from '../../lib/utils.js';
+import { SimSave } from '../../lib/sim-save.js';
+import { SimGuide } from '../../lib/sim-guide.js';
 import * as A from './astro.js';
 import { CONSTELLATIONS } from './stars.js';
 
@@ -41,6 +43,7 @@ const S = {
   rec: { noon: Array(5).fill(''), midnight: Array(5).fill('') },
   predictions: [], myPred: null,
   viewTop: false, fullYear: false, doneOnce: false,
+  earthMoved: false, baseChanged: false, astroSeen: false, sunSeen: false, // 미션 판정용(한 번 해 본 조작)
   trail: [],
   quality: (navigator.hardwareConcurrency || 4) <= 2 ? 'low' : 'high',
   hover: null, flash: null,
@@ -371,12 +374,14 @@ spaceEl.addEventListener('pointerdown', (e) => {
     grabOff = ph === null ? 0 : wrap180(eh - ph);
     spaceEl.style.cursor = 'grabbing';
     stopPlay(); tween = null; sound.soft(); hideHint();
-    if (!dragged) {
-      dragged = true; spaceEl.classList.add('dragged');
-      bandLabels.splice(bandLabels.indexOf(dragHintL), 1); scene.remove(dragHint); dragHint.element.remove();
-    }
+    removeDragHint();
   }
 });
+function removeDragHint() {
+  if (dragged) return;
+  dragged = true; spaceEl.classList.add('dragged');
+  bandLabels.splice(bandLabels.indexOf(dragHintL), 1); scene.remove(dragHint); dragHint.element.remove();
+}
 spaceEl.addEventListener('pointermove', (e) => {
   if (!dragEarth) { if (e.pointerType === 'mouse') spaceEl.style.cursor = onEarth(e) ? 'grab' : ''; return; }
   setNdc(e);
@@ -394,7 +399,7 @@ spaceEl.addEventListener('pointermove', (e) => {
   }
   if (S.base + best !== S.day) {
     const old = S.day;
-    visDay = S.base + best; setDay(S.base + best);
+    visDay = S.base + best; setDay(S.base + best); S.earthMoved = true;
     if (Math.abs(best - (old - S.base)) <= 3) addTrail(old);
     tickSound();
   }
@@ -845,7 +850,11 @@ function drawSky() {
     placed.push(el._r);
   }
   const note = $('skyNote'); // 위쪽 안내 띠(뱀주인자리 안내) 자리는 비워 둠
-  if (!note.hidden && note.classList.contains('top')) placed.push({ x0: 0, x1: SW, y0: 40, y1: 80 });
+  if (!note.hidden && note.classList.contains('top')) {
+    const key = `${note.textContent.length}|${SW}|${SH}|${note.style.left}|${note.style.right}`;
+    if (note._key !== key) { note._key = key; note._r = { x0: 0, x1: SW, y0: note.offsetTop - 4, y1: note.offsetTop + note.offsetHeight + 4 }; }
+    placed.push(note._r);
+  }
   for (const fx of [0.06, 0.1, 0.83, 0.9, 0.95]) {
     const x = SW * fx, base = hy + 6, hgt = 18 + (fx * 97 % 9);
     ctx.beginPath(); ctx.moveTo(x - 9, base); ctx.lineTo(x, base - hgt); ctx.lineTo(x + 9, base); ctx.closePath(); ctx.fill();
@@ -1361,6 +1370,13 @@ function updateUI() {
   const pt = S.myPred && S.myPred.day === S.day;
   $('predTag').hidden = !pt;
   if (pt) $('predTag').innerHTML = `내 예측(${S.myPred.mode === 'noon' ? '낮 12시' : '밤 12시'}): <b>${S.myPred.name}</b><span class="q">하늘에서 찾은 별자리와 같은가요?</span>`;
+  // 위쪽 안내(뱀주인자리)는 날짜·고도 상자와 '내 예측' 상자 사이에 놓음 → 두 상자도, 태양도 가리지 않음
+  const sn = $('skyNote');
+  if (!sn.hidden && sn.classList.contains('top')) {
+    const st = $('skyTime'), W = skyWrap.clientWidth;
+    sn.style.left = `${st.offsetLeft + st.offsetWidth + 8}px`;
+    sn.style.right = `${pt ? W - $('predTag').offsetLeft + 8 : 8}px`;
+  } else { sn.style.left = ''; sn.style.right = ''; }
   $('skyFoot').classList.toggle('noonv', noon && !S.sunlight);
   $('skyFoot').classList.toggle('nightv', !noon);
   document.querySelectorAll('#ticks .tk').forEach((t) => t.classList.toggle('cur', +t.dataset.day === S.day));
@@ -1484,7 +1500,7 @@ function setTime(mode) {
 document.querySelectorAll('#timeSeg button').forEach((b) => b.addEventListener('click', () => setTime(b.dataset.t)));
 $('btnSun').addEventListener('click', () => {
   if (isLocked() || S.timeMode !== 'noon') return;
-  S.sunlight = !S.sunlight;
+  S.sunlight = !S.sunlight; if (S.sunlight) S.sunSeen = true;
   if (S.sunlight) sound._noise({ dur: .35, from: 2600, to: 400, vol: .1 }); else sound.on();
   skyDirty = true; stateDirty = true; updateUI();
 });
@@ -1502,7 +1518,7 @@ async function changeBase(b) {
   }
   stopPlay();
   S.rec.noon.fill(''); S.rec.midnight.fill(''); S.doneOnce = false;
-  setBase(b); sound.whoosh(); stateDirty = true;
+  setBase(b); S.baseChanged = true; sound.whoosh(); stateDirty = true;
   toast(`시작 날짜: ${fmtDate(b)}`);
 }
 $('baseInput').addEventListener('change', (e) => { if (isLocked()) { e.target.value = A.iso(S.base); return; } changeBase(A.fromIso(e.target.value)); });
@@ -1515,7 +1531,7 @@ $('btnClear').addEventListener('click', async () => {
   renderTable(); updateUI(); stateDirty = true; sound.reset();
 });
 $('btnAstro').addEventListener('click', () => {
-  const p = $('astroPop'); p.hidden = !p.hidden; $('btnAstro').setAttribute('aria-expanded', String(!p.hidden)); sound.soft();
+  const p = $('astroPop'); p.hidden = !p.hidden; if (!p.hidden) S.astroSeen = true; $('btnAstro').setAttribute('aria-expanded', String(!p.hidden)); sound.soft();
 });
 $('astroClose').addEventListener('click', () => { $('astroPop').hidden = true; $('btnAstro').setAttribute('aria-expanded', 'false'); });
 
@@ -1556,6 +1572,7 @@ document.addEventListener('keydown', (e) => {
   if (!$('picker').hidden) { if (e.key === 'Escape') closePicker(); return; }
   if (!$('confirmBox').hidden) { if (e.key === 'Escape' && confirmDone) confirmDone(false); return; }
   if (e.key === 'Escape' && !$('astroPop').hidden) { $('astroPop').hidden = true; return; }
+  if (e.key === 'Escape' && (!$('missionPop').hidden || !$('restartPop').hidden)) { closeMissions(); closeRestart(); return; }
   const tg = e.target;
   if (tg === slider || (tg.tagName === 'INPUT' && tg.type !== 'checkbox') || tg.tagName === 'SELECT') return;
   if (isLocked()) return;
@@ -1567,7 +1584,17 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ' && (tg === document.body || spaceEl.contains(tg))) { e.preventDefault(); $('btnPlay').click(); }
 });
 
-SimBridge.onLock = () => { stopPlay(); closePicker(); };
+// 잠금: 웹앱이 제출 뒤 잠그면 조작을 멈추고 저장 내용을 더 바꾸지 않음
+let lockedNow = false;
+function applyLock(on) {
+  if (on === lockedNow) return;
+  if (on) { pushState(); checkMissions(true); save.saveNow(snapshot); stopPlay(); closePicker(); closeMissions(); closeRestart(); }
+  lockedNow = on;
+  save.paused = on;
+}
+SimBridge.onLock = () => applyLock(true);
+new MutationObserver(() => applyLock(isLocked()))
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
 // ---------------------------------------------------------------- 크기 맞춤·반복
 new ResizeObserver(() => { resize3D(); }).observe(spaceEl);
@@ -1666,15 +1693,251 @@ function loop() {
   // 하늘은 재생 중 초당 최대 20번(품질 낮음은 12번)만 다시 그림
   if (skyDirty && (!S.playing || t - lastSky > (S.quality === 'high' ? 48 : 80))) { skyDirty = false; lastSky = t; drawSky(); }
   if (dbg) { dbg.tSky = (dbg.tSky || 0) + performance.now() - t2; dbg.frames = (dbg.frames || 0) + 1; }
-  if (stateDirty && (!S.playing || t - lastPush > 200)) { stateDirty = false; lastPush = t; pushState(); }
+  if (stateDirty && (!S.playing || t - lastPush > 200)) { stateDirty = false; lastPush = t; pushState(); if (!isLocked()) save.saveSoon(snapshot); }
+  if (t - lastMission > 250) { lastMission = t; checkMissions(); }
 }
+let lastMission = 0;
 let lastPush = 0, lastSky = 0, last3D = 0;
+
+// ---------------------------------------------------------------- 미션 (학생 진행 표시 + SimBridge.progress)
+// 탭이 없어서 교사용 안내의 활동 흐름(①기록 → ②공전·연주 운동 → ③햇빛·점성술)으로 대미션 3개를 묶음.
+// 판정은 화면에 보이는 결과와 같은 조건(표 칸이 다 찼는지, 하늘에 발자취 점이 보이는지 등). 정답 여부는 판정하지 않음.
+const GROUPS = [
+  { tab: 'rec', name: '① 3개월마다 기록하기' },
+  { tab: 'orbit', name: '② 공전과 태양의 움직임' },
+  { tab: 'sky', name: '③ 햇빛과 점성술 날짜' },
+];
+const GNUM = { rec: '①', orbit: '②', sky: '③' };
+const rowFull = (row) => S.rec[row].every(Boolean);
+const MISSIONS = [
+  { id: 'noonRow', label: '낮기록', tab: 'rec', text: '☀ 낮 12시 행 5칸을 하늘에서 찾은 별자리로 채우기', ok: () => rowFull('noon') },
+  { id: 'nightRow', label: '밤기록', tab: 'rec', text: '☾ 밤 12시 행 5칸을 하늘에서 찾은 별자리로 채우기', ok: () => rowFull('midnight') },
+  { id: 'predict', label: '예측', tab: 'rec', text: '예측하기를 켜고 3개월 ▶ 전에 별자리 한 번 예측하기', ok: () => S.predictions.length > 0 },
+  { id: 'drag', label: '지구끌기', tab: 'orbit', text: '우주 화면에서 지구를 끌어 궤도를 따라 옮기기', ok: () => S.earthMoved },
+  { id: 'trail', label: '발자취', tab: 'orbit', text: '1일 ▶ 로 낮 12시 하늘에 지난 날의 태양 점 5개 이상 남기기', ok: () => S.timeMode === 'noon' && S.trail.length >= 5 },
+  { id: 'top', label: '위에서', tab: 'orbit', text: '위에서 보기(북극 위)로 지구가 도는 방향 보기', ok: () => S.viewTop },
+  { id: 'year', label: '한바퀴', tab: 'orbit', text: '12개월 뒤까지 가서 지구가 한 바퀴 도는 것 보기', ok: () => S.fullYear },
+  { id: 'sun', label: '햇빛', tab: 'sky', text: '낮 12시에 햇빛 켜기로 태양 근처 별자리 보기', ok: () => S.sunSeen },
+  { id: 'base', label: '날짜바꾸기', tab: 'sky', text: '시작 날짜를 바꿔(교과서 예시·생일 등) 다른 날도 관찰하기', ok: () => S.baseChanged },
+  { id: 'astro', label: '점성술', tab: 'sky', text: 'ⓘ 점성술 날짜와 달라요 읽기', ok: () => S.astroSeen },
+];
+/* 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게 할지만, 별자리 이름·위치는 말하지 않음 */
+const timeBtn = (m) => `#timeSeg button[data-t=${m}]`;
+function rowHint(row) {
+  return () => {
+    const label = row === 'noon' ? '☀ 낮 12시' : '☾ 밤 12시';
+    if (S.timeMode !== row) return { target: timeBtn(row), text: `먼저 <b>${label}</b>를 눌러 그 시각의 하늘로 바꿔요.` };
+    const empty = Math.max(0, S.rec[row].findIndex((v) => !v));
+    const col = S.cols.indexOf(S.day);
+    if (col < 0 || S.rec[row][col]) {
+      return { target: `#rec thead th.col[data-col="${empty}"]`, text: `표 머리 칸(<b>${COLNAME[empty]}</b>)이나 <b>3개월 ▶</b>를 눌러 빈칸의 날짜로 가요.` };
+    }
+    return {
+      target: () => document.querySelectorAll(`#rec tr[data-row=${row}] td`)[col],
+      text: row === 'noon' ? '② 하늘에서 <b>태양이 들어 있는 구역</b>의 별자리를 찾아 누르거나, 이 칸을 눌러 골라요.'
+        : '② 하늘에서 <b>지금 정남에 있는 구역</b>의 별자리를 찾아 누르거나, 이 칸을 눌러 골라요.',
+    };
+  };
+}
+// ① 화면 속 지구의 화면 좌표(힌트 손가락용) — dLam만큼 궤도를 따라 옮긴 점
+function earthScreen(dLam = 0) {
+  const r = spaceEl.getBoundingClientRect();
+  const p = earthG.position;
+  const lam = Math.atan2(-p.z, p.x) + dLam * RAD, rr = Math.hypot(p.x, p.z);
+  const v = new THREE.Vector3(rr * Math.cos(lam), 0, -rr * Math.sin(lam)).project(camera);
+  return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height };
+}
+const HINTS = {
+  noonRow: rowHint('noon'),
+  nightRow: rowHint('midnight'),
+  predict: () => {
+    if (!S.predictOn) return { target: '.switch', text: '<b>예측하기</b> 스위치를 켜요.' };
+    if (S.day >= S.cols[4]) return { target: '#m3', text: '마지막 칸이에요. <b>◀ 3개월</b>로 앞 칸에 갔다가 다시 해 봐요.' };
+    return { target: '#p3', text: '<b>3개월 ▶</b>를 누르고 뜨는 창에서 별자리를 먼저 예측해요.' };
+  },
+  drag: () => {
+    const d = S.day >= S.base + S.max ? -35 : 35;
+    return { target: '#space', point: () => earthScreen(), action: 'drag', toPoint: () => earthScreen(d), text: '<b>지구</b>를 잡고 궤도를 따라 끌어 옮겨요. 날짜가 함께 바뀌어요.' };
+  },
+  trail: () => {
+    if (S.timeMode !== 'noon') return { target: timeBtn('noon'), text: '<b>☀ 낮 12시</b>로 바꿔요. 태양 발자취는 낮 하늘에 보여요.' };
+    const k = Math.min(5, S.trail.length);
+    if (S.day >= S.base + S.max) return { target: '#m1', text: `<b>◀ 1일</b>을 여러 번 눌러 하늘의 태양이 어떻게 옮겨 가는지 봐요. (${k}/5)` };
+    return { target: '#p1', text: `<b>1일 ▶</b>을 여러 번 눌러 ② 하늘의 태양이 어느 쪽으로 옮겨 가는지 봐요. (${k}/5)` };
+  },
+  top: { target: '#viewSeg button[data-view=top]', text: '<b>위에서 보기</b>를 눌러 북극 위에서 지구가 도는 방향을 봐요.' },
+  year: () => (S.playing
+    ? { target: '#space', action: 'look', text: '지구가 태양 둘레를 도는 모습을 12개월 뒤까지 지켜봐요.' }
+    : { target: '#btnPlay', text: '<b>▶ 재생</b>을 눌러 12개월 뒤까지 가 봐요. (날짜 막대를 끝까지 밀어도 돼요)' }),
+  sun: () => (S.timeMode !== 'noon'
+    ? { target: timeBtn('noon'), text: '<b>☀ 낮 12시</b>로 바꿔요.' }
+    : { target: '#btnSun', text: '<b>햇빛 켜기</b>를 눌러 실제 낮 하늘에서 별자리가 보이는지 봐요.' }),
+  base: { target: '#btnExample', text: '<b>교과서 예시</b>를 누르거나 시작 날짜 칸에서 다른 날(생일 등)을 골라요. 기록 표는 새로 시작해요.' },
+  astro: { target: '#btnAstro', text: '<b>ⓘ 점성술 날짜와 달라요</b>를 눌러 읽어 봐요.' },
+};
+MISSIONS.forEach((m) => { m.hint = HINTS[m.id]; });
+const MIDS = new Set(MISSIONS.map((m) => m.id));
+const MDONE = new Set();
+const groupDone = (g) => MISSIONS.filter((m) => m.tab === g.tab).every((m) => MDONE.has(m.id));
+let guide = null, missionKey = '';
+// 지금 학생이 보고 있는 묶음(마지막으로 만진 곳) → '지금 할 일'이 그 묶음의 남은 미션부터
+let curGroup = null;
+const FOCUS = [
+  ['#btnAstro, #astroPop, #btnSun, #btnExample, #baseInput', 'sky'],
+  ['#spacePanel, #m1, #p1, #daySlider, #btnPlay, #speedSeg, #ticks', 'orbit'],
+  ['#recPanel, #skyCanvas, #timeSeg, #m3, #p3, .switch, #picker', 'rec'],
+];
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target; if (!t.closest) return;
+  for (const [sel, g] of FOCUS) if (t.closest(sel)) { if (curGroup !== g) { curGroup = g; if (guide) renderMissions(); } return; }
+}, true);
+
+function progressExtra() {
+  const filled = [...S.rec.noon, ...S.rec.midnight].filter(Boolean).length;
+  return {
+    baseDate: A.iso(S.base),
+    recFilled: `${filled}/10`,
+    predictions: S.predictions.length,
+    bigMissions: GROUPS.map((g) => GNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
+  };
+}
+function checkMissions(quiet = false) {
+  const fresh = [], before = GROUPS.filter(groupDone).map((g) => g.tab);
+  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
+  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
+  if (key !== missionKey) {
+    missionKey = key;
+    if (!isLocked()) {
+      const steps = {}, labels = {};
+      MISSIONS.forEach((m) => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
+      SimBridge.progress(steps, labels, progressExtra());
+    }
+    renderMissions();
+  }
+  if (fresh.length && !quiet) {
+    const n = MDONE.size, m = fresh[fresh.length - 1];
+    const newBig = GROUPS.filter((g) => groupDone(g) && !before.includes(g.tab));
+    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); fanfare(); }
+    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); fanfare(); }
+    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sound.sparkle(); }
+    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+    save.saveNow(snapshot);
+  }
+}
+function fanfare() { [523, 659, 784, 1047].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: .32, vol: .11, delay: i * .08 })); }
+function renderMissions() {
+  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
+  $('mCount').textContent = `${n}/${N}`;
+  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  $('mBar').style.width = `${(n / N) * 100}%`;
+  $('btnMission').classList.toggle('all', n === N);
+  const next = guide ? guide.next() : MISSIONS.find((m) => !MDONE.has(m.id));
+  $('mpList').innerHTML = GROUPS.map((g) => {
+    const ms = MISSIONS.filter((m) => m.tab === g.tab), k = ms.filter((m) => MDONE.has(m.id)).length, gd = k === ms.length;
+    const items = ms.map((m) => {
+      const d = MDONE.has(m.id), nx = next && next.id === m.id;
+      return `<li class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></li>`;
+    }).join('');
+    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
+  }).join('');
+  guide && guide.refresh();
+}
+function openMissions() {
+  renderMissions();
+  const cr = $('btnMission').getBoundingClientRect(), pop = $('missionPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, cr.left))}px`;
+  pop.hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
+$('btnMission').addEventListener('click', (e) => { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.softLow(); } });
+$('missionPop').addEventListener('click', () => { closeMissions(); });
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && !e.target.closest('#missionPop, #btnMission')) closeMissions(); });
+
+// ---------------------------------------------------------------- 이어 하기 (SimSave, 키 science-sim:save:22-1-7-2-02, version 1)
+const save = new SimSave('22-1-7-2-02', { version: 1 });
+function snapshot() {
+  return {
+    missions: [...MDONE], quality: S.quality,
+    base: S.base, day: S.day, timeMode: S.timeMode, sunlight: S.sunlight, speed: S.speed, predictOn: S.predictOn,
+    rec: S.rec, predictions: S.predictions, trail: S.trail,
+    viewTop: S.viewTop, fullYear: S.fullYear, doneOnce: S.doneOnce,
+    earthMoved: S.earthMoved, baseChanged: S.baseChanged, astroSeen: S.astroSeen, sunSeen: S.sunSeen,
+  };
+}
+function restoreSaved() {
+  const d = save.load(); if (!d) return null;
+  try {
+    (d.missions || []).forEach((id) => { if (MIDS.has(id)) MDONE.add(id); });
+    if (d.quality === 'low' || d.quality === 'high') S.quality = d.quality;
+    if (MDONE.has('drag')) removeDragHint();
+    if (d.keepMissions) return d;
+    if (Number.isInteger(d.base) && d.base !== S.base) setBase(d.base);
+    const okName = (v) => (typeof v === 'string' && ZNAMES.includes(v) ? v : '');
+    for (const row of ['noon', 'midnight']) if (Array.isArray(d.rec && d.rec[row])) S.rec[row] = Array.from({ length: 5 }, (_, i) => okName(d.rec[row][i]));
+    S.predictions = Array.isArray(d.predictions) ? d.predictions.filter((x) => typeof x === 'string') : [];
+    Object.assign(S, {
+      viewTop: !!d.viewTop, fullYear: !!d.fullYear, doneOnce: !!d.doneOnce,
+      earthMoved: !!d.earthMoved, baseChanged: !!d.baseChanged, astroSeen: !!d.astroSeen, sunSeen: !!d.sunSeen,
+    });
+    if ([5, 15, 30].includes(d.speed)) {
+      S.speed = d.speed;
+      document.querySelectorAll('#speedSeg button').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.sp === S.speed)));
+    }
+    if (d.predictOn) { S.predictOn = true; $('predictToggle').checked = true; $('p3').classList.add('pred'); }
+    if (d.timeMode === 'midnight') { S.timeMode = 'midnight'; spinOff = Math.PI; }
+    S.sunlight = !!d.sunlight && S.timeMode === 'noon';
+    if (Number.isInteger(d.day)) { const t = clamp(d.day, S.base, S.base + S.max); tween = null; visDay = t; setDay(t); }
+    S.trail = Array.isArray(d.trail) ? d.trail.filter((x) => Number.isInteger(x) && x >= S.base && x <= S.base + S.max).slice(-40) : [];
+    skyDirty = true; need3D = true; stateDirty = true; updateUI();
+    return d;
+  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
+}
+function openRestart() {
+  const cr = $('btnRestart').getBoundingClientRect(), pop = $('restartPop');
+  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
+}
+function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
+$('btnRestart').addEventListener('click', (e) => {
+  if (isLocked()) return;
+  e.stopPropagation(); closeMissions();
+  if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.softLow(); }
+});
+$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
+$('rsSim').addEventListener('click', () => {
+  if (isLocked()) return;
+  // 실험 조작·기록만 지우고 미션 완료 기록은 남김
+  save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, keepMissions: true }));
+  save.paused = true; sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+$('rsAll').addEventListener('click', () => {
+  if (isLocked()) return;
+  save.paused = true; save.clear(); sound.reset();
+  setTimeout(() => location.reload(), 150);
+});
+document.addEventListener('pointerdown', (e) => { if (e.target.closest && !e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
 
 // 시작
 setBase(S.base);
+const restored = restoreSaved();
 applyQuality();
 updatePlayBtn();
+guide = new SimGuide({
+  mount: '#todo', missions: MISSIONS, isDone: (id) => MDONE.has(id),
+  prefix: (m) => GNUM[m.tab], focus: () => curGroup,
+  sound: { hint: () => sound.curious() }, locked: () => isLocked(),
+  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
+});
+checkMissions(true); renderMissions(); pushState();
+if (restored) {
+  const t = new Date(restored.savedAt || Date.now());
+  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
+    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
+  setTimeout(() => toast(msg, 3800), 400);
+}
 requestAnimationFrame(loop);
+// 콘솔·자동 확인용(화면에 보이는 상태만)
+window.__sim = { S, missions: MDONE, MISSIONS, guide, earthScreen, checkMissions };
 if (dbg) Object.assign(dbg, {
   S, setBase, setTime,
   go(day) { stopPlay(); tween = null; visDay = day; setDay(day); },
