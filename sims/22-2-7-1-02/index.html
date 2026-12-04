@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>정전기 유도 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>정전기 유도</h1>
+          <p>22-2-7-1-02 · Ⅶ. 전기와 자기 · 1. 전기의 발생</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="1" aria-selected="true">① 해 보기</button>
+        <button class="tab" role="tab" data-tab="2" aria-selected="false">② 원자 모형</button>
+        <button class="tab" role="tab" data-tab="3" aria-selected="false">③ 금속 깡통</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/13</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지/재생 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="초기화: 지금 탭의 막대·대전체·돋보기·깡통만 처음으로 (기록은 그대로)" aria-label="초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+    <div id="todo"></div>
+    <p id="intro"><span>건조한 날 문고리를 잡다 찌릿했던 까닭은? — 금속에 전하를 띤 물체를 가까이 하면 무슨 일이 생기는지 알아봐요.</span><button class="btn ghost" id="introClose" aria-label="도입 질문 닫기" title="닫기">✕</button></p>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/13 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>막대·빨대·기록표·전하 표지·깡통이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <main id="pane" class="pane">
+      <section id="stageCard" class="card">
+        <ol id="steps" aria-label="이 탭에서 할 일"></ol>
+        <div id="stageWrap">
+          <canvas id="stage" tabindex="0" aria-label="실험 무대: 스탠드에 매단 금속 구(또는 금속 깡통)와 대전체 막대. 막대를 끌거나, 무대를 누른 뒤 ←·→ 키로 옮겨요"></canvas>
+          <div id="stageMsg" class="stage-msg" aria-live="polite" hidden></div>
+        </div>
+      </section>
+
+      <section id="panel">
+        <div class="card pcard" id="rodCard">
+          <div class="card-h"><b>대전체 고르기</b><small id="rodNote">카드를 누르면 막대가 나타나요</small></div>
+          <div id="rodCards">
+            <button class="rcard" id="cardStraw0" data-rod="straw0" aria-pressed="false">
+              <i class="ico straw"></i><span class="rn">빨대<small>(문지르지 않음)</small></span><em class="rq">전하 없음</em></button>
+            <button class="rcard" id="cardStraw" data-rod="straw" aria-pressed="false">
+              <i class="ico straw fur"></i><span class="rn">빨대 + 털가죽<small>문지르기</small></span><em class="rq" id="strawQ">전하 없음</em></button>
+            <button class="rcard" id="cardGlass" data-rod="glass" aria-pressed="false">
+              <i class="ico glass"></i><span class="rn">유리 막대<small>(+)전하를 띰</small></span><em class="rq plus">(+)</em></button>
+          </div>
+          <div id="rubBox">
+            <div id="rubTrack" aria-label="털가죽으로 빨대 문지르기: 털가죽을 좌우로 끌어요">
+              <div id="rubStraw"><span id="rubMarks"></span></div>
+              <div id="fur" title="털가죽을 빨대 위에서 좌우로 끌어요"></div>
+            </div>
+            <div id="rubSide">
+              <button class="btn" id="btnRub">🧶 문지르기</button>
+              <span id="rubCount">왕복 0/3</span>
+            </div>
+          </div>
+          <p id="rubOff" class="soft">[빨대 + 털가죽] 카드를 고르면 털가죽으로 문지를 수 있어요.</p>
+        </div>
+
+        <div class="card pcard" id="ctrlCard">
+          <div class="field">
+            <label for="gap"><span id="gapLabel">막대 끝 ↔ 금속 구</span><output id="gapOut">15.0 cm</output></label>
+            <input type="range" id="gap" min="3" max="15" step="0.5" value="15" aria-label="막대 끝과 금속 구 사이 간격 (cm)" />
+            <div class="scale"><span id="gapMin">3 cm (가까이)</span><span id="gapMax">15 cm (멀리)</span></div>
+          </div>
+          <div class="toggles">
+            <button class="btn" id="btnZoom" aria-pressed="false">🔍 돋보기(원자 모형)</button>
+            <button class="btn" id="btnArrows" aria-pressed="false">→ 전기력 화살표</button>
+          </div>
+        </div>
+
+        <div class="card pcard" id="measCard">
+          <div class="reads" id="readsSphere">
+            <div class="rd"><span>간격 d</span><b id="mGap">—</b></div>
+            <div class="rd"><span>금속 구가 끌려온 거리 x</span><b id="mPull">0.0 cm</b></div>
+            <div class="rd"><span>가까운 쪽 / 먼 쪽 전자</span><b id="mE" class="sm">돋보기를 켜 보세요</b></div>
+            <div class="rd"><span>금속 구 전체</span><b id="mTot" class="sm">(+) 16개 · (−) 16개</b></div>
+          </div>
+          <div class="reads" id="readsCan" hidden>
+            <div class="rd"><span>막대 끝 ↔ 깡통 틈 g</span><b id="mCanGap">—</b></div>
+            <div class="rd"><span>깡통이 굴러온 거리</span><b id="mRoll">0.0 cm</b></div>
+            <div class="rd"><span>가장 멀리 굴러온 거리</span><b id="mRollMax">0.0 cm</b></div>
+          </div>
+        </div>
+
+        <div class="card pcard tabcard" id="obsCard">
+          <div class="card-h"><b>관찰 기록표</b><small>해 본 실험만 고를 수 있어요</small></div>
+          <div class="obsrow" id="obsNo" data-key="no">
+            <span class="ol">과정 ② 문지르지 않은 빨대</span>
+            <div class="chips">
+              <button class="chip" data-v="변화 없음">변화 없음</button><button class="chip" data-v="끌려온다">끌려온다</button><button class="chip" data-v="밀려난다">밀려난다</button>
+            </div>
+          </div>
+          <div class="obsrow" id="obsCh" data-key="ch">
+            <span class="ol">과정 ③ 털가죽으로 문지른 빨대</span>
+            <div class="chips">
+              <button class="chip" data-v="변화 없음">변화 없음</button><button class="chip" data-v="끌려온다">끌려온다</button><button class="chip" data-v="밀려난다">밀려난다</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card pcard tabcard" id="labCard" hidden>
+          <div class="card-h lbhead"><b>전하 표지 붙이기</b>
+            <span class="tokens" id="tokens">
+              <button class="token plus" data-sign="+" aria-label="(+) 표지">(+)</button>
+              <button class="token minus" data-sign="−" aria-label="(−) 표지">(−)</button>
+            </span>
+          </div>
+          <p class="soft" id="labMsg">표지를 끌어 칸에 놓거나, 표지 → 칸 차례로 눌러요.</p>
+          <div class="lbrow" data-case="neg">
+            <span class="lbcase">(−)빨대일 때</span>
+            <button class="slot" data-side="far" aria-label="(−)빨대일 때 먼 쪽 칸"><small>먼 쪽</small><b></b></button>
+            <button class="slot" data-side="near" aria-label="(−)빨대일 때 가까운 쪽 칸"><small>가까운 쪽</small><b></b></button>
+            <button class="btn lbcheck">확인</button>
+          </div>
+          <div class="lbrow" data-case="pos">
+            <span class="lbcase">(+)유리 막대일 때</span>
+            <button class="slot" data-side="far" aria-label="(+)유리 막대일 때 먼 쪽 칸"><small>먼 쪽</small><b></b></button>
+            <button class="slot" data-side="near" aria-label="(+)유리 막대일 때 가까운 쪽 칸"><small>가까운 쪽</small><b></b></button>
+            <button class="btn lbcheck">확인</button>
+          </div>
+        </div>
+
+        <div class="card pcard tabcard" id="canCard" hidden>
+          <div class="card-h"><b>깡통 기록</b><small>막대를 천천히 가까이 · 닿지 않게!</small></div>
+          <table class="data small">
+            <thead><tr><th>쓴 대전체</th><th>이번에 굴러온 거리</th></tr></thead>
+            <tbody id="canRows"><tr><td id="canRodName" class="empty">—</td><td id="canRun" class="empty">—</td></tr></tbody>
+          </table>
+          <div class="canbtns">
+            <button class="btn" id="btnCanReset">🥫 깡통 제자리</button>
+            <span class="soft" id="canLog">(+)유리 막대: — · (−)빨대: —</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
