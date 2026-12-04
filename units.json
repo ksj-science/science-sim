@@ -1244,7 +1244,7 @@
     "summary": "털가죽으로 빨대를 문지르며 원자 모형으로 전자가 옮겨 가는 모습을 보고, 대전된 빨대끼리 밀고 당기는 전기력을 확인해요",
     "path": "sims/22-2-7-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
@@ -1257,7 +1257,7 @@
     "summary": "실에 매단 금속 구와 금속 깡통에 대전체를 가까이 하며, 금속 속 전자가 움직여 전하가 나뉘는 정전기 유도를 원자 모형으로 확인해요",
     "path": "sims/22-2-7-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
