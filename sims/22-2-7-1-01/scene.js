@@ -22,7 +22,7 @@ const SLOTS = [[0, 72], [-64, 72], [64, 72], [0, 118], [-118, 74], [118, 74]];
 /* ② 전기력: 받침대 침핀 P, 평면 원근 KZ, 빨대 반길이 L */
 const P = { x: 380, y: 292 }, KZ = 0.45, L = 200;
 const A_REST = { x: 300, y: 598 };                  // 받침대에 올리기 전 빨대 ㉠ 자리(실험대 위)
-const HOME = { B: { x: 680, y: 478 }, F: { x: 700, y: 582 } };   // 손 자리(물체 앞끝 위치)
+const HOME = { B: { x: 680, y: 474 }, F: { x: 700, y: 572 } };   // 손 자리(물체 앞끝 위치)
 const APPROACH = { x: 0.55, z: 0.835 };             // 거리 슬라이더로 가까이 할 때 방향(평면)
 export const PX_PER_CM = 19;                        // 빨대 길이 400 ≈ 21 cm
 // 회전: I·α = τ − c·ω − 마찰, 정지 마찰 TS(침핀). K·(q₁q₂ = 9, d = 60)일 때 약 40°
@@ -588,7 +588,7 @@ export class Scene {
         drawFur(g, o.x + 70, o.y, 0.9, this.T);
         if (st.showCharge) furCharges(g, o.x + 70, o.y, C.fur, 0.9);
         hand(g, o.x + 120, o.y - 30);
-        label(g, '털가죽', o.x + 70, o.y + 56, '#5a3d1f', 16);
+        label(g, '털가죽', o.x + 150, o.y + 30, '#5a3d1f', 16, 'left');
       }
     }
     // 힘 화살표 (두 물체에 같은 크기·반대 방향)

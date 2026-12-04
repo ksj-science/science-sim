@@ -170,7 +170,7 @@ const recText = (r) => (r ? (r.motion === 'repel' ? `밀려남(멀어짐) ${r.de
 function renderRecord() {
   for (const n of [2, 3]) {
     const td = $('#rec' + n), r = REC['r' + n];
-    td.textContent = r ? recText(r) : '— (가까이 하면 자동 기록)';
+    td.textContent = r ? recText(r) : '— (자동 기록)';
     td.classList.toggle('empty', !r);
     $$(`.chips[data-row="${n}"] .btn`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === REC['chip' + n]));
   }
