@@ -78,7 +78,7 @@ function onRub() {
     sfx.tick(); flashRow(k); flashRow('fur');
   } else if (r === 'full') {
     const now = performance.now();
-    if (now - lastSat > 2500) { lastSat = now; sfx.thud(); toast('더 문질러도 거의 늘지 않아요 (빨대가 받을 수 있는 전자 모형은 6개까지)', 3200); }
+    if (now - lastSat > 2500) { lastSat = now; sfx.thud(); toast('더 문질러도 더 이상 늘지 않아요 (빨대가 받을 수 있는 전자 모형은 6개까지)', 3200); }
   } else if (r === 'humid') {
     const now = performance.now();
     if (now - lastHumMsg > 4000) { lastHumMsg = now; bubble('습한 날이라 이번에는 전자가 옮겨 가지 않았어요', 2200); }
@@ -94,7 +94,7 @@ function onBrush() {
     if (q('cat') >= 5) { scene.sparkle(); const now = performance.now(); if (now - lastCrackle > 350) { lastCrackle = now; sfx.crackle(); } }
   } else if (r === 'full') {
     const now = performance.now();
-    if (now - lastSat > 2500) { lastSat = now; sfx.thud(); toast('더 빗어도 거의 늘지 않아요 (빗이 받을 수 있는 전자 모형은 8개까지)', 3200); }
+    if (now - lastSat > 2500) { lastSat = now; sfx.thud(); toast('더 빗어도 더 이상 늘지 않아요 (빗이 받을 수 있는 전자 모형은 8개까지)', 3200); }
   } else if (r === 'humid') {
     const now = performance.now();
     if (now - lastHumMsg > 4000) { lastHumMsg = now; bubble('습한 날이라 이번에는 전자가 옮겨 가지 않았어요', 2200); }
@@ -134,7 +134,7 @@ const BAR_MAX = 12;
 function meterHTML(k) {
   return `<div class="mrow" data-k="${k}">
     <span class="mr-name"><i style="background:${COLORS[k]}"></i>${NAMES[k]}</span>
-    <span class="mr-cnt"><span class="p">(+)전하</span> <b data-f="pos">0</b>개 · <span class="e">전자</span> <b data-f="el">0</b>개</span>
+    <span class="mr-cnt"><span class="p">원자핵의 (+)</span> <b data-f="pos">0</b>개 · <span class="e">전자</span> <b data-f="el">0</b>개</span>
     <b class="mr-q" data-f="q">0</b>
     <span class="mr-bot"><span class="mr-bar" aria-hidden="true"><i class="n"></i><i class="p"></i></span><span class="mr-w" data-f="w">전기적으로 중성</span></span>
   </div>`;
@@ -379,7 +379,7 @@ const tabBtn = (t) => () => document.querySelector(`.tab[data-tab="${t}"]`);
 function pausedHint() { return app.paused ? { target: '#btnPlay', action: 'click', text: '일시정지 중이에요. <b>재생</b>을 눌러요.' } : null; }
 function rubHint(k) {
   if (app.strawSel !== k) return { target: k === 'A' ? '#selA' : '#selB', action: 'click', text: `먼저 <b>${NAMES[k]}</b>을 골라요.` };
-  if (q(k) <= -M.STRAW_MAX) return { target: '#btnNeutral', action: 'click', text: '이 빨대는 더 문질러도 거의 늘지 않아요. <b>전하 없애기</b>로 처음부터 다시 문질러요.' };
+  if (q(k) <= -M.STRAW_MAX) return { target: '#btnNeutral', action: 'click', text: '이 빨대는 더 문질러도 더 이상 늘지 않아요. <b>전하 없애기</b>로 처음부터 다시 문질러요.' };
   const toRight = scene.fur.x < 370;
   return { target: '#scene', point: P('fur'), action: 'drag', toPoint: P(toRight ? 'strawEnd' : 'strawStart'), text: k === 'A' ? '털가죽을 빨대를 따라 <b>왔다 갔다</b> 끌어요' : '다른 빨대도 같은 털가죽으로 <b>왔다 갔다</b> 문질러요' };
 }
