@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>저항의 연결 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>저항의 연결</h1>
+          <p>22-2-7-2-01 · Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="1" aria-selected="true">① 해 보기</button>
+        <button class="tab" role="tab" data-tab="2" aria-selected="false">② 장식용 전구</button>
+        <button class="tab" role="tab" data-tab="3" aria-selected="false">③ 우리 집 전기</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/14</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="애니메이션 일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭만 다시 하기 (미션 기록은 그대로)" aria-label="지금 탭 다시 하기">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/14 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>회로·기록표·장식 전구·멀티탭이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <ol id="steps" aria-label="활동 순서"></ol>
+    <div id="todo"></div>
+
+    <main class="pane" id="pane">
+      <section class="stage card" id="stage">
+        <div id="intro" class="intro" hidden>
+          <span>🎄 장식용 전구가 번갈아 켜지고 꺼지게 하려면 전구를 어떻게 연결해야 할까? 먼저 전구 2개를 직렬로, 병렬로 연결해 비교해 봐요.</span>
+          <button class="btn icon sm" id="introClose" title="도입 질문 닫기" aria-label="도입 질문 닫기">✕</button>
+        </div>
+        <div class="cvbox" id="cvbox">
+          <canvas id="cv" tabindex="0" aria-label="실험 무대. 전구·스위치·기구를 누르거나 끌어 조작해요. 키보드: 스페이스=스위치, 1·2·3=끼우개의 전구 넣기/빼기"></canvas>
+        </div>
+        <div id="stageBubble" class="bubble" aria-live="polite" hidden></div>
+      </section>
+
+      <!-- ① 해 보기 -->
+      <aside class="side" data-side="1">
+        <div class="card pcard">
+          <div class="card-h"><b>회로판 고르기</b><small>바꾸면 전구는 상자로, 스위치는 열려요</small></div>
+          <div class="boards" role="group" aria-label="회로판">
+            <button class="btn bcard" data-board="one" aria-pressed="true"><svg viewBox="0 0 64 34" aria-hidden="true"><path d="M6 8H58V28H6Z" fill="none" stroke="#2f8f4e" stroke-width="3"/><circle cx="32" cy="8" r="6" fill="#ffe27a" stroke="#8a6a1a" stroke-width="2"/></svg><span>전구 1개 회로</span></button>
+            <button class="btn bcard" data-board="ser" aria-pressed="false"><svg viewBox="0 0 64 34" aria-hidden="true"><path d="M6 8H58V28H6Z" fill="none" stroke="#2f8f4e" stroke-width="3"/><circle cx="22" cy="8" r="6" fill="#ffe27a" stroke="#8a6a1a" stroke-width="2"/><circle cx="42" cy="8" r="6" fill="#ffe27a" stroke="#8a6a1a" stroke-width="2"/></svg><span>직렬연결</span></button>
+            <button class="btn bcard" data-board="par" aria-pressed="false"><svg viewBox="0 0 64 34" aria-hidden="true"><path d="M6 17V30H58V17M6 17H14M14 6V26M14 6H50M14 26H50M50 6V26M50 17H58" fill="none" stroke="#2f8f4e" stroke-width="3"/><circle cx="32" cy="6" r="5.5" fill="#ffe27a" stroke="#8a6a1a" stroke-width="2"/><circle cx="32" cy="26" r="5.5" fill="#ffe27a" stroke="#8a6a1a" stroke-width="2"/></svg><span>병렬연결</span></button>
+          </div>
+          <div class="row">
+            <span class="lab">끼우개</span>
+            <div class="seg" role="group" aria-label="끼우개 수">
+              <button class="btn" data-slots="2" aria-pressed="true">끼우개 2개</button>
+              <button class="btn" data-slots="3" aria-pressed="false">끼우개 3개</button>
+            </div>
+          </div>
+        </div>
+        <div class="card pcard">
+          <div class="row wrap tight">
+            <button class="btn primary" id="btnSwitch">🔌 스위치 닫기</button>
+            <button class="btn" id="btnFlow" aria-pressed="false">● 전류 흐름 보기</button>
+            <button class="btn" id="btnMeter" aria-pressed="false">⚡ 전압·전류 재기</button>
+          </div>
+          <div class="meas">
+            <div><small>전원 전압</small><b id="mV">3.0 V</b></div>
+            <div class="hi"><small>전체 전류</small><b id="mA">0.00 A</b></div>
+            <div><small>켜진 전구 수</small><b id="mLit">0 개</b></div>
+          </div>
+          <p class="note">💬 전기 회로에서 전구는 <b>저항</b> 역할을 해요.</p>
+        </div>
+        <div class="card pcard grow" id="recCard">
+          <div class="card-h"><b>관찰 기록표</b><small id="recHelp">칸은 해 본 뒤에 열려요</small><button class="btn sm" id="btnRec" title="지금 전원 장치 표시창의 전체 전류를 기록표에 적어요">📝 전류 기록</button></div>
+          <table class="rec" id="recTable">
+            <thead><tr><th>회로</th><th>밝기<br><small>(전구 1개와 비교)</small></th><th>전체 전류</th><th>전구 1개를 뺐을 때<br><small>나머지 전구</small></th></tr></thead>
+            <tbody>
+              <tr data-row="one"><th>전구 1개</th><td class="muted">기준</td><td class="amp" data-amp="one">—</td><td class="muted">—</td></tr>
+              <tr data-row="ser"><th>직렬 2개</th><td><div class="rchips" data-rec="serBright"><button class="btn chip" data-v="더 밝다">더 밝다</button><button class="btn chip" data-v="같다">같다</button><button class="btn chip" data-v="더 어둡다">더 어둡다</button></div></td><td class="amp" data-amp="ser">—</td><td><div class="rchips" data-rec="serOut"><button class="btn chip" data-v="켜져 있다">켜져 있다</button><button class="btn chip" data-v="꺼진다">꺼진다</button></div></td></tr>
+              <tr data-row="par"><th>병렬 2개</th><td><div class="rchips" data-rec="parBright"><button class="btn chip" data-v="더 밝다">더 밝다</button><button class="btn chip" data-v="같다">같다</button><button class="btn chip" data-v="더 어둡다">더 어둡다</button></div></td><td class="amp" data-amp="par">—</td><td><div class="rchips" data-rec="parOut"><button class="btn chip" data-v="켜져 있다">켜져 있다</button><button class="btn chip" data-v="꺼진다">꺼진다</button></div></td></tr>
+            </tbody>
+          </table>
+          <div class="analogy" id="analogy" hidden>
+            <p>🔗 <b>직렬</b> = 저항의 <b>길이가 길어지는</b> 것과 같아요 → 전체 전류 작아짐</p>
+            <p>🔀 <b>병렬</b> = 저항의 <b>굵기가 굵어지는</b> 것과 같아요 → 전체 전류 커짐</p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ② 장식용 전구 -->
+      <aside class="side" data-side="2" hidden>
+        <div class="card pcard">
+          <div class="card-h"><b>전구 줄의 연결 방식</b></div>
+          <div class="seg wide" role="group" aria-label="연결 방식">
+            <button class="btn" id="decoSer" aria-pressed="true">🔗 직렬 줄</button>
+            <button class="btn" id="decoPar" aria-pressed="false">🔀 병렬 줄</button>
+          </div>
+          <p class="small">트리의 전구를 눌러 <b>고장 내기</b>(필라멘트 끊기) · 다시 누르면 고치기</p>
+          <div class="row"><button class="btn" id="decoFix">🔧 모두 고치기</button></div>
+        </div>
+        <div class="card pcard" id="chalCard">
+          <div class="card-h"><b>🎄 번갈아 켜기 도전</b><small>노랑과 빨강이 번갈아!</small></div>
+          <button class="btn wide" id="btnChallenge" aria-pressed="false">⭐ 번갈아 켜기 도전 시작</button>
+          <div id="chalBody" class="chal">
+            <p class="small">무리 안의 전구 3개는 서로 병렬로 이어져 있어요. 두 무리를 어떻게 이을까요?</p>
+            <div class="seg wide" role="group" aria-label="두 무리 연결" id="groupModes">
+              <button class="btn" id="grpSer" aria-pressed="true">두 무리를 직렬로</button>
+              <button class="btn" id="grpPar" aria-pressed="false">두 무리를 병렬로</button>
+            </div>
+            <div class="row g2">
+              <button class="btn swy" id="swY" aria-pressed="false">🟡 노랑 무리 스위치<small>열림</small></button>
+              <button class="btn swr" id="swR" aria-pressed="false">🔴 빨강 무리 스위치<small>열림</small></button>
+            </div>
+            <button class="btn wide" id="btnAuto" aria-pressed="false">⏱ 자동 깜빡이 (0.8초마다)</button>
+          </div>
+        </div>
+        <div class="card pcard">
+          <div class="meas two">
+            <div><small>켜진 전구 수</small><b id="dLit">6 개</b></div>
+            <div><small>고장 난 전구 수</small><b id="dBroken">0 개</b></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ③ 우리 집 전기 -->
+      <aside class="side" data-side="3" hidden>
+        <div class="card pcard">
+          <div class="card-h"><b>전기 기구</b><small>끌어서 멀티탭에 꽂거나 [꽂기]</small></div>
+          <div class="devs" id="devs"></div>
+        </div>
+        <div class="card pcard">
+          <div class="meas">
+            <div class="hi"><small>멀티탭 전체 전류</small><b id="hA">0.0 A</b></div>
+            <div><small>각 기구 전압</small><b id="hV">220 V</b></div>
+            <div><small>켜진 기구 수</small><b id="hOn">0 개</b></div>
+            <div><small>퓨즈</small><b id="hFuse">이어짐</b></div>
+          </div>
+          <div class="row"><button class="btn" id="btnFuse" disabled>🔧 퓨즈 바꾸기</button><span class="small" id="fuseHelp">퓨즈 한계 16 A</span></div>
+          <p class="note warnnote" id="safeNote" hidden>⚠️ 멀티탭에 기구를 한꺼번에 많이 켜면 전체 전류가 커져 전선이 뜨거워져요.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
