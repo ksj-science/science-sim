@@ -164,7 +164,7 @@ td.amp.filled { color: #1b4f8a; }
 .dev .dn small { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dev .da { display: flex; gap: 3px; flex: none; }
 .dev .da .btn { padding: 0 8px; }
-.ghost {
+.dragghost {
   position: fixed; left: 0; top: 0; z-index: 99; pointer-events: none; padding: 8px 12px; border-radius: 12px; background: #fff;
   border: 2px solid #f0a020; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,.25); font-size: 15px;
 }
@@ -253,9 +253,9 @@ td.amp.filled { color: #1b4f8a; }
 /* ───── 세로 화면 (태블릿) ───── */
 @media (max-width: 899px) {
   #top { flex-wrap: wrap; height: auto; padding: 6px 10px; row-gap: 6px; }
-  #brand { flex: 1 1 0; }
+  #brand { flex: 1 1 calc(100% - 330px); min-width: 0; }
   #actions { order: 1; gap: 5px; }
-  #tabs { order: 2; flex: 1 1 400px; }
+  #tabs { order: 2; flex: 1 1 calc(100% - 150px); }
   .mchip { order: 3; min-height: 44px; padding: 0 10px; }
   .mchip .mbar { display: none; }
   .tab { flex: 1; min-height: 44px; padding: 0 6px; font-size: 13.5px; }

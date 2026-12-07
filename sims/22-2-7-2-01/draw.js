@@ -123,6 +123,7 @@ export function drawTab1(c, S, M, V) {
   c.fillStyle = '#7a6a52'; c.font = font(15); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   c.fillText(S.board === 'one' ? '회로판: 전구 1개 회로' : S.board === 'ser' ? `회로판: 직렬연결 (끼우개 ${S.slots}개)` : `회로판: 병렬연결 (끼우개 ${S.slots}개)`, 298, 78);
 
+  if (!S.bulbs.some(Boolean) && !V.drag && !V.fly) { c.fillStyle = '#9a8a70'; c.font = font(14, 600); c.textAlign = 'center'; c.fillText('빈 끼우개를 누르거나, 아래 상자의 전구를 끌어 끼워요', 580, 455); }
   // 전선
   const P = paths1(S, M), socks = sockets(S);
   for (const p of P) drawWire(c, p.pts);

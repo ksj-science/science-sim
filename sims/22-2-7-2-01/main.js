@@ -27,6 +27,7 @@ const DEVS = {
   heater: { name: '전기난로', a: 9.0, ico: '🔥' },
 };
 const DEV_IDS = Object.keys(DEVS);
+const josa = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c % 28 ? '을' : '를'; };
 const freshLab = () => ({
   board: 'one', slots: 2, bulbs: [false], sw: false, flow: false, meter: false,
   armSer: false, armPar: false, seenSer3: false, seenPar3: false,
@@ -411,7 +412,7 @@ function plug(id, hole = -1) {
   if (hole < 0 || H.plugged[hole]) hole = H.plugged.findIndex(x => !x);
   if (hole < 0) { toast('멀티탭 구멍이 다 찼어요. 기구 하나를 뽑아요'); sfx.tok(); return; }
   H.plugged[hole] = id; H.on[id] = false;
-  sfx.plug(); toast(`🔌 ${DEVS[id].name}를 멀티탭에 꽂았어요. 기구를 눌러 켜요`, 2200);
+  sfx.plug(); toast(`🔌 ${DEVS[id].name}${josa(DEVS[id].name)} 멀티탭에 꽂았어요. 기구를 눌러 켜요`, 2200);
   updateDerived(); mark();
 }
 function unplug(id) {
@@ -485,7 +486,7 @@ $('#devs').addEventListener('pointermove', e => {
   if (!cdrag) return;
   if (!cdrag.moved && Math.hypot(e.clientX - cdrag.x0, e.clientY - cdrag.y0) > 8) {
     cdrag.moved = true;
-    const g = document.createElement('div'); g.className = 'ghost'; g.textContent = DEVS[cdrag.id].ico + ' ' + DEVS[cdrag.id].name;
+    const g = document.createElement('div'); g.className = 'dragghost'; g.textContent = DEVS[cdrag.id].ico + ' ' + DEVS[cdrag.id].name;
     document.body.appendChild(g); cdrag.ghost = g; sfx.tok();
   }
   if (cdrag.ghost) {
