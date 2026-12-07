@@ -1261,5 +1261,18 @@
     "gas": null,
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "22-2-7-2-01",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
+    "title": "전하의 이동 — 전선 속 전자와 전류",
+    "summary": "전지·전구·스위치로 회로를 만들고 전선 속 전자의 움직임과 전류 방향을 비교한 뒤, 물 흐름 모형으로 전지와 전압의 역할을 설명해요",
+    "path": "sims/22-2-7-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]

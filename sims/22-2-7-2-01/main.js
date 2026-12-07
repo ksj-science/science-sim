@@ -1020,7 +1020,7 @@ MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
 let dirty = true;
 function changed() { dirty = true; }
 function bridgeState() {
-  const st = status1(), c2 = S.c2, c3 = S.c3, cv2 = id => (V.ctr[id] && V.ctr[id].val != null ? V.ctr[id].val : null);
+  const st = status1(), c2 = S.c2, c3 = S.c3, cv2 = id => (V.ctr[id] && V.ctr[id].val != null ? (c2.swClosed ? V.ctr[id].val : 0) : null);
   const dh = c3.hL - c3.hR;
   return {
     tab: app.tab, slots: S.c1.slots.map(v => v || '').join(','), emptySlots: st.empty, circuitClosed: st.closed,
