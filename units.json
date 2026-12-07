@@ -1287,5 +1287,18 @@
     "gas": null,
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "22-2-7-3-02",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
+    "title": "자기장 속에서 코일이 받는 힘 — 전기 그네와 전동기",
+    "summary": "전기 그네에 매단 코일에 자석을 가까이 하며 끌림·밀림을 관찰하고, 정류자로 계속 도는 전동기와 스피커 같은 활용 장치를 살펴봐요",
+    "path": "sims/22-2-7-3-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]

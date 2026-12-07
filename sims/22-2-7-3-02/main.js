@@ -512,7 +512,7 @@ function renderPanel() {
   if (!V.settled) { $('#mX').textContent = '—'; $('#mXdir').textContent = '흔들리는 중…'; }
   else {
     $('#mX').textContent = `${f1(Math.abs(sw.xt))} cm`;
-    $('#mXdir').textContent = sw.xt > 0 ? '자석 쪽으로 끌려옴' : sw.xt < 0 ? '자석에서 밀려남' : '움직이지 않음';
+    $('#mXdir').textContent = (sw.xt !== 0 && Math.abs(sw.xt) < 0.05) ? '아주 조금 움직임 (자석이 멀어요)' : sw.xt > 0 ? '자석 쪽으로 끌려옴' : sw.xt < 0 ? '자석에서 밀려남' : '움직이지 않음';
   }
   const mp = $('#mP');
   mp.textContent = !w.poleView ? '?' : w.on ? `${sw.P}극` : '없음 (전류 없음)';
