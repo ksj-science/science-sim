@@ -120,7 +120,7 @@ body { background: linear-gradient(180deg, #e9eef4, #f4f6f9); }
 #stage { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: default; }
 #stage.grab { cursor: grab; }
 #stage.grabbing { cursor: grabbing; }
-#stageTools { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; z-index: 2; }
+#stageTools { position: absolute; right: 8px; top: 8px; display: flex; gap: 6px; z-index: 2; }
 #stageTools .btn { box-shadow: 0 2px 8px rgba(20, 40, 70, .12); }
 #guideCard { position: absolute; left: 8px; top: 8px; z-index: 2; max-width: 290px; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 10px; font-size: 12.5px; box-shadow: 0 2px 8px rgba(20, 40, 70, .1); }
 #guideCard summary { cursor: pointer; padding: 5px 10px; font-weight: 700; color: #33404f; min-height: 22px; list-style: none; }
@@ -130,6 +130,8 @@ body { background: linear-gradient(180deg, #e9eef4, #f4f6f9); }
 #panel { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
 .pcard { padding: 8px 12px; flex: none; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.row4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.row4 .btn { padding: 0 6px; font-size: 13.5px; gap: 3px; }
 .row2:last-child { margin-bottom: 0; }
 .row2 .btn { padding: 0 8px; font-size: 13.5px; }
 .btn.power[aria-pressed=true] { background: #fff0ec; border-color: #e0533f; color: #b42a18; box-shadow: inset 0 0 0 1px #e0533f; }
@@ -263,10 +265,13 @@ tr.fresh td { background: #fff8e1; }
   #mMeasCard { grid-column: 2; grid-row: 2; }
   #spkCard { grid-column: 1; grid-row: 1; }
   #spkMeasCard { grid-column: 2; grid-row: 1; }
-  .row2 .btn { min-height: 42px; font-size: 12.5px; white-space: normal; line-height: 1.15; }
+  .row2 .btn, .row4 .btn { min-height: 42px; font-size: 12.5px; white-space: normal; line-height: 1.15; }
+  .row4 { grid-template-columns: 1fr 1fr; }
   .chip { min-height: 36px; font-size: 12.5px; padding: 0 6px; }
   .recrow { grid-template-columns: 1fr; gap: 2px; }
-  .recrow .rl small { display: inline; margin-left: 4px; }
+  .recrow .rl small { display: none; }
+  .recrow { grid-template-columns: minmax(0, 1fr); }
+  .tagw { white-space: nowrap; }
   .card-h small, #recNote { display: none; }
   input[type=range] { height: 40px; }
   #intro { display: none; }

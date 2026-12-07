@@ -395,6 +395,8 @@ function cardEl(d) {
   b.addEventListener('click', guard(e => {
     e.stopPropagation();
     if (b.dataset.dragged) return;
+    const myBin = S.sort.placed[d.id] || '';
+    if (selCard && selCard !== d.id && (S.sort.placed[selCard] || '') !== myBin) { placeCard(selCard, myBin); selCard = null; renderSort(); return; }
     if (S.sort.result[d.id] === true) { sortMsg = { text: '💡 ' + d.why, cls: 'info' }; }
     selCard = selCard === d.id ? null : d.id; sound.soft(); renderSort();
   }));
@@ -678,7 +680,7 @@ function swingHint(on, swapped, pole, text) {
   const w = S.swing;
   if (w.on !== on) return click('#btnPower', on ? '<b>⏻ 전원 켜기</b>를 눌러요.' : '전원은 끈 채로 해요. <b>⏻ 전원 끄기</b>를 눌러요.');
   if (w.swapped !== swapped) return click('#btnSwap', '(+)단자와 (−)단자의 <b>전선을 바꿔 꽂아</b> 봐요.');
-  if (w.pole !== pole) return click(pole === 'N' ? '#btnPoleN' : '#btnPoleS', pole === 'N' ? '<b>N극을 코일 쪽으로</b> 돌려요.' : '자석을 뒤집어 <b>S극</b>으로 해 봐요.');
+  if (w.pole !== pole) return click(pole === 'N' ? '#btnPoleN' : '#btnPoleS', pole === 'N' ? '<b>N극 → 코일</b> 단추로 N극을 코일 쪽으로 돌려요.' : '<b>S극 → 코일</b> 단추로 자석을 뒤집어 봐요.');
   return magHint(text);
 }
 const HINTS = {

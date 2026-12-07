@@ -172,8 +172,7 @@ function drawMagnetBar(g, x, y, len, h, nearPole, flipK, hi, strong) {
   if (k > 0.5) {
     g.save(); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
     g.font = `900 ${Math.round(hh * 0.62)}px ${FONT}`; g.fillText(nearPole, x + hh * 0.5, y + 1);
-    g.font = `800 ${Math.round(hh * 0.42)}px ${FONT}`; g.fillText(far, x + len - hh * 0.4, y + 1);
-    if (strong) { g.font = `800 ${Math.round(hh * 0.36)}px ${FONT}`; g.globalAlpha = 0.85; g.fillText('센 자석', x + len / 2, y + 1); }
+    g.font = `800 ${Math.round(hh * 0.42)}px ${FONT}`; g.fillText(far, x + len * 0.6, y + 1);
     g.restore();
   }
 }
@@ -281,12 +280,12 @@ export function drawSwing(g, G, v) {
   g.beginPath(); g.moveTo(G.coilFace0 + 2 * s, G.cy + mg.h * 0.75); g.lineTo(Math.min(W - 6, G.coilFace0 + 20.5 * s), G.cy + mg.h * 0.75); g.stroke(); g.restore();
   const shown = v.shownPole || v.pole;
   drawMagnetBar(g, mg.tip, mg.y, mg.len, mg.h, shown, v.flipK, v.hi, v.M === 2);
-  drawGlove(g, mg.end - 3.2 * s, mg.y - mg.h / 2 + 0.2 * s, s, v.hi);
+  drawGlove(g, mg.end - 1.4 * s, mg.y - mg.h / 2 + 0.2 * s, s, v.hi);
   if (v.hoverMag || v.dragMag) {
     g.save(); g.strokeStyle = 'rgba(37,99,201,.6)'; g.lineWidth = 2; g.setLineDash([5, 4]);
     rr(g, mg.tip - 5, mg.y - mg.h / 2 - 2.8 * s, mg.len + 10, mg.h + 3.6 * s, 10); g.stroke(); g.restore();
   }
-  label(g, '막대자석', mg.tip + mg.len * 0.5, mg.y + mg.h / 2 + 15, { font: `700 12px ${FONT}`, color: COL.muted, h: 20, maxX: W });
+  label(g, v.M === 2 ? '막대자석 (센 자석)' : '막대자석', mg.tip + mg.len * 0.5, mg.y + mg.h / 2 + 15, { font: `700 12px ${FONT}`, color: COL.muted, h: 20, maxX: W });
 
   // 간격 표시
   const gy = G.cy - G.coilR - Math.max(10, s * 0.8);
@@ -314,7 +313,7 @@ export function drawSwing(g, G, v) {
   if (Math.abs(v.X) > 0.03) arrow(g, G.cx, ry - 6, mx, ry - 6, 'rgba(122,63,214,.55)', 3);
   g.fillStyle = COL.copper; g.beginPath(); g.moveTo(mx, ry - 1); g.lineTo(mx - 7, ry - 12); g.lineTo(mx + 7, ry - 12); g.closePath(); g.fill();
   g.restore();
-  label(g, '코일 위치 확대 눈금(×4, cm)', G.cx - half - 14, ry + 4, { align: 'right', bg: null, font: `700 11px ${FONT}`, color: COL.muted });
+  label(g, '← 코일 위치 확대 눈금 ×4 (cm)', G.cx + half + 18, ry + 3, { align: 'left', bg: 'rgba(255,255,255,.85)', h: 18, font: `700 11px ${FONT}`, color: COL.muted, padX: 5 });
 
   // 힘 화살표
   if (v.arrows && v.on && v.xt !== 0) {
@@ -327,7 +326,7 @@ export function drawSwing(g, G, v) {
   // 오른손 칸
   if (v.poleView) {
     const bw = Math.min(210, W * 0.28), bh = 128;
-    drawRightHand(g, W - bw - 10, 10, bw, bh, v.coilPole, v.on);
+    drawRightHand(g, W - bw - 10, 52, bw, bh, v.coilPole, v.on);
   }
   // 꼬리표
   if (v.tag) label(g, v.tag.text, v.tag.x, v.tag.y, { font: `800 13px ${FONT}`, color: v.tag.warn ? '#8a3d0a' : COL.ink, bg: v.tag.warn ? '#fff1e6' : '#fff', border: v.tag.warn ? '#e9a46a' : '#c9d3df', h: 26, maxX: W });
@@ -527,7 +526,7 @@ export function drawSpeaker(g, G, v) {
   }
   // 전류 표시
   if (v.cur !== 0) {
-    label(g, v.signal ? '소리 신호 전류' : v.cur > 0 ? '전류 ⇨' : '전류 ⇦', kx + G.coilW / 2, cy + G.poleH / 2 + u * 2.4 + 22, { font: `800 12px ${FONT}`, color: '#a35a00', bg: '#fff4df', border: '#f0c070', h: 20 });
+    label(g, v.signal ? '소리 신호 전류' : v.cur > 0 ? '전류 ⇨' : '전류 ⇦', kx + G.coilW / 2, cy - G.magH / 2 - 16, { font: `800 12px ${FONT}`, color: '#a35a00', bg: '#fff4df', border: '#f0c070', h: 20 });
   }
   // 움직임 화살표(누르고 있을 때)
   if (!v.signal && v.cur !== 0) {
