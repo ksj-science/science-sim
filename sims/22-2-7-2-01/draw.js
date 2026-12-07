@@ -149,7 +149,7 @@ function slotBox(g, s, label, sub, hot) {
   g.fillStyle = hot ? 'rgba(255,214,102,.35)' : 'rgba(255,255,255,.55)'; g.fill();
   g.strokeStyle = hot ? '#e0901a' : '#7d8ea6'; g.lineWidth = 2; g.stroke(); g.restore();
   txt(g, label, s.x, s.y - 8, { size: 13, w: 800, color: '#36455c' });
-  txt(g, sub, s.x, s.y + 11, { size: 11.5, color: '#566274' });
+  txt(g, sub, s.x, s.y + 11, { size: 10.5, color: '#566274' });
 }
 export function drawTag(g, tag) {
   if (!tag) return;
