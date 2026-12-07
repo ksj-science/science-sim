@@ -290,3 +290,12 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
   .toggles.t3b { grid-template-columns: 1fr 1fr; }
   .toggles.t3b #btnLink { grid-column: 1 / -1; }
 }
+
+/* 오해와 진실: 펼치면 카드 위로 말풍선처럼 (패널 높이를 늘리지 않게) */
+.myth { position: relative; }
+.myth:not([open]) p { display: none; }
+.myth[open] p {
+  position: absolute; left: -1px; right: -1px; bottom: calc(100% + 6px); z-index: 6; margin: 0; padding: 10px 12px;
+  background: #fffaf0; border: 1px solid #f0d9a8; border-radius: 12px; box-shadow: 0 8px 24px rgba(60, 40, 10, .18);
+}
+#pourNote.flash { animation: shake .45s ease; }

@@ -278,19 +278,19 @@ export function drawTab2(g, W, H, vs) {
     text(g, '전선 속을 크게 볼 수 있어요', Z.x, Z.y + 12, { size: 13, weight: 600, color: '#6b7686' });
   }
 }
-function drawCounterMark(g, x, y, vertical, id, k, ok = true) {
+function drawCounterMark(g, x, y, vertical, id, k, ok = true, nrm = null) {
   const h = 30 * Math.max(0.85, k);
   g.save(); g.translate(x, y); if (!vertical) g.rotate(Math.PI / 2);
   g.setLineDash([4, 3]); g.strokeStyle = ok ? '#0f7a5a' : '#b23b2f'; g.lineWidth = 3;
   g.beginPath(); g.moveTo(0, -h); g.lineTo(0, h); g.stroke(); g.setLineDash([]);
   g.restore();
-  const lx = vertical ? x : x - h - 12, ly = vertical ? y - h - 12 : y;
+  const lx = nrm ? x + nrm.x * (h + 12) : vertical ? x : x - h - 12, ly = nrm ? y + nrm.y * (h + 12) : vertical ? y - h - 12 : y;
   g.beginPath(); g.arc(lx, ly, 13, 0, 7); g.fillStyle = ok ? '#0f7a5a' : '#b23b2f'; g.fill();
   text(g, id, lx, ly + 0.5, { size: 14, color: '#fff' });
 }
 function drawCounter(g, G, id, s, txt, bub) {
   const { loop, k } = G, p = loop.at(s);
-  drawCounterMark(g, p.x, p.y, p.ty === 0, id, k);
+  drawCounterMark(g, p.x, p.y, p.ty === 0, id, k, true, { x: p.ty, y: -p.tx });
   if (!bub) return;
   pill(g, txt, bub.x, bub.y, { size: 12.5, bg: '#fff', fg: '#0f4f3c', border: '#7fc4ad' });
 }

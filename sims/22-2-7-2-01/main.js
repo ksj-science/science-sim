@@ -549,7 +549,7 @@ $('#btnLink').addEventListener('click', guard(() => {
 }));
 function setScene(sc) {
   if (S.c3.scene === sc) return;
-  S.c3.scene = sc; sfx.tab(); changed();
+  S.c3.scene = sc; sfx.tab(); renderPanel(); changed();
 }
 $('#scTanks').addEventListener('click', guard(() => setScene('tanks')));
 $('#scRig').addEventListener('click', guard(() => setScene('rig')));
@@ -667,7 +667,10 @@ function setTab(t, quiet = false) {
   if (!quiet) sfx.tab();
   renderPanel(); changed();
 }
-$$('.tab').forEach(b => b.addEventListener('click', guard(() => { if (b.dataset.tab !== app.tab) setTab(b.dataset.tab); })));
+$$('.tab').forEach(b => b.addEventListener('click', guard(() => {
+  if (b.dataset.tab !== app.tab) setTab(b.dataset.tab);
+  else { sound.soft(); toast(`지금 ${b.textContent.trim()} 탭이에요 — 위의 '지금 할 일'을 따라 해 봐요`); }
+})));
 function setPaused(p) {
   app.paused = p;
   $('#playIco').textContent = p ? '▶' : '⏸';
@@ -942,7 +945,7 @@ const HINTS = {
     return { target: partBtn(need), action: 'drag', toPoint: ptSlot(e), text: '부품을 끌어 회로판 <b>빈칸</b>에 놓아요.' };
   },
   light: () => litHint('전구를 잘 봐요.'),
-  open: () => { const st = status1(); if (!st.hasSw) return { target: partBtn('switch'), action: 'drag', toPoint: ptSlot(Math.max(0, S.c1.slots.indexOf('wire'))), text: '스위치를 회로판에 다시 놓아요.' };
+  open: () => { const st = status1(); if (!st.hasSw) return { target: partBtn('switch'), action: 'drag', toPoint: ptSlot(Math.max(0, S.c1.slots.indexOf('wire'))), text: '스위치를 회로판에 놓아요.' };
     if (!st.lit && S.c1.swClosed) return litHint('전구를 켜 봐요.');
     return switchHint1('<b>스위치</b>를 다시 눌러 열고 전구를 봐요.'); },
   arrows: () => {
