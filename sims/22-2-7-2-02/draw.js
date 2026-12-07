@@ -1,4 +1,4 @@
-// 22-2-7-2-01 전하의 이동 — Canvas 2D 그리기 (설계서 글만 보고 새로 그림)
+// 22-2-7-2-02 전하의 이동 — Canvas 2D 그리기 (설계서 글만 보고 새로 그림)
 import { geo1, geo2, geo3t, geo3r, flipBtnPos, TANK_MAX, clampN } from './model.js';
 
 const FONT = 'system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';

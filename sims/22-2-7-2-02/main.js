@@ -1,4 +1,4 @@
-// 22-2-7-2-01 전하의 이동 — ① 회로 만들기 ② 전선 속 보기 ③ 물 흐름 모형
+// 22-2-7-2-02 전하의 이동 — ① 회로 만들기 ② 전선 속 보기 ③ 물 흐름 모형
 import { sound } from '../../lib/sound.js';
 import { clamp, paintRange, toast } from '../../lib/utils.js';
 import { SimSave } from '../../lib/sim-save.js';
@@ -6,7 +6,7 @@ import { SimGuide } from '../../lib/sim-guide.js';
 import { geo1, geo2, geo3t, geo3r, flipBtnPos, zone2, snapWire2, onWire2, stepTanks, r1, SLOT_NAMES } from './model.js';
 import { drawTab1, drawTab2, drawTanks, drawRig, counterBubbles, drawTrayIcon } from './draw.js';
 
-const UNIT = '22-2-7-2-01';
+const UNIT = '22-2-7-2-02';
 SimBridge.init(UNIT);
 
 const $ = s => document.querySelector(s);
@@ -1116,7 +1116,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-01, version 1) ═════════════ */
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-02, version 1) ═════════════ */
 const save = new SimSave(UNIT, { version: 1 });
 function snapshot() {
   return { tab: app.tab, quality: app.quality, missions: [...MDONE], s: JSON.parse(JSON.stringify(S)) };

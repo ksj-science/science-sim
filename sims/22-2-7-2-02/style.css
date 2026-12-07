@@ -1,4 +1,4 @@
-/* 22-2-7-2-01 전하의 이동 — 실험 무대 + 오른쪽 조작 패널 (lib/sim.css 위에 덧씀, 22-2-7-1-02와 같은 틀) */
+/* 22-2-7-2-02 전하의 이동 — 실험 무대 + 오른쪽 조작 패널 (lib/sim.css 위에 덧씀, 22-2-7-1-02와 같은 틀) */
 :root {
   --bg: #eef1f5; --panel: #fff; --ink: #1b2533; --muted: #566274; --line: #d6dde6;
   --accent: #2563c9; --accent-soft: #e5eefc; --plus: #d23b2f; --minus: #1f63d6; --mint: #3fb59b;
