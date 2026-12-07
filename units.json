@@ -1309,7 +1309,7 @@
     "summary": "전구를 직렬로, 병렬로 연결해 밝기와 전체 전류를 비교하고, 전구 하나를 뺐을 때와 장식용 전구·멀티탭에서 연결 방법의 차이를 확인해요",
     "path": "sims/22-2-7-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
