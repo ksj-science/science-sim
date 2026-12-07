@@ -409,7 +409,7 @@ export class Scene {
     for (const [T, lbl] of [[T1, '코일 왼쪽 끝'], [T2, '코일 오른쪽 끝']]) {
       g.fillStyle = '#5b636e'; g.beginPath(); g.arc(T[0], T[1], 7, 0, TAU); g.fill();
       g.fillStyle = '#c8ced6'; g.beginPath(); g.arc(T[0], T[1], 3, 0, TAU); g.fill();
-      this._text(lbl, T[0] + 14, T[1], { align: 'left', size: 11.5, color: '#4b5563', weight: 600 });
+      this._text(lbl, T[0] + 24, T[1] + (lbl.includes('왼쪽') ? -3 : 3), { align: 'left', size: 11.5, color: '#4b5563', weight: 600 });
     }
   }
 

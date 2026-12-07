@@ -708,4 +708,4 @@ if (restored) {
 requestAnimationFrame(frame);
 
 // 콘솔 검산용 (모형 상태만)
-window.__sim = { app, REC, LOG, scene, MDONE, M, I, setTab, setVoltage, setSwitch, doSwap };
+window.__sim = { app, REC, LOG, scene, MDONE, M, I, setTab, setVoltage, setSwitch, doSwap, MISSIONS, get guide() { return guide; } };
