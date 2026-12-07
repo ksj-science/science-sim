@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>전하의 이동 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>전하의 이동 <small>전선 속 전자와 전류</small></h1>
+          <p>22-2-7-2-01 · Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="1" aria-selected="true">① 회로 만들기</button>
+        <button class="tab" role="tab" data-tab="2" aria-selected="false">② 전선 속 보기</button>
+        <button class="tab" role="tab" data-tab="3" aria-selected="false">③ 물 흐름 모형</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/14</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지/재생 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="초기화: 지금 탭의 조작 상태만 처음으로 (미션·기록표는 그대로)" aria-label="초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+    <div id="todo"></div>
+    <p id="intro"><span>헤어드라이어가 고장 난 게 아니라면, 왜 작동하지 않았을까? — 전류가 흐르려면 무엇이 필요한지 알아봐요</span><button class="btn ghost" id="introClose" aria-label="도입 질문 닫기" title="닫기">✕</button></p>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/14 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>회로판·스위치·계수기·물·이름표·기록표가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <main id="pane" class="pane">
+      <section id="stageCard" class="card">
+        <ol id="steps" aria-label="이 탭에서 할 일"></ol>
+        <div id="stageWrap">
+          <canvas id="stage" tabindex="0" aria-label="실험 무대"></canvas>
+          <div id="stageMsg" class="stage-msg" aria-live="polite" hidden></div>
+        </div>
+        <div id="tray1" class="tray" aria-label="부품 상자: 부품을 끌어 회로판 빈칸에 놓거나, 눌러 고른 뒤 빈칸을 눌러요">
+          <span class="tray-h">부품 상자</span>
+          <button class="part" data-kind="wire" title="끌어서 빈칸에 놓기 (한 번 더 누르면 첫 빈칸에 들어가요)"><canvas></canvas><span>전선 <em>∞</em></span></button>
+          <button class="part" data-kind="battery" title="끌어서 빈칸에 놓기 (한 번 더 누르면 첫 빈칸에 들어가요)"><canvas></canvas><span>전지 <em>1</em></span></button>
+          <button class="part" data-kind="bulb" title="끌어서 빈칸에 놓기 (한 번 더 누르면 첫 빈칸에 들어가요)"><canvas></canvas><span>전구 <em>1</em></span></button>
+          <button class="part" data-kind="switch" title="끌어서 빈칸에 놓기 (한 번 더 누르면 첫 빈칸에 들어가요)"><canvas></canvas><span>스위치 <em>1</em></span></button>
+        </div>
+        <div id="tray2" class="tray" hidden aria-label="단면 계수기: 표지를 끌어 전선 위에 놓아요">
+          <span class="tray-h">단면 계수기</span>
+          <button class="ctr" data-id="A" title="끌어서 전선 위에 놓기 (놓은 뒤 ←·→ 키로 옮길 수 있어요)"><b>A</b><span id="ctrAState">상자 안</span></button>
+          <button class="ctr" data-id="B" title="끌어서 전선 위에 놓기 (놓은 뒤 ←·→ 키로 옮길 수 있어요)"><b>B</b><span id="ctrBState">상자 안</span></button>
+          <span class="tray-note" id="trayNote2">전선 위 전자를 누르면 노랗게 표시돼 따라가 볼 수 있어요</span>
+        </div>
+      </section>
+
+      <section id="panel">
+        <!-- ① 회로 만들기 -->
+        <div class="card pcard t1" id="showCard">
+          <div class="card-h"><b>표시 켜고 끄기</b><small>전구가 켜졌을 때 보여요</small></div>
+          <div class="toggles">
+            <button class="btn" id="btnCur" aria-pressed="false"><span class="ic-cur">→</span> 전류 방향</button>
+            <button class="btn" id="btnEle" aria-pressed="false"><span class="ic-ele">●</span> 전자 이동</button>
+            <button class="btn" id="btnFlip" disabled title="전지를 뒤집어요 (회로판의 ⟲ 단추와 같아요)">⟲ 전지 뒤집기</button>
+            <button class="btn" id="btnClear">🧹 회로판 비우기</button>
+          </div>
+        </div>
+        <div class="card pcard t1" id="stateCard">
+          <div class="card-h"><b>회로 상태</b></div>
+          <div class="parts-st">
+            <span id="stBat" class="pst">○ 전지</span><span id="stBulb" class="pst">○ 전구</span><span id="stSw" class="pst">○ 스위치</span>
+          </div>
+          <div class="reads">
+            <div class="rd"><span>빈칸(끊긴 곳)</span><b id="mEmpty">6개</b></div>
+            <div class="rd"><span>스위치</span><b id="mSw1">—</b></div>
+            <div class="rd"><span>전구</span><b id="mBulb1">꺼짐</b></div>
+          </div>
+        </div>
+        <div class="card pcard t1 obs" id="obsCard1">
+          <div class="card-h"><b>관찰 기록표</b><small>해 본 실험만 고를 수 있어요</small></div>
+          <div class="obsrow" data-key="cond">
+            <span class="ol">전구에 불이 켜지는 조건</span>
+            <div class="chips c3">
+              <button class="chip" data-v="전지만 이으면 된다">전지만 이으면 된다</button><button class="chip" data-v="끊긴 곳 없이 닫힌 회로">끊긴 곳 없이 닫힌 회로</button><button class="chip" data-v="스위치만 닫으면 된다">스위치만 닫으면 된다</button>
+            </div>
+          </div>
+          <div class="obsrow" data-key="dir">
+            <span class="ol">전류 방향과 전자 이동 방향</span>
+            <div class="chips c2">
+              <button class="chip" data-v="같다">같다</button><button class="chip" data-v="반대다">반대다</button>
+            </div>
+          </div>
+        </div>
+        <details class="card pcard t1 myth" id="mythCard">
+          <summary>💡 오해와 진실 — 전류의 방향과 전자의 이동 방향이 왜 다를까?</summary>
+          <p>전자의 존재를 알지 못했던 때 과학자들은 전류가 전지의 (+)극에서 (−)극 쪽으로 흐른다고 정했어요. 그 뒤 (−)전하를 띤 전자가 발견되어, 실제로는 전자가 (−)극에서 (+)극 쪽으로 이동한다는 것이 밝혀졌어요. 그래서 전류의 방향은 전자의 이동 방향과 반대예요.</p>
+        </details>
+
+        <!-- ② 전선 속 보기 -->
+        <div class="card pcard t2" id="ctrlCard2" hidden>
+          <div class="toggles">
+            <button class="btn big" id="btnSw2" aria-pressed="false">스위치 닫기</button>
+            <button class="btn big" id="btnZoom" aria-pressed="false">🔍 돋보기 켜기</button>
+          </div>
+        </div>
+        <div class="card pcard t2" id="measCard2" hidden>
+          <div class="reads">
+            <div class="rd"><span>돋보기 위치</span><b id="mZoomAt" class="sm">—</b></div>
+            <div class="rd"><span>확대 원 속 전자 수</span><b id="mInView">18개</b></div>
+            <div class="rd"><span>A: 1초 동안 단면을 지난 전자 수</span><b id="mCountA" class="sm off">상자 안</b></div>
+            <div class="rd"><span>B: 1초 동안 단면을 지난 전자 수</span><b id="mCountB" class="sm off">상자 안</b></div>
+            <div class="rd"><span>전구</span><b id="mBulb2">꺼짐</b></div>
+          </div>
+        </div>
+        <div class="card pcard t2 obs" id="obsCard2" hidden>
+          <div class="card-h"><b>기록표</b><small id="rec2Note">A·B를 놓고 스위치를 닫은 채 3초 뒤</small></div>
+          <div class="obsrow" data-key="rec2">
+            <span class="ol">A와 B의 1초 동안 지난 전자 수</span>
+            <div class="chips c3">
+              <button class="chip" data-v="A가 많다">A가 많다</button><button class="chip" data-v="같다">같다</button><button class="chip" data-v="B가 많다">B가 많다</button>
+            </div>
+          </div>
+        </div>
+        <div class="card pcard t2 defbox" id="defCard" hidden>
+          <p><b>전류의 세기</b> = 1초 동안 전선의 한 단면을 지나는 전하의 양, 단위 <b>A(암페어)</b></p>
+          <p class="soft">화면의 전자 수와 빠르기는 모형값이에요. 실제로는 1초 동안 셀 수 없이 많은 전자가 아주 느리게 지나가요.</p>
+        </div>
+
+        <!-- ③ 물 흐름 모형 -->
+        <div class="card pcard t3" id="sceneCard" hidden>
+          <div class="seg2" role="group" aria-label="장면 고르기">
+            <button class="btn" id="scTanks" aria-pressed="true">🫙 물통 2개</button>
+            <button class="btn" id="scRig" aria-pressed="false">🎡 물 흐름 장치</button>
+          </div>
+        </div>
+        <div class="card pcard t3 tk" id="tankCard" hidden>
+          <div class="field">
+            <label for="pour"><span>왼쪽 물통 물 높이</span><output id="pourOut">6 cm</output></label>
+            <input type="range" id="pour" min="6" max="24" step="2" value="6" aria-label="왼쪽 물통 물 높이 (cm)" />
+            <p class="soft" id="pourNote">집게가 잠겨 있을 때 물을 부을 수 있어요</p>
+          </div>
+          <div class="toggles">
+            <button class="btn" id="btnClamp" aria-pressed="false">🗜 집게 열기</button>
+            <button class="btn" id="btnPumpT" aria-pressed="false">⚙ 펌프 켜기</button>
+            <button class="btn wide" id="btnWaterReset">💧 물 처음으로 (양쪽 6 cm)</button>
+          </div>
+        </div>
+        <div class="card pcard t3 tk" id="tankMeas" hidden>
+          <div class="reads">
+            <div class="rd"><span>왼쪽 물 높이 h<sub>L</sub></span><b id="mHL">6.0 cm</b></div>
+            <div class="rd"><span>오른쪽 물 높이 h<sub>R</sub></span><b id="mHR">6.0 cm</b></div>
+            <div class="rd"><span>높이차 Δh</span><b id="mDH">0.0 cm</b></div>
+            <div class="rd"><span>물의 흐름</span><b id="mFlow" class="sm">흐르지 않는다</b></div>
+          </div>
+        </div>
+        <div class="card pcard t3 rg" id="rigCard" hidden>
+          <div class="toggles t3b">
+            <button class="btn" id="btnPumpR" aria-pressed="true">⚙ 펌프 끄기</button>
+            <button class="btn" id="btnValve" aria-pressed="false">🔧 밸브 잠그기</button>
+            <button class="btn" id="btnLink" aria-pressed="false" disabled>🔗 연동 보기</button>
+          </div>
+        </div>
+        <div class="card pcard t3 rg" id="matchCard" hidden>
+          <div class="card-h"><b>대응 맞히기</b><small>(나) 전기 회로에서 같은 역할을 하는 것</small></div>
+          <div class="tokens" id="tokens"></div>
+          <div id="matchRows"></div>
+          <div class="mfoot">
+            <span class="soft" id="matchMsg">이름표를 끌어 칸에 놓거나, 이름표 → 칸 차례로 눌러요.</span>
+            <button class="btn" id="btnCheck">확인</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
