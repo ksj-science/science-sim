@@ -1,11 +1,18 @@
 // 22-2-7-2-01 저항의 연결 — ① 해 보기(전구 직렬·병렬) ② 장식용 전구 ③ 우리 집 전기(멀티탭·퓨즈)
 import { sound } from '../../lib/sound.js';
-import { toast } from '../../lib/utils.js';
+import { toast as libToast } from '../../lib/utils.js';
+// 알림은 단계 띠·지금 할 일 줄 아래(무대 위쪽)에 띄워 단계 띠를 가리지 않게 함
+function placeToast() {
+  const els = ['#steps', '#todo'].map(q => document.querySelector(q)).filter(e => e && e.offsetParent);
+  const bottom = Math.max(56, ...els.map(e => e.getBoundingClientRect().bottom));
+  document.documentElement.style.setProperty('--toast-top', `${Math.round(bottom + 8)}px`);
+}
+function toast(msg, ms) { placeToast(); libToast(msg, ms); }
 import { SimSave } from '../../lib/sim-save.js';
 import { SimGuide } from '../../lib/sim-guide.js';
 import {
   VW, VH, G1, sockets, boxBulbs, paths1, switchPoint, hit1, drawTab1,
-  TREE, hit2, drawTab2, HOLES, DEV_Y, BAR, hit3, overTap, drawTab3,
+  TREE, hit2, drawTab2, HOLES, DEV_Y, BAR, hit3, overTap, drawTab3, setTextBoost,
 } from './draw.js';
 
 const UNIT = '22-2-7-2-01';
@@ -145,6 +152,8 @@ function resize() {
   cv.style.width = view.w + 'px'; cv.style.height = view.h + 'px';
   view.s = Math.min(view.w / VW, view.h / VH);
   view.ox = (view.w - VW * view.s) / 2; view.oy = (view.h - VH * view.s) / 2;
+  setTextBoost(Math.min(1.2, Math.max(1, 0.72 / view.s)));
+  placeToast();
   redraw = true;
 }
 new ResizeObserver(resize).observe($('#cvbox'));

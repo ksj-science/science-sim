@@ -171,7 +171,7 @@ td.amp.filled { color: #1b4f8a; }
 
 /* ───── 토스트·미션 칩·팝업 ───── */
 .toast {
-  position: fixed; left: 50%; top: 66px; transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
+  position: fixed; left: 50%; top: var(--toast-top, 150px); transform: translate(-50%, -16px); opacity: 0; pointer-events: none;
   padding: 9px 18px; border-radius: 999px; background: rgba(20, 30, 45, .93); color: #fff; font-size: 15px; font-weight: 600;
   transition: all .3s ease; z-index: 95; max-width: calc(100% - 24px); text-align: center;
 }
@@ -250,6 +250,14 @@ td.amp.filled { color: #1b4f8a; }
   .note { padding: 3px 10px; }
 }
 
+/* ③ 기구 카드(가로 화면): 이름·전류를 한 줄 다 보이게, 단추는 아래 줄 */
+@media (min-width: 900px) {
+  .dev { display: grid; grid-template-columns: auto 1fr; column-gap: 6px; row-gap: 4px; padding: 5px 8px 6px; }
+  .dev .da { grid-column: 1 / -1; justify-content: flex-end; }
+  .dev .da .btn { flex: 1; max-width: 50%; }
+  .dev .da .btn:only-child { max-width: none; }
+}
+
 /* ───── 세로 화면 (태블릿) ───── */
 @media (max-width: 899px) {
   #top { flex-wrap: wrap; height: auto; padding: 6px 10px; row-gap: 6px; }
@@ -269,6 +277,8 @@ td.amp.filled { color: #1b4f8a; }
   .stage { flex: 0 0 44%; min-height: 0; }
   .side { flex: 1 1 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; overflow: auto; }
   .side > .card { min-height: 0; }
+  .pane:has(.side[data-side="2"]:not([hidden])) .stage,
+  .pane:has(.side[data-side="3"]:not([hidden])) .stage { flex-basis: 56%; }
   .side[data-side="1"] #recCard { grid-column: 1 / -1; }
   .side[data-side="2"] #chalCard { grid-row: span 2; }
   .side[data-side="3"] > .card:first-child { grid-column: 1 / -1; }

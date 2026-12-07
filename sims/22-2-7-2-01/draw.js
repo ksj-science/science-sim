@@ -1,7 +1,10 @@
 // 22-2-7-2-01 저항의 연결 — 무대 그리기(Canvas 2D, 가상 좌표 900×580)와 물체 위치·누르기 판정
 export const VW = 900, VH = 580;
 const FONT = '"Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
-const font = (px, w = 700) => `${w} ${px}px ${FONT}`;
+// 무대가 작게 그려질 때(세로 태블릿 등) 글씨가 7~8px로 줄지 않게 살짝 키움(main.js resize에서 정함)
+let TXT = 1;
+export function setTextBoost(k) { TXT = k; }
+const font = (px, w = 700) => `${w} ${(px * TXT).toFixed(1)}px ${FONT}`;
 
 /* ═════════════ ① 해 보기: 위치 ═════════════ */
 export const G1 = {
