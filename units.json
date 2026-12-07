@@ -1296,7 +1296,7 @@
     "summary": "전기 그네에 매단 코일에 자석을 가까이 하며 끌림·밀림을 관찰하고, 정류자로 계속 도는 전동기와 스피커 같은 활용 장치를 살펴봐요",
     "path": "sims/22-2-7-3-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
