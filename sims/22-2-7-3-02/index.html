@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>자기장 속에서 코일이 받는 힘 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧲</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>자기장 속에서 코일이 받는 힘</h1>
+          <p>22-2-7-3-02 · Ⅶ. 전기와 자기 · 3. 전류의 자기 작용</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="1" aria-selected="true">① 전기 그네</button>
+        <button class="tab" role="tab" data-tab="2" aria-selected="false">② 전동기</button>
+        <button class="tab" role="tab" data-tab="3" aria-selected="false">③ 활용 장치</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/16</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지/재생 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="초기화: 지금 탭의 조작 상태만 처음으로 (기록표·비교표·분류는 그대로)" aria-label="초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+    <div id="todo"></div>
+    <p id="intro"><span>선풍기 안에 자석과 코일이 있는 까닭은? — 전류가 흐르는 코일과 자석 사이에 어떤 힘이 작용하는지 알아봐요.</span><button class="btn ghost" id="introClose" aria-label="도입 질문 닫기" title="닫기">✕</button></p>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/16 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>전원·자석·전동기·스피커와 기록표·비교표·장치 분류가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <main id="pane" class="pane">
+      <section id="stageCard" class="card">
+        <ol id="steps" aria-label="이 탭에서 할 일"></ol>
+        <div id="stageWrap">
+          <canvas id="stage" tabindex="0" aria-label="실험 무대. ① 막대자석을 끌거나 무대를 누른 뒤 ←·→ 키로 옮겨요. ② 전원이 꺼져 있을 때 코일을 끌어 돌려 놓을 수 있어요."></canvas>
+          <div id="stageTools" class="p1only">
+            <button class="btn sm" id="btnArrows" aria-pressed="false">→ 힘 화살표</button>
+            <button class="btn sm" id="btnPoleView" aria-pressed="false">🖐 코일의 극 보기</button>
+          </div>
+          <details id="guideCard" class="p1only">
+            <summary>📋 활동 길잡이</summary>
+            <ul>
+              <li>에나멜선을 원통에 여러 번 감아 코일을 만들어요.</li>
+              <li>코일 양 끝은 사포로 피복을 완전히 벗겨요.</li>
+              <li>직류 전원 장치를 쓰고, 면장갑을 껴요.</li>
+            </ul>
+          </details>
+        </div>
+        <div id="sortBoard" hidden>
+          <div class="sb-h"><b>장치 찾기</b><small id="sortMsg">카드를 끌어 상자에 넣거나, 카드 → 상자 차례로 눌러요.</small><button class="btn sm" id="btnSortCheck">확인</button></div>
+          <div id="sortPool" class="sbin pool" data-bin="" aria-label="아직 넣지 않은 카드"></div>
+          <div id="sortBoxes">
+            <div class="sbin box" id="boxUse" data-bin="use"><span class="bl">🧲 코일이 받는 힘을 활용한 장치</span><div class="bcards"></div></div>
+            <div class="sbin box" id="boxNo" data-bin="no"><span class="bl">활용하지 않은 장치</span><div class="bcards"></div></div>
+          </div>
+          <p id="sortInfo" class="soft"></p>
+        </div>
+      </section>
+
+      <section id="panel">
+        <!-- ① 전기 그네 -->
+        <div class="card pcard t1" id="psCard">
+          <div class="row2">
+            <button class="btn power" id="btnPower" aria-pressed="false">⏻ 전원 켜기</button>
+            <button class="btn" id="btnSwap">🔁 전선 바꿔 꽂기 <em class="tagw" id="wireTag">처음 연결</em></button>
+          </div>
+          <div class="field">
+            <label for="swCur"><span>전류 세기 (직류 전원 장치)</span><output id="swCurOut">1.0 A</output></label>
+            <input type="range" id="swCur" min="0.5" max="2" step="0.5" value="1" aria-label="전기 그네 전류 세기 (A)" />
+          </div>
+        </div>
+        <div class="card pcard t1" id="magCard">
+          <div class="row4">
+            <button class="btn seg" id="btnPoleN" aria-pressed="true" title="N극을 코일 쪽으로 (자석 뒤집기)"><i class="pl n">N</i>극 → 코일</button>
+            <button class="btn seg" id="btnPoleS" aria-pressed="false" title="S극을 코일 쪽으로 (자석 뒤집기)"><i class="pl s">S</i>극 → 코일</button>
+            <button class="btn seg" id="btnMag1" aria-pressed="true">보통 자석</button>
+            <button class="btn seg" id="btnMag2" aria-pressed="false">💪 센 자석</button>
+          </div>
+          <div class="field">
+            <label for="gap"><span>간격: 자석 끝 ↔ 코일</span><output id="gapOut">8.0 cm</output></label>
+            <input type="range" id="gap" min="2" max="10" step="0.5" value="8" aria-label="자석 끝과 코일 사이 간격 (cm)" />
+          </div>
+        </div>
+        <div class="card pcard t1" id="measCard">
+          <div class="reads4">
+            <div class="rd"><span>전류 I</span><b id="mI">0.0 A</b></div>
+            <div class="rd"><span>간격 d</span><b id="mD">8.0 cm</b></div>
+            <div class="rd wide"><span>코일이 움직인 거리 x</span><b id="mX">0.0 cm</b><small id="mXdir">움직이지 않음</small></div>
+            <div class="rd"><span>코일의 자석 쪽 극</span><b id="mP">?</b></div>
+          </div>
+        </div>
+        <div class="card pcard t1" id="recCard">
+          <div class="subtabs" role="tablist">
+            <button class="subtab" id="subRec" role="tab" aria-selected="true">관찰 기록표</button>
+            <button class="subtab" id="subCmp" role="tab" aria-selected="false">세기 비교표 <em id="cmpNew" hidden>새 줄</em></button>
+            <small id="recNote">해 본 실험만 고를 수 있어요</small>
+          </div>
+          <div id="recBox"></div>
+          <div id="cmpBox" hidden>
+            <table class="data small">
+              <thead><tr><th>전류</th><th>자석</th><th>간격</th><th>코일 쪽 극</th><th>전선</th><th>움직인 거리</th></tr></thead>
+              <tbody id="cmpRows"></tbody>
+            </table>
+            <div class="cmpfoot"><span class="soft">코일이 멈출 때마다 한 줄씩 쌓여요 (최근 6줄)</span><button class="btn sm" id="btnClearLog">표 지우기</button></div>
+          </div>
+        </div>
+
+        <!-- ② 전동기 -->
+        <div class="card pcard t2" id="mPsCard" hidden>
+          <div class="row2">
+            <button class="btn power" id="btnMPower" aria-pressed="false">⏻ 전원 켜기</button>
+            <button class="btn" id="btnMSwap">🔁 전선 바꿔 꽂기 <em class="tagw" id="mWireTag">처음 연결</em></button>
+          </div>
+          <div class="field">
+            <label for="mCur"><span>전류 세기</span><output id="mCurOut">1.0 A</output></label>
+            <input type="range" id="mCur" min="1" max="3" step="1" value="1" aria-label="전동기 전류 세기 (A)" />
+          </div>
+          <div class="row2">
+            <button class="btn seg" id="btnMM1" aria-pressed="true">보통 자석</button>
+            <button class="btn seg" id="btnMM2" aria-pressed="false">💪 센 자석</button>
+          </div>
+        </div>
+        <div class="card pcard t2" id="mPartCard" hidden>
+          <div class="card-h"><b>부품·보기</b><small>정류자를 바꾸면 무엇이 달라질까요?</small></div>
+          <div class="row2">
+            <button class="btn seg" id="btnComm" aria-pressed="true">정류자 (반원 두 조각)</button>
+            <button class="btn seg" id="btnRing" aria-pressed="false">이어진 고리</button>
+          </div>
+          <div class="row2">
+            <button class="btn" id="btnSlow" aria-pressed="false">🐢 느리게 보기</button>
+            <button class="btn" id="btnHome">↩ 코일 처음 자리로</button>
+          </div>
+        </div>
+        <div class="card pcard t2" id="mMeasCard" hidden>
+          <div class="reads">
+            <div class="rd"><span>회전 속도 (실제 빠르기 기준)</span><b id="mRpm">0 회/분</b></div>
+            <div class="rd"><span>회전 방향</span><b id="mDir">멈춤</b></div>
+            <div class="rd"><span>코일이 돈 바퀴 수</span><b id="mTurns">0 바퀴</b></div>
+            <div class="rd"><span>전류 방향 바뀐 횟수</span><b id="mFlips">0 번</b></div>
+          </div>
+          <div class="cmpfoot"><span class="soft" id="mMaxTxt">가장 빨랐던 회전 속도: 0 회/분</span><button class="btn sm" id="btnZero">계수기 0으로</button></div>
+        </div>
+
+        <!-- ③ 활용 장치 -->
+        <div class="card pcard t3" id="spkCard" hidden>
+          <div class="card-h"><b>스피커</b><small>단추를 누르고 있는 동안 전류가 흘러요</small></div>
+          <div class="row2">
+            <button class="btn hold" id="btnPushA">전류 ⇨ 한 방향</button>
+            <button class="btn hold" id="btnPushB">전류 ⇦ 반대 방향</button>
+          </div>
+          <div class="row2">
+            <button class="btn seg" id="btnLvW" aria-pressed="true">전류 약하게</button>
+            <button class="btn seg" id="btnLvS" aria-pressed="false">전류 세게</button>
+          </div>
+          <div class="row2">
+            <button class="btn" id="btnSignal" aria-pressed="false">🔊 소리 신호 보내기</button>
+            <button class="btn" id="btnSpkPole" aria-pressed="false">🖐 코일의 극 보기</button>
+          </div>
+          <div class="row2">
+            <button class="btn seg" id="btnLow" aria-pressed="true">낮은 소리</button>
+            <button class="btn seg" id="btnHigh" aria-pressed="false">높은 소리</button>
+          </div>
+        </div>
+        <div class="card pcard t3" id="spkMeasCard" hidden>
+          <div class="reads">
+            <div class="rd"><span>진동판 위치</span><b id="mCone">가운데</b></div>
+            <div class="rd"><span>1초에 떨리는 횟수</span><b id="mHz">— </b></div>
+          </div>
+          <p class="soft">화면의 진동판은 100배 느리게 보여 줘요. 소리 신호는 음소거하면 들리지 않아요.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
