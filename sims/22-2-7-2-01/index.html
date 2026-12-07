@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>옴의 법칙 — 니크롬선 실험실 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>Ω</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>옴의 법칙 — 니크롬선 실험실</h1>
+          <p>22-2-7-2-01 · Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="1" aria-selected="true">① 전압·전류 측정</button>
+        <button class="tab" role="tab" data-tab="2" aria-selected="false">② 저항과 옴의 법칙</button>
+        <button class="tab" role="tab" data-tab="3" aria-selected="false">③ 물질과 저항</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/12</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="초기화: 지금 탭의 스위치·전압·니크롬선·끼운 시료만 처음으로 (기록은 그대로)" aria-label="초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+    <div id="todo"></div>
+    <p id="intro"><span>💨 손 선풍기 바람을 세게 하려면 회로에서 무엇을 바꿔야 할까? — 전류의 세기가 무엇에 따라 달라지는지 알아봐요.</span><button class="btn ghost" id="introClose" aria-label="도입 질문 닫기" title="닫기">✕</button></p>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/12 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>센서 연결·기록표·그래프·정리·저항 입력·분류가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <main id="pane" class="pane">
+      <section id="stageCard" class="card">
+        <ol id="steps" aria-label="이 탭에서 할 일"></ol>
+        <div id="stageWrap">
+          <canvas id="stage" tabindex="0" aria-label="실험 무대: 회로. 센서·시료를 끌어 놓고, 스위치를 눌러요. 무대를 누른 뒤 ←·→ 키로 전원 전압을 바꿀 수 있어요"></canvas>
+          <div id="stageMsg" class="stage-msg" aria-live="polite" hidden></div>
+        </div>
+
+        <!-- ① 조작 띠 -->
+        <div class="ctrlbar" id="bar1">
+          <div class="seg" role="group" aria-label="니크롬선 고르기">
+            <button class="chip wchip" data-wire="long" aria-pressed="true">긴 니크롬선</button>
+            <button class="chip wchip" data-wire="short" aria-pressed="false">짧은 니크롬선</button>
+          </div>
+          <button class="btn sw" id="btnSw1" aria-pressed="false">⏻ 스위치 닫기</button>
+          <div class="vctl">
+            <span class="vl">전원 전압</span>
+            <button class="btn icon" id="vDown" aria-label="전원 전압 1.5 V 낮추기" title="전압 낮추기">−</button>
+            <input type="range" id="volt1" min="0" max="6" step="1.5" value="0" aria-label="전원 전압 (V), 1.5 V 단계" />
+            <button class="btn icon" id="vUp" aria-label="전원 전압 1.5 V 높이기" title="전압 높이기">+</button>
+            <output id="volt1Out">0.0 V</output>
+          </div>
+        </div>
+
+        <!-- ③ 시료 선반 -->
+        <div class="ctrlbar shelfbar" id="bar3" hidden>
+          <div id="shelf" aria-label="시료 선반: 카드를 끌어 집게 사이나 분류 상자에 놓아요"></div>
+          <div class="shelfside">
+            <button class="btn sw" id="btnSw3" aria-pressed="false">⏻ 스위치 닫기</button>
+            <button class="btn" id="btnUnclip" title="집게에 끼운 시료를 선반으로">시료 빼기</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel">
+        <!-- ① 측정 앱 -->
+        <div class="card pcard tabcard t1" id="appCard">
+          <div class="card-h"><b>📱 센서 분석 앱</b><small id="appNote">스위치를 닫고 전압을 맞춘 뒤 [기록]</small></div>
+          <div class="appgrid">
+            <div class="tblbox">
+              <table class="data meas">
+                <thead><tr><th>전압</th><th class="cl">긴 니크롬선<br><small>전류</small></th><th class="cs">짧은 니크롬선<br><small>전류</small></th></tr></thead>
+                <tbody id="measRows"></tbody>
+              </table>
+              <button class="btn rec" id="btnRec" disabled>📸 기록</button>
+            </div>
+            <div class="graphbox"><canvas id="graph" aria-label="전압-전류 그래프"></canvas></div>
+          </div>
+        </div>
+        <div class="card pcard tabcard t1" id="sumCard">
+          <div class="card-h"><b>정리하기</b><small id="sumNote">두 니크롬선을 4번씩 기록하면 열려요</small></div>
+          <div class="sumrow" data-q="0"><span class="sq">① 같은 전압에서 전류가 더 센 쪽은?</span>
+            <div class="chips c3"><button class="chip" data-v="긴 니크롬선">긴 니크롬선</button><button class="chip" data-v="짧은 니크롬선">짧은 니크롬선</button><button class="chip" data-v="같다">같다</button></div></div>
+          <div class="sumrow" data-q="1"><span class="sq">② 전압이 2배가 되면 전류의 세기는?</span>
+            <div class="chips c4"><button class="chip" data-v="그대로">그대로</button><button class="chip" data-v="2배">2배</button><button class="chip" data-v="4배">4배</button><button class="chip" data-v="절반">절반</button></div></div>
+          <div class="sumrow" data-q="2"><span class="sq">③ 같은 전압에서 니크롬선이 길수록 전류의 세기는?</span>
+            <div class="chips c3"><button class="chip" data-v="커진다">커진다</button><button class="chip" data-v="작아진다">작아진다</button><button class="chip" data-v="같다">같다</button></div></div>
+          <div class="sumfoot"><span id="sumMsg" class="soft"></span><button class="btn" id="btnSum">확인</button></div>
+        </div>
+
+        <!-- ② 저항 -->
+        <div class="card pcard tabcard t2" id="pickCard" hidden>
+          <div class="pickrow">
+            <span class="pl">길이</span>
+            <div class="seg"><button class="chip zl" data-len="long" aria-pressed="true">긴</button><button class="chip zl" data-len="short" aria-pressed="false">짧은</button></div>
+            <span class="pl">굵기</span>
+            <div class="seg"><button class="chip zt" data-thick="thin" aria-pressed="true">가는</button><button class="chip zt" data-thick="thick" aria-pressed="false">굵은</button></div>
+          </div>
+          <div class="field">
+            <label for="volt2"><span>전원 전압</span><output id="volt2Out">0.0 V</output></label>
+            <input type="range" id="volt2" min="0" max="6" step="1.5" value="0" aria-label="② 탭 전원 전압 (V), 1.5 V 단계" />
+          </div>
+        </div>
+        <div class="card pcard tabcard t2" id="readCard" hidden>
+          <div class="bigs">
+            <div class="big"><span>전압</span><b id="zV">0.0 V</b></div>
+            <div class="big"><span>전류</span><b id="zI">0.00 A</b></div>
+            <div class="big"><span>저항</span><b id="zR">? Ω</b></div>
+          </div>
+        </div>
+        <div class="card pcard tabcard t2" id="ohmCard" hidden>
+          <div class="card-h"><b>저항 구하기</b><small>① 탭에서 기록한 긴 니크롬선</small></div>
+          <div id="ohmWait" class="soft wait">① 탭에서 긴 니크롬선을 먼저 4번 기록해요.</div>
+          <div id="ohmBody">
+            <table class="data ohm">
+              <thead><tr><th>전압</th><th>전류</th><th>전압 ÷ 전류</th></tr></thead>
+              <tbody id="ohmRows"></tbody>
+            </table>
+            <div class="ohmin">
+              <label for="ohmInput">한 줄을 골라 계산: 전압 ÷ 전류 =</label>
+              <input type="number" id="ohmInput" inputmode="decimal" step="any" min="0" placeholder="?" aria-label="계산한 저항 값 (Ω)" />
+              <span class="u">Ω</span>
+              <button class="btn" id="btnOhm">확인</button>
+            </div>
+            <p id="ohmMsg" class="soft"></p>
+          </div>
+        </div>
+        <div class="card pcard tabcard t2 lawbox" id="lawCard" hidden>
+          <div class="law"><b>옴의 법칙</b> 전류의 세기 = <span class="frac"><i>전압</i><i>저항</i></span> → 전압 = 전류의 세기 × 저항</div>
+          <p class="soft">1 Ω(옴): 1 V의 전압을 걸었을 때 1 A의 전류가 흐르는 도선의 저항</p>
+        </div>
+
+        <!-- ③ 분류 -->
+        <div class="card pcard tabcard t3" id="sortCard" hidden>
+          <div class="card-h"><b>저항에 따라 나누기</b><small>잰 시료 카드를 끌어 넣어요</small></div>
+          <div class="boxes">
+            <div class="sbox b-con" data-box="도체"><div class="bh">도체</div><div class="bin"></div></div>
+            <div class="sbox b-ins" data-box="부도체"><div class="bh">부도체</div><div class="bin"></div></div>
+            <div class="sbox b-semi" data-box="반도체"><div class="bh">반도체</div><div class="bin"></div></div>
+          </div>
+          <div class="sumfoot"><span id="sortMsg" class="soft"></span><button class="btn" id="btnSort">확인</button></div>
+        </div>
+        <div class="card pcard tabcard t3" id="useCard" hidden>
+          <div class="card-h"><b>어디에 쓰일까?</b><small>이름표를 끌어 도선 단면에 붙여요</small></div>
+          <div class="usegrid">
+            <div class="cable">
+              <svg viewBox="0 0 200 120" aria-hidden="true">
+                <defs><linearGradient id="cu" x1="0" x2="1"><stop offset="0" stop-color="#b8612a"/><stop offset=".5" stop-color="#f1a36b"/><stop offset="1" stop-color="#a5521f"/></linearGradient></defs>
+                <rect x="6" y="40" width="150" height="40" rx="20" fill="#3f7fd6"/>
+                <rect x="6" y="52" width="176" height="16" rx="8" fill="url(#cu)"/>
+                <ellipse cx="156" cy="60" rx="10" ry="20" fill="#2d68b8"/>
+                <ellipse cx="182" cy="60" rx="4" ry="8" fill="#d98a52"/>
+              </svg>
+              <button class="slot2" data-part="core" aria-label="가운데 구리 선 이름표 칸"><small>가운데 구리 선</small><b></b></button>
+              <button class="slot2" data-part="skin" aria-label="바깥 플라스틱 피복 이름표 칸"><small>바깥 플라스틱 피복</small><b></b></button>
+            </div>
+            <div class="useside">
+              <div class="tokens" id="tokens">
+                <button class="token" data-name="도체">도체</button>
+                <button class="token" data-name="부도체">부도체</button>
+              </div>
+              <div class="chipnote"><i class="chipico" aria-hidden="true"></i><span>반도체(규소 등)로 만든 전자 제품 부품 — 휴대 전화·컴퓨터 속 칩</span></div>
+            </div>
+          </div>
+          <p id="useMsg" class="soft"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

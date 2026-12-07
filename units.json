@@ -1274,5 +1274,18 @@
     "gas": null,
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "22-2-7-2-01",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
+    "title": "옴의 법칙 — 전압, 전류, 저항의 관계",
+    "summary": "니크롬선에 걸리는 전압을 1.5 V씩 높이며 전류를 재어 그래프로 옴의 법칙을 찾고, 저항이 생기는 까닭과 도체·부도체·반도체를 알아봐요",
+    "path": "sims/22-2-7-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]
