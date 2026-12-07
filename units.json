@@ -1245,7 +1245,7 @@
     "path": "sims/22-2-7-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-07",
     "progress": true,
     "hint": true
   },
@@ -1258,7 +1258,7 @@
     "path": "sims/22-2-7-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-07",
     "progress": true,
     "hint": true
   },
@@ -1270,7 +1270,7 @@
     "summary": "코일 둘레에 나침반을 놓고 스위치를 닫아, 전류의 방향과 세기를 바꾸면 자기장이 어떻게 달라지는지 관찰하고 전자석도 만들어 봐요",
     "path": "sims/22-2-7-3-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
