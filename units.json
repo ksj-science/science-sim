@@ -1270,7 +1270,7 @@
     "summary": "전지·전구·스위치로 회로를 만들고 전선 속 전자의 움직임과 전류 방향을 비교한 뒤, 물 흐름 모형으로 전지와 전압의 역할을 설명해요",
     "path": "sims/22-2-7-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
