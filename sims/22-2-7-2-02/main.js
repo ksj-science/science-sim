@@ -1,4 +1,4 @@
-// 22-2-7-2-01 저항의 연결 — ① 해 보기(전구 직렬·병렬) ② 장식용 전구 ③ 우리 집 전기(멀티탭·퓨즈)
+// 22-2-7-2-02 저항의 연결 — ① 해 보기(전구 직렬·병렬) ② 장식용 전구 ③ 우리 집 전기(멀티탭·퓨즈)
 import { sound } from '../../lib/sound.js';
 import { toast as libToast } from '../../lib/utils.js';
 // 알림은 단계 띠·지금 할 일 줄 아래(무대 위쪽)에 띄워 단계 띠를 가리지 않게 함
@@ -15,7 +15,7 @@ import {
   TREE, hit2, drawTab2, HOLES, DEV_Y, BAR, hit3, overTap, drawTab3, setTextBoost,
 } from './draw.js';
 
-const UNIT = '22-2-7-2-01';
+const UNIT = '22-2-7-2-02';
 SimBridge.init(UNIT);
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -841,7 +841,7 @@ SimBridge.onLock = () => applyLock(true);
 new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-01, version 1) ═════════════ */
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-02, version 1) ═════════════ */
 const save = new SimSave(UNIT, { version: 1 });
 function snapshot() {
   return {
