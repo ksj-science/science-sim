@@ -1261,5 +1261,18 @@
     "gas": null,
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "22-2-7-3-01",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
+    "title": "전류가 만드는 자기장 — 코일 주위 나침반은 어느 쪽을 가리킬까?",
+    "summary": "코일 둘레에 나침반을 놓고 스위치를 닫아, 전류의 방향과 세기를 바꾸면 자기장이 어떻게 달라지는지 관찰하고 전자석도 만들어 봐요",
+    "path": "sims/22-2-7-3-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]
