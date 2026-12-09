@@ -1231,7 +1231,7 @@
     "summary": "쇠구슬을 떨어뜨려 0 cm·50 cm에서 속력을 재고 위치·운동·역학적 에너지 표를 채운 뒤, 떨어지는 사과의 에너지 막대로 역학적 에너지가 보존되는지 확인해요",
     "path": "sims/15-3-6-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
