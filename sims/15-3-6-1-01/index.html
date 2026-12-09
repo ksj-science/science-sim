@@ -133,10 +133,16 @@
             <button class="btn" data-t="coaster" aria-pressed="true">🎢 롤러코스터</button>
             <button class="btn" data-t="pipe" aria-pressed="false">🛹 하프파이프</button>
           </div>
+          <div class="marks" id="rMarkCard" role="group" aria-label="가장 큰 곳 표시하기">
+            <button class="btn chk" id="rSolid" aria-pressed="false" title="위치 에너지가 가장 큰 곳을 실선으로 표시해요">━ 실선: 위치 E 최대</button>
+            <button class="btn chk" id="rDash" aria-pressed="false" title="운동 에너지가 가장 큰 곳을 점선으로 표시해요">┅ 점선: 운동 E 최대</button>
+            <button class="btn primary" id="rCheck" disabled title="열차를 한 번 출발시킨 뒤 확인할 수 있어요">✔ 표시 확인</button>
+          </div>
           <span class="hint" id="rHintLine">출발 위치 손잡이를 끌어 출발 높이를 정해요.</span>
         </div>
         <div class="cvbox"><canvas id="rCv" aria-label="트랙 단면과 열차. 왼쪽 출발 위치 손잡이를 끌어 출발 높이를 정하고, 지점 표시 단추를 고른 뒤 트랙을 눌러 표지를 꽂아요."></canvas></div>
         <div id="rBubble" class="bubble" aria-live="polite" hidden></div>
+        <div id="rMarkFb" class="mfb" aria-live="polite" hidden></div>
       </section>
       <aside class="side rside">
         <div class="card pcard" id="rNow">
@@ -165,14 +171,6 @@
             <button class="btn chk" id="rFric" aria-pressed="false">〰 마찰(레일·공기)</button>
             <button class="btn chk" id="rSlow" aria-pressed="false">🐢 느린 동작</button>
           </div>
-        </div>
-        <div class="card pcard" id="rMarkCard">
-          <div class="card-h"><b>가장 큰 곳 표시하기</b><small id="rMarkSub">고른 뒤 트랙을 눌러요</small></div>
-          <div class="crow btns">
-            <button class="btn chk" id="rSolid" aria-pressed="false">━ 실선: 위치 에너지 최대</button>
-            <button class="btn chk" id="rDash" aria-pressed="false">┅ 점선: 운동 에너지 최대</button>
-          </div>
-          <div class="row"><button class="btn primary" id="rCheck" disabled title="열차를 한 번 출발시킨 뒤 확인할 수 있어요">✔ 표시 확인</button><span class="fb" id="rMarkFb" aria-live="polite"></span></div>
         </div>
         <div class="card pcard grow" id="rLogCard">
           <div class="card-h"><b>실행 기록</b><small>최근 4번</small></div>

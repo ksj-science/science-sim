@@ -105,6 +105,7 @@ const HINTS = {
   rHill: () => (R.track !== 'coaster' ? { target: '#rTrackSeg [data-t="coaster"]', text: '<b>🎢 롤러코스터</b>를 골라요.' }
     : R.friction ? { target: '#rFric', text: '먼저 <b>마찰</b>을 꺼요.' }
       : trk.moving() ? { target: '#rStop', text: '<b>⏹ 멈추고 제자리로</b>를 누른 뒤 출발 높이를 바꿔요.' }
+        : (trk.hillNeed() === '높게' ? R.startH > 18 : R.startH < 18) ? { target: '#rGo', text: `지금 출발 높이는 ${R.startH} m예요. <b>▶ 출발</b>을 누르고 열차가 언덕을 넘는지 봐요.` }
         : { target: '#rCv', point: () => trk.handlePoint(), action: 'drag', toPoint: () => trk.handlePoint(trk.hillNeed() === '낮게' ? 50 : -50), text: `출발 위치 손잡이를 끌어 출발 높이를 언덕(18 m)보다 ${trk.hillNeed()} 바꾸고 출발해요.` }),
   rPipe: () => (R.track !== 'pipe' ? { target: '#rTrackSeg [data-t="pipe"]', text: '<b>🛹 하프파이프</b>를 골라요.' }
     : R.friction ? { target: '#rFric', text: '먼저 <b>마찰</b>을 꺼요.' }
@@ -195,7 +196,7 @@ setInterval(() => { if (dirty) flush(); }, 200);
 const guard = fn => (...a) => { if (!app.locked) fn(...a); };
 function setTab(t, quiet = false) {
   if (!MODS[t]) return;
-  if (t === app.tab) { if (!quiet) sound.soft(); return; }
+  if (t === app.tab) { if (!quiet) { sound.soft(); const b = document.querySelector(`.tab[data-tab="${t}"]`); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); } return; }
   MODS[app.tab].onHide && MODS[app.tab].onHide();
   app.tab = t;
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));

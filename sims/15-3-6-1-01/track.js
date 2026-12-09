@@ -41,6 +41,7 @@ export function createTrack(ctx) {
     ranStart: false, coasterTurns: 0, pipeDone: false, fricDone: false,
   };
   const M = { state: 'ready', x: 0, vs: 0, Hm: 0, H0: 0, turns: [], nTurn: 0, lastTurnT: -1, t: 0, lo: 0, hi: 0, pass: false, logged: false, settle: null, prevP: 0, flow: 0, fric: false };
+  let fbTimer = 0;
   let engine = null, rustleT = 0, geo = null, drag = null, lastBridgeT = 0;
   const cv = $('#rCv'), cupCv = $('#cupCv');
   const TR = () => TRACKS[S.track];
@@ -49,7 +50,7 @@ export function createTrack(ctx) {
   function placeAtStart() {
     const T = TR();
     M.state = 'ready'; M.x = T.startX(S.startH); M.vs = 0; M.Hm = S.startH; M.H0 = S.startH;
-    M.turns = []; M.nTurn = 0; M.t = 0; M.lo = M.hi = M.x; M.pass = false; M.logged = false; M.settle = null; M.flow = 0;
+    M.turns = []; M.nTurn = 0; M.t = 0; M.lastTurnT = -1; M.lo = M.hi = M.x; M.pass = false; M.logged = false; M.settle = null; M.flow = 0;
     stopEngine();
   }
 
@@ -214,17 +215,17 @@ export function createTrack(ctx) {
   }
   function checkMarks() {
     if (app.locked) return;
-    const fb = $('#rMarkFb');
-    if (!S.ranStart) { fb.className = 'fb warn'; fb.textContent = '먼저 열차를 출발시켜 어디까지 가는지 봐요.'; sound.soft(); return; }
-    if (S.markSolid == null || S.markDashed == null) { fb.className = 'fb warn'; fb.textContent = '실선과 점선을 모두 트랙에 꽂아요.'; sound.soft(); return; }
+    const fb = $('#rMarkFb'); fb.hidden = false; clearTimeout(fbTimer); fbTimer = setTimeout(() => { fb.hidden = true; }, 6000);
+    if (!S.ranStart) { fb.className = 'mfb warn'; fb.textContent = '먼저 열차를 출발시켜 어디까지 가는지 봐요.'; sound.soft(); return; }
+    if (S.markSolid == null || S.markDashed == null) { fb.className = 'mfb warn'; fb.textContent = '실선과 점선을 모두 트랙에 꽂아요.'; sound.soft(); return; }
     const H = S.startC, T = TRACKS.coaster;
     const xs = T.startX(H), xt = coasterTurnX(H);
     const solid = S.markSolid >= xs - 1 && S.markSolid <= xt + 1 && Math.abs(T.y(S.markSolid) - H) <= 1.5;
     const dashed = Math.abs(S.markDashed - 25) <= 3;
     S.markOk = { solid, dashed };
-    if (solid && dashed) { S.markPassed = true; fb.className = 'fb good'; fb.textContent = '두 곳 모두 맞았어요! 높을수록 위치 에너지, 빠를수록 운동 에너지가 커요.'; sound.ding(); }
+    if (solid && dashed) { S.markPassed = true; fb.className = 'mfb good'; fb.textContent = '두 곳 모두 맞았어요! 높을수록 위치 에너지, 빠를수록 운동 에너지가 커요.'; sound.ding(); }
     else {
-      fb.className = 'fb warn';
+      fb.className = 'mfb warn';
       fb.textContent = !solid ? '실선을 다시 옮겨요 — 열차가 실제로 지나가는 구간 안에서, 높이 자를 보며 찾아요.' : '점선을 다시 옮겨요 — 열차가 가장 빠르게 지나가는 곳을 떠올려 봐요.';
       sound.soft();
     }
@@ -248,23 +249,22 @@ export function createTrack(ctx) {
     $('#rSolid').setAttribute('aria-pressed', S.tool === 'solid');
     $('#rDash').setAttribute('aria-pressed', S.tool === 'dash');
     const chk = $('#rCheck'); chk.disabled = !S.ranStart; chk.title = S.ranStart ? '표시한 두 곳을 확인해요' : '롤러코스터를 한 번 출발시킨 뒤 확인할 수 있어요';
-    $('#rMarkCard').classList.toggle('off', S.track !== 'coaster');
-    $('#rMarkSub').textContent = S.track !== 'coaster' ? '롤러코스터에서 해요' : S.tool ? '이제 트랙을 눌러요' : '고른 뒤 트랙을 눌러요';
-    $('#rHintLine').textContent = S.track === 'coaster' ? '초록 손잡이를 위아래로 끌어 출발 높이를 정해요.' : '초록 손잡이로 출발 높이, 노란 손잡이로 예상 높이를 정해요.';
+    $('#rMarkCard').hidden = S.track !== 'coaster';
+    $('#rHintLine').textContent = S.track === 'coaster' ? (S.tool ? '이제 트랙을 눌러 표지를 꽂아요.' : '') : '초록 손잡이로 출발 높이, 노란 손잡이로 예상 높이를 정해요.';
     cv.classList.toggle('tool', !!S.tool && S.track === 'coaster');
   }
   function paint(input) { input.style.setProperty('--fill', `${((+input.value - +input.min) / (+input.max - +input.min)) * 100}%`); }
 
   /* ─────────── 그리기 ─────────── */
   function makeGeo(w, h) {
-    const T = TR(), L = 52, R = 18, top = 22, bot = h - 30;
+    const T = TR(), L = 52, R = 18, top = 34, bot = h - 30;
     if (S.track === 'coaster') {
       const sx = (w - L - R) / (T.x1 - T.x0), sy = (bot - top) / T.yMax;
       return { w, h, L, R, top, bot, X: x => L + (x - T.x0) * sx, Y: y => bot - y * sy, ix: px => T.x0 + (px - L) / sx, iy: py => (bot - py) / sy, sx, sy };
     }
-    const span = 14, s = Math.min((w - L - R) / span, (bot - top) / T.yMax);
-    const ox = L + ((w - L - R) - span * s) / 2 + s;
-    return { w, h, L, R, top, bot, X: x => ox + x * s, Y: y => bot - y * s, ix: px => (px - ox) / s, iy: py => (bot - py) / s, sx: s, sy: s };
+    const span = 14, s = (w - L - R) / span, sy = (bot - top) / T.yMax;
+    const ox = L + s;
+    return { w, h, L, R, top, bot, X: x => ox + x * s, Y: y => bot - y * sy, ix: px => (px - ox) / s, iy: py => (bot - py) / sy, sx: s, sy };
   }
   function draw() {
     const { c, w, h } = fitCanvas(cv);
@@ -289,7 +289,7 @@ export function createTrack(ctx) {
     const yH = g.Y(S.startH);
     c.setLineDash([6, 6]); c.strokeStyle = 'rgba(107,63,179,.55)'; c.lineWidth = 1.5;
     c.beginPath(); c.moveTo(g.L, yH); c.lineTo(w - 8, yH); c.stroke(); c.setLineDash([]);
-    tag(c, '출발 높이', w - 10, yH - 11, 'right', 'rgba(244,238,255,.95)', '#5a2fa0');
+    tag(c, '출발 높이', w * 0.5, yH - 12, 'center', 'rgba(244,238,255,.95)', '#5a2fa0');
     if (M.fric && (moving() || M.state === 'stopped') && M.Hm < M.H0 - 0.05) {
       const yM = g.Y(M.Hm);
       c.setLineDash([3, 4]); c.strokeStyle = 'rgba(110,120,130,.8)'; c.beginPath(); c.moveTo(g.L, yM); c.lineTo(w - 8, yM); c.stroke(); c.setLineDash([]);
@@ -416,7 +416,7 @@ export function createTrack(ctx) {
     const dP = (P - M.prevP) / Math.max(dt, 1e-3); M.prevP = P;
     M.flow += ((moving() ? Math.max(-1, Math.min(1, dP / 40)) : 0) - M.flow) * (1 - Math.exp(-8 * dt));
     if (!app.paused) flowPh += dt * 60;
-    const cw = Math.min(92, w * 0.22), ch = Math.min(h - 62, 120), top = 26, bot = top + ch;
+    const cw = Math.min(120, w * 0.25), ch = Math.max(40, Math.min(h - 74, 190)), top = 26, bot = top + ch;
     const cx = [w * 0.27, w * 0.73];
     const cupPath = (x) => { c.beginPath(); c.moveTo(x - cw / 2, top); c.lineTo(x - cw * 0.4, bot); c.lineTo(x + cw * 0.4, bot); c.lineTo(x + cw / 2, top); };
     const fill = (x, p, col) => {
@@ -536,7 +536,7 @@ export function createTrack(ctx) {
     onLock() { drag = null; stopEngine(); },
     step,
     draw,
-    reset() { placeAtStart(); S.tool = null; $('#rBubble').hidden = true; $('#rMarkFb').textContent = ''; syncControls(); },
+    reset() { placeAtStart(); S.tool = null; $('#rBubble').hidden = true; $('#rMarkFb').hidden = true; syncControls(); },
     snapshot() {
       const { track, startC, startP, predictH, friction, slow, runs, markSolid, markDashed, markOk, markPassed, ranStart, coasterTurns, pipeDone, fricDone } = S;
       return { track, startC, startP, predictH, friction, slow, runs, markSolid, markDashed, markOk, markPassed, ranStart, coasterTurns, pipeDone, fricDone };
@@ -563,6 +563,7 @@ export function createTrack(ctx) {
     hillBoth() { const r = S.runs.filter(x => x.track === 'coaster' && !x.friction); return r.some(x => x.passHill === true) && r.some(x => x.passHill === false); },
     hillNeed() { const r = S.runs.filter(x => x.track === 'coaster' && !x.friction); return r.some(x => x.passHill === true) ? '낮게' : '높게'; },
     handlePoint(dy = 0) { if (!geo) return null; const s = startHandleXY(), r = cv.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + Math.max(20, Math.min(geo.bot, s.y + dy)) }; },
+    trackPoint(x) { if (!geo) return null; const T = TR(), r = cv.getBoundingClientRect(); return { x: r.left + geo.X(x), y: r.top + geo.Y(T.y(x)) }; },
     predPoint(dy = 0) { if (!geo) return null; const s = predHandleXY(), r = cv.getBoundingClientRect(); return { x: r.left + s.x, y: r.top + Math.max(20, s.y + dy) }; },
   };
 }

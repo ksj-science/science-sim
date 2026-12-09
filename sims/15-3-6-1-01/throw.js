@@ -308,7 +308,7 @@ export function createThrow(ctx) {
   /* ─────────── 장면 그리기 ─────────── */
   let geo = null;
   function sceneGeo(w, h) {
-    const y0 = h - 74, top = 26;
+    const y0 = h - 74, top = 74;
     const pxm = (y0 - top) / RULER_MAX;
     return { w, h, y0, pxm, rx: 40, bx: Math.round(Math.max(150, w * 0.5)), hx: w - 30, yOf: hh => y0 - hh * pxm };
   }
@@ -334,19 +334,19 @@ export function createThrow(ctx) {
       if (big) c.fillText(String(hh), g.rx - 5, y);
       if (big && hh > 0) { c.strokeStyle = 'rgba(91,107,124,.10)'; c.beginPath(); c.moveTo(g.rx + 10, y); c.lineTo(w - 4, y); c.stroke(); c.strokeStyle = '#5b6b7c'; }
     }
-    c.textAlign = 'left'; c.fillText('높이(m)', 6, 12);
+    c.textAlign = 'left'; c.fillText('높이(m)', 6, g.yOf(RULER_MAX) - 16);
     // 기준면
     c.setLineDash([3, 4]); c.strokeStyle = 'rgba(60,80,100,.45)';
     c.beginPath(); c.moveTo(g.rx, g.y0); c.lineTo(w - 8, g.y0); c.stroke(); c.setLineDash([]);
     c.fillStyle = '#5b6b7c'; c.font = '600 12px Pretendard, sans-serif'; c.textAlign = 'right';
-    c.fillText('기준면(손을 떠나는 높이)', w - 10, g.y0 + 11);
+    c.fillText('기준면(높이 0, 공이 손을 떠나는 높이)', w - 10, g.y0 - 9);
 
     // 최고점 선
     if (peakMark) {
       const y = g.yOf(peakMark.h);
       c.strokeStyle = '#7d8896'; c.lineWidth = 2;
       c.beginPath(); c.moveTo(g.bx - 46, y); c.lineTo(g.bx + 46, y); c.stroke();
-      tag(c, `최고점 ${f2(peakMark.h)} m`, g.bx - 50, y, 'right', '#fff', '#4a5563');
+      tag(c, `최고점 ${f2(peakMark.h)} m`, g.bx + 50, y, 'left', '#fff', '#4a5563');
     }
     // 높이 표시선 h₁
     {
@@ -357,7 +357,7 @@ export function createThrow(ctx) {
       c.beginPath(); c.arc(g.hx, y, 14, 0, Math.PI * 2); c.fill(); c.stroke();
       c.fillStyle = '#6b4a00'; c.font = '800 14px Pretendard, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText('⇕', g.hx, y + 1);
-      tag(c, `h₁ = ${S.h1.toFixed(1)} m`, g.hx - 20, y - 15, 'right', '#fff7d6', '#7a5600');
+      tag(c, `h₁ = ${S.h1.toFixed(1)} m`, g.rx + 14, y - 13, 'left', '#fff7d6', '#7a5600');
     }
     // 사람(손·팔)
     drawPerson(c, g);
@@ -394,7 +394,7 @@ export function createThrow(ctx) {
     // 지금 값 판
     const t = B.t, hh = flying() ? B.h : 0, vv = flying() ? Math.abs(B.v) : 0;
     const dirTxt = !flying() ? '정지(손)' : Math.abs(B.v) < 0.05 ? '정지' : B.v > 0 ? '위 ↑' : '아래 ↓';
-    const px = w - 206, py = h - 64;
+    const px = w - 206, py = 8;
     c.fillStyle = 'rgba(255,255,255,.93)'; c.strokeStyle = '#cdd8e2'; c.lineWidth = 1;
     rr(c, px, py, 198, 56, 9); c.fill(); c.stroke();
     c.font = '600 13px Pretendard, sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#3d4b5a';
@@ -463,7 +463,7 @@ export function createThrow(ctx) {
     const target = E0 * 1.1;
     barScale = barScale == null ? target : barScale + (target - barScale) * (1 - Math.exp(-6 * dt));
     const P = flying() ? ep() : 0, K = flying() ? ek() : 0, M = P + K;
-    const L = 44, Rr = w - 10, T = 22, Bt = h - 42;
+    const L = 44, Rr = w - 10, T = 22, Bt = h - 56;
     const yOf = e => Bt - (e / barScale) * (Bt - T);
     // 눈금
     const step = niceStep(barScale / 4);
@@ -507,10 +507,10 @@ export function createThrow(ctx) {
     }
     // 이름
     c.font = '700 13px Pretendard, sans-serif'; c.textBaseline = 'top'; c.fillStyle = '#2d3a48';
-    const nm = [['E위치', '중력에 의한 위치 에너지', '#227a3a'], ['E운동', '운동 에너지', '#b45d0c'], ['역학적 에너지', 'E위치 + E운동', '#5a2fa0']];
+    const nm = [['E위치', ['중력에 의한', '위치 에너지'], '#227a3a'], ['E운동', ['운동 에너지'], '#b45d0c'], ['역학적 에너지', ['E위치 + E운동'], '#5a2fa0']];
     nm.forEach(([a, b, col], i) => {
-      c.fillStyle = col; c.font = '800 13px Pretendard, sans-serif'; c.fillText(a, xs[i] + bw / 2, Bt + 5);
-      c.fillStyle = '#5b6b7c'; c.font = '600 12px Pretendard, sans-serif'; c.fillText(b, xs[i] + bw / 2, Bt + 22);
+      c.fillStyle = col; c.font = '800 13px Pretendard, sans-serif'; c.fillText(a, xs[i] + bw / 2, Bt + 4);
+      c.fillStyle = '#5b6b7c'; c.font = '600 12px Pretendard, sans-serif'; b.forEach((t, j) => c.fillText(t, xs[i] + bw / 2, Bt + 21 + j * 15));
     });
     // 부제
     const sub = $('#barSub');

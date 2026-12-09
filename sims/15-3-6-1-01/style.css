@@ -43,6 +43,8 @@ body { background: linear-gradient(180deg, #e6eef7, #f4f7fb); }
 }
 .tab[aria-selected=true] { background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 3px 10px rgba(42, 100, 184, .28); }
 .tab.done::after { content: ' 🏅'; }
+.tab.flash { animation: tabFlash .7s ease; }
+@keyframes tabFlash { 30% { transform: scale(1.06); box-shadow: 0 0 0 5px rgba(42,100,184,.25); } }
 .tab.done:not([aria-selected=true]) { background: #fff6e0; border-color: #e6c26a; color: #7a5410; }
 .btn.restart { font-size: 13px; padding: 0 10px; color: var(--muted); }
 
@@ -80,8 +82,8 @@ body { background: linear-gradient(180deg, #e6eef7, #f4f7fb); }
 .seg .btn[aria-pressed=true] { box-shadow: none; background: var(--accent); color: #fff; }
 .small { font-size: 12.5px; color: var(--muted); margin: 4px 0 0; line-height: 1.35; }
 .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
-.fb { font-size: 13px; font-weight: 700; line-height: 1.35; min-width: 0; }
-.fb.good { color: #1f7a45; }
+.fb, .mfb { font-size: 13px; font-weight: 700; line-height: 1.35; min-width: 0; }
+.fb.good { color: #1f7a45; } .mfb.good { color: #1f7a45; border-color: #6cc290; } .mfb.warn { color: #b0560e; border-color: #e9a46a; }
 .fb.warn { color: #b0560e; }
 .muted { color: var(--muted); }
 .hint { font-size: 13px; color: var(--muted); min-width: 0; flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -155,9 +157,10 @@ table.rec td.flash { animation: cellFlash 1s ease; }
 .nowv b { font-size: 16px; color: #1c4a8c; font-variant-numeric: tabular-nums; margin-left: 2px; }
 .nowv .st { margin-left: auto; font-weight: 800; color: #5a2fa0; background: #f2edfb; border-radius: 999px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
 #cupCard { flex: 1 1 auto; min-height: 140px; }
-#rCtl, #rMarkCard { flex: none; }
-#rMarkCard.off { opacity: .6; }
-#rMarkCard .btn.chk { flex: 1 1 0; padding: 0 8px; font-size: 13.5px; }
+#rCtl { flex: none; }
+.marks { display: flex; gap: 6px; flex: none; }
+.marks .btn { padding: 0 10px; font-size: 13.5px; }
+.mfb { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 3; padding: 7px 12px; border-radius: 10px; background: rgba(255,255,255,.96); border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 #rLogCard { flex: none; display: flex; flex-direction: column; min-height: 0; }
 .runlog { margin: 0; padding: 0 0 0 2px; list-style: none; display: grid; gap: 3px; font-size: 13px; line-height: 1.3; }
 .runlog li { padding: 2px 6px; border-radius: 7px; background: #f6f8fb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -259,7 +262,7 @@ input[type=range] { accent-color: var(--accent); }
   #subbar { margin: 6px 10px 0; }
   .pane { padding: 6px 10px 10px; gap: 8px; }
   /* ① */
-  #paneThrow { grid-template-columns: 1fr 1.3fr; grid-template-rows: 390px auto minmax(0, 1fr); }
+  #paneThrow { grid-template-columns: 1fr 1.3fr; grid-template-rows: 440px auto minmax(0, 1fr); }
   #tStage { grid-column: 1; grid-row: 1; }
   #paneThrow .mid { grid-column: 2; grid-row: 1; gap: 8px; }
   #paneThrow .side { display: contents; }
@@ -272,18 +275,13 @@ input[type=range] { accent-color: var(--accent); }
   #tRecCard { grid-column: 1 / -1; grid-row: 3; }
   .cmp { left: 10px; right: 10px; top: 6px; }
   /* ② */
-  #paneTrack { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; }
-  #rStage { grid-column: 1 / -1; grid-row: 1; }
-  #paneTrack .rside { display: contents; }
-  #rNow { grid-column: 1; grid-row: 2; align-self: start; }
-  #cupCard { grid-column: 1; grid-row: 2; margin-top: 52px; min-height: 0; height: 210px; }
-  #rCtl { grid-column: 2; grid-row: 2; align-self: start; }
-  #rMarkCard { display: none; }
-  #rLogCard { display: none; }
-}
-@media (max-width: 899px) and (min-height: 960px) {
-  #paneTrack { grid-template-rows: minmax(0, 1fr) auto auto; }
-  #rMarkCard { display: block; grid-column: 1; grid-row: 3; }
-  #rLogCard { display: flex; grid-column: 2; grid-row: 3; }
-  #rMarkCard .crow.btns .btn { font-size: 12.5px; }
+  #paneTrack { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  #paneTrack .rside { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; gap: 8px; }
+  #rNow { grid-column: 1; grid-row: 1; }
+  #cupCard { grid-column: 1; grid-row: 2 / 4; min-height: 200px; }
+  #rCtl { grid-column: 2; grid-row: 1 / 3; }
+  #rLogCard { grid-column: 2; grid-row: 3; }
+  .marks .btn { padding: 0 7px; font-size: 12.5px; }
+  .sbar.top { flex-wrap: wrap; }
+  #rHintLine { flex-basis: 100%; }
 }
