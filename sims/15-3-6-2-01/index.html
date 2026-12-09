@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>에너지는 전환되고 보존돼 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧲</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>에너지는 전환되고 보존돼</h1>
+          <p>15-3-6-2-01 · Ⅵ. 에너지 전환과 보존 · 2. 에너지의 전환과 이용</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="drop" aria-selected="true">① 자석 낙하</button>
+        <button class="tab" role="tab" data-tab="gen" aria-selected="false">② 손발전기</button>
+        <button class="tab" role="tab" data-tab="camp" aria-selected="false">③ 주변의 에너지 전환</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/16</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭의 실험만 다시 하기 (미션 기록은 그대로)" aria-label="지금 탭 다시 하기">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/16 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>예상·실험 조건·기록표·스위치·이름표·고른 에너지가 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <ol id="steps" aria-label="활동 순서"></ol>
+    <div id="todo"></div>
+
+    <!-- ① 자석 낙하 -->
+    <main class="pane" data-pane="drop" id="paneDrop">
+      <section class="stage card">
+        <div class="cvbox"><canvas id="dropCv" tabindex="0" aria-label="두 투명 플라스틱 관 (가)와 (나). (나) 관에만 코일과 발광 다이오드가 있어요. 양옆에 위치·운동·역학적·전기 에너지 막대가 있어요."></canvas></div>
+        <div id="dropBubble" class="bubble" aria-live="polite" hidden></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="predCard">
+          <div class="card-h"><b><i class="sn">1</i>예상하기</b><small id="predSub">실험 전에 내 생각을 골라요</small></div>
+          <div id="predAsk">
+            <div class="prow"><span class="pl">발광 다이오드는?</span>
+            <div class="chips g2" id="predLed">
+              <button class="btn chip" data-v="켜진다">💡 켜진다</button>
+              <button class="btn chip" data-v="안 켜진다">⚫ 안 켜진다</button>
+            </div></div>
+            <div class="prow"><span class="pl">먼저 도착하는 자석은?</span>
+            <div class="chips g3" id="predFirst">
+              <button class="btn chip" data-v="(가)">(가) 관</button>
+              <button class="btn chip" data-v="(나)">(나) 관</button>
+              <button class="btn chip" data-v="동시에">동시에</button>
+            </div></div>
+          </div>
+          <div id="predDone" class="row" hidden>
+            <span class="mypred" id="predLine"></span>
+            <button class="btn ghost sm" id="predEdit">바꾸기</button>
+          </div>
+        </div>
+        <div class="card pcard" id="condCard">
+          <div class="card-h"><b>실험 조건</b><small id="condSub">자석이 관 위에 있을 때 바꿀 수 있어요</small></div>
+          <div class="crow">
+            <span class="cl">코일 감은 수</span>
+            <div class="seg" role="group" aria-label="코일 감은 수">
+              <button class="btn" id="tNormal" aria-pressed="true">보통</button>
+              <button class="btn" id="tMany" aria-pressed="false">많이</button>
+            </div>
+          </div>
+          <div class="crow">
+            <span class="cl">발광 다이오드</span>
+            <div class="seg" role="group" aria-label="발광 다이오드 연결">
+              <button class="btn" id="ledOnBtn" aria-pressed="true">🔌 연결</button>
+              <button class="btn" id="ledOffBtn" aria-pressed="false">✂ 끊음</button>
+            </div>
+          </div>
+          <div class="crow go">
+            <button class="btn chk" id="slowBtn" aria-pressed="false" title="화면 시간을 1/10로 늦춰요 (스톱워치는 실제 시간)">🐢 느리게 보기</button>
+            <button class="btn primary big" id="dropBtn">▶ 동시에 떨어뜨리기 <small class="kbd">스페이스</small></button>
+          </div>
+        </div>
+        <div class="card pcard grow" id="resCard">
+          <div class="card-h"><b>결과</b><small id="resSub">떨어뜨리면 나타나요 · 공기 마찰 없음</small></div>
+          <table class="rt" id="resTable">
+            <thead><tr><th>도착 순간</th><th>도착 시간</th><th>속력</th><th>역학적<br>에너지</th><th>전기<br>에너지</th></tr></thead>
+            <tbody>
+              <tr><th>(가) 코일 없음</th><td id="rAt">-</td><td id="rAv">-</td><td id="rAm">-</td><td id="rAe">-</td></tr>
+              <tr><th>(나) 코일 감음</th><td id="rBt">-</td><td id="rBv">-</td><td id="rBm">-</td><td id="rBe">-</td></tr>
+            </tbody>
+          </table>
+          <div class="card-h sub"><b>실험 기록표 — (나) 관</b><small>E = 에너지 · 조건마다 한 줄</small></div>
+          <table class="rt" id="runTable">
+            <thead><tr><th>조건</th><th>도착 시간</th><th>속력</th><th>역학적 E</th><th>전기 E</th><th>LED</th></tr></thead>
+            <tbody id="runBody"></tbody>
+          </table>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ② 손발전기 -->
+    <main class="pane" data-pane="gen" id="paneGen" hidden>
+      <section class="stage card">
+        <div class="cvbox"><canvas id="genCv" tabindex="0" aria-label="손발전기 A와 B, 스위치 1과 꼬마전구, 스위치 2와 버저가 병렬로 연결된 회로와 에너지 흐름도. A 손잡이를 끌어 돌리거나 화살표 키로 돌려요."></canvas></div>
+        <div id="genBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="tray" id="chipTray" aria-label="에너지 이름표">
+          <span class="tl" id="trayLabel">이름표</span>
+          <div class="tchips" id="tchips"></div>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="swCard">
+          <div class="card-h"><b>스위치</b><small id="swSub">돌리기 전에 정해요</small></div>
+          <div class="swrow">
+            <button class="btn sw" id="sw1Btn" aria-pressed="false"><span class="swn">스위치 1</span><span class="swd">💡 꼬마전구</span><span class="sws" id="sw1St">열림</span></button>
+            <button class="btn sw" id="sw2Btn" aria-pressed="false"><span class="swn">스위치 2</span><span class="swd">🔔 버저</span><span class="sws" id="sw2St">열림</span></button>
+          </div>
+        </div>
+        <div class="card pcard" id="crankCard">
+          <div class="card-h"><b>손잡이 돌리기</b><small>A 손잡이를 끌어 원을 그려요 (→ 키도 돼요)</small></div>
+          <div class="counters">
+            <div class="ctr"><span>A 돌린 횟수</span><b id="aCount">0/10회</b><i class="cbar"><i id="aBar"></i></i></div>
+            <div class="ctr b"><span>B가 돈 횟수</span><b id="bCount">0.0회</b></div>
+          </div>
+          <div class="row">
+            <button class="btn primary" id="autoBtn">↻ 10회 자동으로 돌리기</button>
+            <button class="btn" id="againBtn">다시 하기</button>
+          </div>
+        </div>
+        <div class="card pcard" id="recCard">
+          <div class="card-h"><b>기록표</b><small>A를 10회 돌렸을 때</small></div>
+          <table class="rt rec" id="recTable">
+            <thead><tr><th>스위치</th><th>손발전기 B의 손잡이가 돌아가는 횟수</th></tr></thead>
+            <tbody id="recBody"></tbody>
+          </table>
+          <p class="mnote">※ 횟수·흐름도 값은 모형값이에요. 실제 기구에 따라 달라질 수 있어요.</p>
+        </div>
+        <details class="card pcard grow" id="sumCard" open>
+          <summary><b>정리하기</b><small>흐름도를 보며 생각해 봐요</small></summary>
+          <ol class="sumq">
+            <li>A의 손잡이를 돌릴 때 B의 손잡이가 돌아가는 현상을 에너지 전환으로 설명해 봐요.</li>
+            <li>닫은 스위치에 따라 B가 돌아가는 횟수가 다른 까닭을 짝과 이야기해 봐요.</li>
+          </ol>
+          <p class="note">🔁 손발전기에 전류가 흐르면 전동기처럼 손잡이가 돌아가요. 발전기와 전동기는 구조가 비슷하기 때문이에요.</p>
+        </details>
+      </aside>
+    </main>
+
+    <!-- ③ 주변의 에너지 전환 -->
+    <main class="pane" data-pane="camp" id="paneCamp" hidden>
+      <section class="stage card">
+        <div class="cvbox"><canvas id="campCv" tabindex="0" aria-label="밤 캠핑장 장면. 모닥불, 손전등, 손뼉 치는 학생, 기타 치는 학생, 달리는 강아지, 휴대용 선풍기가 있어요. 물건을 눌러 골라요."></canvas></div>
+        <div class="sbar" id="objBar" aria-label="물건 고르기"></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="pickCard">
+          <div class="card-h"><b>에너지 고르기</b><small id="pickSub">장면에서 물건을 눌러요</small></div>
+          <p class="picked" id="pickedName">고른 물건: <b>없음</b></p>
+          <p class="qq">전환 전 에너지 <small>하나</small></p>
+          <div class="chips g3" id="beforeChips"></div>
+          <p class="qq">전환 후 에너지 <small>나오는 것을 모두</small></p>
+          <div class="chips g3" id="afterChips"></div>
+          <div class="row"><button class="btn primary" id="checkBtn" disabled>✔ 확인</button><span class="fb" id="campFb" aria-live="polite"></span></div>
+          <p class="note">🔋 <b>화학 에너지</b>: 화학 결합에 의해 물질 속에 저장된 에너지예요. 음식, 건전지, 각종 연료에 저장되어 있어요.</p>
+        </div>
+        <div class="card pcard grow" id="consCard">
+          <div class="card-h"><b>에너지 보존</b><small id="consSub">맞힌 물건 0/6</small></div>
+          <ul class="conslist" id="consList"></ul>
+          <p class="consmsg" id="consMsg" hidden>🏅 에너지는 새로 생기거나 소멸되지 않고 형태만 바뀌어요 — 총합은 일정해요.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
