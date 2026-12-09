@@ -1,4 +1,4 @@
-// 15-3-6-1-01 던져 올린 물체의 역학적 에너지는 — ① 던져 올린 공 ② 롤러코스터·하프파이프
+// 15-3-6-1-02 던져 올린 물체의 역학적 에너지는 — ① 던져 올린 공 ② 롤러코스터·하프파이프
 import { sound } from '../../lib/sound.js';
 import { toast } from '../../lib/utils.js';
 import { SimSave } from '../../lib/sim-save.js';
@@ -6,7 +6,7 @@ import { SimGuide } from '../../lib/sim-guide.js';
 import { createThrow } from './throw.js';
 import { createTrack } from './track.js';
 
-const UNIT = '15-3-6-1-01';
+const UNIT = '15-3-6-1-02';
 SimBridge.init(UNIT);
 const $ = s => document.querySelector(s);
 const app = { tab: 'throw', paused: false, quality: 'high', locked: false };
@@ -266,7 +266,7 @@ SimBridge.onLock = () => applyLock(true);
 new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-6-1-01, version 1) ═════════════ */
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-6-1-02, version 1) ═════════════ */
 const save = new SimSave(UNIT, { version: 1 });
 function snapshot() {
   return { tab: app.tab, quality: app.quality, missions: [...MDONE], throw: thr.snapshot(), track: trk.snapshot() };
