@@ -39,7 +39,7 @@ export function createMeter(parent, { x, y, w = 250, h = 200, label = '검류계
       svgEl('text', { x: pl[0], y: pl[1] + 4.5 * s, 'text-anchor': 'middle', class: 'm-num', 'font-size': 13 * Math.max(1, s) }, g, v === 0 ? '0' : v > 0 ? String(v) : '−' + Math.abs(v));
     }
   }
-  svgEl('text', { x: cx, y: fy + fh * 0.52, 'text-anchor': 'middle', class: 'm-g', 'font-size': 20 * s }, g, 'G');
+  svgEl('text', { x: fx + 16 * s, y: fy + fh - 10 * s, class: 'm-g', 'font-size': 18 * s }, g, 'G');
   // 바늘
   const needle = svgEl('g', { transform: `translate(${cx} ${cy}) rotate(0)` }, g);
   svgEl('line', { x1: 0, y1: 6 * s, x2: 0, y2: -(r - 4), stroke: '#111', 'stroke-width': 2.6 * s, 'stroke-linecap': 'round' }, needle);
@@ -92,10 +92,17 @@ export function createMeter(parent, { x, y, w = 250, h = 200, label = '검류계
   return api;
 }
 
-/** 공용 그라디언트·마커를 svg <defs>에 넣음 */
+/** 공용 그라디언트·마커 — 숨겨진 탭(display:none) 안의 defs는 다른 탭에서 쓸 수 없으므로 문서에 한 번만, 늘 보이는 0 크기 svg에 둠.
+ *  돌려주는 값은 그 svg 자신의 <defs>(클립 경로 등 탭 전용) */
+let shared = false;
 export function addDefs(svg) {
-  const defs = svgEl('defs', {}, svg);
-  defs.innerHTML = `
+  if (!shared) {
+    shared = true;
+    const holder = document.createElementNS(NS, 'svg');
+    holder.setAttribute('width', '0'); holder.setAttribute('height', '0'); holder.setAttribute('aria-hidden', 'true');
+    holder.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    const defs = svgEl('defs', {}, holder);
+    defs.innerHTML = `
     <linearGradient id="meterBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5866"/><stop offset="1" stop-color="#2b3540"/></linearGradient>
     <linearGradient id="copper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3b27a"/><stop offset=".45" stop-color="#c8733a"/><stop offset="1" stop-color="#7a3f17"/></linearGradient>
     <linearGradient id="copperBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a7643a"/><stop offset="1" stop-color="#5c2f12"/></linearGradient>
@@ -109,5 +116,7 @@ export function addDefs(svg) {
     <marker id="arrOrange" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#f08a24"/></marker>
     <marker id="arrGray" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#7b8794"/></marker>
   `;
-  return defs;
+    document.body.appendChild(holder);
+  }
+  return svgEl('defs', {}, svg);
 }

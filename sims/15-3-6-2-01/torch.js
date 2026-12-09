@@ -21,9 +21,9 @@ export function createTorch(ctx) {
   const r = () => S.xm - S.X;       // 손전등 안에서 자석 중심 위치
 
   /* ───── 장면 ───── */
-  const bg = svgEl('rect', { x: 0, y: 0, width: 880, height: 520, fill: '#1e2633' }, svg);
-  const room = svgEl('rect', { x: 0, y: 0, width: 880, height: 520, fill: '#2b3647', opacity: 1 }, svg);
-  svgEl('rect', { x: 0, y: 470, width: 880, height: 50, fill: '#151b25' }, svg);
+  const bg = svgEl('rect', { x: -1600, y: -1200, width: 4080, height: 2920, fill: '#1e2633' }, svg);
+  const room = svgEl('rect', { x: -1600, y: -1200, width: 4080, height: 2920, fill: '#2b3647', opacity: 1 }, svg);
+  svgEl('rect', { x: -1600, y: 488, width: 4080, height: 1500, fill: '#151b25' }, svg);
 
   const torch = svgEl('g', { id: 'torchBody' }, svg);
   const beam = svgEl('path', { d: 'M -300 -34 L -720 -150 L -720 150 L -300 34 Z', fill: 'url(#beam)', opacity: 0 }, torch);
@@ -48,7 +48,7 @@ export function createTorch(ctx) {
   svgEl('path', { d: backD, fill: 'none', stroke: '#7a3f17', 'stroke-width': 5 }, torch);
   // 자석
   const mag = svgEl('g', { class: 'tmag' }, torch);
-  svgEl('rect', { x: -35, y: -22, width: 70, height: 44, rx: 8, fill: 'url(#steel)', stroke: '#4a525a', 'stroke-width': 1.5 }, mag);
+  svgEl('rect', { x: -35, y: -22, width: 70, height: 44, rx: 8, fill: 'url(#steel)', stroke: '#e3e8ee', 'stroke-width': 2 }, mag);
   svgEl('rect', { x: -30, y: -18, width: 60, height: 6, rx: 3, fill: '#fff', opacity: 0.35 }, mag);
   const magLbl = svgEl('text', { x: 0, y: -66, 'text-anchor': 'middle', class: 'lbl light' }, mag, '자석');
   // 코일 앞
@@ -77,12 +77,12 @@ export function createTorch(ctx) {
   torch.insertBefore(grab, sw);
 
   // 확대 원
-  const zoomG = svgEl('g', { id: 'zoomCircle', transform: 'translate(705 128)' }, svg);
+  const zoomG = svgEl('g', { id: 'zoomCircle', transform: 'translate(705 124)' }, svg);
   const zLine = svgEl('line', { class: 'zline' }, svg);
   svg.insertBefore(zLine, zoomG);
   const clip = svgEl('clipPath', { id: 'zClip' }, svg.querySelector('defs'));
-  svgEl('circle', { cx: 0, cy: 0, r: 108 }, clip);
-  svgEl('circle', { cx: 0, cy: 0, r: 110, fill: '#eaf2f8', stroke: '#ff5a5a', 'stroke-width': 4 }, zoomG);
+  svgEl('circle', { cx: 0, cy: 0, r: 98 }, clip);
+  svgEl('circle', { cx: 0, cy: 0, r: 100, fill: '#eaf2f8', stroke: '#ff5a5a', 'stroke-width': 4 }, zoomG);
   const zin = svgEl('g', { 'clip-path': 'url(#zClip)' }, zoomG);
   const ZS = 2.1;
   svgEl('rect', { x: -130, y: -27 * ZS, width: 260, height: 54 * ZS, fill: 'rgba(170,205,230,.35)', stroke: '#8fb2cc', 'stroke-width': 2 }, zin);
@@ -97,8 +97,7 @@ export function createTorch(ctx) {
   const zArr = svgEl('g', { class: 'zarr' }, zin);
   const aTop = svgEl('path', { d: 'M -70 -76 L 70 -76', class: 'iarrow', 'marker-end': 'url(#arrOrange)' }, zArr);
   const aBot = svgEl('path', { d: 'M 70 76 L -70 76', class: 'iarrow', 'marker-end': 'url(#arrOrange)' }, zArr);
-  const zTxt = svgEl('text', { x: 0, y: -88, 'text-anchor': 'middle', class: 'ztxt' }, zin, '유도 전류');
-  svgEl('text', { x: 0, y: 100, 'text-anchor': 'middle', class: 'zsub' }, zin, '코일 부분 확대');
+  const zTxt = svgEl('text', { x: 0, y: -108, 'text-anchor': 'middle', class: 'ztxt' }, zoomG, '유도 전류');
 
   // 전지 손전등(비교)
   const cmpG = svgEl('g', { transform: 'translate(440 452)' }, svg);
@@ -193,7 +192,7 @@ export function createTorch(ctx) {
   /* ───── 매 프레임 ───── */
   function frame(dt, run) {
     // 비교 보기 때 손전등을 조금 위로
-    const Yt = T.compare ? 300 : 345;
+    const Yt = T.compare ? 306 : 345;
     S.Y += (Yt - S.Y) * (1 - Math.exp(-dt * 8));
     if (run && dt > 0) {
       // 손전등 위치
@@ -274,13 +273,13 @@ export function createTorch(ctx) {
       aTop.setAttribute('d', s > 0 ? 'M -70 -76 L 70 -76' : 'M 70 -76 L -70 -76');
       aBot.setAttribute('d', s > 0 ? 'M 70 76 L -70 76' : 'M -70 76 L 70 76');
       zLine.setAttribute('x1', 440 + S.X + COIL_C + 50); zLine.setAttribute('y1', S.Y - 50);
-      zLine.setAttribute('x2', 630); zLine.setAttribute('y2', 200);
+      zLine.setAttribute('x2', 640); zLine.setAttribute('y2', 192);
     }
     if (T.compare) {
       const X0 = 440 + S.X, Y0 = S.Y;
       const pts = [[[X0 - 250, Y0 + 20], [440 - 205, 452 - 14]], [[X0 - 140, Y0 - 52], [440 - 86, 452 - 36]], [[X0 + COIL_C, Y0 + 40], [440 + 67, 452 - 18]]];
       pts.forEach(([a, c], i) => { lk[i].setAttribute('x1', a[0]); lk[i].setAttribute('y1', a[1]); lk[i].setAttribute('x2', c[0]); lk[i].setAttribute('y2', c[1]); });
-      selfTag.setAttribute('x', X0 + 300 + 14); selfTag.setAttribute('y', Y0 - 62);
+      selfTag.setAttribute('x', X0 + 300); selfTag.setAttribute('y', Y0 + 80);
       selfTag.setAttribute('text-anchor', 'end');
     }
     // 패널 숫자

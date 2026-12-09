@@ -12,7 +12,7 @@ const MODEL = makeCoilModel({ coilLen: CL, coilR: CR, magLen: ML });
 const TURNS = 15;
 
 // 결과 표 칩 (보기만 — 판정은 아래 check)
-const ROW_CHIPS = ['움직인다 (넣을 때·뺄 때 반대쪽)', '움직이지 않는다', '한쪽으로만 계속 기울어 있다'];
+const ROW_CHIPS = ['움직인다 (넣을 때와 뺄 때 반대쪽)', '움직이지 않는다', '한쪽으로만 계속 기울어 있다'];
 const COND_CHIPS = ['자석이 코일 속에 들어 있기만 하면 된다', '자석이나 코일이 움직여 코일을 지나는 자기장이 변해야 한다',
   '자석의 N극이 코일 쪽을 향해야만 한다', '코일이 검류계에 가까이 있어야 한다'];
 const KEYS = [1, 4, 5, 8];
@@ -33,9 +33,9 @@ export function createLab(ctx) {
   const d = () => F.mx - F.cx;
 
   /* ───── 장면 그리기 ───── */
-  svgEl('rect', { x: 0, y: 0, width: 880, height: 520, fill: '#f3f6f9' }, svg);
-  svgEl('rect', { x: 0, y: 418, width: 880, height: 102, fill: 'url(#bench)' }, svg);
-  svgEl('rect', { x: 0, y: 418, width: 880, height: 4, fill: '#a3845a', opacity: 0.6 }, svg);
+  svgEl('rect', { x: -1600, y: -1200, width: 4080, height: 2920, fill: '#f3f6f9' }, svg);
+  svgEl('rect', { x: -1600, y: 418, width: 4080, height: 1500, fill: 'url(#bench)' }, svg);
+  svgEl('rect', { x: -1600, y: 418, width: 4080, height: 4, fill: '#a3845a', opacity: 0.6 }, svg);
   const meter = createMeter(svg, { x: 30, y: 22, w: 250, h: 200, onEdge: () => sfx.edge() });
   meter.g.classList.add('meter');
 
@@ -103,7 +103,6 @@ export function createLab(ctx) {
   svgEl('rect', { x: -ML / 2 + 4, y: -MH / 2 + 4, width: ML - 8, height: 6, rx: 3, fill: '#fff', opacity: 0.35 }, magG);
   const tL = svgEl('text', { x: -ML / 4, y: 7, 'text-anchor': 'middle', class: 'pole' }, magG, 'N');
   const tR = svgEl('text', { x: ML / 4, y: 7, 'text-anchor': 'middle', class: 'pole' }, magG, 'S');
-  const magLbl = svgEl('text', { x: 0, y: -MH / 2 - 10, 'text-anchor': 'middle', class: 'lbl halo' }, magG, '자석');
   const magLock = svgEl('text', { x: ML / 2 + 4, y: -MH / 2 - 6, class: 'lock' }, magG, '🔒');
 
   // 코일 앞쪽(앞 고리·유도 전류 점·이름표)
@@ -115,6 +114,9 @@ export function createLab(ctx) {
   svgEl('text', { x: 0, y: CR + 52, 'text-anchor': 'middle', class: 'lbl' }, coilFront, '코일');
   const coilLock = svgEl('text', { x: CL / 2 - 6, y: -CR - 8, class: 'lock' }, coilFront, '🔒');
 
+  // 자석 이름표(코일보다 앞)
+  const magTop = svgEl('g', {}, svg);
+  svgEl('text', { x: 0, y: -MH / 2 - 10, 'text-anchor': 'middle', class: 'lbl halo' }, magTop, '자석');
   // 잡기 영역(맨 위)
   const grabs = svgEl('g', {}, svg);
   const gMag = svgEl('rect', { x: -ML / 2 - 14, y: -40, width: ML + 28, height: 80, class: 'grab', 'data-who': 'magnet' }, grabs);
@@ -123,6 +125,7 @@ export function createLab(ctx) {
   function place() {
     const flip = F.flipped;
     magG.setAttribute('transform', `translate(${F.mx} ${CY})`);
+    magTop.setAttribute('transform', `translate(${F.mx} ${CY})`);
     gMag.setAttribute('transform', `translate(${F.mx} ${CY})`);
     fieldG.setAttribute('transform', `translate(${F.mx} ${CY}) scale(${flip ? -1 : 1} 1)`);
     coilBack.setAttribute('transform', `translate(${F.cx} ${CY})`);

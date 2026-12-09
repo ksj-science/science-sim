@@ -27,14 +27,14 @@ export function createGen(ctx) {
     parts: [], amb: null, ambLevel: 0, sel: null, wasLit: false, sceneT: 0 };
 
   /* ───── 발전기 ───── */
-  svgEl('rect', { x: 0, y: 0, width: 880, height: 520, fill: '#f3f6f9' }, svg);
+  svgEl('rect', { x: -1600, y: -1200, width: 4080, height: 2920, fill: '#f3f6f9' }, svg);
   svgEl('text', { x: 22, y: 34, class: 'gtitle' }, svg, '발전기 속 모습');
   // 장면 칸(오른쪽)
   const scene = svgEl('g', {}, svg);
   const sclip = svgEl('clipPath', { id: 'sClip' }, svg.querySelector('defs'));
   svgEl('rect', { x: 490, y: 14, width: 378, height: 458, rx: 16 }, sclip);
   const sceneBg = svgEl('g', { 'clip-path': 'url(#sClip)' }, scene);
-  const axisFar = svgEl('line', { x1: 380, y1: AY, x2: RC[0], y2: AY, stroke: 'url(#steel)', 'stroke-width': 9, 'stroke-linecap': 'round' }, svg);
+  const axisFar = svgEl('line', { x1: 380, y1: AY, x2: RC[0], y2: AY, stroke: '#8d98a3', 'stroke-width': 9, 'stroke-linecap': 'round' }, svg);
   const sceneFg = svgEl('g', { 'clip-path': 'url(#sClip)' }, svg);
   svgEl('rect', { x: 490, y: 14, width: 378, height: 458, rx: 16, fill: 'none', stroke: '#c7d0da', 'stroke-width': 2 }, svg);
   const sceneTitle = svgEl('text', { x: 506, y: 42, class: 'stitle' }, svg, '무엇이 돌릴까? ✋ 손잡이');
@@ -54,11 +54,11 @@ export function createGen(ctx) {
   svgEl('path', { d: 'M 420 324 L 444 306 L 444 344 L 420 362 Z', fill: '#a82b2b' }, svg);
   svgEl('text', { x: 290, y: 351, 'text-anchor': 'middle', class: 'pole' }, svg, 'N');
   // 축·고리·솔
-  svgEl('line', { x1: 60, y1: AY, x2: 200, y2: AY, stroke: 'url(#steel)', 'stroke-width': 7, 'stroke-linecap': 'round' }, svg);
+  svgEl('line', { x1: 60, y1: AY, x2: 200, y2: AY, stroke: '#8d98a3', 'stroke-width': 7, 'stroke-linecap': 'round' }, svg);
   const coilBack = svgEl('path', { fill: 'none', stroke: '#8a4a20', 'stroke-width': 9, 'stroke-linejoin': 'round' }, svg);
   const coilPlane = svgEl('path', { fill: 'rgba(200,115,58,.13)' }, svg);
   const coilFront = svgEl('path', { fill: 'none', stroke: 'url(#copper)', 'stroke-width': 9, 'stroke-linejoin': 'round', class: 'gcoil' }, svg);
-  svgEl('line', { x1: 380, y1: AY, x2: 400, y2: AY, stroke: 'url(#steel)', 'stroke-width': 9 }, svg);
+  svgEl('line', { x1: 380, y1: AY, x2: 400, y2: AY, stroke: '#8d98a3', 'stroke-width': 9 }, svg);
   svgEl('rect', { x: 74, y: 202, width: 44, height: 36, rx: 6, fill: '#e6b422', stroke: '#8a6a0f', 'stroke-width': 1.5 }, svg);
   const ringGap = svgEl('line', { x1: 74, x2: 118, stroke: '#7a5a0a', 'stroke-width': 2 }, svg);
   svgEl('rect', { x: 88, y: 184, width: 16, height: 18, rx: 3, fill: '#8d98a3', stroke: '#4a525a' }, svg);
@@ -67,7 +67,7 @@ export function createGen(ctx) {
   const rotArr = svgEl('g', { class: 'rotarr' }, svg);
   svgEl('path', { d: 'M 440 168 A 26 52 0 0 1 440 272', class: 'garr', 'marker-end': 'url(#arrGreen)' }, rotArr);
   svgEl('path', { d: 'M 150 272 A 26 52 0 0 1 150 168', class: 'garr', 'marker-end': 'url(#arrGreen)' }, rotArr);
-  svg.querySelector('defs').insertAdjacentHTML('beforeend', '<marker id="arrGreen" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f9a5c"/></marker>');
+  document.querySelector('svg[aria-hidden] defs').insertAdjacentHTML('beforeend', '<marker id="arrGreen" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#2f9a5c"/></marker>');
   // 전선·전구·검류계
   const wireA = 'M 96 184 L 96 150 L 30 150 L 30 300 L 36 300';
   const wireB = 'M 66 330 L 112 330 L 112 486 L 186 486';
@@ -137,7 +137,7 @@ export function createGen(ctx) {
       svgEl('path', { d: 'M 770 120 L 800 56 L 820 56 L 820 472 L 760 472 Z', fill: '#a3a9ae', stroke: '#6f767c', 'stroke-width': 2 }, sceneBg);
       gateEl = svgEl('rect', { x: 768, y: 138, width: 18, height: 26, fill: '#4a525a' }, sceneFg);
       waterG = svgEl('g', {}, sceneFg);
-      svgEl('path', { d: 'M 784 150 Q 740 150 712 190', class: 'stream', id: 'streamPath' }, waterG);
+      svgEl('path', { d: 'M 786 152 Q 748 150 732 200', class: 'stream', id: 'streamPath' }, waterG);
       svgEl('circle', { cx: 0, cy: 0, r: 76, fill: 'none', stroke: '#7a5230', 'stroke-width': 8 }, rotor);
       for (let i = 0; i < 10; i++) {
         const a = i * Math.PI / 5;
@@ -211,7 +211,7 @@ export function createGen(ctx) {
     Object.entries(srcBtn).forEach(([kk, sel]) => $(sel).setAttribute('aria-pressed', kk === k));
     document.querySelectorAll('#paneGen .ctl').forEach(c => { c.hidden = c.dataset.src !== k; });
     buildScene(); paintPlant();
-    if (!quiet) { sfx.whoosh(); mark(); }
+    if (!quiet) { sfx.whoosh(); sfx.soft(); mark(); }
   }
   const rng = (id, out, fmt, key) => {
     const el = $(id);
@@ -307,7 +307,7 @@ export function createGen(ctx) {
         S.spawn -= 1;
         const el = svgEl(src === 'hydro' ? 'circle' : 'path', src === 'hydro' ? { r: 3 + Math.random() * 2.5, class: 'drop' } : { d: 'M 0 0 h -22', class: 'windp' }, sceneFg);
         const p = src === 'hydro'
-          ? { el, x: 784, y: 146 + Math.random() * 12, vx: -110 - G.hydroGate * 1.2, vy: 0, life: 2.4 }
+          ? { el, x: 784, y: 146 + Math.random() * 12, vx: -55 - G.hydroGate * 0.55, vy: 0, life: 2.4 }
           : src === 'fan' ? { el, x: 790, y: 220 + (Math.random() - 0.5) * 60, vx: -260 - 80 * G.blowLevel, vy: (Math.random() - 0.5) * 40, life: 1.2 }
             : { el, x: 880, y: 60 + Math.random() * 380, vx: -120 - G.windSpeed * 4, vy: 0, life: 4 };
         S.parts.push(p);
@@ -359,8 +359,8 @@ export function createGen(ctx) {
       const lit = S.B > 5;
       if (lit && !S.wasLit) sfx.bulbOn();
       S.wasLit = lit;
-      if (src === 'crank' && lit && G.turnsCrank >= 3 && !G.crankLit) { G.crankLit = true; mark(); }
-      if (src === 'crank' && lit && !G.crankLitAny) G.crankLitAny = true;
+      if (src === 'crank' && lit && !G.crankLitAny) { G.crankLitAny = true; mark(); }
+      if (src === 'crank' && G.crankLitAny && G.turnsCrank >= 3 && !G.crankLit) { G.crankLit = true; mark(); }
       if (src === 'fan') { const gs = Math.round(S.Gv); if (gs > G.fanMaxG) { G.fanMaxG = gs; if (gs >= 5) mark(); } }
       G.maxBright = Math.max(G.maxBright, S.B);
       // 4분의 1바퀴마다 '틱'
@@ -444,13 +444,13 @@ export function createGen(ctx) {
       crankTurns: Math.floor(G.turnsCrank),
       plantChips: { hydro: G.plantChips.hydro != null ? { pick: G.plantChips.hydro, ok: true } : G.plantWrong.hydro != null ? { pick: G.plantWrong.hydro, ok: false } : null,
         wind: G.plantChips.wind != null ? { pick: G.plantChips.wind, ok: true } : G.plantWrong.wind != null ? { pick: G.plantWrong.wind, ok: false } : null } }),
-    snapshot: () => ({ tags: G.tags, source: G.source, turnsCrank: Math.round(G.turnsCrank * 100) / 100, crankLit: G.crankLit, fanMaxG: G.fanMaxG,
+    snapshot: () => ({ tags: G.tags, source: G.source, turnsCrank: Math.round(G.turnsCrank * 100) / 100, crankLit: G.crankLit, crankLitAny: !!G.crankLitAny, fanMaxG: G.fanMaxG,
       hydroGate: G.hydroGate, windSpeed: G.windSpeed, plantRun: G.plantRun, plantRan: G.plantRan, plantChips: G.plantChips, blowLevel: G.blowLevel, showHistory: G.showHistory }),
     restore(s) {
       if (!s) return;
       if (s.tags) Object.keys(G.tags).forEach(k => { G.tags[k] = !!s.tags[k]; });
       if (SRC[s.source]) G.source = s.source;
-      G.turnsCrank = +s.turnsCrank || 0; G.crankLit = !!s.crankLit; G.fanMaxG = +s.fanMaxG || 0;
+      G.turnsCrank = +s.turnsCrank || 0; G.crankLit = !!s.crankLit; G.crankLitAny = !!s.crankLitAny; G.fanMaxG = +s.fanMaxG || 0;
       G.hydroGate = Math.max(0, Math.min(100, +s.hydroGate || 0)); G.windSpeed = Math.max(0, Math.min(100, +s.windSpeed || 0));
       G.blowLevel = [1, 2, 3].includes(+s.blowLevel) ? +s.blowLevel : 2;
       if (s.plantRun) G.plantRun = { hydro: +s.plantRun.hydro || 0, wind: +s.plantRun.wind || 0 };
