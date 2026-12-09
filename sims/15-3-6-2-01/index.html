@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>움직이는 자석이 전기를 만들어 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧲</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>움직이는 자석이 전기를 만들어</h1>
+          <p>15-3-6-2-01 · Ⅵ. 에너지 전환과 보존 · 2. 에너지의 전환과 이용</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="lab" aria-selected="true">① 자석·코일 실험실</button>
+        <button class="tab" role="tab" data-tab="torch" aria-selected="false">② 자가 발전 손전등</button>
+        <button class="tab" role="tab" data-tab="gen" aria-selected="false">③ 발전기와 발전소</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/13</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false"><span id="qualityIco">✨</span></button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭의 장면을 처음 상태로 (기록·미션은 그대로)" aria-label="초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+    <div id="sub">
+      <ol id="steps" aria-label="실험 순서"></ol>
+      <div id="todo"></div>
+    </div>
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/13 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>자석·코일 위치, 움직임 기록, 결과 표, 손전등·발전기 상태가 처음으로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+    <div id="historyPop" class="mpop hpop" role="dialog" aria-label="과학, 역사를 만나다" hidden>
+      <div class="mp-h"><b>📜 과학, 역사를 만나다 — 우리나라 최초의 발전기</b></div>
+      <ol class="hist">
+        <li><b>1883년</b> 고종이 미국에 사절단을 보냈어요.</li>
+        <li>사절단의 보고를 받은 뒤 미국 <b>에디슨 전등회사</b>에 발전 설비를 주문했어요.</li>
+        <li><b>1887년</b> <b>경복궁</b>에 우리나라 최초의 발전기가 설치되어 전등을 밝혔어요.</li>
+      </ol>
+      <button class="btn rs-cancel" id="historyClose">닫기</button>
+    </div>
+
+    <!-- ① 자석·코일 실험실 -->
+    <main class="pane" data-pane="lab" id="paneLab">
+      <section class="stage card">
+        <div class="svgbox"><svg id="lab" viewBox="0 0 880 520" preserveAspectRatio="xMidYMid meet" tabindex="0" role="application"
+          aria-label="검류계와 눕혀 놓은 코일, 막대자석이 있는 실험대. 자석(또는 코일)을 끌거나 화살표 키로 움직여요. Shift+화살표는 빠르게."></svg></div>
+        <div id="termCard" class="term" role="note" hidden>
+          <b>📘 이렇게 불러요</b>
+          <p>자석이나 코일을 움직여 코일을 지나는 자기장이 변하면 코일에 전류가 흐르는 현상을 <strong>전자기 유도</strong>라고 하고,
+            이때 흐르는 전류를 <strong>유도 전류</strong>라고 해요.</p>
+          <button class="btn" id="termClose">닫기</button>
+        </div>
+        <p class="stage-note">자석·코일을 끌거나(←/→ 키, Shift = 빠르게) 움직여 검류계 바늘을 관찰해요. 눈금은 비교용 모형값이에요.</p>
+      </section>
+      <aside class="side">
+        <div class="card pc">
+          <div class="seg wide" role="group" aria-label="무엇을 움직일까">
+            <button class="btn" id="modeMagnet" aria-pressed="true">🧲 자석 움직이기</button>
+            <button class="btn" id="modeCoil" aria-pressed="false">🌀 코일 움직이기</button>
+          </div>
+          <div class="row2">
+            <button class="btn" id="flipBtn" title="자석의 N극·S극을 바꿔요">⇄ 극 뒤집기</button>
+            <button class="btn" id="fieldBtn" aria-pressed="false" title="자석 둘레 자기장 선과 코일 속을 지나는 선의 수">〰 자기장 보기</button>
+          </div>
+        </div>
+        <div class="card pc logc">
+          <div class="card-h"><b>움직임 기록</b><small>최근 것이 위 · 최대 눈금이 1보다 작으면 '안 움직임'</small></div>
+          <table class="data small" id="logTable">
+            <thead><tr><th>#</th><th>움직인 것</th><th>동작</th><th>바늘</th><th>최대 눈금</th><th>빠르기</th></tr></thead>
+            <tbody id="logBody"></tbody>
+          </table>
+        </div>
+        <div class="card pc resc">
+          <div class="card-h"><b>결과 표</b><small>실험한 뒤 검류계 바늘이 어땠는지 골라요</small></div>
+          <table id="resultTable">
+            <tbody>
+              <tr data-col="1"><th>실험하기 1<small>자석 넣고 빼기</small></th><td class="chips3" data-row="0"></td></tr>
+              <tr data-col="2"><th>실험하기 2<small>넣고 가만히</small></th><td class="chips3" data-row="1"></td></tr>
+              <tr data-col="3"><th>실험하기 3<small>코일 움직이기</small></th><td class="chips3" data-row="2"></td></tr>
+            </tbody>
+          </table>
+          <div class="condh"><b>코일에 전류가 흐르려면?</b><span id="resFb" class="fb" aria-live="polite"></span></div>
+          <div id="condChips" class="chips4"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ② 자가 발전 손전등 -->
+    <main class="pane" data-pane="torch" id="paneTorch" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="torch" viewBox="0 0 880 520" preserveAspectRatio="xMidYMid meet" tabindex="0" role="application"
+          aria-label="투명한 자가 발전 손전등. 몸통을 잡고 좌우로 끌어 흔들어요. 스페이스바를 누르고 있으면 흔들어요."></svg></div>
+        <p class="stage-note">ⓘ 실제 자가 발전 손전등에는 전기를 잠시 모아 두는 부품이 있어 멈춘 뒤에도 잠깐 켜지지만, 여기서는 유도 전류가 흐르는 동안만 켜지게 했어요.</p>
+      </section>
+      <aside class="side">
+        <div class="card pc">
+          <div class="rowsp"><span class="kv">스위치 <b id="swState">꺼짐</b></span><button class="btn" id="switchBtn" aria-pressed="false">🔌 스위치 켜기</button></div>
+          <div class="kv bright">전구 밝기 <span class="bar"><i id="brightBar"></i></span><b id="brightVal">0 % · 꺼짐</b></div>
+          <div class="rowsp"><span class="kv">흔든 횟수 <b id="shakeVal">0회</b></span><span class="kv">최고 밝기 <b id="maxBrightVal">0 %</b></span></div>
+          <div class="row2">
+            <button class="btn hold" id="shakeSoft" title="누르고 있는 동안 살살 흔들어요">〰 살살 흔들기</button>
+            <button class="btn hold" id="shakeHard" title="누르고 있는 동안 세게 흔들어요 (스페이스바)">⚡ 세게 흔들기</button>
+          </div>
+          <p class="small">손전등 몸통을 잡고 좌우로 끌어도 흔들 수 있어요. 단추는 누르고 있는 동안만 흔들어요.</p>
+        </div>
+        <div class="card pc">
+          <div class="row2">
+            <button class="btn" id="zoomBtn" aria-pressed="false">🔍 확대 보기</button>
+            <button class="btn" id="compareBtn" aria-pressed="false">🔋 전지 손전등과 비교</button>
+          </div>
+          <p class="small" id="zoomNote">확대 보기를 켜면 코일 부분을 크게 볼 수 있어요.</p>
+        </div>
+        <div class="card pc" id="compareCard" hidden>
+          <div class="card-h"><b>자가 발전 손전등에서 전지 대신 전기를 만드는 부품은?</b></div>
+          <div id="compareChips" class="chips4"></div>
+          <span id="cmpFb" class="fb" aria-live="polite"></span>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ③ 발전기와 발전소 -->
+    <main class="pane" data-pane="gen" id="paneGen" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="gen" viewBox="0 0 880 520" preserveAspectRatio="xMidYMid meet" tabindex="0" role="application"
+          aria-label="말굽 자석 사이에서 코일이 돌아가는 발전기와, 발전기를 돌리는 장면(손잡이·회전 날개·수력·풍력). 스페이스바를 누르고 있으면 돌리거나 불어요."></svg></div>
+        <p class="stage-note gen-line">발전기: 코일이 자석 사이에서 돌아가면 → 전자기 유도 → 유도 전류 → 전구가 켜져요</p>
+      </section>
+      <aside class="side">
+        <div class="card pc">
+          <div class="card-h"><b>이름표 붙이기</b><small>끌어서(또는 누르고 → 빈 상자 누르기) 놓아요</small></div>
+          <div id="tagTray" class="tagtray"></div>
+        </div>
+        <div class="card pc">
+          <div class="card-h"><b>무엇이 발전기를 돌릴까?</b></div>
+          <div class="src4">
+            <button class="btn" id="srcCrank" aria-pressed="true">✋ 손잡이</button>
+            <button class="btn" id="srcFan" aria-pressed="false">💨 회전 날개</button>
+            <button class="btn" id="srcHydro" aria-pressed="false">💧 수력 발전소</button>
+            <button class="btn" id="srcWind" aria-pressed="false">🌬 풍력 발전소</button>
+          </div>
+          <div class="ctl" data-src="crank">
+            <button class="btn hold" id="crankBtn" title="누르고 있는 동안 보통 빠르기로 돌려요 (스페이스바)">✋ 돌리기 (누르고 있기)</button>
+            <span class="small">손잡이 공을 원을 그리며 끌어도 돼요 · 돌린 바퀴 <b id="crankTurns">0</b>바퀴</span>
+          </div>
+          <div class="ctl" data-src="fan" hidden>
+            <button class="btn hold" id="blowBtn" title="누르고 있는 동안 불어요 (스페이스바)">💨 후— 불기</button>
+            <label class="sl">부는 세기 <input type="range" id="blowLevel" min="1" max="3" step="1" value="2" aria-label="부는 세기"><output id="blowOut">보통</output></label>
+          </div>
+          <div class="ctl" data-src="hydro" hidden>
+            <label class="sl">수문 열기 <input type="range" id="hydroGate" min="0" max="100" step="1" value="0" aria-label="수문 열기"><output id="gateOut">0 %</output></label>
+          </div>
+          <div class="ctl" data-src="wind" hidden>
+            <label class="sl">바람 세기 <input type="range" id="windSpeed" min="0" max="100" step="1" value="0" aria-label="바람 세기"><output id="windOut">0 %</output></label>
+          </div>
+          <div class="reads">
+            <div><span>회전 빠르기</span><b id="spdVal">1초에 0.0바퀴</b></div>
+            <div><span>검류계 눈금</span><b id="genGVal">0</b></div>
+            <div><span>전구 밝기</span><b id="genBVal">0 %</b></div>
+          </div>
+        </div>
+        <div class="card pc" id="plantCard" hidden>
+          <div class="card-h"><b id="plantQ">이 발전소에서 발전기를 돌리는 것은?</b></div>
+          <div id="plantChips" class="chips4"></div>
+          <span id="plantFb" class="fb" aria-live="polite"></span>
+        </div>
+        <button class="btn histbtn" id="historyBtn" aria-haspopup="dialog">📜 과학, 역사를 만나다</button>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
