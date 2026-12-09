@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>사람의 유전 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👪</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>사람의 유전</h1>
+          <p>15-3-5-2-02 · Ⅴ. 생식과 유전 · 2. 유전</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="auto" aria-selected="true" title="① 혀 말기·ABO식 혈액형 가계도 (상염색체 유전)">① 혀 말기·혈액형</button>
+        <button class="tab" role="tab" data-tab="xlink" aria-selected="false" title="② 적록 색맹 가계도 (반성유전)">② 적록 색맹</button>
+        <button class="tab" role="tab" data-tab="mock" aria-selected="false" title="③ 유전 현상 모의 활동">③ 모의 활동</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/16</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="애니메이션 일시정지/재생" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭(①은 보이는 가계도)만 다시 하기 (미션 기록은 그대로)" aria-label="지금 탭 다시 하기">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/16 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>가계도에 쓴 유전자형·고른 칩·모의 활동 기록이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <ol id="steps" aria-label="활동 순서"></ol>
+    <div id="todo"></div>
+
+    <!-- ① 혀 말기·ABO식 혈액형 -->
+    <main class="pane" data-pane="auto" id="paneAuto">
+      <section class="stage card">
+        <div class="vbar">
+          <div class="seg" role="group" aria-label="가계도 고르기">
+            <button class="btn" id="vTongue" data-view="tongue" aria-pressed="true">👅 혀 말기 가계도</button>
+            <button class="btn" id="vAbo" data-view="abo" aria-pressed="false">🩸 ABO식 혈액형 가계도</button>
+          </div>
+          <span class="vnote" id="aNote">상염색체 유전 — 성별에 따른 빈도 차이 없음</span>
+        </div>
+        <div class="svgbox"><svg id="autoSvg" viewBox="0 0 820 520" preserveAspectRatio="xMidYMid meet" aria-label="가상 가족 8명의 가계도. 사람 기호를 누르면 유전자형을 고를 수 있어요."></svg></div>
+        <div id="autoPop" class="gpop" role="dialog" aria-label="유전자형 고르기" hidden></div>
+        <div id="autoBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn" id="aCheck" disabled>✔ 가계도 확인</button>
+          <span class="fb" id="aCheckFb" aria-live="polite"></span>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard tcard">
+          <button class="btn ghost tbtn" id="traitsBtn" aria-expanded="false">📋 사람의 다양한 유전 형질 <span>▾</span></button>
+          <div class="traits6" id="traits6" hidden></div>
+          <p class="note">형질은 교과서 모의 활동처럼 <b>한 쌍의 대립유전자</b>로 단순화한 모델이에요.</p>
+        </div>
+        <div class="card pcard" id="aDomCard">
+          <div class="card-h"><b><i class="sn">1</i>우열 판단</b><small>근거와 함께 하나 고르기</small></div>
+          <div class="chips g1" id="aDom"></div>
+          <p class="qfb" id="aDomFb" aria-live="polite"></p>
+        </div>
+        <div class="card pcard" id="aKidsCard" hidden>
+          <div class="card-h"><b><i class="sn">5</i>자손의 혈액형</b><small>모두 고르기</small></div>
+          <p class="qq">6과 7 사이에서 태어날 수 있는 혈액형은?</p>
+          <div class="row" id="aKids">
+            <button class="btn chip" data-v="A형" aria-pressed="false">A형</button>
+            <button class="btn chip" data-v="B형" aria-pressed="false">B형</button>
+            <button class="btn chip" data-v="AB형" aria-pressed="false">AB형</button>
+            <button class="btn chip" data-v="O형" aria-pressed="false">O형</button>
+            <button class="btn primary" id="aKidsBtn" disabled>확인</button>
+          </div>
+          <p class="qfb" id="aKidsFb" aria-live="polite"></p>
+        </div>
+        <div class="card pcard" id="aProbCard">
+          <div class="card-h"><b><i class="sn" id="aProbN">3</i>확률</b><small>하나 고르기</small></div>
+          <p class="qq" id="aProbQ"></p>
+          <div class="chips g5" id="aProb"></div>
+          <p class="qfb" id="aProbFb" aria-live="polite"></p>
+          <div class="pairs" id="aPairs" hidden></div>
+        </div>
+        <div class="card pcard grow" id="aSimCard">
+          <div class="card-h"><button class="btn" id="aSimBtn">👶 동생 100명 태어나게 하기</button><small id="aSimSub"></small></div>
+          <div class="bars" id="aSim"></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ② 적록 색맹 -->
+    <main class="pane" data-pane="xlink" id="paneX" hidden>
+      <section class="stage card">
+        <div class="vbar"><span class="vnote">적록 색맹 유전자는 성염색체인 <b>X 염색체</b>에 있어요 · 정상 X, 적록 색맹 X′</span></div>
+        <div class="svgbox"><svg id="xSvg" viewBox="0 0 820 520" preserveAspectRatio="xMidYMid meet" aria-label="가상 가족 10명의 적록 색맹 가계도. 사람 기호를 누르면 유전자형을 고를 수 있어요."></svg></div>
+        <div id="xPop" class="gpop" role="dialog" aria-label="유전자형 고르기" hidden></div>
+        <div id="xBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn" id="xCheck" disabled>✔ 가계도 확인</button>
+          <span class="fb" id="xCheckFb" aria-live="polite"></span>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="xDomCard">
+          <div class="card-h"><b><i class="sn">1</i>우열 판단</b><small>근거와 함께 하나 고르기</small></div>
+          <div class="chips g1" id="xDom"></div>
+          <p class="qfb" id="xDomFb" aria-live="polite"></p>
+        </div>
+        <div class="card pcard" id="xProbCard">
+          <div class="card-h"><b><i class="sn">3</i>확률</b><small>하나 고르기</small></div>
+          <p class="qq" id="xProbQ"></p>
+          <div class="chips g5" id="xProb"></div>
+          <p class="qfb" id="xProbFb" aria-live="polite"></p>
+          <div class="pairs" id="xPairs" hidden></div>
+        </div>
+        <div class="card pcard grow" id="xSimCard">
+          <div class="card-h"><button class="btn" id="xSimBtn">👶 자녀 100명 태어나게 하기</button><small id="xSimSub"></small></div>
+          <div class="bars" id="xSim"></div>
+          <p class="note">반성유전: 유전자가 성염색체에 있어 남녀에 따라 형질이 나타나는 비율이 다른 유전</p>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ③ 유전 현상 모의 활동 -->
+    <main class="pane" data-pane="mock" id="paneMock" hidden>
+      <section class="stage card">
+        <div class="svgbox"><svg id="mockSvg" viewBox="0 0 860 600" preserveAspectRatio="xMidYMid meet" aria-label="부와 모의 책상 위 염색체 막대 5개씩, 가운데 정자와 난자, 아래 첫째·둘째 아이 얼굴 카드"></svg></div>
+        <div id="mBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn primary" id="mThrowBtn">🤾 모두 던지기</button>
+          <button class="btn primary" id="mAgainBtn" hidden>🔁 둘째 아이 만들기</button>
+          <button class="btn" id="mJoinBtn" disabled>💞 짝 짓기</button>
+          <span class="pill" id="mStatus"></span>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard" id="mTableCard">
+          <div class="card-h"><b>기록표</b><small id="mTableSub"></small><button class="btn sm" id="mRandom" title="부·모 유전자형을 무작위로 정해요">🎲 무작위</button></div>
+          <table class="rtab" id="mTable" aria-label="부·모·첫째·둘째의 유전자형과 표현형"></table>
+          <div id="mPop" class="gpop" role="dialog" aria-label="유전자형 고르기" hidden></div>
+        </div>
+        <div class="card pcard" id="mStepCard">
+          <div class="card-h"><b id="mStepT"></b><small id="mStepSub"></small></div>
+          <div id="mStep"></div>
+        </div>
+        <div class="card pcard grow" id="mManyCard">
+          <div class="card-h"><button class="btn" id="mManyBtn">👶 아이 20명 더</button><small id="mManyN">누적 0명</small></div>
+          <div class="bars sm" id="mMany"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
