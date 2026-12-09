@@ -1257,8 +1257,8 @@
     "summary": "공을 위로 던지고 롤러코스터·하프파이프를 달리게 하며 운동 에너지와 위치 에너지가 서로 바뀌어도 역학적 에너지는 일정하게 보존되는지 확인해요",
     "path": "sims/15-3-6-1-02/",
     "source": "code",
-    "dashboard": false,
-    "gas": null,
+    "dashboard": true,
+    "gas": "2026-12-10",
     "progress": true,
     "hint": true
   },
