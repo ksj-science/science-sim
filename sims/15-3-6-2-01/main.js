@@ -86,10 +86,14 @@ const MISSIONS = [
 /* 힌트 — 강조할 곳·손가락 동작 (정답·결과는 말하지 않음) */
 const dropBtn = (text) => ({ target: '#dropBtn', text });
 const crank = (text) => ({ target: '#genCv', point: gen.knobPoint, action: 'drag', toPoint: gen.knobOpp, text });
-function genHint(sw1, sw2, text1, text2) {
+/** 스위치 힌트 — 지금 상태에 맞는 단계: 바꿔야 할 스위치를 하나씩 가리키고 말풍선도 그 스위치에 맞춤 */
+function genHint(sw1, sw2, text2) {
+  const say = (i, close) => `${i === 1 ? '꼬마전구' : '버저'} 쪽 <b>스위치 ${i}</b>${i === 1 ? '을' : '를'} ${close ? '닫아요' : '열어요'}.`;
   return () => {
-    if (gen.S.sw1 !== sw1) return { target: '#sw1Btn', text: text1 };
-    if (gen.S.sw2 !== sw2) return { target: '#sw2Btn', text: text1 };
+    const n = (gen.S.sw1 !== sw1) + (gen.S.sw2 !== sw2);
+    const pre = n === 2 ? '먼저 ' : '';
+    if (gen.S.sw1 !== sw1) return { target: '#sw1Btn', text: pre + say(1, sw1) };
+    if (gen.S.sw2 !== sw2) return { target: '#sw2Btn', text: say(2, sw2) };
     if (gen.S.ang >= 3600) return { target: '#againBtn', text: '<b>다시 하기</b>를 눌러 돌린 횟수를 0으로 돌려요.' };
     return crank(text2);
   };
@@ -113,10 +117,10 @@ const HINTS = {
   p4: () => drop.S.led ? { target: '#ledOffBtn', text: '코일은 그대로 두고 회로만 끊어 봐요.' } : dropBtn('두 관의 도착 시간을 비교해요.'),
   p5: () => drop.S.turns !== '많이' ? { target: '#tMany', text: '코일을 더 많이 감으면 어떻게 될까요?' }
     : !drop.S.led ? { target: '#ledOnBtn', text: '발광 다이오드를 다시 <b>연결</b>해요.' } : dropBtn('많이 감은 코일로 떨어뜨려요.'),
-  q1: genHint(false, false, '스위치를 둘 다 열어요.', '손잡이를 잡고 빙글빙글 10번 돌려요.'),
-  q2: genHint(true, false, '꼬마전구 쪽 스위치만 닫아요.', 'B가 몇 번 도는지 세어 봐요.'),
-  q3: genHint(false, true, '버저 쪽 스위치만 닫아요.', '손잡이를 10번 돌려요.'),
-  q4: genHint(true, true, '두 스위치를 모두 닫아요.', '전구와 버저도 함께 지켜봐요.'),
+  q1: genHint(false, false, '손잡이를 잡고 빙글빙글 10번 돌려요.'),
+  q2: genHint(true, false, 'B가 몇 번 도는지 세어 봐요.'),
+  q3: genHint(false, true, '손잡이를 10번 돌려요.'),
+  q4: genHint(true, true, '전구와 버저도 함께 지켜봐요.'),
   q5: () => {
     if (!gen.allRec()) return { target: '#recCard', action: 'look', text: '먼저 네 가지 조합을 다 해 봐요.' };
     const i = gen.S.labels.findIndex(v => !v);
@@ -136,12 +140,14 @@ const TABNUM = { drop: '①', gen: '②', camp: '③' };
 const MDONE = new Set();
 const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
 let missionKey = '';
+let p2Time = null;   // (나) 보통·연결 도착 시간 — ↺·[실험만 처음으로] 뒤에도 교사 표에 남김
 function progressExtra() {
   const r = drop.S.runs['보통·연결'];
+  if (r) p2Time = r.tB;
   return {
     대미션: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
     B회전: gen.S.rec.map(v => (v == null ? '-' : v)).join('/'),
-    낙하: r ? `${r.tB.toFixed(2)} s` : '-',
+    낙하: p2Time != null ? `${(+p2Time).toFixed(2)} s` : '-',
     예상: drop.S.predFirst || '-',
   };
 }
@@ -290,13 +296,14 @@ new MutationObserver(() => applyLock(document.documentElement.classList.contains
 /* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-6-2-01, version 1) ═════════════ */
 const save = new SimSave(UNIT, { version: 1 });
 function snapshot() {
-  return { tab: app.tab, quality: app.quality, missions: [...MDONE], drop: drop.snapshot(), gen: gen.snapshot(), camp: camp.snapshot() };
+  return { tab: app.tab, quality: app.quality, missions: [...MDONE], p2Time, drop: drop.snapshot(), gen: gen.snapshot(), camp: camp.snapshot() };
 }
 function restoreSaved() {
   const d = save.load(); if (!d) return null;
   try {
     (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
     if (d.quality === 'low') setQuality('low');
+    if (d.p2Time != null && isFinite(d.p2Time)) p2Time = +d.p2Time;
     if (!d.keepMissions) { drop.restore(d.drop); gen.restore(d.gen); camp.restore(d.camp); }
     return d;
   } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
@@ -306,7 +313,7 @@ function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').
 $('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
 $('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
 $('#rsSim').addEventListener('click', guard(() => {
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, tab: app.tab, keepMissions: true }));
+  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, tab: app.tab, p2Time, keepMissions: true }));
   save.paused = true; sound.reset();
   setTimeout(() => location.reload(), 150);
 }));
@@ -320,7 +327,7 @@ if (restored && MODS[restored.tab] && restored.tab !== 'drop') setTab(restored.t
 else drop.onShow();
 guide = new SimGuide({
   mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
+  prefix: m => `${TABNUM[m.tab]}-${MISSIONS.filter(x => x.tab === m.tab).indexOf(m) + 1}`, currentTab: () => app.tab,
   tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
   sound: { hint: () => sfx.hint() }, locked: () => app.locked,
   onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },

@@ -1,5 +1,5 @@
 // ③ 주변의 에너지 전환 — 밤 캠핑장 장면에서 물건마다 전환 전·후 에너지 고르기
-import { makeCanvas, rr, text, pill } from './cv.js';
+import { makeCanvas, rr, text, pill, font } from './cv.js';
 
 export const ENERGY = [
   { id: 'mech', name: '역학적 에너지', short: '역학적' },
@@ -16,9 +16,9 @@ export const OBJS = [
     say: '건전지의 화학 에너지가 전기 에너지가 되고, 전구에서 다시 바뀌어요. 빛은 새로 생긴 게 아니라 다른 형태에서 바뀐 거예요.' },
   { id: 'clap', n: 2, name: '손뼉', x: 0.33, y: 0.5, k: [1, 8, 16], say: '손의 움직임이 바뀌어 나와요. 손바닥이 따뜻해지는 것도 에너지가 바뀐 거예요.' },
   { id: 'fire', n: 3, name: '모닥불', x: 0.5, y: 0.73, k: [32, 20, 0], say: '나무(연료) 속에 저장된 에너지가 한 가지가 아니라 여러 형태로 함께 바뀌어요.' },
-  { id: 'guitar', n: 4, name: '기타 연주', x: 0.69, y: 0.52, k: [1, 8, 16], say: '줄을 튕기는 손의 움직임이 줄의 떨림을 거쳐 바뀌어 나와요.' },
-  { id: 'dog', n: 5, name: '달리는 강아지', x: 0.3, y: 0.87, k: [32, 1, 16], say: '먹은 음식 속에 저장된 에너지가 몸을 움직이는 데 쓰여요.' },
-  { id: 'fan', n: 6, name: '휴대용 선풍기', x: 0.87, y: 0.66, k: [34, 1, 24], say: '전동기에서 전기 에너지가 바뀌어 날개가 돌아가요.' },
+  { id: 'guitar', n: 4, name: '기타 연주', short: '기타', x: 0.69, y: 0.52, k: [1, 8, 16], say: '줄을 튕기는 손의 움직임이 줄의 떨림을 거쳐 바뀌어 나와요.' },
+  { id: 'dog', n: 5, name: '달리는 강아지', short: '강아지', x: 0.3, y: 0.85, k: [32, 1, 24], say: '먹은 음식 속에 저장된 에너지가 몸을 움직이는 데 쓰여요.' },
+  { id: 'fan', n: 6, name: '휴대용 선풍기', short: '선풍기', x: 0.87, y: 0.66, k: [34, 1, 24], say: '전동기에서 전기 에너지가 바뀌어 날개가 돌아가요.' },
 ];
 
 export function createCamp(ctx) {
@@ -57,7 +57,8 @@ export function createCamp(ctx) {
     drawPerson(g, P(OBJS[3]), '#e06b9a', 'guitar');
     drawDog(g, P(OBJS[4]));
     drawFan(g, P(OBJS[5]));
-    // 배지
+    // 배지(번호·✓)
+    const obst = [];   // 꼬리표가 피할 곳: 배지·물체
     OBJS.forEach(o => {
       const p = P(o), bx = p.x + 30, by = p.y - 44;
       const ok = S.scene[o.id] === '맞음', sel = S.sel === o.id;
@@ -65,10 +66,23 @@ export function createCamp(ctx) {
       g.fillStyle = ok ? '#2f9a5c' : sel ? '#ffd34d' : '#fff'; g.strokeStyle = '#1b2533'; g.lineWidth = 1.5;
       g.beginPath(); g.arc(bx, by, 12, 0, Math.PI * 2); g.fill(); g.stroke();
       text(g, ok ? '✓' : String(o.n), bx, by + 0.5, { px: 13, w: 800, color: ok ? '#fff' : '#1b2533' });
-      if (ok && S.picks[o.id]) {
-        const pk = S.picks[o.id], sh = id => ENERGY.find(e => e.id === id).short;
-        pill(g, `${sh(pk.before)} → ${pk.after.map(sh).join('·')}`, p.x, p.y + 44, { px: 12, bg: 'rgba(255,255,255,.92)', fg: '#1f5e39' });
-      }
+      obst.push({ x0: bx - 14, x1: bx + 14, y0: by - 14, y1: by + 14 }, { x0: p.x - 36, x1: p.x + 36, y0: p.y - 42, y1: p.y + 26 });
+    });
+    // 맞힌 물건의 꼬리표 '전환 전 → 전환 후' — 아래 → 위 → 오른쪽 → 왼쪽 중 화면 안이고 겹치지 않는 자리
+    const hit = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    OBJS.forEach(o => {
+      if (S.scene[o.id] !== '맞음' || !S.picks[o.id]) return;
+      const p = P(o), pk = S.picks[o.id], sh = id => ENERGY.find(e => e.id === id).short;
+      const label = `${sh(pk.before)} → ${pk.after.map(sh).join('·')}`;
+      font(g, 12, 700);
+      const w = g.measureText(label).width + 16, h = 22;
+      const cands = [[p.x, p.y + 44], [p.x - 8, p.y - 70], [p.x + 44 + w / 2, p.y + 10], [p.x - 44 - w / 2, p.y + 10], [p.x, p.y + 60]];
+      const rect = ([cx, cy]) => ({ x0: cx - w / 2, x1: cx + w / 2, y0: cy - h / 2, y1: cy + h / 2 });
+      const inside = r => r.x0 >= 2 && r.x1 <= W - 2 && r.y0 >= 2 && r.y1 <= H - 2;
+      let best = cands.find(c => { const r = rect(c); return inside(r) && !obst.some(b => hit(r, b)); });
+      if (!best) { const c = cands[0]; best = [Math.max(w / 2 + 2, Math.min(W - w / 2 - 2, c[0])), Math.min(H - h / 2 - 2, c[1])]; }
+      obst.push(rect(best));
+      pill(g, label, best[0], best[1], { px: 12, bg: 'rgba(255,255,255,.92)', fg: '#1f5e39', h });
     });
   }
   function drawPerson(g, p, col, kind) {
@@ -81,13 +95,13 @@ export function createCamp(ctx) {
       const s = ctx.isLow() ? 4 : 4 + Math.abs(Math.sin(t * 6)) * 8;
       g.beginPath(); g.moveTo(p.x - 12, p.y - 6); g.lineTo(p.x - s, p.y - 18); g.stroke();
       g.beginPath(); g.moveTo(p.x + 12, p.y - 6); g.lineTo(p.x + s, p.y - 18); g.stroke();
-      if (s < 6) text(g, '짝!', p.x + 26, p.y - 30, { px: 13, w: 800, color: '#ffe680' });
+      if (s < 6) text(g, '짝!', p.x - 30, p.y - 32, { px: 13, w: 800, color: '#ffe680' });
     } else {
       g.fillStyle = '#b5712f'; g.beginPath(); g.ellipse(p.x + 6, p.y + 6, 14, 11, -0.5, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#3a2a1e'; g.beginPath(); g.arc(p.x + 6, p.y + 6, 4, 0, Math.PI * 2); g.fill();
       g.strokeStyle = '#7a4a1e'; g.lineWidth = 4; g.beginPath(); g.moveTo(p.x + 12, p.y); g.lineTo(p.x + 34, p.y - 20); g.stroke();
       g.strokeStyle = '#f2c9a0'; g.lineWidth = 6; g.beginPath(); g.moveTo(p.x - 12, p.y - 4); g.lineTo(p.x + 4, p.y + 6 + (ctx.isLow() ? 0 : Math.sin(t * 10) * 2)); g.stroke();
-      if (!ctx.isLow()) text(g, '♪', p.x + 30 + Math.sin(t * 2) * 4, p.y - 36 - (t * 12 % 16), { px: 16, w: 800, color: '#ffe680' });
+      if (!ctx.isLow()) text(g, '♪', p.x - 28 + Math.sin(t * 2) * 4, p.y - 34 - (t * 12 % 16), { px: 16, w: 800, color: '#ffe680' });
     }
     g.fillStyle = '#4a3a2a'; g.fillRect(p.x - 18, p.y + 24, 36, 7);
   }
@@ -147,7 +161,7 @@ export function createCamp(ctx) {
     $('#beforeChips').innerHTML = ENERGY.map(e => `<button class="btn chip" data-e="${e.id}" aria-pressed="${S.before === e.id}" ${o ? '' : 'disabled'}>${e.name}</button>`).join('');
     $('#afterChips').innerHTML = ENERGY.map(e => `<button class="btn chip" data-e="${e.id}" aria-pressed="${S.after.includes(e.id)}" ${o ? '' : 'disabled'}>${e.name}</button>`).join('');
     $('#checkBtn').disabled = !(o && S.before && S.after.length);
-    $('#objBar').innerHTML = '<span class="tl">물건 고르기:</span>' + OBJS.map(x => `<button class="btn${S.scene[x.id] === '맞음' ? ' ok' : ''}" data-o="${x.id}" aria-pressed="${S.sel === x.id}">${'①②③④⑤⑥'[x.n - 1]} ${x.name}</button>`).join('');
+    $('#objBar').innerHTML = '<span class="tl">물건 고르기:</span>' + OBJS.map(x => `<button class="btn${S.scene[x.id] === '맞음' ? ' ok' : ''}" data-o="${x.id}" aria-pressed="${S.sel === x.id}" title="${x.name}">${'①②③④⑤⑥'[x.n - 1]} ${x.short || x.name}</button>`).join('');
     $('#consSub').textContent = `맞힌 물건 ${nOk()}/6`;
     $('#consList').innerHTML = OBJS.map(x => {
       const ok = S.scene[x.id] === '맞음';

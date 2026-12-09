@@ -8,6 +8,7 @@ export const COMBOS = ['둘 다 연다', '1만 닫는다', '2만 닫는다', '�
 export const SPLIT = [[20, 0, 0, 80], [20, 40, 0, 40], [20, 0, 20, 60], [20, 35, 15, 30]];
 export const CHIPS = ['빛에너지', '소리 에너지', '역학적 에너지', '화학 에너지', '열에너지'];
 const SLOT_NAMES = ['꼬마전구', '버저', '손발전기 B'];
+const FLOW_TITLE = '에너지 흐름도 — A를 10회 돌릴 때 (상대값)';
 const TURN = 360, FULL = 3600, AUTO_DEG_S = 450;   // 자동: 1바퀴 0.8초
 
 export function createGen(ctx) {
@@ -22,8 +23,17 @@ export function createGen(ctx) {
   const split = () => SPLIT[combo()];
   const turning = () => S.ang > 0 && S.ang < FULL;
   const aTurns = () => Math.floor(S.ang / TURN + 1e-9);
+  /** 화면 표시: A·B 모두 소수 첫째 자리(같은 방식) */
+  const aShow = () => (Math.floor(S.ang / TURN * 10 + 1e-6) / 10).toFixed(1);
   const bTurns = () => Math.round((S.ang / TURN) * split()[3] / 100 * 10) / 10;
   const allRec = () => S.rec.every(v => v != null);
+  /** 흐름도 글자: [덧셈 줄 1, 덧셈 줄 2, 열에너지 이름] */
+  const flowEq = () => {
+    const [heat, light, snd, bm] = split();
+    return [`역학적 에너지 100 = 열에너지 ${heat} + 전기 에너지 ${100 - heat}`,
+      `전기 에너지 ${100 - heat} = 꼬마전구에서 ${light} + 버저에서 ${snd} + 손발전기 B에서 ${bm}`,
+      `열에너지 ${heat} (손발전기·전선)`];
+  };
 
   /* ───── 배치 ───── */
   let L = null;
@@ -33,14 +43,25 @@ export function createGen(ctx) {
       gy: cH * 0.55, R: Math.max(26, Math.min(44, cH * 0.15)) };
     L.bodyW = Math.max(60, Math.min(86, W * 0.1)); L.bodyH = (L.bot - L.top) * 0.62;
     L.swY = cH * 0.36; L.devY = cH * 0.68;
-    // 흐름도
+    // 흐름도 — 머리 줄(제목·덧셈 줄 1) / 그림 / 바닥 줄(열에너지·덧셈 줄 2). 글자끼리 겹치지 않게 너비를 재서 줄을 나눔
     const fy = cH + 6, fH = H - fy;
-    L.f = { y0: fy, h: fH, k: Math.min(fH * 0.3, 64) / 100, ym: fy + fH * 0.56,
-      x0: W * 0.02, xA: W * 0.17, xL: W * 0.30, xZ: W * 0.37, xB: W * 0.70,
-      yL: fy + fH * 0.27, yZ: fy + fH * 0.86, xLn: W * 0.43, xZn: W * 0.49, end: W * 0.985 };
+    const eqs = flowEq();
+    const g = C.g, wOf = (s, px, w) => { font(g, px, w); return g.measureText(s).width; };
+    const wTitle = wOf(FLOW_TITLE, 13.5, 800), wEq1 = wOf(eqs[0], 13, 700), wEq2 = wOf(eqs[1], 13, 700), wHeat = wOf(eqs[2], 13, 700);
+    const xA = W * 0.15;
+    const heatX = xA - 10;                       // 열에너지 띠 왼쪽(대략)
+    const rows = { eq1Top: wTitle + wEq1 + 40 <= W, eq2Bot: heatX + wHeat + wEq2 + 30 <= W };
+    let top = fy + 4 + 18, bot = H - 4;
+    if (!rows.eq1Top) top += 18;                  // 덧셈 줄 1을 제목 아래 줄로
+    if (!rows.eq2Bot) top += 18;                  // 덧셈 줄 2를 머리 쪽으로
+    bot -= 20;                                    // 바닥 줄(열에너지 이름)
+    const dh = Math.max(60, bot - top);
+    L.f = { y0: fy, h: fH, rows, top, bot, k: Math.min(dh * 0.34, 64) / 100, ym: top + dh * 0.5,
+      x0: W * 0.02, xA, xL: W * 0.33, xZ: W * 0.39, xB: W * 0.70,
+      yL: top + 16, yZ: top + dh - 16, xLn: W * 0.465, xZn: W * 0.515, end: W * 0.985 };
     L.slots = [
-      { x: W * 0.53, y: L.f.yL, w: W * 0.135, h: 30 },
-      { x: W * 0.59, y: L.f.yZ, w: W * 0.135, h: 30 },
+      { x: W * 0.575, y: L.f.yL, w: W * 0.135, h: 30 },
+      { x: W * 0.60, y: L.f.yZ, w: W * 0.135, h: 30 },
       { x: W * 0.80, y: L.f.ym, w: W * 0.135, h: 30 },
     ];
   }
@@ -49,7 +70,7 @@ export function createGen(ctx) {
   /* ───── 그리기 ───── */
   function render() {
     if (!C.visible()) return;
-    if (!L || L.W !== C.W || L.H !== C.H) layout();
+    layout();
     const g = C.g, { W, H } = L;
     C.dirty = false;
     g.clearRect(0, 0, W, H);
@@ -94,7 +115,7 @@ export function createGen(ctx) {
     drawGen(g, xA, gy, S.ang, 'A', true);
     drawGen(g, xB, gy, S.ang * split()[3] / 100, 'B', false);
     // 위 꼬리표
-    pill(g, `A 돌린 횟수 ${aTurns()}/10회`, xA + 20, top - 20, { px: 13, bg: '#23409e', fg: '#fff' });
+    pill(g, `A 돌린 횟수 ${aShow()}/10회`, xA + 20, top - 20, { px: 13, bg: '#23409e', fg: '#fff' });
     pill(g, `B가 돈 횟수 ${bTurns().toFixed(1)}회`, xB - 20, top - 20, { px: 13, bg: '#b24a12', fg: '#fff' });
     text(g, '병렬 연결', (x1 + x2) / 2, top - 20, { px: 12.5, w: 700, color: '#6b778c' });
   }
@@ -191,14 +212,18 @@ export function createGen(ctx) {
   }
   function node(g, x, y, label, w, h, col) {
     rr(g, x - w / 2, y - h / 2, w, h, 9); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = col; g.lineWidth = 2; g.stroke();
-    text(g, label, x, y, { px: 12.5, w: 800, color: '#26324d' });
+    text(g, label, x, y, { px: 13, w: 800, color: '#26324d' });
   }
   function drawFlow(g) {
     const F = L.f, k = F.k, [heat, light, snd, bm] = split();
     const PINK = '#e8689a', GREEN = '#59b84d', GREY = '#a3abb9', ORANGE = '#f29a2e', TEAL = '#25a5a8';
-    text(g, '에너지 흐름도 — A를 10회 돌릴 때 (상대값)', 10, F.y0 + 14, { px: 13.5, w: 800, color: '#263a73', align: 'left' });
-    text(g, `역학적 에너지 100 = 열에너지 ${heat} + 전기 에너지 ${100 - heat}`, L.W - 10, F.y0 + 14, { px: 12.5, w: 700, color: '#33405a', align: 'right' });
-    text(g, `전기 에너지 ${100 - heat} = 꼬마전구 ${light} + 버저 ${snd} + 손발전기 B ${bm}`, L.W - 10, F.y0 + 32, { px: 12.5, w: 700, color: '#2f6b2a', align: 'right' });
+    const eqs = flowEq();
+    text(g, FLOW_TITLE, 10, F.y0 + 14, { px: 13.5, w: 800, color: '#263a73', align: 'left' });
+    let hy = F.y0 + 14;
+    if (F.rows.eq1Top) text(g, eqs[0], L.W - 10, hy, { px: 13, w: 700, color: '#33405a', align: 'right' });
+    else { hy += 18; text(g, eqs[0], L.W - 10, hy, { px: 13, w: 700, color: '#33405a', align: 'right' }); }
+    if (F.rows.eq2Bot) text(g, eqs[1], L.W - 10, L.H - 13, { px: 13, w: 700, color: '#2f6b2a', align: 'right' });
+    else { hy += 18; text(g, eqs[1], L.W - 10, hy, { px: 13, w: 700, color: '#2f6b2a', align: 'right' }); }
     const p = Math.max(0, Math.min(1, S.flowShown));
     const draw = (alpha) => {
       g.globalAlpha = alpha;
@@ -208,7 +233,7 @@ export function createGen(ctx) {
       g.fillStyle = PINK; g.fillRect(F.x0, ym - t100 / 2, F.xA - F.x0 - nW / 2, t100);
       // A → 열에너지(아래)
       const ht = heat * k, hx = F.xA - ht / 2;
-      g.fillStyle = GREY; g.fillRect(hx, ym + nH / 2 - 2, ht, L.H - 18 - (ym + nH / 2));
+      g.fillStyle = GREY; g.fillRect(hx, ym + nH / 2 - 2, ht, F.bot + 2 - (ym + nH / 2));
       // A → 전기 에너지
       const eTop = ym - t80 / 2;
       g.fillStyle = GREEN;
@@ -229,16 +254,17 @@ export function createGen(ctx) {
     };
     // 흐린 전체 → 돌린 만큼 진하게(왼쪽부터 차오름)
     draw(0.18);
-    if (p > 0) { g.save(); g.beginPath(); g.rect(0, F.y0 + 40, F.x0 + (L.W - F.x0) * p, L.h || L.H); g.clip(); draw(1); g.restore(); }
+    if (p > 0) { g.save(); g.beginPath(); g.rect(0, F.top - 30, F.x0 + (L.W - F.x0) * p, L.H); g.clip(); draw(1); g.restore(); }
     // 마디·이름
     const nW = Math.max(64, L.W * 0.085), ym = F.ym;
     node(g, F.xA, ym, '손발전기 A', nW + 10, Math.max(30, 100 * k + 8), '#23409e');
     node(g, F.xLn, F.yL, '꼬마전구', 64, 28, light ? '#d48a12' : '#c4cad6');
     node(g, F.xZn, F.yZ, '버저', 52, 28, snd ? '#1e8e91' : '#c4cad6');
     node(g, F.xB, ym, '손발전기 B', nW + 10, 34, '#8a3a0e');
-    text(g, '역학적 에너지 100', F.x0 + 4, ym - 100 * k / 2 - 10, { px: 12.5, w: 800, color: '#b23a6c', align: 'left' });
-    text(g, `열에너지 ${heat} (손발전기·전선)`, F.xA + heat * k / 2 + 8, L.H - 24, { px: 12.5, w: 700, color: '#5b6577', align: 'left' });
-    text(g, `전기 에너지 ${100 - heat}`, (F.xA + F.xL) / 2 + 22, ym + (100 - heat) * k / 2 + 13, { px: 12.5, w: 800, color: '#2f7d2a' });
+    text(g, '역학적 에너지 100', F.x0 + 4, ym - 100 * k / 2 - 10, { px: 13, w: 800, color: '#b23a6c', align: 'left' });
+    text(g, eqs[2], F.xA - heat * k / 2, L.H - 13, { px: 13, w: 700, color: '#5b6577', align: 'left' });
+    // 전기 에너지 이름: A와 갈래 사이 띠 위(흰 테두리 글자)
+    text(g, `전기 에너지 ${100 - heat}`, (F.xA + nW / 2 + 5 + F.xL) / 2, ym, { px: 13, w: 800, color: '#1f5e1b', stroke: 'rgba(255,255,255,.92)' });
     // 빈칸(이름표 자리)
     const vals = [light, snd, bm], cols = ['#d48a12', '#1e8e91', '#c2477a'];
     L.slots.forEach((s, i) => {
@@ -259,7 +285,7 @@ export function createGen(ctx) {
     $('#sw1Btn').setAttribute('aria-pressed', S.sw1); $('#sw2Btn').setAttribute('aria-pressed', S.sw2);
     $('#sw1St').textContent = S.sw1 ? '닫힘' : '열림'; $('#sw2St').textContent = S.sw2 ? '닫힘' : '열림';
     $('#swSub').textContent = turning() ? '다 돌린 뒤 바꿔요' : `지금: ${COMBOS[combo()]}`;
-    $('#aCount').textContent = `${aTurns()}/10회`;
+    $('#aCount').textContent = `${aShow()}/10회`;
     $('#aBar').style.width = `${Math.min(100, S.ang / FULL * 100)}%`;
     $('#bCount').textContent = `${bTurns().toFixed(1)}회`;
     $('#autoBtn').textContent = S.auto ? '⏸ 자동 멈추기' : '↻ 10회 자동으로 돌리기';
@@ -311,7 +337,7 @@ export function createGen(ctx) {
     if (buzz) { if (want) buzz.set(Math.min(1, S.speed / 450) * 0.35, 620); else { buzz.stop(); buzz = null; } }
     if (S.speed > 0) C.dirty = true;
     $('#bCount').textContent = `${bTurns().toFixed(1)}회`;
-    if (S.speed > 0 || S.auto) { $('#aCount').textContent = `${aTurns()}/10회`; $('#aBar').style.width = `${Math.min(100, S.ang / FULL * 100)}%`; }
+    if (S.speed > 0 || S.auto) { $('#aCount').textContent = `${aShow()}/10회`; $('#aBar').style.width = `${Math.min(100, S.ang / FULL * 100)}%`; }
   }
   function stopLoops() { if (buzz) { buzz.stop(); buzz = null; } }
   function resetTurns(quiet) {

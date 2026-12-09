@@ -37,7 +37,8 @@ function at(tr, t) {
   return { y: tr.ys[i0] + (tr.ys[i0 + 1] - tr.ys[i0]) * f, v: tr.vs[i0] + (tr.vs[i0 + 1] - tr.vs[i0]) * f, e: tr.es[i0] + (tr.es[i0 + 1] - tr.es[i0]) * f, done: false };
 }
 const r2 = x => Math.round(x * 100) / 100;
-const r1 = x => Math.round(x * 10) / 10;
+/** 후보 문장 중 maxW 안에 드는 첫 문장 */
+function fitText(g, list, maxW, px, w) { font(g, px, w); return list.find(t => g.measureText(t).width <= maxW) || list[list.length - 1]; }
 /** 화면 표시용 에너지(J, 소수 둘째) — 전기 에너지는 '0.49 − 역학적'으로 맞춤 */
 export function energies(y, v) {
   const pe = G * M * Math.max(0, H0 - y), ke = 0.5 * M * v * v;
@@ -64,11 +65,13 @@ export function createDrop(ctx) {
   let L = null;
   function layout() {
     const W = C.W, H = C.H;
-    const floorY = H - 74, topY = Math.max(78, H * 0.15);
+    const floorY = H - 82, topY = Math.max(78, H * 0.15);
+    const gB = { x: W * 0.725, w: W * 0.26 };
     L = {
       W, H, floorY, topY, len: floorY - topY,
-      xA: W * 0.34, xB: W * 0.585, tubeW: Math.max(26, Math.min(36, W * 0.04)),
-      gA: { x: W * 0.025, w: W * 0.2 }, gB: { x: W * 0.725, w: W * 0.26 },
+      // (나) 관 오른쪽의 발광 다이오드·'회로 끊김' 꼬리표가 (나) 막대 판에 가리지 않게 판에서 떨어뜨림
+      xA: W * 0.34, xB: Math.min(W * 0.585, gB.x - 124), tubeW: Math.max(26, Math.min(36, W * 0.04)),
+      gA: { x: W * 0.025, w: W * 0.2 }, gB,
       magH: Math.max(24, Math.min(34, (floorY - topY) * 0.07)),
     };
     L.magW = L.tubeW - 8;
@@ -112,7 +115,7 @@ export function createDrop(ctx) {
   function stopLoops() { if (wind) { wind.stop(); wind = null; } if (hum) { hum.stop(); hum = null; } }
 
   function step(dt) {
-    if (S.phase !== 'running') { if (S.glow > 0.001) { S.glow *= Math.exp(-dt * 6); C.dirty = true; } return; }
+    if (S.phase !== 'running') { if (S.glow > 0.001) { S.glow *= Math.exp(-dt * 1.6); if (S.glow < 0.01) S.glow = 0; C.dirty = true; } return; }
     const R = S.run;
     S.t += dt * (S.slow ? 0.1 : 1);
     const a = at(R.trA, S.t), b = at(R.trB, S.t);
@@ -120,7 +123,9 @@ export function createDrop(ctx) {
     if (inC) { R.coil = true; if (!S.slow) R.slowAll = false; }
     const P = powerB(b);
     R.maxP = Math.max(R.maxP, P);
-    S.glow = Math.min(1, P / 1.6);
+    // LED 밝기: 전환 빠르기에 비례 + 잔광(보통 빠르기에서도 눈에 보이게 실제 시간으로 천천히 꺼짐)
+    const now = Math.min(1, P / 1.6);
+    S.glow = Math.max(P > LED_ON_W ? Math.max(0.65, now) : now, S.glow * Math.exp(-dt * 1.6));
     if (P > LED_ON_W && !R.ledSaid) { R.ledSaid = true; sound.pling(5); }
     if (P > 0.01) {
       if (!hum) hum = ctx.loop({ freq: 110, type: 'sawtooth', lp: 380 });
@@ -140,7 +145,7 @@ export function createDrop(ctx) {
     S.phase = 'done';
     const eA = energies(H0, R.trA.vArr), eB = energies(H0, R.trB.vArr);
     const led = R.maxP > LED_ON_W;
-    S.last = { cond: condKey(R.cond), tA: r2(R.trA.tArr), tB: r2(R.trB.tArr), vA: r1(R.trA.vArr), vB: r1(R.trB.vArr), mechA: eA.mech, mechB: eB.mech, elecB: eB.elec, led };
+    S.last = { cond: condKey(R.cond), tA: r2(R.trA.tArr), tB: r2(R.trB.tArr), vA: r2(R.trA.vArr), vB: r2(R.trB.vArr), mechA: eA.mech, mechB: eB.mech, elecB: eB.elec, led };
     const k = condKey(R.cond);
     S.runs[k] = { cond: k, tB: S.last.tB, vB: S.last.vB, mechB: S.last.mechB, elecB: S.last.elecB, led };
     S.newKey = k;
@@ -174,6 +179,9 @@ export function createDrop(ctx) {
     drawBars(g, L.gB, '(나)', s.b, true);
     drawWatch(g, L.xA, s.a, 0);
     drawWatch(g, L.xB, s.b, 1);
+    // 모형값 안내(0.49 J의 출처)
+    const mx = (L.gA.x + L.gA.w + L.gB.x) / 2, mw = L.gB.x - (L.gA.x + L.gA.w) - 16;
+    text(g, fitText(g, ['자석 질량 50 g · 낙하 높이 1.0 m · 공기 마찰 없음 (모형값)', '자석 50 g · 높이 1.0 m · 마찰 없음 (모형값)'], mw, 12.5, 700), mx, H - 12, { px: 12.5, w: 700, color: '#5a4a2e' });
     if (S.slow) { pill(g, '🐢 느리게 보기', (L.xA + L.xB) / 2, yOf(0.12), { px: 12.5, bg: '#2d3a5e', fg: '#fff' }); text(g, '화면 시간 1/10', (L.xA + L.xB) / 2, yOf(0.12) + 20, { px: 12, color: '#2d3a5e' }); }
   }
 
@@ -288,7 +296,7 @@ export function createDrop(ctx) {
     const totalW = bw * n + gap * (n - 1), x0 = grp.x + (grp.w - totalW) / 2;
     const base = L.floorY, top = L.barTop, hMax = base - top;
     // 판
-    rr(g, grp.x - 6, top - 46, grp.w + 12, base - top + 106, 12);
+    rr(g, grp.x - 6, top - 46, grp.w + 12, base - top + (withElec ? 124 : 106), 12);
     g.fillStyle = 'rgba(255,255,255,.86)'; g.fill(); g.strokeStyle = '#d3dae7'; g.lineWidth = 1; g.stroke();
     text(g, `${name}의 에너지 (J)`, grp.x + grp.w / 2, top - 32, { px: 13.5, w: 800, color: '#263a73' });
     // 처음 역학적 에너지 점선
@@ -308,7 +316,10 @@ export function createDrop(ctx) {
       text(g, v.toFixed(2), x + bw / 2, base + 14, { px: 13, w: 800, color: '#1d2b4f' });
       text(g, lab, x + bw / 2, base + 31, { px: 12.5, w: 700, color: col === '#7a4fd0' ? '#5b3aa8' : col === '#4cb848' ? '#2f7d2a' : col === '#1aa3a3' ? '#137777' : '#b0600a' });
     });
-    if (withElec) text(g, `합계(역학적 + 전기) = ${(e.mech + e.elec).toFixed(2)} J`, grp.x + grp.w / 2, base + 50, { px: 12.5, w: 800, color: '#1d2b4f' });
+    if (withElec) {
+      text(g, `합계(역학적 + 전기) = ${(e.mech + e.elec).toFixed(2)} J`, grp.x + grp.w / 2, base + 50, { px: 12.5, w: 800, color: '#1d2b4f' });
+      text(g, fitText(g, ['전기 = 전환된 양 (LED에서 빛·열로 바뀜)', '전기 = 전환된 양 (LED 빛·열로)', '전기 = 전환된 양'], grp.w + 6, 12, 600), grp.x + grp.w / 2, base + 67, { px: 12, w: 600, color: '#2f7d2a' });
+    }
     else text(g, `역학적 에너지 = ${e.mech.toFixed(2)} J`, grp.x + grp.w / 2, base + 50, { px: 12.5, w: 800, color: '#1d2b4f' });
   }
 
@@ -325,8 +336,8 @@ export function createDrop(ctx) {
     }
     rr(g, x - w / 2, y - h / 2, w, h, 9); g.fillStyle = bgc; g.fill();
     text(g, `${['(가)', '(나)'][i]} ${t.toFixed(2)} s`, x, y - 8, { px: 13.5, w: 800, color: '#fff' });
-    text(g, `${v.toFixed(1)} m/s`, x, y + 10, { px: 12.5, w: 700, color: '#dfe7ff' });
-    if (flag) pill(g, `🚩 ${flag}`, x + w / 2 + 4, y - h / 2 - 2, { px: 12, bg: '#fff', fg: bgc, border: bgc, align: 'center' });
+    text(g, `${v.toFixed(2)} m/s`, x, y + 10, { px: 12.5, w: 700, color: '#dfe7ff' });
+    if (flag) pill(g, `🚩 ${flag}`, x + w / 2 - 2, y - h / 2 - 12, { px: 12, bg: '#fff', fg: bgc, border: bgc, align: 'center' });
   }
 
   /* ───── 패널 ───── */
@@ -348,21 +359,21 @@ export function createDrop(ctx) {
     $('#slowBtn').setAttribute('aria-pressed', S.slow);
     const db = $('#dropBtn');
     db.classList.toggle('lift', run);
-    db.innerHTML = run ? '⟲ 자석 다시 올리기' : S.phase === 'done' ? '▶ 다시 떨어뜨리기 <small class="kbd">스페이스</small>' : '▶ 동시에 떨어뜨리기 <small class="kbd">스페이스</small>';
+    db.innerHTML = run ? '⟲ 자석 다시 올리기' : S.slow ? '▶ 느리게 떨어뜨리기 <small class="kbd">스페이스</small>' : S.phase === 'done' ? '▶ 다시 떨어뜨리기 <small class="kbd">스페이스</small>' : '▶ 동시에 떨어뜨리기 <small class="kbd">스페이스</small>';
     $('#condSub').textContent = run ? '떨어지는 중에는 바꿀 수 없어요' : `지금 조건: 감은 수 ${S.turns} · ${S.led ? '연결' : '끊음'}`;
     // 결과(마지막 실험 또는 진행 중)
     const R = S.run, live = run && R;
-    const A = live ? (R.arrA ? { t: r2(R.trA.tArr), v: r1(R.trA.vArr), m: energies(H0, R.trA.vArr).mech, e: 0 } : null) : S.last ? { t: S.last.tA, v: S.last.vA, m: S.last.mechA, e: 0 } : null;
-    const B = live ? (R.arrB ? (() => { const e = energies(H0, R.trB.vArr); return { t: r2(R.trB.tArr), v: r1(R.trB.vArr), m: e.mech, e: e.elec }; })() : null) : S.last ? { t: S.last.tB, v: S.last.vB, m: S.last.mechB, e: S.last.elecB } : null;
+    const A = live ? (R.arrA ? { t: r2(R.trA.tArr), v: r2(R.trA.vArr), m: energies(H0, R.trA.vArr).mech, e: 0 } : null) : S.last ? { t: S.last.tA, v: S.last.vA, m: S.last.mechA, e: 0 } : null;
+    const B = live ? (R.arrB ? (() => { const e = energies(H0, R.trB.vArr); return { t: r2(R.trB.tArr), v: r2(R.trB.vArr), m: e.mech, e: e.elec }; })() : null) : S.last ? { t: S.last.tB, v: S.last.vB, m: S.last.mechB, e: S.last.elecB } : null;
     const put = (id, v, unit, d = 2) => { const el = $(id); el.textContent = v == null ? (live ? '…' : '-') : `${v.toFixed(d)} ${unit}`; el.classList.toggle('dim', v == null); };
-    put('#rAt', A && A.t, 's'); put('#rAv', A && A.v, 'm/s', 1); put('#rAm', A && A.m, 'J'); put('#rAe', A && A.e, 'J');
-    put('#rBt', B && B.t, 's'); put('#rBv', B && B.v, 'm/s', 1); put('#rBm', B && B.m, 'J'); put('#rBe', B && B.e, 'J');
+    put('#rAt', A && A.t, 's'); put('#rAv', A && A.v, 'm/s'); put('#rAm', A && A.m, 'J'); put('#rAe', A && A.e, 'J');
+    put('#rBt', B && B.t, 's'); put('#rBv', B && B.v, 'm/s'); put('#rBm', B && B.m, 'J'); put('#rBe', B && B.e, 'J');
     $('#resSub').textContent = live ? `떨어지는 중 · ${condKey(R.cond)}` : S.last ? `마지막 실험: 감은 수 ${S.last.cond.replace('·', ' · ')}` : '떨어뜨리면 나타나요 · 공기 마찰 없음';
     // 기록표
     const nowKey = condKey();
     $('#runBody').innerHTML = COND_KEYS.map(k => {
       const r = S.runs[k], fl = k === S.newKey ? ' class="new"' : '';
-      const cells = r ? [`${fmt2(r.tB)} s`, `${r.vB.toFixed(1)} m/s`, `${fmt2(r.mechB)} J`, `${fmt2(r.elecB)} J`, r.led ? '켜짐' : '꺼짐'] : ['-', '-', '-', '-', '-'];
+      const cells = r ? [`${fmt2(r.tB)} s`, `${r.vB.toFixed(2)} m/s`, `${fmt2(r.mechB)} J`, `${fmt2(r.elecB)} J`, r.led ? '💡 켜짐' : '꺼짐'] : ['-', '-', '-', '-', '-'];
       return `<tr class="${k === nowKey ? 'cur' : ''}"><th>${k}</th>${cells.map(c => `<td${r ? fl : ' class="dim"'}>${c}</td>`).join('')}</tr>`;
     }).join('');
     S.newKey = null;
@@ -389,7 +400,14 @@ export function createDrop(ctx) {
     $('#tMany').addEventListener('click', guard(() => setCond('turns', '많이')));
     $('#ledOnBtn').addEventListener('click', guard(() => { setCond('led', true); }));
     $('#ledOffBtn').addEventListener('click', guard(() => { setCond('led', false); }));
-    $('#slowBtn').addEventListener('click', guard(() => { S.slow = !S.slow; sfx.tok(); renderPanel(); render(); mark(); }));
+    $('#slowBtn').addEventListener('click', guard(() => {
+      S.slow = !S.slow; sfx.tok();
+      if (S.slow && S.phase !== 'running') {
+        bubble($('#dropBubble'), '🐢 느리게 보기를 켰어요 — [▶ 느리게 떨어뜨리기]를 누르면 1/10 빠르기로 떨어져요', '', 3200);
+        const db = $('#dropBtn'); db.classList.remove('nudge'); void db.offsetWidth; db.classList.add('nudge');
+      } else if (S.slow) bubble($('#dropBubble'), '🐢 지금부터 1/10 빠르기로 보여요', '', 1800);
+      renderPanel(); render(); mark();
+    }));
     $('#dropBtn').addEventListener('click', guard(() => { start(); renderPanel(); }));
     // 무대를 눌러도 떨어뜨리기(관 위 자석 근처)
     C.cv.addEventListener('pointerdown', guard(e => {
@@ -398,8 +416,18 @@ export function createDrop(ctx) {
     }));
     layout(); renderPanel();
   }
+  let kbdNav = false;   // 마지막으로 포커스를 옮긴 것이 Tab 키인지
+  window.addEventListener('keydown', e => { if (e.key === 'Tab') kbdNav = true; }, true);
+  window.addEventListener('pointerdown', () => { kbdNav = false; }, true);
   function onKey(e) {
-    if (e.code === 'Space' && !e.target.closest('button, input, summary')) { e.preventDefault(); start(); renderPanel(); }
+    if (e.code !== 'Space' || e.repeat) return;
+    const t = e.target;
+    if (t.closest && t.closest('input, textarea, select, summary')) return;
+    const btn = t.closest && t.closest('button');
+    // 키보드(Tab)로 고른 단추는 그 단추를 누르고, 마우스·손가락으로 누른 뒤 남은 포커스는 무시하고 떨어뜨리기
+    if (btn && kbdNav) return;
+    e.preventDefault(); if (btn) btn.blur();
+    start(); renderPanel();
   }
   function reset() {
     lift();
@@ -432,6 +460,6 @@ export function createDrop(ctx) {
   function onShow() { C.fit(); render(); }
   function pause(p) { if (p) { if (wind) wind.pause(true); if (hum) hum.set(0, 110); } else if (wind) wind.pause(false); }
 
-  return { S, init, step, render, renderPanel, onKey, reset, bridge, snapshot, restore, coilPoint, setQuality, onShow, pause, C, stopLoops,
+  return { S, lay: () => L, init, step, render, renderPanel, onKey, reset, bridge, snapshot, restore, coilPoint, setQuality, onShow, pause, C, stopLoops,
     needsDraw: () => C.dirty || S.phase === 'running' };
 }
