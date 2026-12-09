@@ -131,6 +131,7 @@ table.data.small { font-size: 13px; }
 #logTable th:nth-child(4), #logTable td:nth-child(4) { width: 104px; }
 #logTable td.sg.p { color: #c0392b; font-weight: 700; } #logTable td.sg.m { color: #2a5db0; font-weight: 700; }
 #logTable tr.zero td { color: #8a95a3; }
+#logTable tbody tr:nth-child(n+6) { display: none; }
 #logTable tr.empty td { white-space: normal; color: var(--muted); text-align: left; }
 #logTable tr.flash td { animation: flash 1.4s ease-out 2; }
 @keyframes flash { 0%,100% { background: transparent; } 30% { background: #ffe8a8; } }
