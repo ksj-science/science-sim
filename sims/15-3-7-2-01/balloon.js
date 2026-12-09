@@ -104,20 +104,20 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.0;
   wrap.insertBefore(renderer.domElement, wrap.firstChild);
   const labelRenderer = new CSS2DRenderer();
   labelRenderer.domElement.className = 'label-layer';
   wrap.appendChild(labelRenderer.domElement);
 
   const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 900);
-  const HOME = new THREE.Vector3(0, 3, 60);
+  const HOME = new THREE.Vector3(0, 2, 66), TARGET = new THREE.Vector3(0, -2.4, 0);
   camera.position.copy(HOME);
   const controls = new OrbitControls(camera, wrap);
   controls.enableDamping = true; controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.minDistance = 28; controls.maxDistance = 95;
-  controls.target.set(0, 0, 0);
+  controls.target.copy(TARGET);
   controls.update();
   let dirty = true, tween = null;
   controls.addEventListener('change', () => { dirty = true; });
@@ -139,14 +139,14 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = floorY; lab.add(shadow);
   const desk = new THREE.Mesh(new THREE.CircleGeometry(60, 64),
     new THREE.MeshStandardMaterial({ color: '#232c48', roughness: 0.9, metalness: 0 }));
-  desk.rotation.x = -Math.PI / 2; desk.position.y = floorY - 0.05; lab.add(desk);
+  desk.rotation.x = -Math.PI / 2; desk.position.y = floorY - 0.05; desk.visible = false; lab.add(desk);
 
   const balloon = new THREE.Group(); lab.add(balloon);
   const matHigh = new THREE.MeshPhysicalMaterial({
-    color: '#8e4fd6', roughness: 0.28, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.25,
-    transparent: true, opacity: 0.93, envMapIntensity: 0.8, sheen: 0.4, sheenColor: new THREE.Color('#d8b4ff'),
+    color: '#6d28c9', roughness: 0.35, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.3,
+    transparent: true, opacity: 0.95, envMapIntensity: 0.35,
   });
-  const matLow = new THREE.MeshLambertMaterial({ color: '#8e4fd6', transparent: true, opacity: 0.95 });
+  const matLow = new THREE.MeshLambertMaterial({ color: '#7a35d6', transparent: true, opacity: 0.95 });
   const skin = new THREE.Mesh(new THREE.SphereGeometry(1, 72, 48), matHigh);
   balloon.add(skin);
   const grid = gridLines('#f1e4ff', 0.32); balloon.add(grid);
@@ -160,18 +160,18 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   const stickerGeo = new THREE.CircleGeometry(STICKER_D / 2, 32);
   const stickers = {}, slots = {}, btns = {};
   for (const n of [1, 2, 3]) {
-    const m = new THREE.Mesh(stickerGeo, new THREE.MeshStandardMaterial({ map: stickerTexture(STICKER_COLOR[n], n), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(stickerGeo, new THREE.MeshStandardMaterial({ map: stickerTexture(STICKER_COLOR[n], n), roughness: 0.7, envMapIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.visible = false; lab.add(m); stickers[n] = m;
     const sEl = document.createElement('div'); sEl.className = 'slot3d'; sEl.innerHTML = `<span>${n}</span>`;
     const so = new CSS2DObject(sEl); lab.add(so); slots[n] = so;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'stk3d'; b.dataset.n = n;
-    b.setAttribute('aria-label', `딱지 ${n}`); b.textContent = n;
+    b.setAttribute('aria-label', `딱지 ${n}`); b.textContent = n; b.style.setProperty('--c', STICKER_COLOR[n]);
     b.addEventListener('pointerdown', e => e.stopPropagation());
     b.addEventListener('click', e => { e.stopPropagation(); if (!isLocked()) onStickerClick && onStickerClick(n); });
     const bo = new CSS2DObject(b); bo.visible = false; lab.add(bo); btns[n] = bo;
   }
   const decor = DECOR.map(([la, lo, col], i) => {
-    const m = new THREE.Mesh(stickerGeo, new THREE.MeshStandardMaterial({ map: stickerTexture(col, 0), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const m = new THREE.Mesh(stickerGeo, new THREE.MeshStandardMaterial({ map: stickerTexture(col, 0), roughness: 0.7, envMapIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -2 }));
     m.userData.dir = fromLatLon(la, lo); m.userData.i = i; lab.add(m); return m;
   });
 
@@ -262,7 +262,7 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
 
   function frontView(instant = false) {
     const to = HOME.clone();
-    if (instant) { camera.position.copy(to); controls.target.set(0, 0, 0); controls.update(); tween = null; }
+    if (instant) { camera.position.copy(to); controls.target.copy(TARGET); controls.update(); tween = null; }
     else tween = { from: camera.position.clone(), to, t: 0 };
     dirty = true;
   }
@@ -305,7 +305,8 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
     const curve = new THREE.CatmullRomCurve3(pts);
     tapeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.17, quality === 'high' ? 8 : 5, false), tapeMat);
     lab.add(tapeMesh);
-    const mid = pts[Math.round(n / 2)].clone().normalize().multiplyScalar(R + 1.6);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const mid = pts[Math.round(n / 2)].clone().normalize().multiplyScalar(R + 0.4).add(up.multiplyScalar(1.9));
     tapeLbl.position.copy(mid);
     tapeLbl.visible = tape.p >= 1;
   }
@@ -388,7 +389,7 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
       tween.t = Math.min(1, tween.t + dt / 0.6);
       const k = 1 - Math.pow(1 - tween.t, 3);
       camera.position.lerpVectors(tween.from, tween.to, k);
-      controls.target.set(0, 0, 0);
+      controls.target.copy(TARGET);
       if (tween.t >= 1) tween = null;
       dirty = true;
     }
