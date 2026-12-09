@@ -271,7 +271,7 @@ export function createGen(ctx) {
     // 이름표
     const on = allRec(), tray = $('#chipTray');
     tray.classList.toggle('off', !on);
-    $('#trayLabel').textContent = on ? '이름표를 흐름도의 ? 칸에 끌어 놓아요:' : '🔒 네 가지 스위치 조합을 다 해 보면 이름표를 놓을 수 있어요:';
+    $('#trayLabel').textContent = on ? '이름표를 흐름도의 ? 칸에 끌어 놓아요' : '🔒 네 조합을 모두 해 보면 열려요';
     const used = new Set(S.labels.filter(Boolean));
     $('#tchips').innerHTML = CHIPS.map(n => `<button class="echip${used.has(n) ? ' used' : ''}" data-chip="${n}" aria-pressed="${S.sel === n}" ${on && !used.has(n) ? '' : 'disabled'}>${n}</button>`).join('');
   }

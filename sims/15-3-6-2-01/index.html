@@ -59,17 +59,17 @@
         <div class="card pcard" id="predCard">
           <div class="card-h"><b><i class="sn">1</i>예상하기</b><small id="predSub">실험 전에 내 생각을 골라요</small></div>
           <div id="predAsk">
-            <p class="qq">발광 다이오드는?</p>
+            <div class="prow"><span class="pl">발광 다이오드는?</span>
             <div class="chips g2" id="predLed">
               <button class="btn chip" data-v="켜진다">💡 켜진다</button>
               <button class="btn chip" data-v="안 켜진다">⚫ 안 켜진다</button>
-            </div>
-            <p class="qq">먼저 도착하는 자석은?</p>
+            </div></div>
+            <div class="prow"><span class="pl">먼저 도착하는 자석은?</span>
             <div class="chips g3" id="predFirst">
-              <button class="btn chip" data-v="(가)">(가) 코일 없음</button>
-              <button class="btn chip" data-v="(나)">(나) 코일 감음</button>
+              <button class="btn chip" data-v="(가)">(가) 관</button>
+              <button class="btn chip" data-v="(나)">(나) 관</button>
               <button class="btn chip" data-v="동시에">동시에</button>
-            </div>
+            </div></div>
           </div>
           <div id="predDone" class="row" hidden>
             <span class="mypred" id="predLine"></span>
@@ -100,15 +100,15 @@
         <div class="card pcard grow" id="resCard">
           <div class="card-h"><b>결과</b><small id="resSub">떨어뜨리면 나타나요 · 공기 마찰 없음</small></div>
           <table class="rt" id="resTable">
-            <thead><tr><th></th><th>도착 시간</th><th>도착 순간 속력</th><th>역학적 에너지</th><th>전기 에너지</th></tr></thead>
+            <thead><tr><th>도착 순간</th><th>도착 시간</th><th>속력</th><th>역학적 에너지</th><th>전기 에너지</th></tr></thead>
             <tbody>
               <tr><th>(가) 코일 없음</th><td id="rAt">-</td><td id="rAv">-</td><td id="rAm">-</td><td id="rAe">-</td></tr>
               <tr><th>(나) 코일 감음</th><td id="rBt">-</td><td id="rBv">-</td><td id="rBm">-</td><td id="rBe">-</td></tr>
             </tbody>
           </table>
-          <div class="card-h sub"><b>실험 기록표 — (나) 관</b><small>조건마다 한 줄</small></div>
+          <div class="card-h sub"><b>실험 기록표 — (나) 관</b><small>E = 에너지 · 조건마다 한 줄</small></div>
           <table class="rt" id="runTable">
-            <thead><tr><th>조건</th><th>도착 시간</th><th>속력</th><th>역학적 에너지</th><th>전기 에너지</th><th>LED</th></tr></thead>
+            <thead><tr><th>조건</th><th>도착 시간</th><th>속력</th><th>역학적 E</th><th>전기 E</th><th>LED</th></tr></thead>
             <tbody id="runBody"></tbody>
           </table>
         </div>
@@ -151,7 +151,7 @@
             <tbody id="recBody"></tbody>
           </table>
         </div>
-        <details class="card pcard grow" id="sumCard">
+        <details class="card pcard grow" id="sumCard" open>
           <summary><b>정리하기</b><small>흐름도를 보며 생각해 봐요</small></summary>
           <ol class="sumq">
             <li>A의 손잡이를 돌릴 때 B의 손잡이가 돌아가는 현상을 에너지 전환으로 설명해 보자.</li>

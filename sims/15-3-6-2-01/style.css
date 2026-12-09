@@ -249,7 +249,9 @@ body { background: linear-gradient(180deg, #e8ecf5, #f5f7fb); }
   #actions { gap: 5px; }
   .mchip .mbar { display: none; }
   #top { gap: 8px; }
-  #brand p { max-width: 230px; }
+  #brand p { font-size: 12px; }
+  #brand h1 { font-size: 18px; }
+  .tab { padding: 0 8px; }
 }
 
 /* ───── 세로 화면 (태블릿) ───── */
@@ -295,3 +297,21 @@ body { background: linear-gradient(180deg, #e8ecf5, #f5f7fb); }
   .echip { min-height: 44px; }
   .mpop { top: 58px; }
 }
+#objBar .tl { font-size: 13px; font-weight: 700; color: #2d4278; }
+.conslist li i { font-style: normal; flex: none; }
+.prow { display: flex; align-items: center; gap: 8px; margin-top: 5px; }
+.prow .pl { width: 140px; flex: none; font-size: 13.5px; font-weight: 700; color: #3a475e; }
+.prow .chips { flex: 1; }
+.prow .chip { min-height: 36px; }
+#condCard .seg .btn { min-height: 36px; }
+.crow.go .big { min-height: 42px; }
+.crow.go .chk { min-height: 42px; }
+.rt th, .rt td { height: 23px; }
+@media (max-width: 899px) { .prow .pl { width: 120px; font-size: 13px; } .prow .chip { min-height: 44px; } #condCard .seg .btn { min-height: 44px; } }
+.tray .tl { flex: none; }
+.tchips { flex-wrap: nowrap; }
+.echip { min-height: 36px; padding: 0 10px; }
+@media (max-width: 899px) { .tchips { flex-wrap: wrap; } }
+#genBubble { top: 49%; }
+.rt thead th { white-space: normal; line-height: 1.15; padding: 2px 3px; }
+@media (max-width: 899px) { .prow { flex-direction: column; align-items: stretch; gap: 3px; } .prow .pl { width: auto; } }

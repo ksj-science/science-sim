@@ -67,8 +67,8 @@ export function createDrop(ctx) {
     const floorY = H - 74, topY = Math.max(78, H * 0.15);
     L = {
       W, H, floorY, topY, len: floorY - topY,
-      xA: W * 0.355, xB: W * 0.605, tubeW: Math.max(26, Math.min(36, W * 0.04)),
-      gA: { x: W * 0.025, w: W * 0.215 }, gB: { x: W * 0.725, w: W * 0.26 },
+      xA: W * 0.34, xB: W * 0.585, tubeW: Math.max(26, Math.min(36, W * 0.04)),
+      gA: { x: W * 0.025, w: W * 0.2 }, gB: { x: W * 0.725, w: W * 0.26 },
       magH: Math.max(24, Math.min(34, (floorY - topY) * 0.07)),
     };
     L.magW = L.tubeW - 8;
@@ -174,7 +174,7 @@ export function createDrop(ctx) {
     drawBars(g, L.gB, '(나)', s.b, true);
     drawWatch(g, L.xA, s.a, 0);
     drawWatch(g, L.xB, s.b, 1);
-    if (S.slow) pill(g, '🐢 느리게 보기 (화면 시간 1/10)', (L.xA + L.xB) / 2, 16, { px: 12.5, bg: '#2d3a5e', fg: '#fff' });
+    if (S.slow) { pill(g, '🐢 느리게 보기', (L.xA + L.xB) / 2, yOf(0.12), { px: 12.5, bg: '#2d3a5e', fg: '#fff' }); text(g, '화면 시간 1/10', (L.xA + L.xB) / 2, yOf(0.12) + 20, { px: 12, color: '#2d3a5e' }); }
   }
 
   function drawScale(g) {
@@ -362,7 +362,7 @@ export function createDrop(ctx) {
     const nowKey = condKey();
     $('#runBody').innerHTML = COND_KEYS.map(k => {
       const r = S.runs[k], fl = k === S.newKey ? ' class="new"' : '';
-      const cells = r ? [`${fmt2(r.tB)} s`, `${r.vB.toFixed(1)} m/s`, `${fmt2(r.mechB)} J`, `${fmt2(r.elecB)} J`, r.led ? '💡 켜짐' : '꺼짐'] : ['-', '-', '-', '-', '-'];
+      const cells = r ? [`${fmt2(r.tB)} s`, `${r.vB.toFixed(1)} m/s`, `${fmt2(r.mechB)} J`, `${fmt2(r.elecB)} J`, r.led ? '켜짐' : '꺼짐'] : ['-', '-', '-', '-', '-'];
       return `<tr class="${k === nowKey ? 'cur' : ''}"><th>${k}</th>${cells.map(c => `<td${r ? fl : ' class="dim"'}>${c}</td>`).join('')}</tr>`;
     }).join('');
     S.newKey = null;
@@ -415,7 +415,7 @@ export function createDrop(ctx) {
       dropRunning: S.phase === 'running',
       tA: l ? l.tA : null, tB: l ? l.tB : null, vA: l ? l.vA : null, vB: l ? l.vB : null,
       mechB: l ? l.mechB : null, elecB: l ? l.elecB : null, totalB: l ? r2(l.mechB + l.elecB) : null, ledOn: l ? l.led : false,
-      runs: COND_KEYS.filter(k => S.runs[k]).map(k => ({ ...S.runs[k], 조건: k })),
+      runs: COND_KEYS.filter(k => S.runs[k]).map(k => { const { cond, ...r } = S.runs[k]; return { 조건: k, ...r }; }),
     };
   }
   function snapshot() { return { predLed: S.predLed, predFirst: S.predFirst, turns: S.turns, led: S.led, slow: S.slow, runs: S.runs, last: S.last, did: S.did }; }
