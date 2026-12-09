@@ -457,3 +457,28 @@ g.pop { animation: popIn .4s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-b
 .bars.sm .brow { line-height: 1.2; }
 .bars.sm { gap: 2px; }
 #mStep .small { line-height: 1.35; }
+.chips.qth .chip:nth-child(2) { grid-column: 1 / -1; grid-row: 1; }
+.chips.cmp .chip { min-height: 32px; }
+#aKidsCard.solved .qq { display: none; }
+#mMany { grid-template-columns: 1fr 1fr; column-gap: 12px; }
+#mMany .brow { grid-template-columns: 1fr 52px 64px; gap: 4px; }
+#mMany .bl { white-space: normal; line-height: 1.1; font-size: 12.5px; }
+#mMany .bv small { display: none; }
+#mMany .blegend, #mMany > p { grid-column: 1 / -1; }
+#mMany .bv { font-size: 12.5px; }
+@media (max-width: 899px) { #mMany { grid-template-columns: 1fr; } #mMany .brow { grid-template-columns: 100px 1fr 56px; } }
+#mManyCard { padding-bottom: 6px; }
+#mManyCard .card-h { margin-bottom: 3px; }
+.chips.cmp .chip { font-size: 12.5px; padding: 2px 6px; line-height: 1.2; }
+.pk .pchip { min-height: 32px; }
+.pk > span { font-size: 12px; line-height: 1.2; }
+#mStep .row { margin-top: 4px; }
+#mStep .row .btn { min-height: 36px; }
+#mStep .qq { margin-bottom: 4px; }
+@media (max-width: 899px) { .pk .pchip, #mStep .row .btn { min-height: 44px; } }
+.exl { display: inline-block; width: 0; height: 12px; border-left: 2px dashed #d9541f; vertical-align: -2px; margin: 0 2px; }
+#mManyN b { color: #173a63; }
+#mMany .brow { grid-template-columns: 1fr 40px 56px; }
+#mMany .bl { white-space: nowrap; letter-spacing: -.2px; }
+@media (max-width: 899px) { #mMany .brow { grid-template-columns: 110px 1fr 56px; } }
+.tcard .note { white-space: normal; }

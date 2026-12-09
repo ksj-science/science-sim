@@ -184,7 +184,7 @@ export function createMock(ctx, E) {
       const k = S.kids[idx];
       return `<tr class="krow"><th>${idx ? '둘째' : '첫째'}${k ? `<small>${k.sex}</small>` : ''}</th>${TRAITS.map((t, i) => `<td>${k ? `<b>${k.geno[i]}</b><small>${k.done ? phLabel(k, i) : '&nbsp;'}</small>` : '<span class="muted">—</span>'}</td>`).join('')}</tr>`;
     };
-    E.table.innerHTML = `<thead><tr><th></th>${TRAITS.map(t => `<th>${t.no} ${t.name}</th>`).join('')}</tr></thead><tbody>
+    E.table.innerHTML = `<thead><tr><th></th>${TRAITS.map(t => `<th title="${t.name}">${t.no} ${t.k === 'sex' ? '적록 색맹' : t.short}</th>`).join('')}</tr></thead><tbody>
       <tr><th>부</th>${TRAITS.map(t => cell('father', t)).join('')}</tr>
       <tr><th>모</th>${TRAITS.map(t => cell('mother', t)).join('')}</tr>
       ${kidRow(0)}${kidRow(1)}</tbody>`;
@@ -397,7 +397,7 @@ export function createMock(ctx, E) {
       h = '<p class="small">부·모 책상의 염색체 막대를 <b>위로 휙 끌거나 눌러</b> 던져요. 떨어진 막대의 <b>윗면 유전자 하나</b>가 정자·난자로 들어가요. 아래 <b>🤾 모두 던지기</b>도 돼요.</p>';
     } else if (ph === 'qthrow') {
       title = '던지는 것의 뜻'; sub = '';
-      h = `<p class="qq">염색체를 던져서 윗면 하나만 고르는 것은?</p>${chipsHTML(QTHROW, S.qThrow, S.qThrowOk)}<p class="qfb ${S.qThrow ? 'warn' : ''}">${S.qThrow && !S.qThrowOk ? '✗ 다시 생각해 봐요. 한 쌍 중 하나만 생식세포로 가요.' : ''}</p>`;
+      h = `<p class="qq">염색체를 던져서 윗면 하나만 고르는 것은?</p>${chipsHTML(QTHROW, S.qThrow, S.qThrowOk, 'g2 qth')}<p class="qfb ${S.qThrow ? 'warn' : ''}">${S.qThrow && !S.qThrowOk ? '✗ 다시 생각해 봐요. 한 쌍 중 하나만 생식세포로 가요.' : ''}</p>`;
     } else if (ph === 'join') {
       title = '짝 짓기'; sub = '';
       h = `<p class="small good">✓ 던지기 = 생식세포가 만들어질 때 대립유전자가 하나씩 나뉘어 들어가는 것</p><p class="small">이제 <b>정자를 끌어 난자에 놓아</b> 같은 번호끼리 짝지어요. (아래 <b>💞 짝 짓기</b> 단추로도 돼요)</p>`;
@@ -415,7 +415,7 @@ export function createMock(ctx, E) {
       h = '<p class="small">첫째 아이 얼굴이 그려졌어요. 같은 부모에게서 <b>둘째 아이</b>도 만들어 봐요. 아래 <b>🔁 둘째 아이 만들기</b>를 누르면 염색체를 새로 던져요.</p>';
     } else if (ph === 'compare') {
       title = '첫째와 둘째 비교하기'; sub = '다른 형질은 주황 글자';
-      h = `<p class="qq">같은 부모의 첫째와 둘째가 다를 수 있는 까닭은?</p>${chipsHTML(QCMP, S.compare, S.compareOk)}<p class="qfb ${S.compare ? 'warn' : ''}">${S.compare && !S.compareOk ? '✗ 다시 생각해 봐요.' : ''}</p>`;
+      h = `<p class="qq">같은 부모의 첫째와 둘째가 다를 수 있는 까닭은?</p>${chipsHTML(QCMP, S.compare, S.compareOk, 'g2 cmp')}<p class="qfb ${S.compare ? 'warn' : ''}">${S.compare && !S.compareOk ? '✗ 다시 생각해 봐요.' : ''}</p>`;
     } else {
       title = '모의 활동 완료'; sub = '';
       h = '<p class="small good">✓ 생식세포를 만들 때마다 어떤 유전자가 들어갈지 새로 정해지므로, 같은 부모의 자녀라도 성별·형질이 다를 수 있어요.</p><p class="small">아래 <b>👶 아이 20명 더</b>로 여러 명을 만들어 비율이 기대 비율 근처에서 어떻게 흔들리는지 봐요.</p>';
@@ -493,7 +493,8 @@ export function createMock(ctx, E) {
   function renderMany(k = 1) {
     const m = S.many, c = m.c, ex = expected();
     E.manyBtn.disabled = !parentsSet() || ctx.app.locked;
-    E.manyN.textContent = `누적 ${m.M}명`;
+    E.manyN.innerHTML = `누적 <b>${m.M}</b>명 · <i class="exl"></i> 기대 비율 · 아이마다 새로 던져요`;
+    E.manyN.title = '점선 = 기대 비율(부모 생식세포 4가지 조합 중 그 표현형 조합 수 ÷ 4 × 100)';
     const pct = (n, d) => (d ? n / d * 100 : 0);
     const row = (label, n, d, e, cls) => {
       const p = pct(n, d) * k;
@@ -505,7 +506,7 @@ export function createMock(ctx, E) {
       + row('남자', c.male, m.M, ex && ex.male, 'b3')
       + row('딸 중 적록 색맹', c.dCB, c.dN, ex && ex.dCB, 'b5')
       + row('아들 중 적록 색맹', c.sCB, c.sN, ex && ex.sCB, 'b5')
-      + `<div class="blegend"><i class="exp"></i> 점선 = 기대 비율(4가지 조합 중 그 조합 수 ÷ 4) · 아이마다 새로 던져요</div>`;
+      ;
   }
   E.manyBtn.addEventListener('click', () => {
     if (ctx.app.locked || !parentsSet()) return;

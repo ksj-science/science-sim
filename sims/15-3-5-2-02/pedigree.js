@@ -357,6 +357,7 @@ export function createPedTab(ctx, opt) {
       b.disabled = s.kidsOk;
     });
     E.kidsBtn.disabled = s.kidsOk || !s.kids.length;
+    E.kidsCard.classList.toggle('solved', s.kidsOk);
     E.kidsFb.className = 'qfb ' + (s.kidsOk ? 'good' : s.kidsTried ? 'warn' : '');
     E.kidsFb.innerHTML = s.kidsOk ? '✓ 맞아요. 6과 7이 각각 줄 수 있는 유전자 두 가지를 짝지으면 4가지 경우가 나와요.'
       : s.kidsTried ? '✗ 빠졌거나 나올 수 없는 혈액형이 있어요. 6과 7이 줄 수 있는 유전자를 짝지어 봐요.' : '';
