@@ -1231,7 +1231,7 @@
     "summary": "혀 말기·ABO식 혈액형·적록 색맹 가계도에서 유전자형을 추리하고, 부모 염색체를 던져 아이 얼굴을 만들어 보며 사람의 형질이 어떻게 유전되는지 알아봐요",
     "path": "sims/15-3-5-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
@@ -1245,7 +1245,7 @@
     "path": "sims/15-3-6-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-09",
     "progress": true,
     "hint": true
   },
