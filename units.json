@@ -1326,5 +1326,18 @@
     "gas": "2026-12-07",
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "15-3-7-2-01",
+    "grade": 3,
+    "chapter": "Ⅶ. 별과 우주 · 2. 우주",
+    "title": "팽창하는 우주",
+    "summary": "풍선에 붙인 딱지 사이 거리를 재고, 건포도 빵과 시간 되감기로 우주가 중심 없이 팽창함을 알아봐요",
+    "path": "sims/15-3-7-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]
