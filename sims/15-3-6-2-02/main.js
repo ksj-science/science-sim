@@ -1,4 +1,4 @@
-// 15-3-6-2-01 움직이는 자석이 전기를 만들어 — 탭·미션·힌트·이어 하기·소리·주 루프
+// 15-3-6-2-02 움직이는 자석이 전기를 만들어 — 탭·미션·힌트·이어 하기·소리·주 루프
 import { sound } from '../../lib/sound.js';
 import { toast } from '../../lib/utils.js';
 import { SimSave } from '../../lib/sim-save.js';
@@ -7,7 +7,7 @@ import { createLab } from './lab.js';
 import { createTorch } from './torch.js';
 import { createGen } from './gen.js';
 
-const UNIT = '15-3-6-2-01';
+const UNIT = '15-3-6-2-02';
 SimBridge.init(UNIT);
 const $ = s => document.querySelector(s);
 
@@ -285,7 +285,7 @@ SimBridge.onLock = () => applyLock(true);
 new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-6-2-01, version 1) ═════════════ */
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-6-2-02, version 1) ═════════════ */
 const save = new SimSave(UNIT, { version: 1 });
 function snapshot() {
   return { tab: app.tab, quality: app.quality, missions: [...MDONE], lab: lab.snapshot(), torch: torch.snapshot(), gen: gen.snapshot() };
