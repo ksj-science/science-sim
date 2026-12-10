@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>던져 올린 물체의 역학적 에너지는 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏀</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>던져 올린 물체의 역학적 에너지는</h1>
+          <p>15-3-6-1-02 · Ⅵ. 에너지 전환과 보존 · 1. 역학적 에너지 전환과 보존</p>
+        </div>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="throw" aria-selected="true">① 던져 올린 공</button>
+        <button class="tab" role="tab" data-tab="track" aria-selected="false">② 롤러코스터·하프파이프</button>
+      </nav>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/13</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지 (스페이스바)" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭 장면만 처음으로 (기록표·미션은 그대로)" aria-label="지금 탭 장면 초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/13 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>기록표·실행 기록·표시·설정이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+
+    <div id="subbar">
+      <div id="todo"></div>
+      <span id="fricTag" class="ftag" hidden>공기와의 마찰 있음</span>
+    </div>
+
+    <!-- ① 던져 올린 공 -->
+    <main class="pane" data-pane="throw" id="paneThrow">
+      <section class="stage card" id="tStage">
+        <canvas id="tCv" aria-label="연직 위로 던져 올리는 공. 왼쪽에 높이 자, 노란 점선은 높이 표시선 h₁이에요. 오른쪽 끝 손잡이를 위아래로 끌어 옮겨요."></canvas>
+        <div id="tBubble" class="bubble" aria-live="polite" hidden></div>
+      </section>
+      <div class="mid">
+        <div class="card ccard" id="barCard">
+          <div class="card-h"><b>에너지 막대</b><small id="barSub">공을 던져 보세요</small></div>
+          <div class="cv"><canvas id="barCv" aria-label="중력에 의한 위치 에너지, 운동 에너지, 역학적 에너지 막대"></canvas></div>
+        </div>
+        <div class="card ccard" id="graphCard">
+          <div class="card-h"><b>높이에 따른 에너지</b><small id="graphSub">공기 저항이 없을 때</small></div>
+          <div class="cv"><canvas id="graphCv" aria-label="높이에 따른 위치 에너지와 운동 에너지 그래프. 가로줄 h₁에서 9.8mh₁과 ㉠을 표시해요."></canvas></div>
+        </div>
+      </div>
+      <aside class="side">
+        <div class="card pcard" id="tCtl">
+          <div class="crow">
+            <span class="cl">공의 질량</span>
+            <div class="seg" role="group" aria-label="공의 질량" id="tMass">
+              <button class="btn" data-m="0.5" aria-pressed="false">0.5 kg</button>
+              <button class="btn" data-m="1" aria-pressed="true">1 kg</button>
+              <button class="btn" data-m="2" aria-pressed="false">2 kg</button>
+            </div>
+          </div>
+          <div class="crow">
+            <label class="cl" for="tSpeed">던지는 속력</label>
+            <input type="range" id="tSpeed" min="5" max="14" step="1" value="10" />
+            <output id="tSpeedOut" class="val">10 m/s</output>
+          </div>
+          <div class="crow">
+            <label class="cl" for="tMarkH">높이 표시선 h₁</label>
+            <input type="range" id="tMarkH" min="0.5" max="10" step="0.5" value="3" />
+            <output id="tMarkOut" class="val">3.0 m</output>
+          </div>
+          <div class="crow btns">
+            <button class="btn primary big" id="tThrow">⬆ 위로 던지기</button>
+            <button class="btn big" id="tDrop">⬇ 가만히 놓기(자유 낙하)</button>
+            <button class="btn big top" id="tTop" disabled title="공이 올라가는 동안 누를 수 있어요">⛰ 최고점!</button>
+          </div>
+          <div class="crow btns">
+            <button class="btn chk" id="tSlow" aria-pressed="false">🐢 느린 동작</button>
+            <button class="btn chk" id="tTrail" aria-pressed="true">◌ 잔상</button>
+            <button class="btn chk" id="tAir" aria-pressed="false">💨 공기 저항</button>
+            <button class="btn" id="tCmpBtn" disabled title="[가만히 놓기]와 [위로 던지기]를 한 번씩 하면 열려요">📋 비교하기 표</button>
+          </div>
+        </div>
+        <div class="card pcard grow" id="tRecCard">
+          <div class="card-h"><b>높이 표시선 기록</b><small>줄을 누르면 두 속력을 이어 봐요</small></div>
+          <div class="tblwrap">
+            <table class="rec" id="tRec">
+              <thead><tr>
+                <th>방법</th><th>질량<br><i>kg</i></th><th>v₀<br><i>m/s</i></th><th>h₁<br><i>m</i></th>
+                <th class="up">올라갈 때<br>속력 <i>m/s</i></th><th class="dn">내려올 때<br>속력 <i>m/s</i></th>
+                <th>E위치<br><i>J</i></th><th>E운동<br><i>J</i></th><th>역학적 E<br><i>J</i></th>
+              </tr></thead>
+              <tbody id="tRecBody"></tbody>
+            </table>
+          </div>
+          <p class="small" id="tRecNote">E운동·역학적 에너지는 올라갈 때 값이에요(낙하 줄은 내려올 때, 괄호는 공기 저항이 있을 때 내려올 때 값).</p>
+          <p class="maxline" id="tMaxLine"></p>
+        </div>
+      </aside>
+
+      <div id="cmpPop" class="cmp card" role="dialog" aria-label="비교하기 표" hidden>
+        <div class="cmp-h"><b>📋 비교하기 — 자유 낙하와 던져 올린 물체(올라가는 동안)</b><button class="btn icon" id="cmpClose" aria-label="비교하기 표 닫기" title="닫기">✕</button></div>
+        <table class="cmpt">
+          <thead><tr><th></th><th>작용하는 힘</th><th>작용하는 힘의 방향</th><th>운동 방향</th><th>속력 변화</th></tr></thead>
+          <tbody id="cmpBody"></tbody>
+        </table>
+        <div class="row"><button class="btn primary" id="cmpCheck">✔ 확인</button><span class="fb" id="cmpFb" aria-live="polite">칸마다 하나씩 골라요. 던질 때와 놓을 때 화면의 화살표를 떠올려 보세요.</span></div>
+      </div>
+    </main>
+
+    <!-- ② 롤러코스터·하프파이프 -->
+    <main class="pane" data-pane="track" id="paneTrack" hidden>
+      <section class="stage card" id="rStage">
+        <div class="sbar top">
+          <div class="seg" role="group" aria-label="트랙 고르기" id="rTrackSeg">
+            <button class="btn" data-t="coaster" aria-pressed="true">🎢 롤러코스터</button>
+            <button class="btn" data-t="pipe" aria-pressed="false">🛹 하프파이프</button>
+          </div>
+          <div class="marks" id="rMarkCard" role="group" aria-label="가장 큰 곳 표시하기">
+            <button class="btn chk" id="rSolid" aria-pressed="false" title="위치 에너지가 가장 큰 곳을 실선으로 표시해요">━ 실선: 위치 E 최대</button>
+            <button class="btn chk" id="rDash" aria-pressed="false" title="운동 에너지가 가장 큰 곳을 점선으로 표시해요">┅ 점선: 운동 E 최대</button>
+            <button class="btn primary" id="rCheck" disabled title="열차를 한 번 출발시킨 뒤 확인할 수 있어요">✔ 표시 확인</button>
+          </div>
+          <span class="hint" id="rHintLine">출발 위치 손잡이를 끌어 출발 높이를 정해요.</span>
+        </div>
+        <div class="cvbox"><canvas id="rCv" aria-label="트랙 단면과 열차. 왼쪽 출발 위치 손잡이를 끌어 출발 높이를 정하고, 지점 표시 단추를 고른 뒤 트랙을 눌러 표지를 꽂아요."></canvas></div>
+        <div id="rBubble" class="bubble" aria-live="polite" hidden></div>
+        <div id="rMarkFb" class="mfb" aria-live="polite" hidden></div>
+      </section>
+      <aside class="side rside">
+        <div class="card pcard" id="rNow">
+          <div class="nowv"><span>높이 <b id="rH">0.0 m</b></span><span>속력 <b id="rV">0.0 m/s</b></span><span class="st" id="rState">멈춤</span></div>
+        </div>
+        <div class="card ccard" id="cupCard">
+          <div class="card-h"><b>두 컵으로 보는 에너지</b><small id="cupSub">역학적 에너지 = 두 컵의 합</small></div>
+          <div class="cv"><canvas id="cupCv" aria-label="위치 에너지 컵과 운동 에너지 컵, 역학적 에너지 막대"></canvas></div>
+        </div>
+        <div class="card pcard" id="rCtl">
+          <div class="crow btns">
+            <button class="btn primary big" id="rGo">▶ 출발</button>
+            <button class="btn big" id="rStop">⏹ 멈추고 제자리로</button>
+          </div>
+          <div class="crow">
+            <label class="cl" for="rStart">출발 높이</label>
+            <input type="range" id="rStart" min="10" max="30" step="1" value="25" />
+            <output id="rStartOut" class="val">25 m</output>
+          </div>
+          <div class="crow" id="rPredRow" hidden>
+            <label class="cl" for="rPred">예상 높이</label>
+            <input type="range" id="rPred" min="0.5" max="3.5" step="0.1" value="3" />
+            <output id="rPredOut" class="val">정하기 전</output>
+          </div>
+          <div class="crow btns">
+            <button class="btn chk" id="rFric" aria-pressed="false">〰 마찰(레일·공기)</button>
+            <button class="btn chk" id="rSlow" aria-pressed="false">🐢 느린 동작</button>
+          </div>
+        </div>
+        <div class="card pcard grow" id="rLogCard">
+          <div class="card-h"><b>실행 기록</b><small>최근 4번</small></div>
+          <ol class="runlog" id="rLog"><li class="muted">[출발]을 누르면 기록돼요.</li></ol>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
