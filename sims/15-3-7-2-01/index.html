@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>팽창하는 우주 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎈</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../../lib/vendor/three-0.170.0/build/three.module.js",
+      "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+<div id="app" data-mode="balloon">
+  <header id="topbar">
+    <div class="tb-left">
+      <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+      <div class="title">
+        <h1>팽창하는 우주</h1>
+        <p>15-3-7-2-01 · Ⅶ. 별과 우주 · 2. 우주</p>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab" role="tab" data-mode="balloon" aria-selected="true">① 풍선 실험</button>
+      <button class="tab" role="tab" data-mode="bread" aria-selected="false">② 건포도 빵</button>
+      <button class="tab" role="tab" data-mode="rewind" aria-selected="false">③ 시간 되감기</button>
+    </nav>
+    <div class="tb-actions">
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/12</b><i class="mbar"><i id="mBar"></i></i></button>
+      <button class="btn icon" id="btnPlay" title="일시정지 (스페이스바)" aria-label="일시정지">⏸</button>
+      <div class="reset-wrap">
+        <button class="btn icon" id="btnReset" title="초기화 · 처음부터" aria-label="초기화 · 처음부터" aria-haspopup="true" aria-expanded="false">↺</button>
+        <div id="resetMenu" class="popover" hidden>
+          <div id="resetChoices" class="pop-col">
+            <button class="btn" id="btnResetTab">이 탭만 처음으로</button>
+            <button class="btn warn" id="btnResetAll">처음부터…</button>
+          </div>
+          <div id="resetConfirm" class="pop-col" role="alertdialog" aria-labelledby="resetQ" hidden>
+            <p id="resetQ"><b>처음부터 다시</b> — 어떻게 할까요?</p>
+            <button class="btn rs-opt" id="btnResetYes">🔄 실험만 처음으로<small>세 탭의 풍선·딱지·기록 표·건포도·시간·예상과 정리 답이 처음으로 돌아가요. 미션 기록(✓)은 그대로예요.</small></button>
+            <button class="btn rs-opt danger" id="btnResetWipe">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+            <button class="btn rs-cancel" id="btnResetNo">취소</button>
+          </div>
+        </div>
+      </div>
+      <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+      <button class="btn" id="btnQuality" title="그래픽 품질 바꾸기">✨ <span class="lbl">품질: 높음</span></button>
+    </div>
+  </header>
+  <div id="todoRow"><div id="todo"></div></div>
+  <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+    <div class="mp-h"><b>미션</b><span id="mpSum">0/12 완료</span></div>
+    <ol id="mpList"></ol>
+    <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+  </div>
+
+  <main id="body">
+    <section id="scene">
+      <!-- 탭 ①·③ 3D 풍선 -->
+      <div id="ballView" class="view">
+        <div id="ballWrap"></div>
+        <!-- 탭 ① 실험 순서 -->
+        <ol id="steps" class="steps b-only" aria-label="실험 순서">
+          <li data-m="b_stick"><i>1</i>바람을 약간 넣고 딱지 1·2·3 붙이기</li>
+          <li data-m="b_meas1"><i>2</i>줄자로 딱지 사이 거리 재기</li>
+          <li data-m="b_meas2"><i>3</i>더 크게 불고 다시 재기</li>
+        </ol>
+        <!-- 탭 ① 딱지 받침 -->
+        <div id="tray" class="tray b-only">
+          <div class="tray-h">딱지 받침 <small>(지름 1.5 cm)</small></div>
+          <div class="tray-row">
+            <button class="tsk" data-n="1" style="--c:#ffd43b" aria-label="딱지 1 — 끌어서 풍선에 붙이기">1</button>
+            <button class="tsk" data-n="2" style="--c:#4dabf7" aria-label="딱지 2 — 끌어서 풍선에 붙이기">2</button>
+            <button class="tsk" data-n="3" style="--c:#ff922b" aria-label="딱지 3 — 끌어서 풍선에 붙이기">3</button>
+          </div>
+          <div class="tray-f" id="trayNote">끌어서 풍선 위 점선 자리에</div>
+        </div>
+        <div id="bubble" class="say" hidden></div>
+        <div class="drag-hint b-only" id="orbitHint">👆 풍선을 끌면 돌려 볼 수 있어요 · 휠·두 손가락으로 확대</div>
+        <!-- 탭 ③ 시간의 흐름 띠 -->
+        <div id="timeStrip" class="r-only" aria-hidden="true">
+          <div class="ts-track">
+            <span class="ts-end l">✨ 대폭발</span>
+            <div class="ts-line"><div id="tsMarks"></div><i id="tsNow"></i></div>
+            <span class="ts-end r">지금</span>
+          </div>
+          <div class="ts-cap">시간의 흐름 ⟶</div>
+        </div>
+        <div class="space-note r-only">풍선 <b>표면</b>이 우주예요. 풍선 속 가운데는 우주가 아니에요.</div>
+      </div>
+      <!-- 탭 ② 2D 건포도 빵 -->
+      <div id="breadView" class="view" hidden>
+        <canvas id="breadCanvas" aria-label="건포도 빵 속 일부를 확대한 창"></canvas>
+      </div>
+      <div class="ghost" id="ghost" hidden></div>
+
+      <!-- 예상 카드 -->
+      <div id="predict" class="predict" hidden>
+        <div class="predict-card">
+          <div class="pc-tag">먼저 예상해 보기</div>
+          <h3>밀가루 반죽에 건포도를 고르게 섞어 구우면 반죽이 부풀어 건포도 빵이 돼요.<br />반죽일 때와 비교해 <b>건포도 사이의 간격</b>은 어떻게 변할까?</h3>
+          <div class="pc-opts three">
+            <button data-v="closer">가까워진다</button>
+            <button data-v="farther">멀어진다</button>
+            <button data-v="same">그대로다</button>
+          </div>
+          <p class="pc-link">🎈 이 탭에서는 건포도 빵 대신 <b>풍선(= 부푸는 반죽)</b>과 <b>붙임 딱지(= 건포도)</b>로 확인해 볼 거예요. 예상은 나중에 바꿀 수 있어요.</p>
+        </div>
+      </div>
+    </section>
+
+    <aside id="panel">
+      <!-- 탭 ① -->
+      <div id="balloonPanel" class="pane">
+        <div class="col">
+          <div class="my-pred" id="predLine1"></div>
+          <div class="control">
+            <label for="dSlider">풍선 지름 <output id="dOut">12 cm</output></label>
+            <div class="btn-line">
+              <button class="btn primary hold" id="btnBlow">🎈 바람 넣기 <small>(누르고 있기)</small></button>
+              <button class="btn hold" id="btnDeflate">💨 바람 빼기</button>
+            </div>
+            <input type="range" id="dSlider" min="10" max="32" step="1" value="12" aria-label="풍선 지름 (cm)" />
+            <div class="band" id="band" aria-hidden="true">
+              <span style="--a:0;--b:6" class="z0">거의 없음</span>
+              <span style="--a:6;--b:13" class="z1">약간 불었을 때</span>
+              <span style="--a:13;--b:16" class="z2">중간</span>
+              <span style="--a:16;--b:23" class="z3">크게 불었을 때</span>
+              <i id="bandNow"></i>
+            </div>
+            <div class="band-n" aria-hidden="true"><span>10</span><span style="--f:.2727">16</span><span style="--f:.5909">23</span><span style="--f:.7273">26</span><span class="last">32 cm</span></div>
+          </div>
+          <div class="readouts three">
+            <div class="ro"><span>풍선 지름</span><b id="roD">12 cm</b></div>
+            <div class="ro"><span>딱지 크기</span><b>1.5 cm</b><small>늘 같아요</small></div>
+            <div class="ro hl"><span>줄자 읽기</span><b id="roTape">—</b><small id="roTapeSub">줄자를 켜요</small></div>
+          </div>
+          <div class="btn-line">
+            <button class="btn" id="btnTape" aria-pressed="false">📏 줄자</button>
+            <button class="btn primary" id="btnRecord">📝 표에 기록</button>
+          </div>
+        </div>
+        <div class="col">
+          <div class="tbl-head"><b>기록 표 <small>— 붙임 딱지 사이의 거리 (cm)</small></b><small id="recCount">0/6칸</small></div>
+          <table class="data rec" id="recTable">
+            <thead><tr><th>고무풍선</th><th>1과 2</th><th>1과 3</th><th>2와 3</th></tr></thead>
+            <tbody>
+              <tr id="rowSmall"><th scope="row">약간 불었을 때<small id="dSmall">(16~22 cm)</small></th><td data-k="l12"></td><td data-k="l13"></td><td data-k="l23"></td></tr>
+              <tr id="rowBig"><th scope="row">크게 불었을 때<small id="dBig">(26~32 cm)</small></th><td data-k="l12"></td><td data-k="l13"></td><td data-k="l23"></td></tr>
+              <tr id="rowGrow" class="grow"><th scope="row">늘어난 거리</th><td colspan="3" class="wait">두 줄을 채우면 나타나요</td></tr>
+            </tbody>
+          </table>
+          <div class="qcard" id="concludeCard">
+            <div class="q-h"><span class="q-tag">정리</span> 고무풍선이 커지면 붙임 딱지 사이의 간격은?</div>
+            <div class="q-lock" id="concludeLock">기록 표 두 줄을 모두 채우면 열려요</div>
+            <div class="q-opts two" id="concludeOpts">
+              <button data-v="1">모두 가까워진다</button>
+              <button data-v="2">변하지 않는다</button>
+              <button data-v="3">모두 같은 거리만큼 멀어진다</button>
+              <button data-v="4">모두 멀어지고, 멀리 있던 딱지일수록 더 많이 멀어진다</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 탭 ② -->
+      <div id="breadPanel" class="pane" hidden>
+        <div class="col">
+          <div class="my-pred" id="predLine2"></div>
+          <div class="readouts two">
+            <div class="ro hl"><span>지금 '내 은하'</span><b id="roObs">고르지 않음</b><small>건포도를 눌러 정해요</small></div>
+            <div class="ro"><span>기준으로 본 건포도</span><b id="roSeen">0/3</b><small id="roSeenList">1.5배 이상 부풀려 보기</small></div>
+          </div>
+          <div class="control">
+            <label for="kSlider"><span>부푼 정도 <small class="unit-note">(건포도 사이 길이가 몇 배인지)</small></span> <output id="kOut">1.0배</output></label>
+            <input type="range" id="kSlider" min="1" max="2" step="0.1" value="1" aria-label="반죽이 부푼 정도 (배)" />
+            <div class="band-n"><span>반죽 1배</span><span class="last">빵 2배</span></div>
+          </div>
+          <div class="btn-line">
+            <button class="btn primary" id="btnBake">▶ 굽기</button>
+            <button class="btn" id="btnUnbake">↩ 반죽으로 되돌리기</button>
+            <button class="btn" id="btnMeasure" aria-pressed="false">📏 거리 재기</button>
+          </div>
+        </div>
+        <div class="col">
+          <div class="tbl-head"><b>비교 표 <small>— '내 은하'에서 잰 거리 (cm)</small></b><small id="bCount">0/4줄</small></div>
+          <table class="data" id="bTable">
+            <thead><tr><th>건포도</th><th>반죽일 때</th><th>빵(2배)일 때</th><th>늘어난 거리</th><th aria-label="지우기"></th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="empty" id="bEmpty">[📏 거리 재기]를 켜고 다른 건포도를 눌러요.</p>
+          <div class="qcard" id="centerCard">
+            <div class="q-h"><span class="q-tag">생각</span> 반죽이 부풀 때 다른 건포도가 멀어지는 모습은?</div>
+            <div class="q-lock" id="centerLock">'내 은하'를 3개 이상 바꿔 부풀려 보면 열려요</div>
+            <div class="q-opts" id="centerOpts">
+              <button data-v="1">어느 건포도에서 보아도 다른 건포도가 멀어진다</button>
+              <button data-v="2">가운데 건포도에서 볼 때만 다른 건포도가 멀어진다</button>
+              <button data-v="3">처음 고른 건포도에서 볼 때만 다른 건포도가 멀어진다</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 탭 ③ -->
+      <div id="rewindPanel" class="pane" hidden>
+        <div class="col">
+          <div class="readouts two">
+            <div class="ro hl"><span>우주 크기</span><b id="roSize">지금의 100%</b></div>
+            <div class="ro"><span>은하 1과 3 사이 거리</span><b id="roGap">지금의 100%</b></div>
+          </div>
+          <div class="control">
+            <label for="tSlider">시간 <output id="tOut">지금</output></label>
+            <input type="range" id="tSlider" min="0" max="100" step="1" value="100" aria-label="시간 (왼쪽 대폭발 ~ 오른쪽 지금), 우주 크기 %" />
+            <div class="band-n"><span>✨ 대폭발 (0%)</span><span class="last">지금 (100%)</span></div>
+          </div>
+          <div class="btn-line">
+            <button class="btn" id="btnRewind">⏪ 되감기</button>
+            <button class="btn primary" id="btnForward">▶ 재생</button>
+          </div>
+          <p class="note">은하 무늬의 크기는 그대로이고 은하 <b>사이</b>만 늘어나요.<br /><small>※ 우주가 늘 같은 빠르기로 커지는 것처럼 나타낸 모형이에요(실제 빠르기는 달라요). 아주 가까운 몇몇 은하는 예외예요.</small></p>
+          <div class="bb-def" id="bbDef" hidden><b>대폭발 우주론</b> — 우주는 모든 물질과 에너지가 모인 한 점에서 대폭발로 시작되어 지금도 계속 팽창하고 있다는 이론이에요.</div>
+        </div>
+        <div class="col">
+          <div class="qcard" id="summaryCard">
+            <div class="q-h"><span class="q-tag">배운 내용 정리</span></div>
+            <div class="q-lock" id="summaryLock">되감기와 재생을 모두 해 보면 열려요</div>
+            <div id="summaryBody">
+              <p class="q-q">① 우리은하 밖에 흩어져 있는 은하들을 무엇이라고 할까?</p>
+              <div class="q-opts two" id="galOpts">
+                <button data-v="1">외부 은하</button><button data-v="2">성단</button>
+                <button data-v="3">성운</button><button data-v="4">우리은하</button>
+              </div>
+              <p class="q-q">② 대폭발 이후 우주는 계속 (&nbsp;&nbsp;&nbsp;)하고 있다.</p>
+              <div class="q-opts two" id="trendOpts">
+                <button data-v="expand">팽창</button><button data-v="shrink">수축</button>
+              </div>
+              <p class="first-pred" id="firstPred"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+<div class="toast" role="status" aria-live="polite"></div>
+
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
