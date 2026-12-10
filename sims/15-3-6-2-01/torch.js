@@ -7,7 +7,9 @@ const MODEL = makeCoilModel({ coilLen: 110, coilR: 30, magLen: 70 });
 const COIL_C = 20;                 // 코일 중심(손전등 안 좌표)
 const R_MIN = -85, R_MAX = 245;    // 자석 중심이 움직일 수 있는 범위(양 끝 고무 마개)
 const XMAX = 120;                  // 손전등이 좌우로 움직이는 최대 거리
-const BRIGHT_C = 0.3;              // 밝기 = min(100, c·평균(I²))
+export const TUNE = { brightC: 0.21 };  // 밝기 = min(100, c·평균(I²)) — 살살 흔들기 평균 약 40 %(최고 55 % 아래), 세게 흔들기 평균 약 63 %(최고 약 72 %)
+// 단추로 흔들기: 살살 = 희미함(60 % 아래), 세게 = 밝음이 되게 맞춘 진폭(화면 단위)·빠르기(1초에 몇 번)
+export const SHAKE = { soft: { A: 75, f: 1.8 }, hard: { A: 110, f: 4 } };
 const CMP_CHIPS = ['전구', '스위치', '코일과 자석', '투명 관'];
 const check = k => k != null && ((k + 1) * 37 + 44) % 9 === 2;
 
@@ -91,13 +93,23 @@ export function createTorch(ctx) {
   svgEl('path', { d: zb, fill: 'none', stroke: '#7a3f17', 'stroke-width': 9 }, zin);
   const zMag = svgEl('g', {}, zin);
   svgEl('rect', { x: -35 * ZS, y: -22 * ZS, width: 70 * ZS, height: 44 * ZS, rx: 14, fill: 'url(#steel)', stroke: '#4a525a', 'stroke-width': 2 }, zMag);
-  svgEl('text', { x: 0, y: 6, 'text-anchor': 'middle', class: 'lbl' }, zMag, '자석');
   svgEl('path', { d: zf, fill: 'none', stroke: 'url(#copper)', 'stroke-width': 10, 'stroke-linecap': 'round' }, zin);
-  // 유도 전류 화살표(코일 도선 위·아래)
+  // 자석 이름표는 감은 선 위에(가려지지 않게)
+  const zMagLbl = svgEl('text', { x: 0, y: 6, 'text-anchor': 'middle', class: 'lbl zmag' }, zin, '자석');
+  // 유도 전류 화살표: 앞쪽 감은 선을 따라(코일 축을 빙 둘러 흐르는 방향 = 위↔아래)
   const zArr = svgEl('g', { class: 'zarr' }, zin);
-  const aTop = svgEl('path', { d: 'M -70 -76 L 70 -76', class: 'iarrow', 'marker-end': 'url(#arrOrange)' }, zArr);
-  const aBot = svgEl('path', { d: 'M 70 76 L -70 76', class: 'iarrow', 'marker-end': 'url(#arrOrange)' }, zArr);
+  const WX = [-52 * ZS + 12 + 1 * ((104 * ZS - 24) / 6), -52 * ZS + 12 + 3 * ((104 * ZS - 24) / 6), -52 * ZS + 12 + 5 * ((104 * ZS - 24) / 6)];
+  const arcDown = x => `M ${x} ${-31 * ZS + 10} A 9 ${31 * ZS - 10} 0 0 1 ${x} ${31 * ZS - 10}`;
+  const arcUp = x => `M ${x} ${31 * ZS - 10} A 9 ${31 * ZS - 10} 0 0 0 ${x} ${-31 * ZS + 10}`;
+  const arrows = WX.map(() => {
+    const halo = svgEl('path', { class: 'iarrow-halo' }, zArr);
+    const a = svgEl('path', { class: 'iarrow', 'marker-end': 'url(#arrOrangeS)' }, zArr);
+    return [halo, a];
+  });
   const zTxt = svgEl('text', { x: 0, y: -108, 'text-anchor': 'middle', class: 'ztxt' }, zoomG, '유도 전류');
+  const zNote = svgEl('text', { x: -112, y: -8, 'text-anchor': 'end', class: 'znote' }, zoomG);
+  svgEl('tspan', { x: -112, dy: 0 }, zNote, '유도 전류는');
+  svgEl('tspan', { x: -112, dy: 20 }, zNote, '코일 도선을 따라 흘러요');
 
   // 전지 손전등(비교)
   const cmpG = svgEl('g', { transform: 'translate(440 452)' }, svg);
@@ -161,7 +173,7 @@ export function createTorch(ctx) {
     el.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') stop(); });
     el.addEventListener('click', e => e.preventDefault());
   }
-  function startAuto(kind) { if (S.auto !== kind) { S.auto = kind; S.autoT = Math.asin(Math.max(-1, Math.min(1, S.X / (kind === 'hard' ? 110 : 80)))) / (2 * Math.PI * (kind === 'hard' ? 4 : 2)); S.autoMin = 0.5; sfx.soft(); } }
+  function startAuto(kind) { if (S.auto !== kind) { S.auto = kind; S.autoT = Math.asin(Math.max(-1, Math.min(1, S.X / SHAKE[kind].A))) / (2 * Math.PI * SHAKE[kind].f); S.autoMin = 0.5; sfx.soft(); } }
   function stopAuto() { if (!S.auto) return; S.autoStop = true; }
   holdBtn($('#shakeSoft'), 'soft'); holdBtn($('#shakeHard'), 'hard');
   $('#zoomBtn').addEventListener('click', () => { if (app.locked) return; T.zoom = !T.zoom; paintToggles(); sfx.soft(); mark(); });
@@ -172,7 +184,7 @@ export function createTorch(ctx) {
     cmpG.style.display = T.compare ? '' : 'none'; links.style.display = T.compare ? '' : 'none'; selfTag.style.display = T.compare ? '' : 'none';
     $('#compareCard').hidden = !T.compare;
     $('#zoomNote').textContent = T.zoom
-      ? (T.zoomDirs.lr && T.zoomDirs.rl ? '두 방향의 유도 전류 화살표를 모두 봤어요!' : `흔들면서 확대 원의 화살표를 봐요 (→ ${T.zoomDirs.lr ? '✓' : '○'}  ← ${T.zoomDirs.rl ? '✓' : '○'})`)
+      ? (T.zoomDirs.lr && T.zoomDirs.rl ? '두 방향의 유도 전류 화살표를 모두 봤어요!' : `흔들면서 확대 원의 화살표를 봐요 (↓ ${T.zoomDirs.lr ? '✓' : '○'}  ↑ ${T.zoomDirs.rl ? '✓' : '○'})`)
       : '확대 보기를 켜면 코일 부분을 크게 볼 수 있어요.';
   }
   $('#compareChips').innerHTML = CMP_CHIPS.map((t, k) => `<button class="chip" data-k="${k}">${t}</button>`).join('');
@@ -199,7 +211,7 @@ export function createTorch(ctx) {
       let X = S.X;
       if (S.drag && S.dragX != null) X += (S.dragX - X) * (1 - Math.exp(-dt * 30));
       else if (S.auto) {
-        const f = S.auto === 'hard' ? 4 : 2, A = S.auto === 'hard' ? 110 : 80;
+        const { f, A } = SHAKE[S.auto];
         S.autoT += dt; S.autoMin -= dt;
         X = A * Math.sin(2 * Math.PI * f * S.autoT);
         if (S.autoStop && S.autoMin <= 0 && Math.abs(X) < 8) { S.auto = null; S.autoStop = false; mark(); }
@@ -239,7 +251,7 @@ export function createTorch(ctx) {
       S.rate += (rate - S.rate) * (1 - Math.exp(-dt / 0.06));
       S.I = T.switchOn ? MODEL.K * S.rate : 0;
       S.m2 += (S.I * S.I - S.m2) * (1 - Math.exp(-dt / 0.2));
-      S.B = Math.min(100, BRIGHT_C * S.m2);
+      S.B = Math.min(100, TUNE.brightC * S.m2);
       if (S.B < 0.5) S.B = 0;
       if (S.B > T.maxBright) T.maxBright = S.B;
       const lit = S.B > 5;
@@ -266,12 +278,15 @@ export function createTorch(ctx) {
     const op = Math.abs(S.I) < 0.5 ? 0 : Math.min(1, 0.35 + Math.abs(S.I) / 10);
     for (const p of [dTop, dBot, dCoil]) { p.style.strokeDashoffset = S.dot; p.style.opacity = op; }
     if (T.zoom) {
-      zMag.setAttribute('transform', `translate(${(r() - COIL_C) * ZS} 0)`);
-      const show = T.switchOn && Math.abs(S.I) > 1.5;
-      zArr.style.opacity = show ? 1 : 0; zTxt.style.opacity = show ? 1 : 0.25;
-      const s = S.I >= 0 ? 1 : -1;
-      aTop.setAttribute('d', s > 0 ? 'M -70 -76 L 70 -76' : 'M 70 -76 L -70 -76');
-      aBot.setAttribute('d', s > 0 ? 'M 70 76 L -70 76' : 'M -70 76 L 70 76');
+      const zx = (r() - COIL_C) * ZS;
+      zMag.setAttribute('transform', `translate(${zx} 0)`);
+      zMagLbl.setAttribute('x', zx);
+      const aI = T.switchOn ? Math.abs(S.I) : 0, show = aI > 1.5;
+      // 화살표 진하기 = 순간 전류 크기(전구 밝기는 0.2초 평균이라 조금 늦게 따라옴)
+      zArr.style.opacity = show ? Math.min(1, 0.35 + aI / 8).toFixed(2) : 0; zTxt.style.opacity = show ? 1 : 0.6;
+      zNote.style.opacity = show || T.zoomDirs.lr || T.zoomDirs.rl ? 1 : 0;
+      const down = S.I >= 0;
+      arrows.forEach(([h, a], i) => { const dd = down ? arcDown(WX[i]) : arcUp(WX[i]); if (a.getAttribute('d') !== dd) { a.setAttribute('d', dd); h.setAttribute('d', dd); } });
       zLine.setAttribute('x1', 440 + S.X + COIL_C + 50); zLine.setAttribute('y1', S.Y - 50);
       zLine.setAttribute('x2', 640); zLine.setAttribute('y2', 192);
     }

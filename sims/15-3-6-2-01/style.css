@@ -112,7 +112,7 @@ body { background: linear-gradient(180deg, #e9eef4, #f4f6f9); }
 .fb.ok { color: var(--good); } .fb.no { color: #b0600a; }
 
 /* 칩 */
-.chip { font: inherit; font-size: 13px; font-weight: 600; line-height: 1.25; padding: 5px 8px; min-height: 38px; border-radius: 10px; border: 1.5px solid #cfd6df;
+.chip { font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25; padding: 5px 8px; word-break: keep-all; overflow-wrap: break-word; min-height: 38px; border-radius: 10px; border: 1.5px solid #cfd6df;
   background: #f8fafc; color: var(--ink); cursor: pointer; text-align: center; white-space: normal; }
 .chip:hover:not(:disabled) { border-color: #b5482a; }
 .chip[aria-pressed=true] { background: #e8f7ee; border-color: #2f9a5c; color: #17552f; }
@@ -124,9 +124,10 @@ body { background: linear-gradient(180deg, #e9eef4, #f4f6f9); }
 
 /* ① */
 .logc { flex: 1 1 auto; min-height: 0; overflow: hidden; }
-table.data.small { font-size: 13px; }
+table.data.small { font-size: 14px; }
 #logTable { table-layout: fixed; }
 #logTable th, #logTable td { padding: 3px 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#logTable th { white-space: normal; line-height: 1.15; word-break: keep-all; font-size: 13px; }
 #logTable th:nth-child(1), #logTable td:nth-child(1) { width: 26px; }
 #logTable th:nth-child(4), #logTable td:nth-child(4) { width: 104px; }
 #logTable td.sg.p { color: #c0392b; font-weight: 700; } #logTable td.sg.m { color: #2a5db0; font-weight: 700; }
@@ -137,10 +138,10 @@ table.data.small { font-size: 13px; }
 @keyframes flash { 0%,100% { background: transparent; } 30% { background: #ffe8a8; } }
 .resc { flex: none; }
 #resultTable { width: 100%; border-collapse: separate; border-spacing: 0 4px; }
-#resultTable th { width: 92px; text-align: left; font-size: 13.5px; line-height: 1.2; padding-right: 6px; }
+#resultTable th { width: 92px; text-align: left; font-size: 14px; line-height: 1.2; padding-right: 6px; }
 #resultTable th small { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
 .chips3 { display: grid; grid-template-columns: 1.5fr 1fr 1.15fr; gap: 5px; position: relative; }
-.chips3 .chip { font-size: 12.5px; padding: 4px 5px; }
+.chips3 .chip { font-size: 14px; padding: 4px 5px; line-height: 1.2; }
 .chips3 .lockmsg { display: none; }
 tr.locked .chips3 .chip { visibility: hidden; }
 tr.locked .chips3 .lockmsg { display: grid; place-items: center; position: absolute; inset: 0; font-size: 13px; color: #8a95a3; background: #f3f5f8; border-radius: 10px; border: 1px dashed #cfd6df; }
@@ -162,6 +163,28 @@ tr.locked .chips3 .lockmsg { display: grid; place-items: center; position: absol
 .kv.bright .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffe680, #ffb300); transition: width .1s linear; }
 #brightVal { min-width: 104px; text-align: right; }
 #brightVal.dim { color: #b07a00; } #brightVal.on { color: #d48600; }
+
+/* ① 정보 판(무대 오른쪽 위, HTML — 무대가 작아져도 글자 크기 그대로) */
+.labinfo { position: absolute; top: 8px; right: 8px; width: 272px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 2; }
+.labinfo .ic { border-radius: 12px; padding: 6px 12px; box-shadow: 0 2px 8px rgba(20,40,70,.08); display: flex; flex-direction: column; gap: 2px; }
+.labinfo .il { font-size: 14px; font-weight: 700; color: var(--muted); }
+.labinfo small { font-size: 12.5px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+.ic.peak { background: #fff; border: 1px solid #d6dde6; }
+.ic.peak .ir { display: flex; align-items: baseline; gap: 10px; }
+.ic.peak .ir b { font-size: 32px; font-weight: 900; line-height: 1.05; color: #33404f; font-variant-numeric: tabular-nums; min-width: 56px; }
+.ic.peak .ir b.p { color: #c0392b; } .ic.peak .ir b.m { color: #2a5db0; }
+.ic.peak .ir span { font-size: 14.5px; font-weight: 700; color: var(--muted); }
+.ic.field { background: #eef6ff; border: 1px solid #9cc2ef; font-size: 14.5px; font-weight: 800; color: #1f4f8a; }
+.ic.still { background: #fff8e1; border: 1px solid #f3d48a; font-size: 14.5px; color: #6b4a0e; }
+.ic.still small { color: #8a5a10; font-weight: 700; }
+.ic.speed { background: #f2fbf5; border: 1px solid #9fd3b2; animation: pop2 .4s ease; }
+.ic.speed small { color: #1f6a3c; font-weight: 700; }
+.ic.speed .sp { display: grid; grid-template-columns: 48px 1fr 28px; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+.ic.speed .sp > i { height: 10px; border-radius: 5px; background: #e3e8ee; overflow: hidden; display: block; }
+.ic.speed .sp > i > i { display: block; height: 100%; background: #e0901a; }
+.ic.speed .sp.fast > i > i { background: #c0392b; }
+.ic.speed .sp b { text-align: right; font-variant-numeric: tabular-nums; }
+@keyframes pop2 { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
 /* ③ */
 .tagtray { display: flex; gap: 8px; flex-wrap: wrap; min-height: 40px; align-items: center; }
@@ -188,12 +211,13 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 
 /* ───── SVG ───── */
 svg text { font-family: var(--font); }
-.lbl { font-size: 16px; font-weight: 800; fill: #33404f; }
+.lbl { font-size: 17px; font-weight: 800; fill: #33404f; }
 .lbl.sm { font-size: 14px; }
 .lbl.light { fill: #eef3f8; }
 .lbl.halo { paint-order: stroke; stroke: #f3f6f9; stroke-width: 4px; }
 .pole { font-size: 22px; font-weight: 900; fill: #fff; }
-.lock { font-size: 16px; }
+.pole.edge { paint-order: stroke; stroke: rgba(40,20,10,.55); stroke-width: 3px; pointer-events: none; }
+.lock { font-size: 18px; }
 .m-num { font-weight: 700; fill: #222; }
 .m-g { font-weight: 800; fill: #8b95a1; }
 .m-read { font-weight: 800; fill: #fff; }
@@ -207,24 +231,24 @@ svg text { font-family: var(--font); }
 .grab { fill: transparent; cursor: not-allowed; }
 .grab.active, .tgrab { cursor: grab; }
 svg.dragging, svg.dragging .grab { cursor: grabbing; }
-.ilbl { font-size: 15px; font-weight: 700; fill: #566274; }
-.ibig { font-size: 38px; font-weight: 900; fill: #33404f; font-variant-numeric: tabular-nums; }
-.ibig.p { fill: #c0392b; } .ibig.m { fill: #2a5db0; }
-.idir { font-size: 15px; font-weight: 700; fill: #566274; }
-.ifield { font-size: 15px; font-weight: 800; fill: #1f4f8a; }
-.istill { font-size: 15px; font-weight: 800; fill: #6b4a0e; }
 .meter.flash { animation: mflash 1.2s ease 2; }
 @keyframes mflash { 50% { opacity: .55; } }
 .switch { cursor: pointer; }
 .swtxt { font-size: 13px; font-weight: 800; fill: #ffd166; }
 .zline { stroke: #ff5a5a; stroke-width: 2.5; stroke-dasharray: 6 5; }
-.iarrow { fill: none; stroke: #f08a24; stroke-width: 9; stroke-linecap: round; }
+.iarrow { fill: none; stroke: #f08a24; stroke-width: 8; stroke-linecap: round; }
+.iarrow-halo { fill: none; stroke: #fff; stroke-width: 13; stroke-linecap: round; opacity: .9; }
+.zmag { paint-order: stroke; stroke: #eef2f6; stroke-width: 5px; pointer-events: none; }
+.znote { font-size: 15px; font-weight: 800; fill: #ffd9a8; paint-order: stroke; stroke: #1e2633; stroke-width: 4px; }
 .ztxt { font-size: 17px; font-weight: 900; fill: #c2560a; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
 .zsub { font-size: 13px; font-weight: 700; fill: #566274; }
 .link { stroke: #ffd166; stroke-width: 2.5; stroke-dasharray: 5 6; }
 .cbat { font-size: 13px; font-weight: 800; fill: #5a4300; }
 .gtitle, .stitle { font-size: 17px; font-weight: 800; fill: #33404f; }
-.shint { font-size: 14px; font-weight: 700; fill: #566274; }
+.shint { font-size: 15px; font-weight: 700; fill: #566274; }
+.shint.warn { fill: #c2560a; font-weight: 900; }
+.crankWheel { cursor: grab; }
+#genOnly { color: #1f6a3c; }
 .gfl { stroke: #b9c4d0; stroke-width: 1.5; stroke-dasharray: 4 5; }
 .gfla { fill: none; stroke: #b9c4d0; stroke-width: 1.8; }
 .garr { fill: none; stroke: #2f9a5c; stroke-width: 4; }
@@ -249,6 +273,10 @@ body.paused .svgbox::after { content: "⏸ 일시정지"; position: absolute; le
 .sim-locked .stage::after { content: "🔒 제출 후에는 조작할 수 없어요"; position: absolute; right: 10px; top: 10px; font-size: 13px; background: rgba(0,0,0,.65); color: #fff; padding: 3px 10px; border-radius: 999px; z-index: 5; }
 
 /* ───── 화면 크기별 ───── */
+@media (max-width: 1440px) and (min-width: 900px) {
+  #brand p { white-space: normal; line-height: 1.2; font-size: 12px; }
+  .tab.done { padding-right: 9px; }
+}
 @media (max-width: 1340px) and (min-width: 900px) {
   .tab { padding: 0 9px; font-size: 13.5px; }
   #brand h1 { font-size: 19px; }

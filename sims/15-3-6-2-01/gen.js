@@ -14,6 +14,7 @@ const PLANT_OPTS = {
 };
 const PK = { hydro: [5, 2], wind: [6, 5] };
 const check = (p, k) => k != null && ((k + 1) * 37 + PK[p][0] * 11) % 9 === PK[p][1];
+const BRIGHT_K = 14;                  // 전구 밝기(%) = min(100, 14·ω²) — 손으로 1초에 1바퀴쯤 돌려도 보이게
 const BLOW = [0, 1.2, 2.2, 3.2], BLOW_NAME = ['', '약하게', '보통', '세게'];
 
 export function createGen(ctx) {
@@ -95,6 +96,8 @@ export function createGen(ctx) {
   }
 
   /* ───── 장면별 그림 ───── */
+  const CRANK_TIP = '바퀴(손잡이 공)를 잡고 원을 그리며 돌려요';
+  let crankMsg = null;
   let rotor = null, partsG = null, waterG = null, gateEl = null, cloudG = null, grassG = null, knobEl = null, faceTxt = null;
   function buildScene() {
     sceneBg.innerHTML = ''; sceneFg.innerHTML = ''; S.parts = [];
@@ -102,11 +105,12 @@ export function createGen(ctx) {
     sceneTitle.textContent = '무엇이 돌릴까? ' + SRC[src];
     const bgc = { crank: '#f7f1e6', fan: '#eef5fb', hydro: '#dcecf8', wind: '#d9ecfb' }[src];
     svgEl('rect', { x: 490, y: 14, width: 378, height: 458, fill: bgc }, sceneBg);
-    rotor = svgEl('g', {}, sceneFg); partsG = svgEl('g', {}, sceneFg); knobEl = null; waterG = null; cloudG = null; grassG = null;
+    rotor = svgEl('g', {}, sceneFg); partsG = svgEl('g', {}, sceneFg); knobEl = null; crankMsg = null; waterG = null; cloudG = null; grassG = null;
     if (src === 'crank') {
       svgEl('rect', { x: 490, y: 400, width: 378, height: 72, fill: '#d8c3a0' }, sceneBg);
       svgEl('rect', { x: 600, y: 230, width: 120, height: 170, rx: 8, fill: '#9aa5b1' }, sceneBg);
       svgEl('circle', { cx: 0, cy: 0, r: 92, fill: '#c2cad3', stroke: '#6b7682', 'stroke-width': 3 }, rotor);
+      svgEl('circle', { cx: 0, cy: 0, r: 104, fill: 'transparent', class: 'crankWheel' }, rotor);
       for (let i = 0; i < 6; i++) svgEl('line', { x1: 0, y1: 0, x2: 88 * Math.cos(i * Math.PI / 3), y2: 88 * Math.sin(i * Math.PI / 3), stroke: '#8d98a3', 'stroke-width': 5 }, rotor);
       svgEl('circle', { cx: 0, cy: 0, r: 14, fill: '#56616d' }, rotor);
       svgEl('rect', { x: -6, y: -74, width: 12, height: 74, rx: 6, fill: '#6b7682' }, rotor);
@@ -114,7 +118,7 @@ export function createGen(ctx) {
       svgEl('circle', { cx: 0, cy: -72, r: 34, fill: 'transparent', class: 'kgrab' }, knobEl);
       svgEl('circle', { cx: 0, cy: -72, r: 17, fill: '#c0392b', stroke: '#7b1f16', 'stroke-width': 2.5 }, knobEl);
       svgEl('circle', { cx: -5, cy: -77, r: 5, fill: '#fff', opacity: 0.5 }, knobEl);
-      svgEl('text', { x: 679, y: 448, 'text-anchor': 'middle', class: 'shint' }, partsG, '빨간 손잡이 공을 원을 그리며 끌어요');
+      crankMsg = svgEl('text', { x: 679, y: 448, 'text-anchor': 'middle', class: 'shint' }, partsG, CRANK_TIP);
     } else if (src === 'fan') {
       svgEl('rect', { x: 490, y: 400, width: 378, height: 72, fill: '#cfd9e3' }, sceneBg);
       svgEl('rect', { x: 640, y: 230, width: 40, height: 170, fill: '#2b2f36' }, sceneBg);
@@ -167,7 +171,7 @@ export function createGen(ctx) {
     if (app.locked) return;
     const box = e.target.closest('.tbox');
     if (box && S.sel) { placeTag(S.sel, box.dataset.box); return; }
-    if (!e.target.closest('.crankKnob')) return;
+    if (!e.target.closest('.crankKnob, .crankWheel')) return;
     if (app.paused) { toast('일시정지 중이에요. ▶ 재생을 눌러요'); return; }
     e.preventDefault(); svg.setPointerCapture(e.pointerId);
     const p = toSvg(e);
@@ -177,6 +181,7 @@ export function createGen(ctx) {
   svg.addEventListener('pointermove', e => {
     if (!S.crankDrag || e.pointerId !== S.crankDrag.id || app.paused || app.locked) return;
     const p = toSvg(e), a = Math.atan2(p.y - RC[1], p.x - RC[0]);
+    if (Math.hypot(p.x - RC[0], p.y - RC[1]) < 16) return;   // 바퀴 한가운데에서는 각도가 튀므로 무시
     let da = a - S.crankDrag.a; S.crankDrag.a = a;
     if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
     S.th += da; S.dragAcc += Math.abs(da);
@@ -335,12 +340,14 @@ export function createGen(ctx) {
       if (S.crankDrag) {
         const r = S.dragAcc / (2 * Math.PI * dt); S.dragAcc = 0;
         S.w += (Math.min(5, r) - S.w) * (1 - Math.exp(-dt / 0.15));
+        S.slowT = S.w < 0.6 ? (S.slowT || 0) + dt : 0;
       } else {
         if (src === 'crank' && S.cranking) { target = 2.5; tau = 0.6; }
         if (src === 'fan' && S.blowing) { target = BLOW[G.blowLevel]; tau = 0.6; }
         if (src === 'hydro') target = 0.045 * G.hydroGate;
         if (src === 'wind') target = 0.04 * G.windSpeed;
-        if (target > S.w) tau = 0.6;
+        if (target > S.w) tau = 0.6; else if (target === 0) tau = 1.0;   // 손을 떼면 약 1초 동안 느려지며 멈춤
+        S.slowT = 0;
         S.w += (target - S.w) * (1 - Math.exp(-dt / tau));
         if (S.w < 0.02 && target === 0) S.w = 0;
         const dth = 2 * Math.PI * S.w * dt;
@@ -353,8 +360,9 @@ export function createGen(ctx) {
         if (G.plantRun[src] >= 1 && !G.plantRan[src]) { G.plantRan[src] = true; paintPlant(); sfx.rise(); mark(); }
       }
       // 눈금·밝기
-      S.Gv = Math.min(20, 4 * S.w) * (0.85 + 0.15 * Math.abs(Math.sin(S.th)));
-      S.B = Math.min(100, 6 * S.w * S.w);
+      // 코일 면이 자기장과 나란할 때(그림에서 가장 넓게 보일 때) 가장 큼
+      S.Gv = Math.min(20, 4 * S.w) * (0.85 + 0.15 * Math.abs(Math.cos(S.th)));
+      S.B = Math.min(100, BRIGHT_K * S.w * S.w);
       if (S.B < 0.5) S.B = 0;
       const lit = S.B > 5;
       if (lit && !S.wasLit) sfx.bulbOn();
@@ -397,8 +405,15 @@ export function createGen(ctx) {
     S.dot = (S.dot || 0) - S.Gv * 8 * (run ? dt : 0);
     dots.forEach(p => { p.style.strokeDashoffset = S.dot; p.style.opacity = op; });
     const b = S.B / 100;
-    glow.setAttribute('opacity', Math.min(1, b * 1.3).toFixed(3));
+    glow.setAttribute('opacity', (b > 0.005 ? Math.min(1, 1.15 * Math.sqrt(b)) : 0).toFixed(3));
     fil.setAttribute('stroke', b > 0.05 ? '#ffd84a' : '#8a6b3a');
+    if (crankMsg) {
+      const slow = S.crankDrag && S.slowT > 1;
+      const t = slow ? '조금 더 빨리 돌려 봐요! (1초에 1바퀴쯤)' : CRANK_TIP;
+      if (crankMsg.textContent !== t) { crankMsg.textContent = t; crankMsg.classList.toggle('warn', slow); }
+    }
+    const only = !!G.crankLit;
+    if ($('#genOnly').hidden === only) $('#genOnly').hidden = !only;
     $('#spdVal').textContent = `1초에 ${(Math.round(S.w * 10) / 10).toFixed(1)}바퀴`;
     $('#genGVal').textContent = shownG === 0 ? '0' : '+' + shownG;
     $('#genBVal').textContent = `${Math.round(S.B)} %`;

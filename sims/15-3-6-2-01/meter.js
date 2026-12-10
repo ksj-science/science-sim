@@ -34,9 +34,10 @@ export function createMeter(parent, { x, y, w = 250, h = 200, label = '검류계
     const ang = (v / 20) * SPAN, big = v % 10 === 0;
     const p0 = pt(ang, r), p1 = pt(ang, r - (big ? 13 : 7) * s);
     svgEl('line', { x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: '#222', 'stroke-width': big ? 2 : 1 }, g);
-    if (big) {
-      const pl = pt(ang, r - 24 * s);
-      svgEl('text', { x: pl[0], y: pl[1] + 4.5 * s, 'text-anchor': 'middle', class: 'm-num', 'font-size': 13 * Math.max(1, s) }, g, v === 0 ? '0' : v > 0 ? String(v) : '−' + Math.abs(v));
+    // 작은 검류계는 숫자가 겹치지 않게 −10을 빼고 씀
+    if (big && !(s < 0.9 && v === -10)) {
+      const pl = pt(ang, r - 26 * s);
+      svgEl('text', { x: pl[0], y: pl[1] + 5 * s, 'text-anchor': 'middle', class: 'm-num', 'font-size': s >= 0.9 ? 17 * s : 13 }, g, v === 0 ? '0' : v > 0 ? String(v) : '−' + Math.abs(v));
     }
   }
   svgEl('text', { x: fx + 16 * s, y: fy + fh - 10 * s, class: 'm-g', 'font-size': 18 * s }, g, 'G');
@@ -47,15 +48,15 @@ export function createMeter(parent, { x, y, w = 250, h = 200, label = '검류계
   // 지금 눈금 글자
   let readout = null;
   if (showReadout) {
-    readout = svgEl('text', { x: cx, y: fy + fh + 26 * s, 'text-anchor': 'middle', class: 'm-read', 'font-size': 17 * Math.max(0.85, s) }, g, '지금 눈금 0');
+    readout = svgEl('text', { x: cx, y: fy + fh + 26 * s, 'text-anchor': 'middle', class: 'm-read', 'font-size': 18 * Math.max(0.85, s) }, g, '지금 눈금 0');
   }
   // 단자 −·+
   const ty = h * 0.8;
   const tm = [w * 0.24, ty], tp = [w * 0.76, ty];
   svgEl('circle', { cx: tm[0], cy: tm[1], r: 9 * s, fill: '#222', stroke: '#000' }, g);
   svgEl('circle', { cx: tp[0], cy: tp[1], r: 9 * s, fill: '#d23b3b', stroke: '#8a1f1f' }, g);
-  svgEl('text', { x: tm[0] - 18 * s, y: tm[1] + 5 * s, 'text-anchor': 'middle', class: 'm-term', 'font-size': 15 * Math.max(0.9, s) }, g, '−');
-  svgEl('text', { x: tp[0] + 18 * s, y: tp[1] + 5 * s, 'text-anchor': 'middle', class: 'm-term', 'font-size': 15 * Math.max(0.9, s) }, g, '+');
+  svgEl('text', { x: tm[0] - 18 * s, y: tm[1] + 5 * s, 'text-anchor': 'middle', class: 'm-term', 'font-size': 17 * Math.max(0.9, s) }, g, '−');
+  svgEl('text', { x: tp[0] + 18 * s, y: tp[1] + 5 * s, 'text-anchor': 'middle', class: 'm-term', 'font-size': 17 * Math.max(0.9, s) }, g, '+');
   if (label) svgEl('text', { x: cx, y: h + 20 * Math.max(0.8, s), 'text-anchor': 'middle', class: 'lbl' }, g, label);
 
   const st = { th: 0, vel: 0, target: 0, shown: 0, edgeT: 0 };
@@ -114,6 +115,7 @@ export function addDefs(svg) {
     <radialGradient id="glow"><stop offset="0" stop-color="#fff8c8" stop-opacity="1"/><stop offset=".35" stop-color="#ffe066" stop-opacity=".8"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient>
     <linearGradient id="beam" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#fff3a8" stop-opacity=".85"/><stop offset="1" stop-color="#fff3a8" stop-opacity="0"/></linearGradient>
     <marker id="arrOrange" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#f08a24"/></marker>
+    <marker id="arrOrangeS" viewBox="0 0 10 10" refX="4" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#f08a24" stroke="#fff" stroke-width="1"/></marker>
     <marker id="arrGray" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 z" fill="#7b8794"/></marker>
   `;
     document.body.appendChild(holder);

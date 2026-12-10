@@ -132,7 +132,7 @@ const HINTS = {
   crank: () => {
     const h = gen.hintState();
     if (h.source !== 'crank') return { target: '#srcCrank', action: 'click', text: '<b>✋ 손잡이</b>를 골라요.' };
-    return { target: '#gen .crankKnob', point: gen.knobPoint, action: 'slide', text: `손잡이 공을 <b>원을 그리며</b> 돌려요 (${Math.min(3, Math.floor(h.turns))}/3바퀴). [돌리기] 단추를 꾹 눌러도 돼요.` };
+    return { target: '#gen .crankKnob', point: gen.knobPoint, action: 'slide', text: `바퀴(손잡이 공)를 잡고 <b>원을 그리며</b> 돌려요 (${Math.min(3, Math.floor(h.turns))}/3바퀴). [돌리기] 단추를 꾹 눌러도 돼요.` };
   },
   blow: () => (gen.hintState().source !== 'fan'
     ? { target: '#srcFan', action: 'click', text: '<b>💨 회전 날개</b>를 골라요.' }
@@ -324,7 +324,8 @@ function pushState() {
 }
 
 /* ═════════════ 주 루프 ═════════════ */
-let last = performance.now(), acc = 0;
+let last = performance.now(), acc = 0, touched = false;
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { touched = true; }, { capture: true, passive: true }));
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const run = !app.paused && !app.locked;
@@ -333,7 +334,8 @@ function frame(now) {
   if (acc >= 0.2) {
     acc = 0;
     pushState();
-    if (dirty) { dirty = false; checkMissions(); renderSteps(); if (!app.locked) save.saveSoon(snapshot); }
+    // 열자마자(조작 전)에는 저장하지 않음 — '모두 지우기' 직후 빈 기록이 다시 저장되지 않게
+    if (dirty) { dirty = false; checkMissions(); renderSteps(); if (!app.locked && (touched || restored)) save.saveSoon(snapshot); }
   }
   requestAnimationFrame(frame);
 }
@@ -348,6 +350,7 @@ guide = new SimGuide({
   prefix: m => (m.tab !== app.tab ? TABNUM[m.tab] : ''), currentTab: () => app.tab,
   tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
   sound: { hint: () => sfx.hint() }, locked: () => app.locked,
+  restMs: 2600,   // 미션 완료 알림·결과(용어 카드 등)를 먼저 보게 힌트는 2.6초 뒤에
   onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
 });
 checkMissions(true); lab.refresh(); renderMissions(); pushState();

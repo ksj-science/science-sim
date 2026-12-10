@@ -8,7 +8,9 @@ const CL = 200, CR = 55;         // 코일 길이·반지름
 const ML = 170, MH = 38;         // 자석 길이·두께
 const D_MIN = -235, D_MAX = 270; // 상대 위치(자석 − 코일) 범위
 const MX = [300, 795], CX = [130, 760];
-const MODEL = makeCoilModel({ coilLen: CL, coilR: CR, magLen: ML });
+// 보통 빠르기 350(화면 단위/초)로 넣을 때 최대 약 10눈금 — 손으로 천천히 끌면(약 100~200) 3~6, 휙 끌면(500 이상) 14~20
+const MODEL = makeCoilModel({ coilLen: CL, coilR: CR, magLen: ML, refSpeed: 350 });
+const SLOW_V = 240, FAST_V = 500;   // 평균 속력(화면 단위/초): 천천히 < 240 ≤ 보통 < 500 ≤ 빠르게
 const TURNS = 15;
 
 // 결과 표 칩 (보기만 — 판정은 아래 check)
@@ -25,6 +27,7 @@ export function createLab(ctx) {
   const F = {
     mode: 'magnet', flipped: false, showField: false, mx: 790, cx: 520,
     log: [], seq: 0, resultChips: [null, null, null], condChip: null, stillSeen: false,
+    resultPick: [null, null, null], condPick: null,   // 마지막으로 고른 칩(틀린 것 포함, 교사용)
     flags: { magIn: false, magOut: false, coilIn: false, coilOut: false, slow: false, fast: false },
     maxSlow: null, maxFast: null, maxPeak: 0, lastMove: null,
   };
@@ -39,18 +42,10 @@ export function createLab(ctx) {
   const meter = createMeter(svg, { x: 30, y: 22, w: 250, h: 200, onEdge: () => sfx.edge() });
   meter.g.classList.add('meter');
 
-  // 정보 판(오른쪽 위)
-  const info = svgEl('g', { transform: 'translate(560 20)' }, svg);
-  svgEl('rect', { x: 0, y: 0, width: 300, height: 92, rx: 14, fill: '#fff', stroke: '#d6dde6' }, info);
-  svgEl('text', { x: 16, y: 26, class: 'ilbl' }, info, '이번 움직임 최대 눈금');
-  const tPeak = svgEl('text', { x: 16, y: 72, class: 'ibig' }, info, '0');
-  const tPeakDir = svgEl('text', { x: 120, y: 70, class: 'idir' }, info, '');
-  const fieldBox = svgEl('g', { transform: 'translate(560 120)' }, svg);
-  svgEl('rect', { x: 0, y: 0, width: 300, height: 40, rx: 12, fill: '#eef6ff', stroke: '#9cc2ef' }, fieldBox);
-  const tField = svgEl('text', { x: 150, y: 26, 'text-anchor': 'middle', class: 'ifield' }, fieldBox, '');
-  const stillNote = svgEl('g', { transform: 'translate(560 170)' }, svg);
-  svgEl('rect', { x: 0, y: 0, width: 300, height: 36, rx: 12, fill: '#fff8e1', stroke: '#f3d48a' }, stillNote);
-  const tStill = svgEl('text', { x: 150, y: 24, 'text-anchor': 'middle', class: 'istill' }, stillNote, '');
+  // 정보 판(오른쪽 위)은 HTML(#labInfo) — 화면이 작아져도 글자가 작아지지 않게
+  const tPeak = $('#peakVal'), tPeakDir = $('#peakDir');
+  const fieldCard = $('#fieldCard'), tField = $('#fieldVal');
+  const stillCard = $('#stillCard'), tStill = $('#stillVal'), stillWhy = $('#stillWhy');
 
   // 전선(검류계 단자 → 코일 양 끝)
   const wires = svgEl('g', {}, svg);
@@ -101,8 +96,6 @@ export function createLab(ctx) {
   const magR = svgEl('rect', { x: 0, y: -MH / 2, width: ML / 2, height: MH, rx: 5 }, magG);
   svgEl('rect', { x: -ML / 2, y: -MH / 2, width: ML, height: MH, rx: 5, fill: 'none', stroke: 'rgba(0,0,0,.35)', 'stroke-width': 1.5 }, magG);
   svgEl('rect', { x: -ML / 2 + 4, y: -MH / 2 + 4, width: ML - 8, height: 6, rx: 3, fill: '#fff', opacity: 0.35 }, magG);
-  const tL = svgEl('text', { x: -ML / 4, y: 7, 'text-anchor': 'middle', class: 'pole' }, magG, 'N');
-  const tR = svgEl('text', { x: ML / 4, y: 7, 'text-anchor': 'middle', class: 'pole' }, magG, 'S');
   const magLock = svgEl('text', { x: ML / 2 + 4, y: -MH / 2 - 6, class: 'lock' }, magG, '🔒');
 
   // 코일 앞쪽(앞 고리·유도 전류 점·이름표)
@@ -116,7 +109,9 @@ export function createLab(ctx) {
 
   // 자석 이름표(코일보다 앞)
   const magTop = svgEl('g', {}, svg);
-  svgEl('text', { x: 0, y: -MH / 2 - 10, 'text-anchor': 'middle', class: 'lbl halo' }, magTop, '자석');
+  const tL = svgEl('text', { x: -ML / 4, y: 8, 'text-anchor': 'middle', class: 'pole edge' }, magTop, 'N');
+  const tR = svgEl('text', { x: ML / 4, y: 8, 'text-anchor': 'middle', class: 'pole edge' }, magTop, 'S');
+  const magName = svgEl('text', { x: 0, y: -MH / 2 - 10, 'text-anchor': 'middle', class: 'lbl halo' }, magTop, '자석');
   // 잡기 영역(맨 위)
   const grabs = svgEl('g', {}, svg);
   const gMag = svgEl('rect', { x: -ML / 2 - 14, y: -40, width: ML + 28, height: 80, class: 'grab', 'data-who': 'magnet' }, grabs);
@@ -126,6 +121,8 @@ export function createLab(ctx) {
     const flip = F.flipped;
     magG.setAttribute('transform', `translate(${F.mx} ${CY})`);
     magTop.setAttribute('transform', `translate(${F.mx} ${CY})`);
+    // 코일과 겹치면 이름표를 코일 위로
+    magName.setAttribute('y', Math.abs(F.mx - F.cx) < CL / 2 + ML / 2 ? -CR - 14 : -MH / 2 - 10);
     gMag.setAttribute('transform', `translate(${F.mx} ${CY})`);
     fieldG.setAttribute('transform', `translate(${F.mx} ${CY}) scale(${flip ? -1 : 1} 1)`);
     coilBack.setAttribute('transform', `translate(${F.cx} ${CY})`);
@@ -153,7 +150,7 @@ export function createLab(ctx) {
   }
   function paintField() {
     fieldG.style.display = F.showField ? '' : 'none';
-    fieldBox.style.display = F.showField ? '' : 'none';
+    fieldCard.hidden = !F.showField;
     $('#fieldBtn').setAttribute('aria-pressed', F.showField);
   }
 
@@ -233,17 +230,22 @@ export function createLab(ctx) {
   function feedback(msg, ok) { const fb = $('#resFb'); fb.textContent = msg; fb.className = 'fb ' + (ok ? 'ok' : 'no'); }
   function shake(b) { b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
   function pickRow(r, k, b) {
+    F.resultPick[r] = k;
     if (check(r, k)) {
       F.resultChips[r] = k; sfx.chipOk(); feedback(`실험하기 ${r + 1} 칸을 채웠어요`, true);
+      rowsEl[r].querySelectorAll('.chip').forEach(c => c.classList.remove('shake'));
     } else {
-      F.resultChips[r] = null; shake(b); sfx.chipBad(); feedback('실험 기록을 다시 보세요', false);
-      flashLog(r === 0 ? '자석' : r === 2 ? '코일' : null);
+      F.resultChips[r] = null; shake(b); sfx.chipBad();
+      if (r === 1) { feedback('자석을 코일 속에 넣고 가만히 둘 때 바늘을 다시 보세요', false); flashMeter(); }
+      else { feedback('실험 기록을 다시 보세요', false); flashLog(r === 0 ? '자석' : '코일'); }
     }
     renderResult(); mark();
   }
   function pickCond(k, b) {
+    F.condPick = k;
     if (check(3, k)) {
       F.condChip = k; sfx.chipOk(); feedback('정리 완료!', true);
+      $('#condChips').querySelectorAll('.chip').forEach(c => c.classList.remove('shake'));
     } else {
       F.condChip = null; shake(b); sfx.chipBad(); feedback('실험 기록을 다시 보세요 — 바늘이 움직인 때를 모아 봐요', false); flashLog(null);
     }
@@ -252,8 +254,9 @@ export function createLab(ctx) {
   function flashLog(who) {
     const rows = [...document.querySelectorAll('#logBody tr')];
     rows.forEach(tr => { if (!who || tr.dataset.who === who) { tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash'); } });
-    if (!who) { meter.g.classList.remove('flash'); void meter.g.getBBox(); meter.g.classList.add('flash'); }
+    if (!who) flashMeter();
   }
+  function flashMeter() { meter.g.classList.remove('flash'); void meter.g.getBBox(); meter.g.classList.add('flash'); }
   function rowsOk() { return [0, 1, 2].every(r => check(r, F.resultChips[r])); }
   function renderResult() {
     rowsEl.forEach((td, r) => {
@@ -267,7 +270,10 @@ export function createLab(ctx) {
     const allExp = [0, 1, 2].every(unlocked);
     $('#condChips').classList.toggle('locked', !allExp);
     $('#condChips').querySelectorAll('.chip').forEach(b => { b.disabled = !allExp; b.setAttribute('aria-pressed', F.condChip === +b.dataset.k); });
-    if (!allExp && !$('#resFb').textContent) feedback('실험하기 1~3을 하면 칸이 열려요', false);
+    const LOCKMSG = '실험하기 1~3을 하면 칸이 열려요';
+    if (!allExp && !$('#resFb').textContent) feedback(LOCKMSG, false);
+    if (allExp && $('#resFb').textContent === LOCKMSG) feedback('', true);
+    paintSpeed();
     const done = tableDone();
     if (done && !S.termShown) { S.termShown = true; $('#termCard').hidden = false; }
   }
@@ -280,11 +286,14 @@ export function createLab(ctx) {
     S.segShow.live = false;
     if (!sg || sg.dist < 15 || sg.trend === 0) return;
     const peak = Math.min(20, sg.peak);
-    const moved = peak >= 1;
-    const pr = moved ? Math.round(peak) : 0;
+    const moved = peak >= 0.5;                     // 검류계 '지금 눈금'과 같은 기준(0.5 이상이면 1눈금)
+    const pr = moved ? Math.max(1, Math.round(peak)) : 0;
+    // 시작과 끝이 모두 코일 속인 짧은 움직임: 바늘이 안 움직였으면 기록하지 않고, 움직였으면 '코일 속'으로 따로 적음
+    const inStart = sg.start < CL / 2, inEnd = Math.abs(d()) < CL / 2;
+    if (inStart && inEnd && !moved) { S.segShow = { v: 0, sign: 0, live: false }; paintPeak(); return; }
     const spd = sg.dist / Math.max(0.05, sg.tMove);
-    const pace = spd < 160 ? '천천히' : spd < 420 ? '보통' : '빠르게';
-    const row = { n: ++F.seq, who: sg.who === 'magnet' ? '자석' : '코일', act: sg.trend < 0 ? '넣기' : '빼기',
+    const pace = spd < SLOW_V ? '천천히' : spd < FAST_V ? '보통' : '빠르게';
+    const row = { n: ++F.seq, who: sg.who === 'magnet' ? '자석' : '코일', act: inStart && inEnd ? '코일 속' : sg.trend < 0 ? '넣기' : '빼기',
       sign: moved ? (sg.sign > 0 ? '+' : '-') : '0', peak: pr, pace };
     F.log.unshift(row); if (F.log.length > 20) F.log.length = 20;
     F.lastMove = row;
@@ -294,8 +303,8 @@ export function createLab(ctx) {
     if (row.who === '자석' && row.act === '빼기' && pr >= 2) fl.magOut = true;
     if (row.who === '코일' && row.act === '넣기' && pr >= 2) fl.coilIn = true;
     if (row.who === '코일' && row.act === '빼기' && pr >= 2) fl.coilOut = true;
-    if (row.act === '넣기' && pace === '천천히' && pr >= 2 && pr <= 8) fl.slow = true;
-    if (row.act === '넣기' && pace === '빠르게' && pr >= 14) fl.fast = true;
+    if (row.act === '넣기' && pace === '천천히' && pr >= 1 && pr <= 8) fl.slow = true;
+    if (row.act === '넣기' && pace === '빠르게' && pr >= 12) fl.fast = true;
     if (row.act === '넣기' && pace === '천천히') F.maxSlow = Math.max(F.maxSlow ?? 0, pr);
     if (row.act === '넣기' && pace === '빠르게') F.maxFast = Math.max(F.maxFast ?? 0, pr);
     S.segShow = { v: pr, sign: moved ? sg.sign : 0, live: false };
@@ -311,8 +320,16 @@ export function createLab(ctx) {
   function paintPeak() {
     const s = S.segShow, v = Math.min(20, Math.round(s.v));
     tPeak.textContent = v === 0 ? '0' : (s.sign > 0 ? '+' : '−') + v;
-    tPeak.setAttribute('class', 'ibig ' + (v === 0 ? '' : s.sign > 0 ? 'p' : 'm'));
-    tPeakDir.textContent = v === 0 ? (s.live ? '움직이는 중…' : '바늘 움직이지 않음') : (s.sign > 0 ? '눈금  → 오른쪽' : '눈금  ← 왼쪽') + (s.live ? ' · 움직이는 중' : '');
+    tPeak.className = v === 0 ? '' : s.sign > 0 ? 'p' : 'm';
+    tPeakDir.textContent = v === 0 ? (s.live ? '움직이는 중…' : '바늘 움직이지 않음') : (s.sign > 0 ? '→ 오른쪽' : '← 왼쪽') + (s.live ? ' · 움직이는 중' : '');
+  }
+  // ❹ 빠르기 비교 카드(미션을 끝낸 뒤): 천천히·빠르게 넣기의 최대 눈금을 막대로 나란히
+  function paintSpeed() {
+    const on = ctx.isDone('speed') && F.maxSlow != null && F.maxFast != null;
+    $('#speedCard').hidden = !on;
+    if (!on) return;
+    $('#spSlow').textContent = F.maxSlow; $('#spFast').textContent = F.maxFast;
+    $('#spSlowBar').style.width = `${(F.maxSlow / 20) * 100}%`; $('#spFastBar').style.width = `${(F.maxFast / 20) * 100}%`;
   }
 
   /* ───── 매 프레임 ───── */
@@ -378,10 +395,16 @@ export function createLab(ctx) {
     for (const p of [dL, dR, dC]) { p.style.strokeDashoffset = S.dot; p.style.opacity = op; }
     // 정보 판
     const n = MODEL.lines(dd, F.flipped);
-    tField.textContent = `코일 속을 지나는 자기장 선: ${n}개`;
+    if (F._lines !== n) tField.textContent = `${n}개`;
     const inside = Math.abs(dd) < CL / 2;
-    stillNote.style.display = inside && S.stillT > 0.25 ? '' : 'none';
-    tStill.textContent = S.stillT >= 2 ? `가만히 ${Math.min(9.9, S.stillT).toFixed(1)}초 · 바늘 눈금 ${fmtSigned(sh)}` : `가만히 두는 중… ${S.stillT.toFixed(1)}초`;
+    const stillOn = inside && S.stillT > 0.25;
+    if (stillCard.hidden === stillOn) stillCard.hidden = !stillOn;
+    if (stillOn) {
+      const t = S.stillT >= 2 ? `가만히 ${Math.min(9.9, S.stillT).toFixed(1)}초 · 바늘 눈금 ${fmtSigned(sh)}` : `가만히 두는 중… ${S.stillT.toFixed(1)}초`;
+      if (tStill.textContent !== t) tStill.textContent = t;
+      const w = S.stillT >= 2 ? '움직이지 않으면 코일 속 자기장이 변하지 않아요' : '';
+      if (stillWhy.textContent !== w) { stillWhy.textContent = w; stillWhy.hidden = !w; }
+    }
     F._lines = n;
   }
 
@@ -418,11 +441,11 @@ export function createLab(ctx) {
       lastMove: F.lastMove ? { who: F.lastMove.who, act: F.lastMove.act, sign: F.lastMove.sign, peak: F.lastMove.peak, pace: F.lastMove.pace } : null,
       moveLog: F.log.slice(0, 10).map(r => ({ who: r.who, act: r.act, sign: r.sign, peak: r.peak, pace: r.pace })),
       stillZero: F.stillSeen, maxPeakSlow: F.maxSlow, maxPeakFast: F.maxFast,
-      resultChips: F.resultChips.some(v => v != null) ? F.resultChips.slice() : null,
-      condChip: F.condChip == null ? null : { pick: F.condChip, ok: check(3, F.condChip) },
+      resultChips: F.resultPick.some(v => v != null) ? F.resultPick.map((v, r) => (v == null ? null : { pick: v, ok: check(r, v) })) : null,
+      condChip: F.condPick == null ? null : { pick: F.condPick, ok: check(3, F.condPick) },
     }),
     snapshot: () => ({ mode: F.mode, flipped: F.flipped, showField: F.showField, magnetX: F.mx, coilX: F.cx, log: F.log, seq: F.seq,
-      resultChips: F.resultChips, condChip: F.condChip, stillSeen: F.stillSeen, flags: F.flags, maxSlow: F.maxSlow, maxFast: F.maxFast, maxPeak: F.maxPeak, lastMove: F.lastMove, termShown: S.termShown }),
+      resultChips: F.resultChips, condChip: F.condChip, resultPick: F.resultPick, condPick: F.condPick, stillSeen: F.stillSeen, flags: F.flags, maxSlow: F.maxSlow, maxFast: F.maxFast, maxPeak: F.maxPeak, lastMove: F.lastMove, termShown: S.termShown }),
     restore(s) {
       if (!s) return;
       if (s.mode === 'coil' || s.mode === 'magnet') F.mode = s.mode;
@@ -434,6 +457,8 @@ export function createLab(ctx) {
       F.seq = s.seq || F.log.length;
       if (Array.isArray(s.resultChips)) F.resultChips = [0, 1, 2].map(i => (Number.isInteger(s.resultChips[i]) ? s.resultChips[i] : null));
       F.condChip = Number.isInteger(s.condChip) ? s.condChip : null;
+      F.resultPick = [0, 1, 2].map(i => (Array.isArray(s.resultPick) && Number.isInteger(s.resultPick[i]) ? s.resultPick[i] : F.resultChips[i]));
+      F.condPick = Number.isInteger(s.condPick) ? s.condPick : F.condChip;
       F.stillSeen = !!s.stillSeen;
       if (s.flags) Object.keys(F.flags).forEach(k => { F.flags[k] = !!s.flags[k]; });
       F.maxSlow = s.maxSlow ?? null; F.maxFast = s.maxFast ?? null; F.maxPeak = s.maxPeak || 0; F.lastMove = s.lastMove || null;
