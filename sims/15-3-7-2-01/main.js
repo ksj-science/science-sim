@@ -8,6 +8,8 @@ import { createBread, RAISINS, byName, dist0 } from './bread.js';
 
 const UNIT = '15-3-7-2-01';
 const $ = id => document.getElementById(id);
+// 글이 바뀔 때만 DOM을 고침(애니메이션 중 매 프레임 다시 그리지 않도록)
+function setText(id, v) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
 const Bridge = window.SimBridge;
 Bridge.init(UNIT);
 const locked = () => !!Bridge.locked || document.documentElement.classList.contains('sim-locked');
@@ -17,9 +19,12 @@ const D_MIN = 10, D_MAX = 32, D0 = 12;
 const SMALL = [16, 22], BIG = [26, 32];
 const PAIRS = ['1-2', '1-3', '2-3'];
 const KEY = { '1-2': 'l12', '1-3': 'l13', '2-3': 'l23' };
+const CONC = { 1: '모두 가까워진다', 2: '변하지 않는다', 3: '모두 같은 거리만큼 멀어진다', 4: '모두 멀어지고, 멀리 있던 딱지일수록 더 많이 멀어진다' };
 const PRED = { closer: '가까워진다', farther: '멀어진다', same: '그대로다' };
 const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
 const gwa = n => (n === 2 ? '와' : '과');                 // 1과·2와·3과
+// 받침에 따라 '로/으로' (받침 없음·ㄹ 받침이면 '로')
+const josaRo = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; const j = c >= 0 && c < 11172 ? c % 28 : 0; return j === 0 || j === 8 ? '로' : '으로'; };
 const pairName = p => { const [a, b] = p.split('-').map(Number); return `${a}${gwa(a)} ${b}`; };
 const zoneOf = D => (D >= SMALL[0] && D <= SMALL[1] ? 'small' : D >= BIG[0] ? 'big' : D > SMALL[1] ? 'mid' : 'low');
 const emptyRow = () => ({ d: null, l12: null, l13: null, l23: null });
@@ -47,12 +52,18 @@ const S = {
 let kAnim = null, tAnim = null, hold = null, sweepSnd = null;
 
 // ---------------- SimBridge ----------------
-let pushQueued = false;
+let pushQueued = false, pushTimer = 0, lastPush = 0;
+// 애니메이션(굽기·되감기·바람 넣기) 중에는 상태 보내기·미션 판정·저장을 0.25초에 한 번으로 줄임(저사양 fps)
 function pushState() {
   if (pushQueued) return;
+  const busy = kAnim || tAnim || hold, wait = busy ? 250 - (performance.now() - lastPush) : 0;
+  if (wait > 0) {
+    if (!pushTimer) pushTimer = setTimeout(() => { pushTimer = 0; pushState(); }, wait);
+    return;
+  }
   pushQueued = true;
   requestAnimationFrame(() => {
-    pushQueued = false;
+    pushQueued = false; lastPush = performance.now();
     const tb = S.b.table, row = r => ({ d: r.d, l12: r.l12, l13: r.l13, l23: r.l23 });
     Bridge.setState({
       mode: S.mode,
@@ -115,8 +126,8 @@ function setD(d, { silent = false } = {}) {
 
 function renderBalloonPanel() {
   const D = S.b.D, z = zoneOf(D);
-  $('dOut').textContent = `${D} cm`;
-  $('roD').textContent = `${D} cm`;
+  setText('dOut', `${D} cm`);
+  setText('roD', `${D} cm`);
   if (+dSlider.value !== D) dSlider.value = D;
   paintRange(dSlider);
   $('bandNow').style.left = `calc(12px + ${fD(D)} * (100% - 24px))`;
@@ -124,21 +135,24 @@ function renderBalloonPanel() {
   // 줄자
   const p = S.b.pair;
   if (p) {
-    $('roTape').textContent = `${f1(surfaceCm(D, p))} cm`;
-    $('roTapeSub').textContent = `딱지 ${pairName(p)} 사이`;
+    setText('roTape', `${f1(surfaceCm(D, p))} cm`);
+    setText('roTapeSub', `딱지 ${pairName(p)} 사이`);
     ball.setTapeText(`딱지 ${pairName(p)} <b>${f1(surfaceCm(D, p))} cm</b>`);
   } else {
-    $('roTape').textContent = '—';
-    $('roTapeSub').textContent = !S.b.tapeOn ? '📏 줄자를 켜요' : S.b.first ? `딱지 ${S.b.first} 다음 딱지를 눌러요` : '딱지 두 개를 차례로 눌러요';
+    setText('roTape', '—');
+    setText('roTapeSub', !S.b.tapeOn ? '📏 줄자를 켜요' : S.b.first ? `딱지 ${S.b.first} → 다음 딱지` : '딱지 2개 누르기');
   }
   $('btnTape').setAttribute('aria-pressed', String(S.b.tapeOn));
-  $('btnTape').textContent = S.b.tapeOn ? '📏 줄자 끄기' : '📏 줄자';
+  setText('btnTape', S.b.tapeOn ? '📏 줄자 끄기' : '📏 줄자');
   ball.setTapeMode(S.b.tapeOn);
   document.querySelectorAll('.stk3d').forEach(b => b.classList.toggle('first', +b.dataset.n === S.b.first));
   // 딱지 받침
-  document.querySelectorAll('.tsk').forEach(b => { b.hidden = S.b.placed.includes(+b.dataset.n); });
+  document.querySelectorAll('.tsk').forEach(b => {      // 붙인 딱지 자리는 빈 동그라미로 남김(다른 딱지가 움직이지 않게)
+    const used = S.b.placed.includes(+b.dataset.n);
+    b.classList.toggle('used', used); b.tabIndex = used ? -1 : 0; b.setAttribute('aria-disabled', String(used));
+  });
   const left = 3 - S.b.placed.length;
-  $('trayNote').textContent = left ? (D < SMALL[0] ? '바람을 약간 넣은 뒤 붙여요' : '끌어서 풍선 위 점선 자리에') : '딱지를 모두 붙였어요 ✓';
+  setText('trayNote', left ? (D < SMALL[0] ? '바람을 약간 넣은 뒤 붙여요' : '끌어서 풍선 위 점선 자리에') : '딱지를 모두 붙였어요 ✓');
   $('tray').classList.toggle('done', !left);
 }
 
@@ -221,7 +235,7 @@ function say(html) {
   clearTimeout(sayTimer); sayTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
 function tryAttach(n, pt) {
-  if (S.b.placed.includes(n)) return;
+  if (S.b.placed.includes(n) || locked()) return;
   if (S.b.D < SMALL[0]) { sfx.thud(); say('바람을 약간 더 넣고 붙여요 <small>(상태 띠가 \'약간\'에 오면)</small>'); return; }
   if (pt) {
     const c = ball.balloonScreen();
@@ -300,7 +314,7 @@ function renderTable(flashRow, flashKey) {
   } else g.innerHTML = '<th scope="row">늘어난 거리</th><td colspan="3" class="wait">두 줄을 채우면 나타나요</td>';
   g.classList.toggle('ready', full);
   const n = [tb.small, tb.big].reduce((a, r) => a + PAIRS.filter(p => r[KEY[p]] != null).length, 0);
-  $('recCount').textContent = `${n}/6칸`;
+  setText('recCount', `${n}/6칸`);
   $('concludeCard').classList.toggle('locked', !full);
   $('concludeLock').hidden = full;
   markOpts('concludeOpts', S.b.conclusion);
@@ -320,15 +334,26 @@ function bindOpts(id, fn) {
     fn(b.dataset.v); sound.soft(); markOpts(id, b.dataset.v); pushState();
   }));
 }
-bindOpts('concludeOpts', v => { S.b.conclusion = +v; });
+bindOpts('concludeOpts', v => {
+  S.b.conclusion = +v; renderPred();
+  // 고른 뒤 근거를 짚어 줌(맞았는지는 보여 주지 않음)
+  const g = $('rowGrow'); g.classList.remove('point'); void g.offsetWidth; g.classList.add('point');
+  toast('내 답을 표의 늘어난 거리 줄(1과 2 · 1과 3 · 2와 3)과 견줘 봐요', 3000);
+});
 
 // 예상 카드
 function renderPred() {
   const txt = S.b.pred
     ? `<span>내 예상: 건포도 사이 간격이 <b>${PRED[S.b.pred]}</b></span><button class="btn" data-open="1">바꾸기</button>`
     : '<span>아직 예상을 고르지 않았어요</span><button class="btn" data-open="1">예상하기</button>';
+  // 정리를 고른 뒤에는 '처음 예상 ↔ 실험 뒤 내 정리'를 나란히 (맞았는지는 보이지 않음)
+  const cmp = S.b.pred && S.b.conclusion
+    ? `<span><em>처음 예상</em> 건포도 사이 간격이 <b>${PRED[S.b.pred]}</b><span class="vs"><em>실험 뒤 내 정리</em> 딱지 사이 간격은 <b>${CONC[S.b.conclusion]}</b></span></span><button class="btn" data-open="1">바꾸기</button>`
+    : txt;
   for (const id of ['predLine1', 'predLine2']) {
-    $(id).innerHTML = txt;
+    const h = id === 'predLine1' ? cmp : txt;
+    $(id).classList.toggle('compare', id === 'predLine1' && h !== txt);
+    $(id).innerHTML = h;
     $(id).querySelector('button').addEventListener('click', () => { if (locked()) return; showPredict(true); sound.click(); });
   }
   markOpts('predict', S.b.pred);
@@ -370,7 +395,7 @@ function pickRaisin(id) {
   r.obs = id; r.k = 1; r.rows = [];
   bread.setView(id, true);
   sound.soft();
-  if (had) toast(`'내 은하'를 ${id}(으)로 바꿨어요 — 반죽을 1배로 되돌리고 비교 표를 비웠어요`, 3000);
+  if (had) toast(`'내 은하'를 ${id}${josaRo(id)} 바꿨어요 — 반죽을 1배로 되돌리고 비교 표를 비웠어요`, 3000);
   renderBreadPanel(); bread.draw(); pushState();
 }
 
@@ -430,19 +455,21 @@ $('btnMeasure').addEventListener('click', () => {
   renderBreadPanel(); bread.draw(); pushState();
 });
 
+let lastRowsKey = null;
 function renderBreadPanel(flashId) {
   const r = S.r, k = kNow();
-  $('roObs').textContent = r.obs ? `건포도 ${r.obs}` : '고르지 않음';
-  $('roSeen').textContent = `${Math.min(r.seen.length, 99)}/3`;
-  $('roSeenList').textContent = r.seen.length ? r.seen.join(' · ') : '1.5배 이상 부풀려 보기';
-  $('kOut').textContent = `${(Math.round(k * 10) / 10).toFixed(1)}배`;
+  setText('roObs', r.obs ? `건포도 ${r.obs}` : '고르지 않음');
+  setText('roSeen', `${Math.min(r.seen.length, 99)}/3`);
+  setText('roSeenList', r.seen.length ? r.seen.join(' · ') : '1.5배 이상 부풀려 보기');
+  setText('kOut', `${(Math.round(k * 10) / 10).toFixed(1)}배`);
   if (Math.abs(+kSlider.value - k) > 0.049) kSlider.value = Math.round(k * 10) / 10;
   paintRange(kSlider);
-  $('btnBake').textContent = kAnim && kAnim.to === 2 ? '⏳ 굽는 중…' : '▶ 굽기';
+  setText('btnBake', kAnim && kAnim.to === 2 ? '⏳ 굽는 중…' : '▶ 굽기');
   $('btnMeasure').setAttribute('aria-pressed', String(r.measure));
-  $('btnMeasure').textContent = r.measure ? '📏 재기 끄기' : '📏 거리 재기';
+  setText('btnMeasure', r.measure ? '📏 재기 끄기' : '📏 거리 재기');
   const tb = $('bTable').tBodies[0];
-  tb.innerHTML = '';
+  const rkey = r.obs + '|' + JSON.stringify(r.rows) + '|' + (flashId || '');
+  if (rkey !== lastRowsKey || flashId) { lastRowsKey = rkey; tb.innerHTML = '';
   for (const row of r.rows) {
     const tr = document.createElement('tr');
     if (row.id === flashId) tr.className = 'new';
@@ -454,15 +481,20 @@ function renderBreadPanel(flashId) {
     });
     tb.appendChild(tr);
   }
-  $('bCount').textContent = `${r.rows.length}/4줄`;
+  }
+  setText('bCount', `${r.rows.length}/4줄`);
   $('bEmpty').hidden = r.rows.length > 0;
   const open = r.seen.length >= 3;
   $('centerCard').classList.toggle('locked', !open);
   $('centerLock').hidden = open;
-  $('centerLock').textContent = `'내 은하'를 3개 이상 바꿔 1.5배 넘게 부풀려 보면 열려요 (${Math.min(3, r.seen.length)}/3)`;
+  setText('centerLock', `'내 은하'를 3개 이상 바꿔 1.5배 넘게 부풀려 보면 열려요 (${Math.min(3, r.seen.length)}/3)`);
   markOpts('centerOpts', r.center);
 }
-bindOpts('centerOpts', v => { S.r.center = +v; });
+bindOpts('centerOpts', v => {
+  S.r.center = +v;
+  const e = $('roSeen').closest('.ro'); e.classList.remove('point'); void e.offsetWidth; e.classList.add('point');
+  toast(`내 답을 '내 은하'를 바꿔 본 건포도들(${S.r.seen.join(' · ')})에서 본 화살표와 견줘 봐요`, 3200);
+});
 
 // =============== 탭 ③ 시간 되감기 ===============
 const tSlider = $('tSlider');
@@ -487,21 +519,25 @@ function setS(s, { fromAnim = false } = {}) {
   renderRewindPanel();
   pushState();
 }
+let lastMarks = null;
 function renderRewindPanel() {
   const t = S.t;
-  $('roSize').textContent = `지금의 ${t.s}%`;
-  $('roGap').textContent = `지금의 ${t.s}%`;
-  $('tOut').textContent = t.s === 100 ? '지금' : t.s === 0 ? '대폭발' : `과거 (우주 크기 ${t.s}%)`;
+  setText('roSize', `지금의 ${t.s}%`);
+  setText('roGap', `지금의 ${t.s}%`);
+  setText('tOut', t.s === 100 ? '지금' : t.s === 0 ? '대폭발' : `과거 (우주 크기 ${t.s}%)`);
   if (+tSlider.value !== t.s) tSlider.value = t.s;
   paintRange(tSlider);
   $('tsNow').style.left = `${t.s}%`;
-  $('tsMarks').innerHTML = [...t.marks].sort((a, b) => a - b).map(m => `<span style="left:${m}%;--d:${8 + m * 0.2}px"></span>`).join('') +
+  // 지나온 크기 원: 지름을 우주 크기(%)에 비례 (100% = 28px)
+  const marks = [...t.marks].sort((a, b) => a - b).map(m => `<span style="left:${m}%;--d:${(m * 0.28).toFixed(1)}px"></span>`).join('') +
     (t.reached ? '<span class="bang" style="left:0%"></span>' : '');
+  if (marks !== lastMarks) { lastMarks = marks; $('tsMarks').innerHTML = marks; }
   const open = t.reached && t.forwardDone;
+  $('bbDef').hidden = !t.forwardDone;
   $('summaryCard').classList.toggle('locked', !open);
   $('summaryLock').hidden = open;
-  $('btnRewind').textContent = tAnim && tAnim.to === 0 ? '⏸ 멈추기' : '⏪ 되감기';
-  $('btnForward').textContent = tAnim && tAnim.to === 100 ? '⏸ 멈추기' : '▶ 재생';
+  setText('btnRewind', tAnim && tAnim.to === 0 ? '⏸ 멈추기' : '⏪ 되감기');
+  setText('btnForward', tAnim && tAnim.to === 100 ? '⏸ 멈추기' : '▶ 재생');
   markOpts('galOpts', t.galaxy); markOpts('trendOpts', t.trend);
 }
 tSlider.addEventListener('input', () => { if (!locked()) { stopTime(); setS(+tSlider.value); } });
@@ -557,7 +593,7 @@ function setMode(mode, quiet = false) {
   if (mode === 'bread') { requestAnimationFrame(() => { bread.layout(); }); renderBreadPanel(); }
   else { ball.setMode(mode === 'balloon' ? 'lab' : 'cosmos'); ball.resize(); if (mode === 'rewind') { ball.setUniverse(S.t.s, true); renderRewindPanel(); } }
   if (!quiet) sound.whoosh();
-  syncTabs();
+  syncTabs(); placeToast();
   pushState();
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
@@ -641,7 +677,7 @@ $('btnResetTab').addEventListener('click', () => {
   ({ balloon: resetBalloon, bread: resetBread, rewind: resetRewind })[S.mode]();
   sound.reset(); toast('이 탭을 처음 상태로 돌렸어요'); pushState();
 });
-$('btnResetAll').addEventListener('click', () => { setMenu(true, true); sound.click(); $('btnResetNo').focus(); });
+$('btnResetAll').addEventListener('click', () => { setMenu(true, true); sound.click(); $('btnResetYes').focus(); });
 $('btnResetNo').addEventListener('click', () => { setMenu(false); sound.click(); $('btnReset').focus(); });
 $('btnResetYes').addEventListener('click', () => {
   if (locked()) return;
@@ -782,9 +818,11 @@ const HINTS = {
   },
   t_rewind: { target: '#tSlider', action: 'slide', text: '시간을 과거로 돌리며(왼쪽 끝까지) 우주 크기를 지켜봐요 — <b>⏪ 되감기</b>를 눌러도 돼요' },
   t_forward: () => (S.t.s === 0 || S.t.fromZero
-    ? { target: '#btnForward', action: 'click', text: '대폭발부터 지금까지 시간을 흘려 봐요' }
+    ? { target: '#btnForward', action: 'click', bubble: 'above', text: '대폭발부터 지금까지 시간을 흘려 봐요' }
     : { target: '#btnRewind', action: 'click', text: '먼저 대폭발(0%)까지 되감은 뒤 <b>▶ 재생</b>해요' }),
-  t_summary: { target: '#summaryBody', action: 'click', text: '두 물음에 모두 답해요. 처음 예상과도 비교해 봐요' },
+  t_summary: () => (!S.t.galaxy
+    ? { target: '#galOpts', action: 'look', text: '① 물음의 보기 중 하나를 골라요' }
+    : { target: '#trendOpts', action: 'look', text: '② 물음에도 답하고, 아래 처음 예상과 비교해 봐요' }),
 };
 MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
 const MIDS = new Set(MISSIONS.map(m => m.id));
@@ -827,8 +865,8 @@ function checkMissions(quiet = false) {
 }
 function renderMissions() {
   const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('mCount').textContent = `${n}/${N}`;
-  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
+  setText('mCount', `${n}/${N}`);
+  setText('mpSum', n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`);
   $('mBar').style.width = `${(n / N) * 100}%`;
   $('btnMission').classList.toggle('all', n === N);
   document.querySelectorAll('.tab').forEach(b => {
@@ -905,9 +943,12 @@ function restoreSaved() {
 function placeToast() {
   const t = document.querySelector('.toast'), r = $('scene').getBoundingClientRect();
   if (!t || !r.width) return;
+  // 장면 아래쪽(실험 순서·건포도 이름표·풍선 꼭대기를 가리지 않게). 탭 ①은 딱지 받침, 탭 ③은 시간 띠 위로
+  const side = S.mode === 'balloon' ? 200 : 20, bottom = S.mode === 'rewind' ? 104 : 10;
   t.style.left = `${r.left + r.width / 2}px`;
-  t.style.top = `${r.top + 54}px`;
-  t.style.maxWidth = `${Math.max(240, r.width - 40)}px`;
+  t.style.top = 'auto';
+  t.style.bottom = `${Math.max(8, innerHeight - r.bottom + bottom)}px`;
+  t.style.maxWidth = `${Math.max(240, r.width - side * 2)}px`;
 }
 const ro = new ResizeObserver(() => { placeToast(); ball.resize(); if (S.mode === 'bread') bread.layout(); });
 ro.observe($('scene'));
@@ -957,7 +998,8 @@ guide = new SimGuide({
   onShow: () => { if (!locked()) Bridge.setState({ simHints: { ...guide.count } }); },
 });
 checkMissions(true); renderMissions();
-if (restored) {
+const hasWork = () => MDONE.size || S.b.pred || S.b.placed.length || S.b.D !== D0 || S.r.obs || S.t.s !== 100 || S.t.reached;
+if (restored && hasWork()) {
   const t = new Date(restored.savedAt || Date.now());
   setTimeout(() => toast(`저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`, 3800), 400);
 }

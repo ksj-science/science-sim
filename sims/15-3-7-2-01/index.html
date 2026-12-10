@@ -67,9 +67,9 @@
         <div id="ballWrap"></div>
         <!-- 탭 ① 실험 순서 -->
         <ol id="steps" class="steps b-only" aria-label="실험 순서">
-          <li data-m="b_stick"><i>①</i>바람을 약간 넣고 딱지 1·2·3 붙이기</li>
-          <li data-m="b_meas1"><i>②</i>줄자로 딱지 사이 거리 재기</li>
-          <li data-m="b_meas2"><i>③</i>더 크게 불고 다시 재기</li>
+          <li data-m="b_stick"><i>1</i>바람을 약간 넣고 딱지 1·2·3 붙이기</li>
+          <li data-m="b_meas1"><i>2</i>줄자로 딱지 사이 거리 재기</li>
+          <li data-m="b_meas2"><i>3</i>더 크게 불고 다시 재기</li>
         </ol>
         <!-- 탭 ① 딱지 받침 -->
         <div id="tray" class="tray b-only">
@@ -110,7 +110,7 @@
             <button data-v="farther">멀어진다</button>
             <button data-v="same">그대로다</button>
           </div>
-          <p class="hint">고른 뒤 풍선 실험으로 확인해 보세요. 예상은 나중에 바꿀 수 있어요.</p>
+          <p class="pc-link">🎈 이 탭에서는 건포도 빵 대신 <b>풍선(= 부푸는 반죽)</b>과 <b>붙임 딱지(= 건포도)</b>로 확인해 볼 거예요. 예상은 나중에 바꿀 수 있어요.</p>
         </div>
       </div>
     </section>
@@ -178,7 +178,7 @@
             <div class="ro"><span>기준으로 본 건포도</span><b id="roSeen">0/3</b><small id="roSeenList">1.5배 이상 부풀려 보기</small></div>
           </div>
           <div class="control">
-            <label for="kSlider">부푼 정도 <output id="kOut">1.0배</output></label>
+            <label for="kSlider"><span>부푼 정도 <small class="unit-note">(건포도 사이 길이가 몇 배인지)</small></span> <output id="kOut">1.0배</output></label>
             <input type="range" id="kSlider" min="1" max="2" step="0.1" value="1" aria-label="반죽이 부푼 정도 (배)" />
             <div class="band-n"><span>반죽 1배</span><span class="last">빵 2배</span></div>
           </div>
@@ -223,7 +223,8 @@
             <button class="btn" id="btnRewind">⏪ 되감기</button>
             <button class="btn primary" id="btnForward">▶ 재생</button>
           </div>
-          <p class="note">풍선 <b>표면</b>이 우주이고, 그 위 무늬가 은하예요. 은하 무늬의 크기는 그대로이고 은하 <b>사이</b>만 늘어나요.<br /><small>※ 실제로는 아주 가까운 몇몇 은하는 예외예요.</small></p>
+          <p class="note">은하 무늬의 크기는 그대로이고 은하 <b>사이</b>만 늘어나요.<br /><small>※ 크기가 일정하게 변하는 것처럼 나타낸 모형이에요(실제 빠르기는 달라요). 아주 가까운 몇몇 은하는 예외예요.</small></p>
+          <div class="bb-def" id="bbDef" hidden><b>대폭발 우주론</b> — 우주는 모든 물질과 에너지가 모인 한 점에서 대폭발로 시작되어 지금도 계속 팽창하고 있다는 이론이에요.</div>
         </div>
         <div class="col">
           <div class="qcard" id="summaryCard">

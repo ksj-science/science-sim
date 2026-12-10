@@ -174,12 +174,12 @@ export function createBread(canvas, { onPick, onDecor, isLocked, getState }) {
       g.fillStyle = '#2b1d00'; g.textBaseline = 'middle'; g.fillText(t, o.x, o.y - rad - 20);
     }
     // 위쪽 부푼 정도 띠
-    const bw = Math.min(260, W - 40), bx = W - bw - 16, by = 14;
+    const bw = Math.min(290, W - 40), bx = W - bw - 16, by = 14;
     g.fillStyle = 'rgba(40,24,10,.72)'; g.beginPath(); g.roundRect(bx - 10, by - 6, bw + 20, 46, 10); g.fill();
     g.font = '700 13px "Noto Sans KR", sans-serif'; g.textBaseline = 'top'; g.fillStyle = '#ffe9c2';
     g.textAlign = 'left'; g.fillText('반죽 1배', bx, by);
     g.textAlign = 'right'; g.fillText('빵 2배', bx + bw, by);
-    g.textAlign = 'center'; g.fillStyle = '#ffd666'; g.fillText(`지금 ${k.toFixed(1)}배`, bx + bw / 2, by);
+    g.textAlign = 'center'; g.fillStyle = '#ffd666'; g.fillText(`사이 길이 ${k.toFixed(1)}배`, bx + bw / 2, by);
     g.fillStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.roundRect(bx, by + 22, bw, 8, 4); g.fill();
     g.fillStyle = '#f5b400'; g.beginPath(); g.roundRect(bx, by + 22, bw * (k - 1), 8, 4); g.fill();
     // 창 이름

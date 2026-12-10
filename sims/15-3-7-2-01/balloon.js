@@ -146,8 +146,10 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
     color: '#6d28c9', roughness: 0.35, metalness: 0, clearcoat: 0.6, clearcoatRoughness: 0.3,
     transparent: true, opacity: 0.95, envMapIntensity: 0.35,
   });
-  const matLow = new THREE.MeshLambertMaterial({ color: '#7a35d6', transparent: true, opacity: 0.95 });
-  const skin = new THREE.Mesh(new THREE.SphereGeometry(1, 72, 48), matHigh);
+  // 낮음: 광택 반사 없이도 둥글게 보이도록 값싼 Phong 하이라이트
+  const matLow = new THREE.MeshPhongMaterial({ color: '#7a35d6', shininess: 60, specular: '#5a4a80', transparent: true, opacity: 0.95 });
+  const skinGeo = { high: new THREE.SphereGeometry(1, 72, 48), low: new THREE.SphereGeometry(1, 32, 22) };
+  const skin = new THREE.Mesh(skinGeo.high, matHigh);
   balloon.add(skin);
   const grid = gridLines('#f1e4ff', 0.32); balloon.add(grid);
   // 주둥이 매듭(아래쪽)
@@ -178,8 +180,11 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   // 줄자 (표면을 따라 휜 호)
   const tapeMat = new THREE.MeshStandardMaterial({ color: '#ffe066', roughness: 0.45, emissive: '#5a4300', emissiveIntensity: 0.35 });
   let tapeMesh = null, tapeKey = '';
-  const tapeLblEl = document.createElement('div'); tapeLblEl.className = 'l3d tape';
-  const tapeLbl = new CSS2DObject(tapeLblEl); tapeLbl.visible = false; lab.add(tapeLbl);
+  // 줄자 이름표: 바깥 상자는 CSS2D가 줄자 가운데에 두고, 안쪽 이름표는 줄자와 직각 방향으로 비켜 놓음(끝 딱지 번호를 가리지 않게)
+  const tapeBox = document.createElement('div'); tapeBox.className = 'tape-box';
+  const tapeLblEl = document.createElement('div'); tapeLblEl.className = 'l3d tape'; tapeBox.appendChild(tapeLblEl);
+  const tapeLbl = new CSS2DObject(tapeBox); tapeLbl.visible = false; lab.add(tapeLbl);
+  let tapeSize = null, tapeOff = '';
   const tape = { pair: null, p: 1 };
 
   // 지름 치수선
@@ -197,25 +202,14 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
 
   // ───────── 우주 장면 (탭 ③) ─────────
   const cosmos = new THREE.Scene();
-  cosmos.background = new THREE.Color('#03040a');
+  cosmos.background = new THREE.Color('#070a16');
   cosmos.add(new THREE.AmbientLight('#8899cc', 0.8));
   const cKey = new THREE.DirectionalLight('#ffffff', 1.2); cKey.position.set(-20, 30, 40); cosmos.add(cKey);
-  {
-    const N = 1400, pos = new Float32Array(N * 3), col = new Float32Array(N * 3);
-    let s = 7;
-    const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < N; i++) {
-      const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = 260 + rnd() * 140, q = Math.sqrt(1 - u * u);
-      pos.set([r * q * Math.cos(a), r * u, r * q * Math.sin(a)], i * 3);
-      const w = 0.55 + rnd() * 0.45; col.set([w, w * (0.9 + rnd() * 0.1), w + (1 - w) * 0.6], i * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    cosmos.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.4, sizeAttenuation: true, vertexColors: true })));
-  }
+  // 배경 별은 그리지 않음 — 풍선(우주) 바깥에 별이 있으면 '이미 있던 빈 공간 속 폭발'처럼 보이므로(과학 검수)
   const uni = new THREE.Group(); cosmos.add(uni);
   const uMat = new THREE.MeshPhysicalMaterial({ color: '#1b2a5c', roughness: 0.4, transparent: true, opacity: 0.42, depthWrite: false, clearcoat: 0.4, side: THREE.DoubleSide });
-  const uSkin = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 40), uMat); uni.add(uSkin);
+  const uGeo = { high: new THREE.SphereGeometry(1, 64, 40), low: new THREE.SphereGeometry(1, 28, 18) };
+  const uSkin = new THREE.Mesh(uGeo.high, uMat); uni.add(uSkin);
   const uGrid = gridLines('#7fa8ff', 0.35); uni.add(uGrid);
   const galDirs = [DIRS[1], DIRS[2], DIRS[3], ...GAL_EXTRA.map(([la, lo]) => fromLatLon(la, lo))];
   const galaxies = galDirs.map((d, i) => {
@@ -256,7 +250,7 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   function setTape(pair, animate = true) {
     tape.pair = pair; tape.p = pair && animate ? 0 : 1; tapeKey = ''; dirty = true;
   }
-  function setTapeText(html) { if (tapeLblEl.innerHTML !== html) { tapeLblEl.innerHTML = html; dirty = true; } }
+  function setTapeText(html) { if (tapeLblEl.innerHTML !== html) { tapeLblEl.innerHTML = html; tapeSize = null; dirty = true; } }
   function setTapeMode(on) { wrap.classList.toggle('tape-on', on); }
   function setUniverse(s, instant = false) { uSt = Math.max(0, s / 100); if (instant) uS = uSt; dirty = true; }
 
@@ -305,8 +299,7 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
     const curve = new THREE.CatmullRomCurve3(pts);
     tapeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.17, quality === 'high' ? 8 : 5, false), tapeMat);
     lab.add(tapeMesh);
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    const mid = pts[Math.round(n / 2)].clone().normalize().multiplyScalar(R + 0.4).add(up.multiplyScalar(1.9));
+    const mid = pts[Math.round(n / 2)].clone().normalize().multiplyScalar(R + 0.4);
     tapeLbl.position.copy(mid);
     tapeLbl.visible = tape.p >= 1;
   }
@@ -341,7 +334,24 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
     const txt = `풍선 지름 <b>${D} cm</b>`;
     if (dimEl.innerHTML !== txt) dimEl.innerHTML = txt;
     buildTape();
-    if (tape.pair) tapeLbl.visible = tape.p >= 1 && facing(tapeLbl.position) > 0;
+    if (tape.pair) { tapeLbl.visible = tape.p >= 1 && facing(tapeLbl.position) > 0; if (tapeLbl.visible) placeTapeLabel(); }
+  }
+
+  // 장면 안 화면 좌표(px) — 캔버스 크기 캐시 사용(레이아웃을 읽지 않음)
+  const v4 = new THREE.Vector3();
+  const toLocal = p => { v4.copy(p).project(camera); return { x: (v4.x + 1) / 2 * W, y: (1 - v4.y) / 2 * H }; };
+  function placeTapeLabel() {
+    const [a, b] = tape.pair.split('-').map(Number), c = [1, 2, 3].find(k => k !== a && k !== b);
+    const pa = toLocal(DIRS[a].clone().multiplyScalar(R)), pb = toLocal(DIRS[b].clone().multiplyScalar(R));
+    const pc = toLocal(DIRS[c].clone().multiplyScalar(R)), pm = toLocal(tapeLbl.position);
+    let dx = pb.x - pa.x, dy = pb.y - pa.y; const L = Math.hypot(dx, dy);
+    let nx = 0, ny = -1;
+    if (L > 4) { nx = -dy / L; ny = dx / L; }
+    if ((pc.x - pm.x) * nx + (pc.y - pm.y) * ny > 0) { nx = -nx; ny = -ny; }   // 세 번째 딱지 반대쪽(삼각형 바깥)으로
+    if (!tapeSize || !tapeSize.w) tapeSize = { w: tapeLblEl.offsetWidth, h: tapeLblEl.offsetHeight };
+    const off = Math.abs(nx) * tapeSize.w / 2 + Math.abs(ny) * tapeSize.h / 2 + 22;
+    const t = `translate(${(nx * off).toFixed(1)}px, ${(ny * off).toFixed(1)}px)`;
+    if (t !== tapeOff) { tapeOff = t; tapeLblEl.style.transform = t; }
   }
 
   function placeCosmos() {
@@ -362,16 +372,20 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   function applyQuality(q) {
     quality = q;
     skin.material = q === 'high' ? matHigh : matLow;
+    skin.geometry = skinGeo[q]; uSkin.geometry = uGeo[q];
     lab.environment = q === 'high' ? envTex : null;
     uMat.clearcoat = q === 'high' ? 0.4 : 0;
     resize();
     tapeKey = ''; dirty = true;
   }
 
+  let W = 0, H = 0;                 // 장면 크기 캐시(매 프레임 clientWidth를 읽어 레이아웃을 강제하지 않도록)
   function resize() {
     const w = wrap.clientWidth, h = wrap.clientHeight;
+    W = w; H = h;
     if (!w || !h) return;
-    const pr = Math.min(window.devicePixelRatio || 1, 2) * (quality === 'high' ? 1 : 0.75);
+    // 낮음: 렌더 해상도를 절반 가까이로(저사양 크롬북 fps)
+    const pr = quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 0.55;
     renderer.setPixelRatio(pr);
     renderer.setSize(w, h, false);
     renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
@@ -384,7 +398,7 @@ export function createBalloon(wrap, { isLocked, onStickerClick, onOrbit }) {
   }
 
   function render(dt, paused) {
-    if (!wrap.clientWidth) return;
+    if (!W) return;
     if (tween) {
       tween.t = Math.min(1, tween.t + dt / 0.6);
       const k = 1 - Math.pow(1 - tween.t, 3);
