@@ -1400,7 +1400,7 @@
     "summary": "자석이나 코일을 직접 움직여 검류계 바늘을 관찰하고, 흔드는 손전등과 발전기·발전소에서 전자기 유도로 전기가 만들어지는 원리를 알아봐요",
     "path": "sims/15-3-6-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
