@@ -1375,7 +1375,7 @@
     "path": "sims/15-3-6-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-10",
     "progress": true,
     "hint": true
   },
