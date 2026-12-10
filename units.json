@@ -1326,5 +1326,18 @@
     "gas": "2026-12-07",
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "15-3-6-2-01",
+    "grade": 3,
+    "chapter": "Ⅵ. 에너지 전환과 보존 · 2. 에너지의 전환과 이용",
+    "title": "움직이는 자석이 전기를 만들어 — 전자기 유도와 발전기",
+    "summary": "자석이나 코일을 직접 움직여 검류계 바늘을 관찰하고, 흔드는 손전등과 발전기·발전소에서 전자기 유도로 전기가 만들어지는 원리를 알아봐요",
+    "path": "sims/15-3-6-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true
   }
 ]
