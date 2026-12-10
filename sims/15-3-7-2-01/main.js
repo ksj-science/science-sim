@@ -348,7 +348,7 @@ function renderPred() {
     : '<span>아직 예상을 고르지 않았어요</span><button class="btn" data-open="1">예상하기</button>';
   // 정리를 고른 뒤에는 '처음 예상 ↔ 실험 뒤 내 정리'를 나란히 (맞았는지는 보이지 않음)
   const cmp = S.b.pred && S.b.conclusion
-    ? `<span><em>처음 예상</em> 건포도 사이 간격이 <b>${PRED[S.b.pred]}</b><span class="vs"><em>실험 뒤 내 정리</em> 딱지 사이 간격은 <b>${CONC[S.b.conclusion]}</b></span></span><button class="btn" data-open="1">바꾸기</button>`
+    ? `<span><em>처음 예상</em> 건포도 사이 거리가 <b>${PRED[S.b.pred]}</b><span class="vs"><em>실험 뒤 내 정리</em> 딱지 사이 거리는 <b>${CONC[S.b.conclusion]}</b></span></span><button class="btn" data-open="1">바꾸기</button>`
     : txt;
   for (const id of ['predLine1', 'predLine2']) {
     const h = id === 'predLine1' ? cmp : txt;
