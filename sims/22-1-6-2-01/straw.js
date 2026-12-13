@@ -307,7 +307,16 @@ export function createStraw(C) {
   }
   function drawLegend(c) {
     if (S.fixed) return;
-    const x = 196, y = 232, w = 122;
+    // 화면이 작아 글씨가 12px보다 작아지면, 왼쪽 빈 여백(세로 화면)에 크게 그림
+    const w = 122, H = 150;
+    let k = Math.min(2.2, Math.max(1, 12 / (13 * v.s))), ox = 196, oy = 232;
+    if (k > 1.05) {
+      const room = -v.L - 16;
+      if (room >= w * 1.05) { k = Math.min(k, room / w); ox = v.L + (room - w * k) / 2 + 6; oy = Math.min(232, TABLE - 16 - H * k); }
+      else k = 1;
+    }
+    c.save(); c.translate(ox, oy); c.scale(k, k);
+    const x = 0, y = 0;
     c.fillStyle = 'rgba(255,255,255,.88)'; rrect(c, x, y, w, 150, 10); c.fill();
     c.strokeStyle = '#c9d4de'; c.lineWidth = 1; c.stroke();
     label(c, '빨대 살펴보기', x + w / 2, y + 16, { size: 13, weight: 800, color: '#33404f' });
@@ -322,6 +331,7 @@ export function createStraw(C) {
       if (k === 'open') { c.strokeStyle = '#5f7f96'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(xx - 6, yy + 9); c.lineTo(xx - 6, yy - 4); c.moveTo(xx + 6, yy + 9); c.lineTo(xx + 6, yy - 4); c.stroke(); c.beginPath(); c.ellipse(xx, yy - 4, 6, 2, 0, 0, Math.PI * 2); c.stroke(); }
       label(c, t, xx + 16, yy, { size: 13, weight: 700, color: '#33404f', align: 'left' });
     });
+    c.restore();
   }
   function drawWorld(c, z) {
     drawBg(c);
@@ -457,7 +467,9 @@ export function createStraw(C) {
     }
     label(c, '0', ax - 6, ay + 8, { size: 12, weight: 600, color: '#33404f', align: 'right' });
     for (const t of TEMPS) label(c, String(t), gx(G, t), ay + 11, { size: 12.5, weight: 600, color: '#33404f' });
-    for (let y = GY.lo; y <= GY.hi; y += 5) label(c, String(y), ax - 5, gy(G, y), { size: 12.5, weight: 600, color: '#33404f', align: 'right' });
+    // 세로축 숫자: 라벨 사이가 16px보다 좁으면 10칸마다만 적어 겹치지 않게
+    const ystep = (gy(G, GY.lo) - gy(G, GY.lo + 5)) >= 16 ? 5 : 10;
+    for (let y = GY.lo; y <= GY.hi; y += 5) if ((y - GY.lo) % ystep === 0) label(c, String(y), ax - 5, gy(G, y), { size: 12.5, weight: 600, color: '#33404f', align: 'right' });
     label(c, '온도(℃)', G.x1, h - 8, { size: 12.5, weight: 700, color: '#33404f', align: 'right' });
     c.save(); c.translate(13, (G.y0 + G.y1) / 2); c.rotate(-Math.PI / 2);
     label(c, '빨대 속 기체의 눈금 수(개)', 0, 0, { size: 12.5, weight: 700, color: '#33404f' }); c.restore();

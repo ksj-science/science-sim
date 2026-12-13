@@ -256,14 +256,14 @@ input[type=range] { width: 100%; height: 30px; accent-color: #e0601a; margin: 2p
   .sbar .kbd { display: none; }
   /* ① */
   .steps li { min-height: 34px; }
-  #paneStraw .side { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto 1fr; }
-  #tableCard { grid-column: 1; grid-row: 2; }
-  #graphCard { grid-column: 2; grid-row: 2 / 4; height: 250px; }
-  #paneStraw .side:has(#groupCard:not([hidden])) #graphCard { grid-row: 2; height: auto; min-height: 250px; }
+  #paneStraw .side { grid-template-columns: 1fr 1fr; grid-template-rows: auto auto; }
+  #tableCard { grid-column: 1; grid-row: 2; align-self: start; }
+  #graphCard { grid-column: 2; grid-row: 2; height: 380px; }
+  #paneStraw .side:has(#groupCard:not([hidden])) #graphCard { grid-row: 2; height: auto; min-height: 330px; }
   #paneStraw .side:has(#groupCard:not([hidden])) #tableCard { display: none; }
   #groupCard { grid-column: 1; grid-row: 2; }
   #graphCard .row .btn { padding: 0 7px; font-size: 12.5px; }
-  #graphCard .cv { min-height: 110px; }
+  #graphCard .cv { min-height: 200px; }
   #groupCard .chip { font-size: 12.5px; min-height: 36px; }
   .rt { font-size: 12.5px; }
   .rt tbody th, .rt thead th:first-child { width: 92px; font-size: 12px; padding: 1px 4px; }

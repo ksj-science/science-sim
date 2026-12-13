@@ -110,11 +110,11 @@ const HINTS = {
   snap3: () => {
     const t = model.pt.nextKey();
     if (t == null) return { target: '#mSnap', action: 'look' };
-    if (model.S.T !== t) return { target: model.pt.quick, action: 'click', text: `<b>[${t} ℃]</b> 단추를 누르고 피스톤이 멈추면 모습을 남겨요.` };
-    return { target: '#mSnap', action: 'click', text: '피스톤이 <b>멈출 때까지</b> 기다렸다 남겨요.' };
+    if (model.S.T !== t) return { target: model.pt.quick, action: 'click', bubble: 'above', text: `<b>[${t} ℃]</b> 단추를 누르고 피스톤이 멈추면 모습을 남겨요.` };
+    return { target: '#mSnap', action: 'click', bubble: 'above', text: '피스톤이 <b>멈출 때까지</b> 기다렸다 남겨요.' };
   },
   track: () => (!model.S.track
-    ? { target: '#mTrack', action: 'click', text: '<b>입자 하나 따라가기</b>를 켜요.' }
+    ? { target: '#mTrack', action: 'click', bubble: 'above', text: '<b>입자 하나 따라가기</b>를 켜요.' }
     : { target: '#mTemp', action: 'slide', text: '<b>50 ℃ 아래</b>와 <b>400 ℃ 위</b>에서 주황 입자의 자취를 비교해요.' }),
   model: () => {
     if (model.S.snaps.length < 2) return { target: '#mSnap', action: 'click', text: '먼저 스냅샷을 2장 이상 남겨요.' };
