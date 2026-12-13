@@ -110,8 +110,8 @@ const HINTS = {
   snap3: () => {
     const t = model.pt.nextKey();
     if (t == null) return { target: '#mSnap', action: 'look' };
-    if (model.S.T !== t) return { target: model.pt.quick, action: 'click', bubble: 'above', text: `<b>[${t} ℃]</b> 단추를 누르고 피스톤이 멈추면 모습을 남겨요.` };
-    return { target: '#mSnap', action: 'click', bubble: 'above', text: '피스톤이 <b>멈출 때까지</b> 기다렸다 남겨요.' };
+    if (model.S.T !== t) return { target: model.pt.quick, action: 'click', bubble: 'above', text: `<b>[${t} ℃]</b> 단추를 누르고 피스톤이 오르내리다 자리를 잡으면 모습을 남겨요.` };
+    return { target: '#mSnap', action: 'click', bubble: 'above', text: '피스톤이 <b>자리를 잡을 때까지</b>(오른쪽 ◀ 평균 높이 화살표가 멈출 때까지) 기다렸다 남겨요.' };
   },
   track: () => (!model.S.track
     ? { target: '#mTrack', action: 'click', bubble: 'above', text: '<b>입자 하나 따라가기</b>를 켜요.' }

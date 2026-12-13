@@ -102,7 +102,7 @@
     <!-- ② 입자 모형 -->
     <main class="pane" data-pane="model" id="paneModel" hidden>
       <section class="stage card">
-        <div class="cvbox"><canvas id="cvModel" aria-label="피스톤과 추가 올려진 원통 속 기체 입자 30개, 아래 가열판, 스냅샷 줄"></canvas></div>
+        <div class="cvbox"><canvas id="cvModel" aria-label="피스톤과 추가 올려진 원통 속 기체 입자 400개, 아래 가열판, 스냅샷 줄"></canvas></div>
         <div id="modelBubble" class="bubble" aria-live="polite" hidden></div>
       </section>
       <aside class="side">
@@ -118,10 +118,11 @@
           </div>
         </div>
         <div class="card pcard">
-          <div class="chips g3">
+          <div class="chips g4">
             <button class="btn chip tg" id="mTrack" aria-pressed="false">입자 하나 따라가기</button>
             <button class="btn chip tg" id="mHits" aria-pressed="false">➜ 충돌 세기 보기</button>
             <button class="btn chip tg" id="mZoom" aria-pressed="false">🔍 입자 확대</button>
+            <button class="btn chip tg" id="mPin" aria-pressed="false" title="피스톤을 움직이지 않게 고정해 부피를 일정하게 해요">📌 피스톤 고정</button>
           </div>
           <span class="fb muted" id="mTrackSt"></span>
         </div>

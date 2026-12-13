@@ -121,6 +121,7 @@ body { background: linear-gradient(180deg, #e8eff5, #f4f7fa); }
 .chips { display: grid; gap: 5px; }
 .chips.g1 { grid-template-columns: 1fr; }
 .chips.g3 { grid-template-columns: 1fr 1fr 1fr; }
+.chips.g4 { grid-template-columns: 1fr 1fr; }
 .chip { white-space: normal; line-height: 1.25; text-align: center; min-height: 38px; padding: 3px 9px; font-size: 13.5px; }
 .chips.g1 .chip { justify-content: flex-start; text-align: left; min-height: 34px; }
 #groupCard .chip, #whyCard .chip { font-size: 13px; padding: 3px 8px; }
