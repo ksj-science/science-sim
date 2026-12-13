@@ -111,7 +111,8 @@
       <!-- ② 감압 용기 속 풍선 -->
       <aside class="side" data-side="jar" hidden>
         <div class="card pcard" id="jSt">
-          <div class="card-h"><b>감압 용기 속</b><small>풍선 속 기체 입자 <b id="jN">20개</b> · 입자 크기 그대로</small></div>
+          <div class="card-h"><b>감압 용기 속</b><small>풍선 속 입자 <b id="jN">헬륨 53개</b> · 크기 그대로</small></div>
+          <div class="brow"><span>풍선 속 기체</span><div class="seg3" id="jGas" role="group" aria-label="풍선 속 기체 고르기"><button class="btn" data-gas="he" aria-pressed="true">헬륨</button><button class="btn" data-gas="air" aria-pressed="false">공기</button></div></div>
           <div class="big"><span>용기 속 압력</span><b id="jP">101.3 kPa</b></div>
           <div class="brow"><span>풍선 크기</span><div class="pbar ball"><i id="jBar"></i><em title="처음 크기"></em></div></div>
           <p class="small">점선 = 처음 크기 · 마개 <b id="jCap">닫힘</b></p>
@@ -126,7 +127,7 @@
         <div class="card pcard" id="jCnt">
           <div class="card-h hb"><b><i class="sn" data-m="count">2</i>풍선 벽 충돌 세기</b><button class="btn primary" id="jCount">▶ 충돌 세기 5초</button></div>
           <table class="runs" id="jRuns" aria-label="풍선 충돌 세기 기록표">
-            <thead><tr><th>용기 속 압력</th><th>풍선 크기</th><th>충돌 횟수(5초)</th></tr></thead>
+            <thead><tr><th>용기 속 압력</th><th>풍선 크기</th><th>안쪽 충돌(5초)</th><th>바깥쪽 충돌</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
