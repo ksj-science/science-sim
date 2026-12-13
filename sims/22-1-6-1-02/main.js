@@ -281,7 +281,7 @@ function renderLegend() {
   const dot = '<i class="dot"></i>';
   const L = {
     syringe: `<span class="lg">${dot} 공기 입자(보조 그림)</span><span class="lg muted">온도 일정 · 주사기 끝은 센서에 연결</span>`,
-    jar: `<span class="lg">${dot} 풍선 속 기체 입자</span><span class="lg"><i class="dot grey"></i> 용기 속 공기</span><span class="lg muted">노란 반짝임 = 셀 때 풍선 벽 충돌</span>`,
+    jar: `<span class="lg"><i class="dot" style="background:#7c3aed"></i> 헬륨 · ${dot} 공기(풍선 속)</span><span class="lg"><i class="dot grey"></i> 용기 속 공기</span><span class="lg muted">셀 때 반짝임: 노랑 = 안쪽 충돌, 파랑 = 바깥쪽 충돌</span>`,
     piston: `<span class="lg">${dot} 원통 속 기체 입자</span><span class="lg"><b class="or">↓</b> 용기 밖에서 가해지는 압력(1 기압 = 화살표 1개)</span>`,
     bubble: `<span class="lg">${dot} 방울 속 공기 입자(확대 원)</span><span class="lg muted">온도는 같다고 봐요</span>`,
   };
