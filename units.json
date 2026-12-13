@@ -1283,7 +1283,7 @@
     "summary": "주사기를 눌러 압력 센서로 압력과 부피를 재고 그래프를 그린 뒤, 감압 용기 속 풍선과 입자 모형, 바닷속 공기 방울로 보일 법칙을 입자 운동으로 설명해요",
     "path": "sims/22-1-6-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
@@ -1414,7 +1414,7 @@
     "path": "sims/15-3-6-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-13",
     "progress": true,
     "hint": true
   }
