@@ -1283,7 +1283,7 @@
     "summary": "빨대 속 기체가 물의 온도에 따라 얼마나 늘고 주는지 재어 그래프로 그리고, 입자 모형과 오줌싸개 인형으로 그 까닭을 알아봐요",
     "path": "sims/22-1-6-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true
@@ -1414,7 +1414,7 @@
     "path": "sims/15-3-6-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-13",
     "progress": true,
     "hint": true
   }
