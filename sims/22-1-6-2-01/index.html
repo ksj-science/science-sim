@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>기체의 온도와 부피 관계 | 과학 시뮬레이터</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌡</text></svg>" />
+  <link rel="stylesheet" href="../../lib/sim.css" />
+  <link rel="stylesheet" href="../../lib/vendor/jua-5.3.0/jua.css" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <div id="brand">
+        <a class="btn icon" href="../../index.html" title="목록으로" aria-label="목록으로">←</a>
+        <div class="title">
+          <h1>기체의 온도와 부피 관계</h1>
+          <p>22-1-6-2-01 · Ⅵ. 기체의 성질 · 2. 기체의 온도와 부피</p>
+        </div>
+      </div>
+      <button class="mchip" id="btnMission" aria-haspopup="dialog" aria-expanded="false" title="미션 목록 보기">🎯 미션 <b id="mCount">0/12</b><i class="mbar"><i id="mBar"></i></i></button>
+      <div id="actions">
+        <button class="btn icon" id="btnPlay" title="일시정지" aria-label="일시정지/재생"><span id="playIco">⏸</span></button>
+        <button class="btn icon" id="btnFast" title="빠르게 (① 물 식는 속도 ×4, ②③ ×2)" aria-label="빠르게" aria-pressed="false">⏩</button>
+        <button class="btn icon" id="btnQuality" title="그래픽 품질: 높음 (누르면 낮음)" aria-label="그래픽 품질 바꾸기" aria-pressed="false">✨</button>
+        <button class="btn icon" id="btnMute" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+        <button class="btn icon" id="btnReset" title="지금 탭만 다시 하기 (미션 기록은 그대로)" aria-label="지금 탭 초기화">↺</button>
+        <button class="btn restart" id="btnRestart" aria-haspopup="dialog" aria-expanded="false" title="처음부터 다시 (미션 기록을 남길지 고를 수 있어요)">처음부터</button>
+      </div>
+    </header>
+
+    <div id="bar2">
+      <nav id="tabs" role="tablist" aria-label="활동 고르기">
+        <button class="tab" role="tab" data-tab="straw" aria-selected="true">① 빨대 실험</button>
+        <button class="tab" role="tab" data-tab="model" aria-selected="false">② 입자 모형</button>
+        <button class="tab" role="tab" data-tab="doll" aria-selected="false">③ 오줌싸개 인형</button>
+      </nav>
+      <div id="todo"></div>
+    </div>
+
+    <div id="missionPop" class="mpop" role="dialog" aria-label="미션 목록" hidden>
+      <div class="mp-h"><b>미션</b><span id="mpSum">0/12 완료</span></div>
+      <ol id="mpList"></ol>
+      <p class="mp-f">대미션(①②③)마다 소미션을 모두 끝내면 🏅 완료! 항목을 누르면 그 탭으로 가요.</p>
+    </div>
+    <div id="restartPop" class="mpop rpop" role="dialog" aria-label="처음부터 다시" hidden>
+      <div class="mp-h"><b>처음부터 다시</b></div>
+      <button class="btn rs-opt" id="rsSim">🔄 실험만 처음으로<small>빨대·표시 선·기록표·그래프·스냅샷·인형이 처음 상태로 돌아가요. 미션 기록은 그대로예요.</small></button>
+      <button class="btn rs-opt danger" id="rsAll">🗑 미션 기록까지 모두 지우기<small>미션 ✓도 모두 지우고 완전히 새로 시작해요.</small></button>
+      <button class="btn rs-cancel" id="rsCancel">취소</button>
+    </div>
+    <div id="sheetPop" class="mpop sheet" role="dialog" aria-label="공유 스프레드시트처럼 보기" hidden>
+      <div class="mp-h"><b>⬛ 공유 스프레드시트 — 빨대 속 기체의 눈금 수(개)</b><button class="btn icon sm" id="sheetClose" title="닫기" aria-label="닫기">✕</button></div>
+      <div class="sheet-body">
+        <table class="rt" id="sheetTable"></table>
+        <div class="sheet-cv"><canvas id="sheetGraph"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ① 빨대 실험 -->
+    <main class="pane" data-pane="straw" id="paneStraw">
+      <section class="stage card">
+        <div class="cvbox"><canvas id="cvStraw" aria-label="스탠드, 디지털 온도계, 뜨거운 물이 담긴 눈금실린더, 글리세롤 방울이 든 빨대, 유성펜, 돋보기"></canvas></div>
+        <div id="strawBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn primary" id="sInsert">⬇ 빨대 넣기</button>
+          <button class="btn" id="sFlip" title="빨대 위아래 바꾸기">↕ 뒤집기</button>
+          <button class="btn primary" id="sMark" disabled>✏ 유성펜으로 표시 <span class="kbd">Space</span></button>
+          <button class="btn" id="sLens">🔍 돋보기 가운데로</button>
+          <span class="hint" id="sHintLine">빨대·유성펜·돋보기는 끌어서 옮길 수 있어요</span>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard"><ol class="steps" data-steps="straw" aria-label="실험 순서"></ol></div>
+        <div class="card pcard" id="tableCard">
+          <div class="card-h"><b>📋 기록표</b><small>소수 첫째 자리까지, 눈금 사이는 어림해요</small></div>
+          <table class="rt" id="recTable">
+            <thead><tr><th>온도(℃)</th></tr></thead>
+            <tbody><tr><th>빨대 속 기체의<br>눈금 수(개)</th></tr></tbody>
+          </table>
+          <div class="row"><button class="btn primary" id="sRecCheck" disabled>✔ 확인</button><span class="fb" id="sRecFb" aria-live="polite"></span></div>
+        </div>
+        <div class="card pcard grow" id="graphCard">
+          <div class="card-h"><b>📈 그래프</b><small id="gHelp">온도 칸을 눌러 점을 찍어요 · 점은 끌어서 고쳐요</small></div>
+          <div class="cv" id="graphBox"><canvas id="graph" aria-label="온도와 빨대 속 기체의 눈금 수 그래프. 눌러서 점을 찍어요."></canvas></div>
+          <div class="row">
+            <button class="btn primary" id="sGraphCheck" disabled>✔ 확인</button>
+            <button class="btn" id="sGroups" disabled>👥 다른 모둠 결과 보기</button>
+            <button class="btn" id="sSheet" disabled title="표와 그래프를 나란히 보기">⬛ 스프레드시트</button>
+          </div>
+          <span class="fb" id="sGraphFb" aria-live="polite"></span>
+        </div>
+        <div class="card pcard" id="groupCard" hidden>
+          <div class="card-h"><b>👥 세 모둠 그래프의 공통점은?</b></div>
+          <div class="chips g1" id="groupOpts"></div>
+          <div class="row"><button class="btn primary" id="sGroupCheck" disabled>✔ 확인</button><span class="fb" id="sGroupFb" aria-live="polite"></span></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ② 입자 모형 -->
+    <main class="pane" data-pane="model" id="paneModel" hidden>
+      <section class="stage card">
+        <div class="cvbox"><canvas id="cvModel" aria-label="피스톤과 추가 올려진 원통 속 기체 입자 30개, 아래 가열판, 스냅샷 줄"></canvas></div>
+        <div id="modelBubble" class="bubble" aria-live="polite" hidden></div>
+      </section>
+      <aside class="side">
+        <div class="card pcard"><ol class="steps" data-steps="model" aria-label="활동 순서"></ol></div>
+        <div class="card pcard">
+          <div class="card-h"><b>🔥 가열판 온도</b><span class="pill" id="mTval">273 ℃</span></div>
+          <input type="range" id="mTemp" min="0" max="546" step="1" value="273" aria-label="가열판 온도 (℃)" />
+          <div class="row">
+            <button class="btn" data-quick="0">0 ℃</button>
+            <button class="btn" data-quick="273">273 ℃</button>
+            <button class="btn" data-quick="546">546 ℃</button>
+            <button class="btn primary" id="mSnap">📷 지금 모습 남기기</button>
+          </div>
+        </div>
+        <div class="card pcard">
+          <div class="chips g3">
+            <button class="btn chip tg" id="mTrack" aria-pressed="false">입자 하나 따라가기</button>
+            <button class="btn chip tg" id="mHits" aria-pressed="false">➜ 충돌 세기 보기</button>
+            <button class="btn chip tg" id="mZoom" aria-pressed="false">🔍 입자 확대</button>
+          </div>
+          <span class="fb muted" id="mTrackSt"></span>
+        </div>
+        <div class="card pcard grow" id="modelCard">
+          <div class="card-h"><b>✅ 모형 확인표: 온도를 높이면?</b><small id="mCheckLock"></small></div>
+          <div class="mtable" id="mTable"></div>
+          <div class="row"><button class="btn primary" id="mCheck" disabled>✔ 확인</button><span class="fb" id="mFb" aria-live="polite"></span></div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- ③ 오줌싸개 인형 -->
+    <main class="pane" data-pane="doll" id="paneDoll" hidden>
+      <section class="stage card">
+        <div class="cvbox"><canvas id="cvDoll" aria-label="뜨거운 물 물통, 찬물 물통, 쟁반과 받침, 주전자, 속이 보이는 오줌싸개 인형"></canvas></div>
+        <div id="dollBubble" class="bubble" aria-live="polite" hidden></div>
+        <div class="sbar">
+          <button class="btn" id="dHot">인형 → 뜨거운 물</button>
+          <button class="btn" id="dCold">인형 → 찬물</button>
+          <button class="btn" id="dTray">인형 → 쟁반</button>
+          <button class="btn primary" id="dPour" title="누르고 있는 동안 부어요">🫖 뜨거운 물 붓기 <span class="kbd">Space</span></button>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="card pcard"><ol class="steps" data-steps="doll" aria-label="활동 순서"></ol></div>
+        <div class="card pcard">
+          <div class="row wrap">
+            <button class="btn chip tg" id="dParticles" aria-pressed="false">⚬ 입자로 보기</button>
+            <span class="pill" id="dAir">인형 속 공기 20 ℃</span>
+          </div>
+          <p class="small" id="dState">인형과 주전자는 끌어서 옮길 수 있어요. 주전자는 인형 머리 위에서 누르고 있으면 부어져요.</p>
+        </div>
+        <div class="card pcard grow" id="whyCard">
+          <div class="card-h"><b>❓ 뜨거운 물을 부었을 때 물이 뿜어져 나온 까닭은?</b></div>
+          <small class="muted" id="whyLock">인형 머리에 뜨거운 물을 부어 물을 뿜게 하면 열려요</small>
+          <div class="chips g1" id="whyOpts"></div>
+          <div class="row"><button class="btn primary" id="dWhyCheck" disabled>✔ 확인</button><span class="fb" id="dWhyFb" aria-live="polite"></span></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="../../lib/sim-bridge.js"></script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
