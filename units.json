@@ -1284,7 +1284,7 @@
     "path": "sims/22-1-6-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-13",
     "progress": true,
     "hint": true
   },
@@ -1297,7 +1297,7 @@
     "path": "sims/22-1-6-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-13",
     "progress": true,
     "hint": true
   },
