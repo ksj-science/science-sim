@@ -77,11 +77,12 @@
           <div class="card-h hb"><b><i class="sn" data-m="record">2</i>압력 측정 · 기록</b><button class="btn primary" id="aRecord" disabled>📝 기록</button></div>
           <table class="rtab" id="aTable" aria-label="부피와 압력 기록표">
             <tbody>
-              <tr><th>부피(mL)</th><td>20</td><td>18</td><td>16</td><td>14</td><td>12</td><td>10</td></tr>
+              <tr><th>부피(mL)</th><td>20</td><td>16</td><td>10</td><td>8</td><td>5</td><td>4</td></tr>
               <tr class="pv"><th>압력(kPa)</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+              <tr class="pv hv"><th>충돌(1초 평균)</th><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
             </tbody>
           </table>
-          <p class="small" id="aExtra">20 → 18 → 16 → 14 → 12 → 10 mL로 천천히 누르며 기록해요.</p>
+          <p class="small" id="aExtra">20 → 16 → 10 → 8 → 5 → 4 mL로 천천히 누르며 기록해요. 충돌은 1초 평균 횟수.</p>
         </div>
         <div class="card pcard" id="aGra">
           <div class="card-h"><b><i class="sn" data-m="graph">3</i>그래프 <i class="sn" data-m="share">4</i>모둠 공유</b></div>
@@ -224,7 +225,7 @@
           <figure><canvas width="300" height="170" data-g="2"></canvas><figcaption>모둠 3</figcaption></figure>
           <figure><canvas width="300" height="170" data-g="3"></canvas><figcaption>모둠 4</figcaption></figure>
         </div>
-        <p class="small">모둠 2·3·4는 연습용으로 만든 가상 자료예요(실제 학생 자료 아님). 그래프 아래 숫자 = 20·18·16·14·12·10 mL일 때 압력(kPa).</p>
+        <p class="small">모둠 2·3·4는 연습용으로 만든 가상 자료예요(실제 학생 자료 아님). 그래프 아래 숫자 = 20·16·10·8·5·4 mL일 때 압력(kPa).</p>
         <div class="shq"><b>네 모둠 그래프의 공통점을 모두 고르세요.</b>
           <label><input type="checkbox" value="1" /> 부피가 작아질수록 압력이 커졌다</label>
           <label><input type="checkbox" value="2" /> 모든 모둠의 압력 값이 소수점까지 똑같다</label>
