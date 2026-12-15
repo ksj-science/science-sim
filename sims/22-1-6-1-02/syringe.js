@@ -1,9 +1,13 @@
 // ① 주사기 디지털 탐구 — 주사기 + 무선 기체 압력 센서 + 센서 분석 앱(실시간 값·그래프), 모둠 공유, 정리하기
-import { W, rand, clamp, makeP, move, keepInBox, drawP, roundRect, tag, arrow, plot, FONT, easeIO } from './engine.js';
+import { W, rand, clamp, move, keepInBox, drawP, roundRect, tag, arrow, plot, FONT, easeIO } from './engine.js';
+import { speedSample, TAU } from './balloon.js';
 
-export const TARGETS = [20, 18, 16, 14, 12, 10];
+export const TARGETS = [20, 16, 10, 8, 5, 4];   // 20↔4, 16↔5, 10↔8 — 그래프에서 대칭선 양쪽에 짝지어 찍힘
 const X0 = 220, K = 22, CY = 150, BR = 34, ROD = 160, GAP = 36;   // 0 mL 위치, 1 mL 길이(px), 주사기 중심선, 안쪽 반지름
-const P0 = 101.3, V0 = 20, VMIN = 10;
+const P0 = 101.3, V0 = 20, VMIN = 4;
+/** 주사기 속 공기 입자: 실제처럼 많고 빠르게(②의 공기 평균 빠르기 × 2.5, 맥스웰 분포). 입자끼리는 부딪히지 않음(이상 기체) */
+const NP = 200, PRS = 2, SPD = 2.5, BIN = 0.5, NBIN = 10;
+const gasP = (x, y) => { const v = speedSample(1) * SPD, a = Math.random() * TAU; return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v }; };
 const r1 = v => Math.round(v * 10) / 10;
 /** 센서 값(kPa) — 온도 일정·잡음 없음(구현 내부용, 화면에 식은 쓰지 않음) */
 export const sensorP = v => r1(P0 * V0 / v);
@@ -14,19 +18,26 @@ export const GROUP_DATA = [
   TARGETS.map(v => ({ v, p: r1(sensorP(v) * 1.01 - 0.4) })),
   TARGETS.map(v => ({ v, p: r1(sensorP(v) * 0.98 + 1.2) })),
 ];
-const AX = { x0: 90, x1: 220, y0: 0, y1: 22, xt: [100, 120, 140, 160, 180, 200, 220], yt: [0, 4, 8, 12, 16, 20], xl: '압력(kPa)', yl: '부피(mL)' };
-const TAB = { x: 30, y: 292, w: 820, h: 312 };
-const GBOX = { x: 376, y: 374, w: 436, h: 168 };
+/** 두 축 모두 0부터(생략 없음). 가로 끝 = 101.3 × 6 kPa, 세로 끝 = 4 × 6 mL → 정사각형 그래프에서 (101.3 kPa, 20 mL)와 (506.5 kPa, 4 mL)이 대각선(대칭선)을 사이에 두고 마주 봄 */
+const AX = { x0: 0, x1: P0 * 6, y0: 0, y1: VMIN * 6, xt: [0, 100, 200, 300, 400, 500, 600], yt: [0, 4, 8, 12, 16, 20, 24], xl: '압력(kPa)', yl: '부피(mL)' };
+const TAB = { x: 30, y: 292, w: 820, h: 322 };
+const GBOX = { x: 606, y: 374, w: 186, h: 186 };   // 정사각형
+const CBOX = { x: 330, y: 382, w: 232, h: 104 };   // 충돌 수 막대(0.5초마다)
 
 export function createSyringe(ctx) {
   const { sfx, $ } = ctx;
   const S = { connected: false, V: 20, records: [], curveKey: null, graphFull: false, graphShown: false,
     shared: false, shareAnswer: [], shareTries: 0, shareOk: false, rel: { up: '', down: '' }, relTries: 0, relOk: false };
-  const R = { gap: GAP, conn: 0, pShow: null, pFrom: 0, pTo: 0, pT: 1, drag: null, curveT: 1, parts: [], warnT: 0, led: 0 };
+  const R = { gap: GAP, conn: 0, pShow: null, pFrom: 0, pTo: 0, pT: 1, drag: null, curveT: 1, parts: [], warnT: 0, led: 0,
+    bin: 0, binT: 0, hist: [], sparks: [] };
   const recKey = () => S.records.map(r => r.v + ':' + r.p).sort().join(',');
   const hasAll = () => TARGETS.every(v => S.records.some(r => r.v === v));
   const recCount = () => TARGETS.filter(v => S.records.some(r => r.v === v)).length;
-  const measuring = () => R.pT < 1 || R.conn > 0;
+  const AVG_MIN = 4;                                        // 기록하려면 0.5초 칸 4개(2초) 이상 센 평균
+  const measuring = () => R.pT < 1 || R.conn > 0 || (S.connected && R.hist.length < AVG_MIN);
+  /** 피스톤 고무에 부딪힌 횟수의 1초 평균(센 칸이 2개 미만이면 null) */
+  const hitRate = () => (R.hist.length >= 2 ? R.hist.reduce((a, b) => a + b, 0) / (R.hist.length * BIN) : null);
+  const resetCount = () => { R.hist = []; R.bin = 0; R.binT = 0; };
   const rubberX = () => R.gap + X0 + S.V * K;
   const handleX = () => rubberX() + ROD;
 
@@ -35,7 +46,8 @@ export function createSyringe(ctx) {
     R.pShow = S.connected ? sensorP(S.V) : null; R.pT = 1;
     R.curveT = 1;
     R.parts = [];
-    for (let i = 0; i < 12; i++) R.parts.push(makeP(rand(R.gap + X0 + 8, rubberX() - 8), rand(CY - BR + 8, CY + BR - 8)));
+    for (let i = 0; i < NP; i++) R.parts.push(gasP(rand(R.gap + X0 + 4, rubberX() - 4), rand(CY - BR + 4, CY + BR - 4)));
+    resetCount(); R.sparks = [];
     renderPanel();
   }
 
@@ -49,13 +61,13 @@ export function createSyringe(ctx) {
   function setV(v, fromDrag = false) {
     if (ctx.locked()) return;
     if (v < VMIN) {
-      if (performance.now() - R.warnT > 900) { R.warnT = performance.now(); ctx.bubble('더 누르면 주사기가 위험해요 (10 mL까지만)', 'warn'); sfx.thud(); }
+      if (performance.now() - R.warnT > 900) { R.warnT = performance.now(); ctx.bubble(`더 누르면 주사기가 위험해요 (${VMIN} mL까지만)`, 'warn'); sfx.thud(); }
       v = VMIN;
     }
     if (v > 20) { if (!fromDrag) { ctx.bubble('20 mL보다 더 당기지 않아요', 'info'); sfx.tok(); } v = 20; }
     if (v === S.V) return;
-    S.V = v;
-    sfx.click((20 - v) / 10);
+    S.V = v; resetCount();
+    sfx.click((20 - v) / 16);
     if (S.connected) { R.pFrom = R.pShow ?? sensorP(v); R.pTo = sensorP(v); R.pT = 0; }
     ctx.mark(); renderPanel();
   }
@@ -63,8 +75,8 @@ export function createSyringe(ctx) {
     if (ctx.locked()) return;
     if (!S.connected) { ctx.bubble('먼저 센서를 연결해요', 'warn'); sfx.wrong(); return; }
     if (measuring()) return;
-    const p = sensorP(S.V), had = S.records.findIndex(r => r.v === S.V);
-    if (had >= 0) S.records[had] = { v: S.V, p }; else S.records.push({ v: S.V, p });
+    const p = sensorP(S.V), c = Math.round(hitRate()), had = S.records.findIndex(r => r.v === S.V);
+    if (had >= 0) S.records[had] = { v: S.V, p, c }; else S.records.push({ v: S.V, p, c });
     S.records.sort((a, b) => b.v - a.v);
     sfx.beep();
     const extra = !TARGETS.includes(S.V);
@@ -165,7 +177,7 @@ export function createSyringe(ctx) {
       R.conn += dt / 0.45;
       R.gap = GAP * (1 - easeIO(Math.min(1, R.conn)));
       if (R.conn >= 1) {
-        R.conn = 0; R.gap = 0; S.connected = true; R.pShow = sensorP(S.V); R.pT = 1; R.led = 1;
+        R.conn = 0; R.gap = 0; S.connected = true; resetCount(); R.pShow = sensorP(S.V); R.pT = 1; R.led = 1;
         sfx.snap(); ctx.bubble(`센서 연결! 압력 ${sensorP(S.V).toFixed(1)} kPa`, 'ok', 2400);
         ctx.mark(); renderPanel();
       }
@@ -177,9 +189,23 @@ export function createSyringe(ctx) {
     }
     if (R.curveT < 1) R.curveT = Math.min(1, R.curveT + dt);
     R.led = Math.max(0, R.led - dt);
-    if (ctx.particlesOn()) {
-      const box = { x0: R.gap + X0, x1: rubberX(), y0: CY - BR, y1: CY + BR };
-      for (const p of R.parts) { move(p, dt); keepInBox(p, box, 4); }
+    // 입자(보기를 꺼도 늘 움직이며 충돌을 셈) — 피스톤 고무(오른쪽 벽)에 부딪힌 횟수
+    const box = { x0: R.gap + X0 - PRS, x1: rubberX() + PRS, y0: CY - BR, y1: CY + BR }, h =   // 입자 중심이 움직이는 길이 = 부피 눈금 길이(충돌 수가 부피에 꼭 반비례)
+      Math.min(dt, 1 / 30) / 2;
+    for (let k = 0; k < 2; k++) for (const p of R.parts) {
+      move(p, h);
+      if (keepInBox(p, box, PRS) === 'r' && !R.drag) { R.bin++; if (R.sparks.length < 60) R.sparks.push({ y: p.y, t: 0.25 }); }
+    }
+    for (const s of R.sparks) s.t -= dt;
+    R.sparks = R.sparks.filter(s => s.t > 0);
+    if (R.drag || R.conn > 0) resetCount();
+    else {
+      R.binT += dt;
+      if (R.binT >= BIN) {
+        R.binT -= BIN; R.hist.push(R.bin); R.bin = 0;
+        if (R.hist.length > NBIN) R.hist.shift();
+        if (R.hist.length === AVG_MIN) renderPanel();
+      }
     }
   }
 
@@ -217,8 +243,12 @@ export function createSyringe(ctx) {
     g.fillStyle = 'rgba(186,225,255,.75)'; g.fillRect(bx0, CY - BR, rx - bx0, BR * 2);
     if (ctx.particlesOn()) {
       g.save(); g.beginPath(); g.rect(bx0, CY - BR, rx - bx0, BR * 2); g.clip();
-      for (const p of R.parts) drawP(g, p, dpr, low, 4);
+      for (const p of R.parts) drawP(g, p, dpr, low, PRS);
       g.restore();
+      // 피스톤 고무에 부딪히는 순간(노란 반짝임)
+      g.fillStyle = '#facc15';
+      for (const s of R.sparks) { g.globalAlpha = Math.min(1, s.t * 5); g.beginPath(); g.arc(rx - 1, s.y, 2.5 + (0.25 - s.t) * 10, 0, 6.283); g.fill(); }
+      g.globalAlpha = 1;
     }
     // 피스톤 고무·막대·손잡이
     g.fillStyle = '#cbd5e1'; g.fillRect(rx + 14, CY - 6, ROD - 14, 12);
@@ -269,24 +299,62 @@ export function createSyringe(ctx) {
     g.fillStyle = S.connected ? '#b91c1c' : '#94a3b8'; g.font = `800 30px ${FONT}`;
     g.fillText(S.connected && R.pShow != null ? `${R.pShow.toFixed(1)} kPa` : '— kPa', lx, TAB.y + 176);
     g.font = `700 14px ${FONT}`;
-    if (S.connected && R.pT < 1) { g.fillStyle = '#b45309'; g.fillText('측정 중… 값이 멈추면 기록', lx, TAB.y + 210); }
+    if (S.connected && measuring()) { g.fillStyle = '#b45309'; g.fillText('측정 중… 충돌 평균을 내는 중', lx, TAB.y + 210); }
     else if (S.connected) { g.fillStyle = '#15803d'; g.fillText('값이 멈췄어요 — 기록할 수 있어요', lx, TAB.y + 210); }
     else { g.fillStyle = '#64748b'; g.fillText('센서를 연결하면 값이 보여요', lx, TAB.y + 210); }
     g.fillStyle = '#64748b'; g.font = `600 13px ${FONT}`;
-    g.fillText(`기록 ${recCount()}/6 (20·18·16·14·12·10 mL)`, lx, TAB.y + 240);
+    g.fillText(`기록 ${recCount()}/6 (${TARGETS.join('·')} mL)`, lx, TAB.y + 240);
     if (S.records.some(r => !TARGETS.includes(r.v))) g.fillText(`+ 추가 기록 ${S.records.filter(r => !TARGETS.includes(r.v)).length}개`, lx, TAB.y + 260);
-    // 그래프
+    // 충돌 수(0.5초마다 센 값 막대 + 평균선)
+    drawHits(g);
+    // 그래프(정사각형, 두 축 모두 0부터)
     const show = S.curveKey && S.curveKey === recKey();
     const pts = S.records.map(r => ({ x: r.p, y: r.v }));
-    plot(g, GBOX, AX, [{ pts, color: '#dc2626', curve: show ? R.curveT : 0, lw: 3, r: 5.5 }], { fs: 13, ylPad: 34 });
+    const m = plot(g, GBOX, AX, [{ pts, color: '#dc2626', curve: show ? R.curveT : 0, lw: 3, r: 5 }], { fs: 12, ylPad: 30 });
+    // 대칭선(그래프의 대각선)
+    g.save(); g.beginPath(); g.rect(GBOX.x, GBOX.y, GBOX.w, GBOX.h); g.clip();
+    g.strokeStyle = 'rgba(100,116,139,.55)'; g.lineWidth = 1.4; g.setLineDash([5, 4]);
+    g.beginPath(); g.moveTo(m.px(0), m.py(0)); g.lineTo(m.px(AX.x1), m.py(AX.y1)); g.stroke(); g.setLineDash([]);
+    g.restore();
+    g.fillStyle = '#64748b'; g.font = `700 11.5px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText('대칭선', GBOX.x + GBOX.w * 0.74 + 4, GBOX.y + GBOX.h * 0.26 + 2);
     if (S.connected && R.pShow != null) {     // 지금 값(속 빈 점)
-      const px = GBOX.x + (R.pShow - AX.x0) / (AX.x1 - AX.x0) * GBOX.w, py = GBOX.y + GBOX.h - S.V / AX.y1 * GBOX.h;
-      g.strokeStyle = '#f59e0b'; g.lineWidth = 2.5; g.beginPath(); g.arc(px, py, 8, 0, 6.283); g.stroke();
+      g.strokeStyle = '#f59e0b'; g.lineWidth = 2.5; g.beginPath(); g.arc(m.px(R.pShow), m.py(S.V), 7, 0, 6.283); g.stroke();
     }
     g.fillStyle = '#334155'; g.font = `800 14px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom';
-    g.fillText('압력 - 부피 그래프', GBOX.x + GBOX.w / 2, GBOX.y - 6);
-    g.font = `600 12.5px ${FONT}`; g.fillStyle = '#64748b'; g.textAlign = 'right';
-    g.fillText('● 기록한 값  ○ 지금 값', GBOX.x + GBOX.w, GBOX.y - 6);
+    g.fillText('압력 - 부피 그래프', GBOX.x + GBOX.w / 2 - 10, TAB.y + 62);
+    g.font = `600 11.5px ${FONT}`; g.fillStyle = '#64748b'; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText('● 기록한 값', GBOX.x + GBOX.w * 0.36, GBOX.y + 6); g.fillText('○ 지금 값', GBOX.x + GBOX.w * 0.36, GBOX.y + 21);
+  }
+  function drawHits(g) {
+    const { x, y, w, h } = CBOX, avg = hitRate();
+    g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillStyle = '#334155'; g.font = `800 14px ${FONT}`;
+    g.fillText('💥 피스톤에 부딪힌 입자 수', x, TAB.y + 62);
+    g.fillStyle = '#64748b'; g.font = `600 12px ${FONT}`;
+    g.fillText('0.5초마다 센 횟수 (막대)', x, y - 6);
+    g.fillStyle = '#fff'; g.fillRect(x, y, w, h);
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    const top = 220;                                       // 막대 높이 눈금 고정 → 부피를 줄이면 막대가 길어짐
+    const bw = w / NBIN;
+    const bars = [...R.hist, R.bin];                       // 마지막 막대 = 지금 세는 중
+    bars.slice(-NBIN).forEach((n, i, arr) => {
+      const bh = Math.min(n, top) / top * (h - 4), cur = i === arr.length - 1;
+      g.fillStyle = cur ? 'rgba(250,204,21,.55)' : '#fbbf24';
+      g.fillRect(x + i * bw + 3, y + h - bh, bw - 6, bh);
+      if (!cur && bw > 18) { g.fillStyle = '#92400e'; g.font = `700 10.5px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(String(n), x + i * bw + bw / 2, y + h - bh - 1); }
+    });
+    if (avg != null) {
+      const ay = y + h - avg * BIN / top * (h - 4);
+      g.strokeStyle = '#b91c1c'; g.lineWidth = 2; g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(x, ay); g.lineTo(x + w, ay); g.stroke(); g.setLineDash([]);
+    }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillStyle = '#475569'; g.font = `700 13px ${FONT}`; g.fillText('평균(빨간 점선)', x, y + h + 22);
+    g.fillStyle = '#b91c1c'; g.font = `800 20px ${FONT}`;
+    g.fillText(avg != null ? `1초에 약 ${Math.round(avg)}번` : (R.drag ? '피스톤 움직이는 중' : '세는 중…'), x + 104, y + h + 23);
+    g.fillStyle = '#64748b'; g.font = `600 12px ${FONT}`;
+    g.fillText('막대는 들쭉날쭉해도 평균은 일정해요.', x, y + h + 44);
+    g.fillText('충돌 횟수의 평균이 클수록 압력이 커요.', x, y + h + 61);
   }
 
   /* ───── 포인터 ───── */
@@ -316,16 +384,18 @@ export function createSyringe(ctx) {
     const rb = $('#aRecord');
     rb.disabled = !S.connected || measuring();
     rb.textContent = S.connected && R.pT < 1 ? '⏳ 측정 중…' : '📝 기록';
-    const cells = $('#aTable').querySelectorAll('tr.pv td'), hd = $('#aTable').querySelectorAll('tr:first-child td');
+    const cells = $('#aTable').querySelectorAll('tr.pv td'), hits = $('#aTable').querySelectorAll('tr.hv td'), hd = $('#aTable').querySelectorAll('tr:first-child td');
     TARGETS.forEach((v, i) => {
       const r = S.records.find(q => q.v === v);
       cells[i].textContent = r ? r.p.toFixed(1) : '—';
       cells[i].classList.toggle('on', !!r);
+      hits[i].textContent = r && r.c != null ? String(r.c) : '—';
+      hits[i].classList.toggle('on', !!(r && r.c != null));
       const cur = S.V === v;
       cells[i].classList.toggle('cur', cur); hd[i].classList.toggle('cur', cur);
     });
     const ex = S.records.filter(r => !TARGETS.includes(r.v));
-    $('#aExtra').innerHTML = ex.length ? `추가: ${ex.map(r => `${r.v} mL ${r.p.toFixed(1)} kPa`).join(' · ')}` : '20 → 18 → 16 → 14 → 12 → 10 mL로 천천히 누르며 기록해요.';
+    $('#aExtra').innerHTML = ex.length ? `추가: ${ex.map(r => `${r.v} mL ${r.p.toFixed(1)} kPa`).join(' · ')}` : `${TARGETS.join(' → ')} mL로 천천히 누르며 기록해요. 충돌은 1초 평균 횟수.`;
     $('#aGraph').disabled = S.records.length < 3;
     $('#aShare').disabled = !S.graphFull;
     $('#aShare').classList.toggle('primary', S.graphFull && !S.shareOk);
@@ -372,7 +442,7 @@ export function createSyringe(ctx) {
   }
   function bridge() {
     return { sensorConnected: S.connected, syringeVolume: S.V, syringePressure: S.connected ? sensorP(S.V) : null,
-      records: S.records.map(r => ({ v: r.v, p: r.p })), recordCount: recCount(), graphShown: S.graphShown, shared: S.shared,
+      records: S.records.map(r => ({ v: r.v, p: r.p, hits: r.c ?? null })), pistonHitsPerSec: hitRate() == null ? null : Math.round(hitRate()), recordCount: recCount(), graphShown: S.graphShown, shared: S.shared,
       shareAnswer: [...S.shareAnswer], shareTries: S.shareTries, relationAnswer: { ...S.rel }, relationTries: S.relTries };
   }
   const snapshot = () => JSON.parse(JSON.stringify(S));
