@@ -325,8 +325,17 @@ SimBridge.onLock = () => applyLock(true);
 new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-1-6-1-01, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
+/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-1-6-1-01, version 2) ═════════════ */
+// version 2: ② 유리 종 공기를 입자 수(air) 대신 펌프 횟수(lv)로 저장. version 1 기록은 미션·①③은 그대로, ②는 lv로 바꿔 이어 씀.
+(function migrateV1() {
+  try {
+    const k = `science-sim:save:${UNIT}`, d = JSON.parse(localStorage.getItem(k) || 'null');
+    if (!d || d.v !== 1) return;
+    if (d.balloon && d.balloon.lv == null) { d.balloon.lv = Math.max(0, Math.min(9, Math.round((40 - (+d.balloon.air || 40)) / 4))); delete d.balloon.air; }
+    d.v = 2; localStorage.setItem(k, JSON.stringify(d));
+  } catch { /* 옛 기록을 못 읽으면 그냥 새로 시작 */ }
+})();
+const save = new SimSave(UNIT, { version: 2 });
 function snapshot() {
   return { tab: app.tab, quality: app.quality, slow: app.slow, arrows: app.arrows, psize: app.psize, arrowsT: app.arrowsT, missions: [...MDONE],
     bottle: bottle.snapshot(), balloon: balloon.snapshot(), straw: straw.snapshot() };
