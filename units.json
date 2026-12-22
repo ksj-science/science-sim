@@ -1166,7 +1166,7 @@
     "path": "sims/22-2-1-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": "2026-12-22",
+    "gas": "2026-11-27",
     "web": [
       "22-2-1-1-01"
     ],
@@ -1181,7 +1181,7 @@
     "summary": "물과 소금물의 가열·냉각 그래프를 견주어 순물질과 혼합물을 구별하고, 물질의 특성을 재서 이름 모를 액체의 정체를 찾아요",
     "path": "sims/22-2-1-1-04/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1203,6 +1203,22 @@
     "hint": true,
     "web": [
       "22-2-1-2-01"
+    ]
+  },
+  {
+    "id": "22-2-1-2-02",
+    "grade": 2,
+    "chapter": "Ⅰ. 물질의 특성 · 2. 혼합물의 분리",
+    "title": "용해도 차를 이용한 분리",
+    "summary": "소금과 모래를 거르고 증발시켜 나누고, 온도를 바꾸어 질산 칼륨을 재결정하고, 용해도 곡선에서 생기는 결정의 양을 재요",
+    "path": "sims/22-2-1-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-1-2-02"
     ]
   },
   {
