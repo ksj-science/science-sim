@@ -23,7 +23,8 @@ const P = (x, y) => ({ x: T.ox + x * T.s, y: T.oy + y * T.s }), U = (x, y) => ({
 const world = () => ({ x0: -T.ox / T.s, x1: (W.W - T.ox) / T.s, y0: (W.top - 26 - T.oy) / T.s });
 const cage = (p, r) => { const b = world(); if (p.x < b.x0 + r) { p.x = b.x0 + r; p.vx = Math.abs(p.vx); } else if (p.x > b.x1 - r) { p.x = b.x1 - r; p.vx = -Math.abs(p.vx); } if (p.y < b.y0 + r) { p.y = b.y0 + r; p.vy = Math.abs(p.vy); } else if (p.y > FLOOR - r) { p.y = FLOOR - r; p.vy = -Math.abs(p.vy); } };
 const scatter = (n, ok, kind = airKind) => { const b = world(), a = []; for (let i = 0, g = 0; i < n && g < 20000; g++) { const x = rand(b.x0 + 8, b.x1 - 8), y = rand(b.y0 + 8, FLOOR - 8); if (!ok(x, y)) continue; a.push(makeP(x, y, kind())); i++; } return a; };
-const airN = (per) => { const b = world(); return Math.round(Math.min(330, per * (b.x1 - b.x0) * (FLOOR - b.y0) / 1e5)); };
+let thin = false;   // 느린 기기에서는 바깥 공기 입자를 절반만
+const airN = (per) => { const b = world(); return Math.round((thin ? .5 : 1) * Math.min(330, per * (b.x1 - b.x0) * (FLOOR - b.y0) / 1e5)); };
 
 /* ───────── 상태 ───────── */
 const NA = 45, NB = 15, DIRS = ['up', 'right', 'down', 'left'], DKO = { up: '위', right: '오른쪽', down: '아래', left: '왼쪽' }, LOW = 7, SEQ = ['earth', 'space', 'sealed', 'why'];
@@ -47,7 +48,7 @@ function stepBottle(dt, d) {
     for (let n = bot[i].length - 1; n >= 0; n--) { const p = bot[i][n]; step1(p, dt); if (p.leave) { const ty = p.y < b.y0 + 14 ? 20 : b.y0 + 8, dx = c + p.off - p.x, dy = ty - p.y, L = Math.hypot(dx, dy) || 1; p.vx = p.y < b.y0 + 14 ? dx * 6 : dx / L * 330; p.vy = p.y < b.y0 + 14 ? -330 : dy / L * 330; if (p.y < 36) { bot[i].splice(n, 1); const e = makeP(p.x, 28, 'esc', rand(-1, 1), -1); air.push(e); } continue; } const h = keepIn(p, b, 5, null); if (h) { fx.add(h, CO.gas, S.g === 'g1' && !!S.runs.length, .8); if (!h.floor && cnt) cnt.n[i]++; } }
   }
   if (S.open) { leave += dt; while (leave > .045) { leave -= .045; const live = bot[1].filter((p) => !p.leave); if (live.length > NB) { live.sort((a, b) => a.y - b.y); const p = live[Math.floor(Math.random() * 6)]; p.leave = true; p.off = rand(-14, 14); } } S.nb = bot[1].filter((p) => !p.leave).length; }
-  for (const p of air) { step1(p, dt); cage(p, 5); BX.forEach((c, i) => { keepOutRound(p, { x0: c - 108, x1: c + 108, y0: 112, y1: FLOOR + 20, rt: 84 }, 5, null); keepOutRect(p, { x0: c - 34, x1: c + 34, y0: i && S.open ? 74 : 50, y1: 130 }, 5, null); }); }
+  for (const p of air) { step1(p, dt); cage(p, 5); BX.forEach((c, i) => { const q = keepOutRound(p, { x0: c - 108, x1: c + 108, y0: 112, y1: FLOOR + 20, rt: 84 }, 5, null); if (q && q.y < 340) fx.add(q, CO.air, false, .6); keepOutRect(p, { x0: c - 34, x1: c + 34, y0: i && S.open ? 74 : 50, y1: 130 }, 5, null); }); }
   if (cnt) { const o = Math.ceil(cnt.t); cnt.t -= dt; if (Math.ceil(cnt.t) !== o) sound.tick(.5); if (cnt.t <= 0) { S.runs = [...S.runs, { a: cnt.n[0], b: cnt.n[1], afterOpen: true }].slice(-3); cnt = null; sound.ding(); push(); } }
   for (let i = 0; i < 2; i++) { const on = kit.held('hand') && over(d, i), want = on ? 1 / (1 + 2 * (pB(i) - 1)) : 0; dent[i] += (want - dent[i]) * (1 - Math.exp(-dt * 7)); if (on) { const o = hold[i]; hold[i] += dt; if (o === 0) sound.soft(); if (o < 1 && hold[i] >= 1 && !S.press[i]) { S.press[i] = true; sound.ding(); const q = P(BX[i], 90); shell.bubble(q.x, q.y, i ? '많이 들어가요' : '조금만 들어가요', 1600); push(); } } else hold[i] = 0; }
 }
@@ -55,7 +56,7 @@ const over = (d, i) => { const u = U(d.x, d.y); return Math.abs(u.x - BX[i]) < 1
 function drawBottle(c, i) {
   const x = BX[i], y0 = 112, d = dent[i] * 34, l = x - 107, r = x + 107, out = () => { c.beginPath(); c.moveTo(x - NECK, 82); c.lineTo(x - NECK, 104); c.bezierCurveTo(x - NECK, 128, l, 128, l, 196); c.quadraticCurveTo(l + d * 2, 260, l, 330); c.lineTo(l, FLOOR - 26); c.quadraticCurveTo(l, FLOOR, l + 26, FLOOR); c.lineTo(r - 26, FLOOR); c.quadraticCurveTo(r, FLOOR, r, FLOOR - 26); c.lineTo(r, 330); c.quadraticCurveTo(r - d * 2, 260, r, 196); c.bezierCurveTo(r, 128, x + NECK, 128, x + NECK, 104); c.lineTo(x + NECK, 82); };
   out(); c.closePath(); c.fillStyle = 'rgba(255,255,255,.62)'; c.fill(); c.save(); out(); c.closePath(); c.clip(); c.fillStyle = '#A9D3E8'; c.fillRect(l - 4, 340, 222, 240); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(l, 340, 214, 4); for (let n = 0; n < 9; n++) { const v = (W.t * .12 + n * .137) % 1; c.globalAlpha = .75 * (1 - v * .4); c.beginPath(); c.arc(l + 22 + (n * 47) % 172, FLOOR - 14 - v * 195, 3 + n % 3, 0, TAU); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); } c.restore();
-  bot[i].forEach((p) => drawP(c, p, 6, W.d, false)); out(); c.strokeStyle = '#fff'; c.lineWidth = 9; c.lineCap = 'round'; c.stroke(); out(); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 2; c.stroke();
+  bot[i].forEach((p) => drawP(c, p, 6, W.d, W.low)); out(); c.strokeStyle = '#fff'; c.lineWidth = 9; c.lineCap = 'round'; c.stroke(); out(); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 2; c.stroke();
   if (d > 2) { [[l + d, 1], [r - d, -1]].forEach(([q, s]) => W.arrow(q - s * 70, 262, q - s * 8, 262, 13, '#54655D')); }
 }
 const capDraw = (c, x, y, tool) => { if (ART.cap.complete) c.drawImage(ART.cap, x - 38, y - 38, 76, 76); if (tool) { c.strokeStyle = TOOL; c.lineWidth = 6; c.beginPath(); c.roundRect(x - 33, y - 27, 66, 52, 12); c.stroke(); } };
@@ -90,7 +91,7 @@ function stepJar(dt, d) {
   if (refill > 0) { refill -= dt; const n = B.nOutFor(1), live = jar.length; for (let i = 0; i < Math.ceil((n - live) * dt / Math.max(dt, refill)); i++) { const p = airJ(IN.x - 12, IN.y - rand(0, 14)); p.vx = -Math.abs(p.vx) - 60; jar.push(p); } if (refill <= 0) { S.lv = 0; S.refilled = true; sound.chime(); talk(); push(); } }
   const a = DIRS.indexOf(S.dir) * Math.PI / 2; if (!kit.held('turn')) ang += Math.atan2(Math.sin(a - ang), Math.cos(a - ang)) * (1 - Math.exp(-dt * 12));
   if (S.look && nDir() < 4) { const o = stay; stay += dt; if (o < 1.2 && stay >= 1.2 && S.rec[S.dir] === null && (S.touched || kit.held('turn'))) { S.rec[S.dir] = lv2p(); sound.ding(); push(); } }
-  if (kit.held('lens')) { const u = U(d.x, d.y), q = Math.hypot(u.x - BC.x, u.y - BC.y); if (q < 135) { lookT += dt; if (lookT > 3) { S.look = true; lookT = 0; kit.d = null; sound.ding(); push(); } } }
+  if (kit.held('lens')) { const u = U(d.x, d.y), q = Math.hypot(u.x - BC.x, u.y - BC.y); if (q < 135) { lookT += dt; if (lookT > 3) { S.look = true; S.rec.up = lv2p(); lookT = 0; kit.d = null; sound.ding(); push(); } } }
 }
 const nDir = () => DIRS.filter((q) => S.rec[q] !== null).length, turnAt = () => ({ x: SE.x + Math.sin(ang) * 58, y: SE.y - Math.cos(ang) * 58 }), hand0 = 210, handleY = () => (kit.held('pump') ? clamp(U(0, kit.d.y).y, hand0, hand0 + 110) : hand0), valveAt = () => ({ x: 652, y: 446 - valve }), lensHome = { x: 640, y: 340 };
 function stroke() { if (S.lv >= 9) return; S.lv++; S.minP = Math.min(S.minP, lv2p()); sound.whoosh(); const n = jar.filter((p) => !p.leave).length - want(), a = jar.filter((p) => !p.leave).sort((p, q) => Math.hypot(p.x - IN.x, p.y - IN.y) - Math.hypot(q.x - IN.x, q.y - IN.y)); for (let i = 0; i < n; i++) a[i].leave = true; if (S.lv >= LOW && !S.pumped) { S.pumped = true; sound.chime(); const q = P(BC.x, JAR.y0 + 40); shell.bubble(q.x, q.y, '바깥에서 미는 입자가 줄어 풍선이 커졌어요', 2600); } push(); }
@@ -100,7 +101,7 @@ function drawJar(c, lens) {
 }
 function backJar(c) {
   W.shadow(390, FLOOR, 250); c.fillStyle = '#54655D'; c.beginPath(); c.roundRect(JAR.x0 - 34, JAR.y1 + 4, JAR.x1 - JAR.x0 + 68, 22, 8); c.fill(); c.fillStyle = '#3F4F48'; c.beginPath(); c.roundRect(JAR.x0 + 10, JAR.y1 + 24, JAR.x1 - JAR.x0 - 20, FLOOR - JAR.y1 - 24, 8); c.fill();
-  c.strokeStyle = '#8B9791'; c.lineWidth = 16; c.beginPath(); c.moveTo(JAR.x1 - 4, 492); c.lineTo(PX - 30, 492); c.stroke(); flow.forEach((p) => drawP(c, p, 5, W.d, false));
+  c.strokeStyle = '#8B9791'; c.lineWidth = 16; c.beginPath(); c.moveTo(JAR.x1 - 4, 492); c.lineTo(PX - 30, 492); c.stroke(); flow.forEach((p) => drawP(c, p, 5, W.d, W.low));
   const y = handleY(); W.shadow(PX, FLOOR, 74); c.strokeStyle = SUB; c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); c.moveTo(PX, y); c.lineTo(PX, y + 150); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.roundRect(PX - 42, 300, 84, FLOOR - 304, 12); c.fill(); c.strokeStyle = SUB; c.lineWidth = 4; c.stroke(); c.fillStyle = SUB; c.beginPath(); c.roundRect(PX - 36, y + 130, 72, 20, 6); c.fill(); c.beginPath(); c.roundRect(PX - 50, 290, 100, 18, 7); c.fill(); c.beginPath(); c.roundRect(PX - 60, FLOOR - 16, 120, 16, 6); c.fill();
   c.fillStyle = '#C2412D'; c.beginPath(); c.roundRect(641, 440 - valve, 22, 46, 7); c.fill(); c.fillStyle = SUB; c.beginPath(); c.arc(652, 492, 17, 0, TAU); c.fill();
   const jp = () => { c.beginPath(); c.moveTo(JAR.x0 - 4, JAR.y1 + 4); c.lineTo(JAR.x0 - 4, JAR.y0 + 100); c.quadraticCurveTo(JAR.x0 - 4, JAR.y0 - 4, JAR.x0 + 100, JAR.y0 - 4); c.lineTo(JAR.x1 - 100, JAR.y0 - 4); c.quadraticCurveTo(JAR.x1 + 4, JAR.y0 - 4, JAR.x1 + 4, JAR.y0 + 100); c.lineTo(JAR.x1 + 4, JAR.y1 + 4); }; jp(); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
@@ -108,20 +109,20 @@ function backJar(c) {
   drawJar(c); c.save(); c.translate(SE.x, SE.y); c.rotate(ang); c.fillStyle = INK; c.beginPath(); c.roundRect(-20, -20, 40, 40, 8); c.fill(); c.fillStyle = '#E2672E'; c.beginPath(); c.roundRect(-20, -22, 40, 11, 4); c.fill(); c.restore();
   jp(); c.strokeStyle = '#fff'; c.lineWidth = 9; c.stroke(); jp(); c.strokeStyle = 'rgba(84,101,93,.45)'; c.lineWidth = 2; c.stroke();
   // 풍선 막을 미는 힘(길이만)
-  const e = B.ema, u = 78 / (1.45 * B.P0), x = 18, bar = (yy, v, col) => { let q = x; v.forEach((n, i) => { c.fillStyle = col[i]; c.fillRect(q, yy, Math.max(0, n * u), 20); q += n * u; }); c.strokeStyle = SUB; c.lineWidth = 2; c.strokeRect(x, yy, 112, 20); }; if (S.look) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.roundRect(4, 316, 140, 158, 14); c.fill(); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; const f = Math.max(14, 14 / T.s); c.font = W.font(f); c.fillStyle = CO.in; c.fillText('풍선 속 입자가', x, 332); bar(346, [e.pin], [CO.in]); c.fillStyle = CO.air; c.fillText('바깥 입자와', x, 388); c.fillStyle = CO.rub; c.fillText('고무가', x, 406); bar(420, [e.pout, e.el], [CO.air, CO.rub]); c.fillStyle = SUB; c.fillText('미는 힘', x, 458); }
+  const e = B.ema, u = 78 / (1.45 * B.P0), x = 18, bar = (yy, v, col) => { let q = x; v.forEach((n, i) => { c.fillStyle = col[i]; c.fillRect(q, yy, Math.max(0, n * u), 20); q += n * u; }); c.strokeStyle = SUB; c.lineWidth = 2; c.strokeRect(x, yy, 112, 20); }; if (S.look) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.roundRect(4, 316, 140, 158, 14); c.fill(); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; const f = Math.max(14, 14 / T.s); c.font = W.font(f); c.fillStyle = CO.in; c.fillText('풍선 속 입자가', x, 332); bar(346, [e.pin], [CO.in]); c.fillStyle = CO.air; c.fillText('유리 종 속 공기와', x, 388); c.fillStyle = CO.rub; c.fillText('고무가', x, 406); bar(420, [e.pout, e.el], [CO.air, CO.rub]); c.fillStyle = SUB; c.fillText('미는 힘', x, 458); }
 }
 
 /* ───────── ③ 빨대 ───────── */
 const CUP = { x0: 290, x1: 620, y0: 330 }, ST = { x0: 420, x1: 462, top: 156 }, LS = { earth: 400, space: 400, sealed: 380, why: 400 }, HEAD = { x: 470, y: 86, r: 50 }, N0 = 9, SUCK = { x: 690, y: 210 }, LID = 300;
 let straw = [], inner = [], h = 0, acc = 0, stars = Array.from({ length: 70 }, () => [Math.random(), Math.random(), rand(1, 2.4)]);
-const still = () => S.st === 'why', place = () => (still() ? 'earth' : S.st), surf = () => LS[place()] + h * 26, topL = () => LS[place()] - h * (LS[place()] - ST.top);
+const still = () => S.st === 'why', place = () => (still() ? 'earth' : S.st), surf = () => LS[place()] + h * (place() === 'sealed' ? 160 : 26), topL = () => LS[place()] - h * (LS[place()] - ST.top);
 const outC = (x, y) => !(x > ST.x0 - 12 && x < ST.x1 + 12 && y > 128) && Math.hypot(x - HEAD.x, y - HEAD.y) > 66 && (place() === 'sealed' ? !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > LID - 24) : !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > CUP.y0 - 10) || (x > CUP.x0 + 12 && x < CUP.x1 - 12 && y < LS.earth - 8));
-const pS = () => straw.length / N0, pO = () => (place() === 'earth' ? 1 : place() === 'space' ? 0 : 1 / (1 + 12 * h));
+const pS = () => straw.length / N0, pO = () => (place() === 'earth' ? 1 : place() === 'space' ? 0 : 80 / (80 + 160 * h));
 function initStraw() { h = still() ? 1 : 0; acc = 0; fx.clear(); const sp = place() === 'space'; air = sp ? [] : scatter(airN(34), outC); inner = place() === 'sealed' ? Array.from({ length: 16 }, (_, i) => makeP(i % 2 ? rand(CUP.x0 + 14, ST.x0 - 14) : rand(ST.x1 + 14, CUP.x1 - 14), rand(LID + 12, 370), airKind())) : []; straw = sp || still() ? [] : Array.from({ length: N0 }, () => makeP(rand(ST.x0 + 7, ST.x1 - 7), rand(ST.top + 8, LS[place()] - 10), airKind())); }
 const sucking = () => kit.held('suck') && SUCK.y - U(0, kit.d.y).y > 30;
 function stepStraw(dt) {
   if (sucking()) { const o = S.suck[S.st]; S.suck[S.st] += dt; acc += dt; if (acc > .16) { acc = 0; if (straw.length) { straw.sort((a, b) => a.y - b.y); straw.shift(); sound.tick(.2); } } if (o < 2 && S.suck[S.st] >= 2 && S.st !== 'earth') { sound.chime(); talk(); push(); } }
-  const go_ = clamp((pO() - pS()) / .6, 0, 1); h += (go_ - h) * (1 - Math.exp(-dt * (go_ > h ? 1.8 : 1.2))); if (S.st === 'earth' && !S.reached && h > .94) { S.reached = true; sound.bubble(); sound.chime(); talk(); push(); }
+  const go_ = clamp((pO() - pS()) / .95, 0, 1); h += (go_ - h) * (1 - Math.exp(-dt * (go_ > h ? 1.8 : 1.2))); if (S.st === 'earth' && !S.reached && h > .94) { S.reached = true; sound.bubble(); sound.chime(); talk(); push(); }
   const sy = surf(), tl = topL();
   for (const p of air) { step1(p, dt); cage(p, 5); const w = { x0: CUP.x0 - 8, x1: CUP.x0 + 8, y0: CUP.y0, y1: FLOOR + 20 }; if (place() === 'sealed') keepOutRect(p, { x0: CUP.x0 - 10, x1: CUP.x1 + 10, y0: LID - 18, y1: FLOOR + 20 }, 5, null); else { keepOutRect(p, w, 5, null); keepOutRect(p, { ...w, x0: CUP.x1 - 8, x1: CUP.x1 + 8 }, 5, null); if (p.x > CUP.x0 && p.x < CUP.x1) { const q = keepOutRect(p, { x0: CUP.x0 - 60, x1: CUP.x1 + 60, y0: sy, y1: FLOOR + 40 }, 5, null); if (q) fx.add(q, '#C2412D', true, 1.5); } } keepOutRect(p, { x0: ST.x0 - 7, x1: ST.x1 + 7, y0: 138, y1: FLOOR }, 5, null); }
   for (const p of inner) { step1(p, dt); const l = p.x < 441, q = keepIn(p, l ? { x0: CUP.x0 + 7, x1: ST.x0 - 7, y0: LID, y1: sy } : { x0: ST.x1 + 7, x1: CUP.x1 - 7, y0: LID, y1: sy }, 5, null); if (q && q.floor) fx.add(q, '#C2412D', true, 1.5); }
@@ -130,9 +131,9 @@ function stepStraw(dt) {
 function backStraw(c) {
   const pl = place(), b = world(), sy = surf(), tl = topL(), J = '#B5542E';
   if (pl === 'space') { c.fillStyle = '#26324A'; c.fillRect(b.x0, (0 - T.oy) / T.s, b.x1 - b.x0, FLOOR - 14 - (0 - T.oy) / T.s); stars.forEach(([x, y, r]) => { c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(b.x0 + x * (b.x1 - b.x0), b.y0 + y * (FLOOR - 40 - b.y0), r, 0, TAU); c.fill(); }); c.fillStyle = '#8B9791'; c.fillRect(b.x0, FLOOR - 14, b.x1 - b.x0, W.H); const e = document.querySelector('.st-brand h1').getBoundingClientRect(), u = U(e.left - 10, e.top - 4); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(u.x, u.y, (e.width + 22) / T.s, (e.height + 8) / T.s, 14); c.fill(); }
-  air.forEach((p) => drawP(c, p, 5.5, W.d, false)); W.shadow(455, FLOOR, 200);
-  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(CUP.x0, pl === 'sealed' ? LID : CUP.y0, CUP.x1 - CUP.x0, FLOOR - CUP.y0); c.fillStyle = J; c.beginPath(); c.roundRect(CUP.x0, sy, CUP.x1 - CUP.x0, FLOOR - 4 - sy, [0, 0, 20, 20]); c.fill(); c.fillStyle = '#D07A52'; c.fillRect(CUP.x0, sy, CUP.x1 - CUP.x0, 5); inner.forEach((p) => drawP(c, p, 5.5, W.d, false));
-  c.fillStyle = 'rgba(255,255,255,.82)'; c.fillRect(ST.x0 - 5, 134, ST.x1 - ST.x0 + 10, 392); c.fillStyle = J; c.fillRect(ST.x0, tl, ST.x1 - ST.x0, 526 - tl); straw.forEach((p) => p.y < tl && drawP(c, p, 5.5, W.d, false)); c.strokeStyle = MAIN; c.lineWidth = 6; c.beginPath(); c.moveTo(ST.x0 - 5, 134); c.lineTo(ST.x0 - 5, 526); c.moveTo(ST.x1 + 5, 134); c.lineTo(ST.x1 + 5, 526); c.stroke();
+  air.forEach((p) => drawP(c, p, 5.5, W.d, W.low)); W.shadow(455, FLOOR, 200);
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(CUP.x0, pl === 'sealed' ? LID : CUP.y0, CUP.x1 - CUP.x0, FLOOR - CUP.y0); c.fillStyle = J; c.beginPath(); c.roundRect(CUP.x0, sy, CUP.x1 - CUP.x0, FLOOR - 4 - sy, [0, 0, 20, 20]); c.fill(); c.fillStyle = '#D07A52'; c.fillRect(CUP.x0, sy, CUP.x1 - CUP.x0, 5); inner.forEach((p) => drawP(c, p, 5.5, W.d, W.low));
+  c.fillStyle = 'rgba(255,255,255,.82)'; c.fillRect(ST.x0 - 5, 134, ST.x1 - ST.x0 + 10, 392); c.fillStyle = J; c.fillRect(ST.x0, tl, ST.x1 - ST.x0, 526 - tl); straw.forEach((p) => p.y < tl && drawP(c, p, 5.5, W.d, W.low)); c.strokeStyle = MAIN; c.lineWidth = 6; c.beginPath(); c.moveTo(ST.x0 - 5, 134); c.lineTo(ST.x0 - 5, 526); c.moveTo(ST.x1 + 5, 134); c.lineTo(ST.x1 + 5, 526); c.stroke();
   c.strokeStyle = '#fff'; c.lineWidth = 10; c.lineJoin = 'round'; c.beginPath(); c.moveTo(CUP.x0, pl === 'sealed' ? LID : CUP.y0); c.lineTo(CUP.x0, FLOOR - 24); c.quadraticCurveTo(CUP.x0, FLOOR - 2, CUP.x0 + 22, FLOOR - 2); c.lineTo(CUP.x1 - 22, FLOOR - 2); c.quadraticCurveTo(CUP.x1, FLOOR - 2, CUP.x1, FLOOR - 24); c.lineTo(CUP.x1, pl === 'sealed' ? LID : CUP.y0); c.stroke(); c.strokeStyle = 'rgba(84,101,93,.45)'; c.lineWidth = 2; c.stroke();
   if (pl === 'sealed') { c.fillStyle = MAIN; c.beginPath(); c.roundRect(CUP.x0 - 12, LID - 20, ST.x0 - 5 - CUP.x0 + 12, 24, 7); c.roundRect(ST.x1 + 5, LID - 20, CUP.x1 + 12 - ST.x1 - 5, 24, 7); c.fill(); }
   const x = HEAD.x, y = HEAD.y; c.fillStyle = '#F0C6A4'; c.beginPath(); c.arc(x, y, HEAD.r, 0, TAU); c.fill(); c.beginPath(); c.ellipse(x - 48, y + 10, 11, 8, 0, 0, TAU); c.fill(); c.fillStyle = '#3B2F2A'; c.beginPath(); c.arc(x + 4, y - 4, HEAD.r + 2, -2.6, .9); c.quadraticCurveTo(x + 24, y - 6, x - 40, y - 28); c.fill(); c.fillStyle = INK; c.beginPath(); c.arc(x - 26, y - 4, 4.5, 0, TAU); c.fill(); c.strokeStyle = '#B4533F'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 38, y + 40); c.lineTo(x - 20, y + 44); c.stroke();
@@ -148,15 +149,15 @@ const MISSIONS = [
   { id: 'capOpen', tab: 'g1', label: '뚜껑', text: '병 나의 뚜껑을 끌어 열고, 기체가 빠져나가면 다시 닫아 보세요', ok: () => S.opened && !S.open, hint: () => (!S.open ? H(capAt, () => capOpenAt, '병 나의 뚜껑을 잡고 옆으로 끌어 열어요') : S.nb > NB ? look('기체가 빠져나갈 때까지 기다려요') : H(capAt, () => ({ x: BX[1], y: 66 }), '뚜껑을 병 입구로 끌어 닫아요')) },
   { id: 'count', tab: 'g1', label: '충돌세기', text: '초시계를 두 병 사이에 놓고 5초 동안 벽에 충돌하는 횟수를 세어 보세요', ok: () => S.runs.some((r) => r.afterOpen), hint: () => (cnt ? look('5초 동안 지켜봐요') : H(() => watchHome, () => watchSpot, '초시계를 끌어 동그라미에 놓아요')) },
   { id: 'press', tab: 'g1', label: '누르기', text: '손을 끌어 두 병의 윗부분에 하나씩 대고 눌러 보세요. 어느 병이 더 많이 들어가나요?', ok: () => S.press[0] && S.press[1], hint: () => H(() => handHome, () => ({ x: BX[S.press[0] ? 1 : 0], y: 250 }), '손을 병 윗부분에 대고 1초쯤 그대로 있어요') },
-  { id: 'compare', tab: 'g1', label: '부등호', text: '알맞은 부등호를 끌어 두 병의 기체 입자 수와 압력을 비교해 보세요', ok: () => S.cmp.count === '>' && S.cmp.pressure === '>', hint: () => H(() => signHome(1), () => slot[signOf()], '두 병을 견주어 보고 알맞은 기호를 골라 끌어요') },
+  { id: 'compare', tab: 'g1', label: '부등호', text: '알맞은 부등호를 끌어 두 병의 기체 입자 수와 압력을 비교해 보세요', ok: () => S.cmp.count === '>' && S.cmp.pressure === '>', hint: () => H(() => slot[signOf()], () => slot[signOf()], '두 병을 견주어 보고 알맞은 기호를 이 칸에 끌어 놓아요') },
   { id: 'arrows', tab: 'g2', label: '화살표', text: '돋보기를 풍선에 대고 안팎의 입자가 풍선을 어느 쪽으로 미는지 보세요', ok: () => S.look, hint: () => H(() => lensHome, () => ({ x: BC.x + 60, y: BC.y }), '돋보기를 풍선 막에 대고 3초쯤 지켜봐요') },
-  { id: 'dirs', tab: 'g2', label: '센서방향', text: '압력 센서를 돌려 세 방향 넘게 압력을 재어 보세요', ok: () => nDir() >= 3, hint: () => H(turnAt, () => { const a = ang + Math.PI / 2; return { x: SE.x + Math.sin(a) * 58, y: SE.y - Math.cos(a) * 58 }; }, '노란 단추를 센서 둘레로 돌리고 잠시 기다려요') },
+  { id: 'dirs', tab: 'g2', label: '센서방향', text: '압력 센서를 돌려 네 방향에서 공기의 압력을 재어 보세요', ok: () => nDir() >= 4, hint: () => H(turnAt, () => { const a = ang + Math.PI / 2; return { x: SE.x + Math.sin(a) * 58, y: SE.y - Math.cos(a) * 58 }; }, '노란 단추를 센서 둘레로 돌리고 잠시 기다려요') },
   { id: 'pump', tab: 'g2', label: '공기빼기', text: '펌프 손잡이를 여러 번 눌러 유리 종 속 공기를 0.3 기압까지 빼 보세요', ok: () => S.pumped, hint: () => H(() => ({ x: PX, y: hand0 }), () => ({ x: PX, y: hand0 + 110 }), '손잡이를 아래로 눌렀다가 다시 올리기를 되풀이해요') },
   { id: 'refill', tab: 'g2', label: '다시넣기', text: '밸브를 위로 당겨 공기를 다시 넣고 풍선이 어떻게 되는지 보세요', ok: () => S.refilled, hint: () => (refill > 0 ? look('풍선의 크기를 지켜봐요') : H(valveAt, () => ({ x: valveAt().x, y: valveAt().y - 60 }), '빨간 밸브를 위로 당겨요')) },
   { id: 'earth', tab: 'g3', label: '지구컵', text: '손잡이를 위로 당겨 빨대 속 공기를 빨아들이고 음료를 입까지 올려 보세요', ok: () => S.reached, hint: suckHint },
   { id: 'space', tab: 'g3', label: '우주', text: '공기가 없는 우주에서도 음료가 올라올까요? 손잡이를 2초 넘게 당겨 보세요', ok: () => S.suck.space >= 2, hint: suckHint },
   { id: 'sealed', tab: 'g3', label: '막은병', text: '뚜껑으로 막은 병에서는 어떨까요? 손잡이를 2초 넘게 당겨 보세요', ok: () => S.suck.sealed >= 2, hint: suckHint },
-  { id: 'why', tab: 'g3', label: '결론', text: '음료를 빨대 위로 올린 것은 무엇일까요? 깃발을 끌어 알맞은 곳에 놓아 보세요', ok: () => S.why === 2, hint: () => H(() => flagHome, () => WHY[2], '세 곳에서 본 결과를 떠올려 깃발을 놓아요') },
+  { id: 'why', tab: 'g3', label: '결론', text: '음료를 빨대 위로 올린 것은 무엇일까요? 깃발을 끌어 알맞은 곳에 놓아 보세요', ok: () => S.why === 2, hint: () => H(() => flagHome, () => flagHome, '세 곳에서 본 결과를 떠올려 깃발을 동그라미 하나에 놓아요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 페트병', name: '페트병 속 기체 압력' }, { id: 'g2', tab: '2 모든 방향', name: '모든 방향 · 대기압' }, { id: 'g3', tab: '3 빨대', name: '빨대로 마시기' }];
 const shell = new StageShell({
@@ -180,13 +181,13 @@ function enter() { spoken = ''; T = vt(); shell.clearBubbles(); shell.closeModal
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 const ok = (id) => MISSIONS.find((m) => m.id === id).ok(), to = (st) => () => { S.st = st; enter(); };
 function talk() {
-  if (S.g === 'g1' && ok('compare')) return say('g1', '기체 입자가 벽에 <b>충돌</b>하며 미는 힘이 기체의 압력이에요. 입자가 많은 병은 충돌이 잦아 압력이 커요', '다음', () => go('g2'));
+  if (S.g === 'g1' && ok('compare')) return say('g1', '기체 입자가 <b>충돌</b>하며 일정한 넓이의 벽을 미는 힘이 기체의 압력이에요. 입자가 많으면 충돌이 잦아 압력이 커요', '다음', () => go('g2'));
   if (S.g === 'g2' && S.refilled) return say('g2', '기체의 압력은 <b>모든 방향</b>으로 작용해요. 우리를 둘러싼 공기의 압력이 <b>대기압</b>이에요(지표 부근 약 1 기압)', '다음', () => go('g3'));
   if (S.g === 'g3') {
     if (S.st === 'earth' && S.reached) return say('e', '음료가 입까지 올라왔어요. 공기가 없는 우주에서도 올라올까요?', '우주로', to('space'));
     if (S.st === 'space' && ok('space')) return say('s', '빨대 밖에서 음료 표면을 눌러 줄 <b>공기가 없으니</b> 음료가 올라오지 않아요', '막은 병', to('sealed'));
-    if (S.st === 'sealed' && ok('sealed')) return say('d', '조금 오르다 멈췄어요. 갇힌 공기는 음료가 줄어들수록 <b>누르는 압력이 작아져요</b>', '정리하기', to('why'));
-    if (S.why === 2) return say('w', '빨대 속 공기가 줄면 <b>대기압</b>이 바깥 음료 표면을 눌러 음료를 빨대 위로 밀어 올려요', '처음 실험으로', () => go('g1'));
+    if (S.st === 'sealed' && ok('sealed')) return say('d', '중간에 멈췄어요. 음료가 빠져 자리가 넓어지면 갇힌 공기 입자가 <b>덜 충돌</b>해 약하게 눌러요', '정리하기', to('why'));
+    if (S.why === 2) return say('w', '빨대 속 압력이 작아지면, 늘 음료 표면을 누르던 <b>대기압</b>이 음료를 빨대 위로 밀어 올려요', '처음 실험으로', () => go('g1'));
   }
   if (spoken) { spoken = ''; shell.learn(null); }
 }
@@ -194,12 +195,12 @@ function talk() {
 /* ───────── 매 프레임 ───────── */
 const phase1 = () => (!(S.opened && !S.open) ? 'cap' : !S.runs.length ? 'count' : !(S.press[0] && S.press[1]) ? 'press' : 'cmp');
 W.onTick = (dt) => {
-  const V = { tools: [], rings: [] }, k = W.k, s = T.s; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d;
+  const V = { tools: [], rings: [] }, k = W.k, s = T.s; if (W.low && !thin) { thin = true; air.length = Math.ceil(air.length / 2); } kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d;
   const tool = (n, home, art, r = 44) => { const on = kit.held(n), q = on ? d : P(home.x, home.y); V.tools.push({ x: q.x, y: q.y, r: Math.max(28, r * s), art, held: on }); }, lab = (id, x, y, cls, t) => { const q = P(x, y); kit.label(id, q.x, q.y, cls, t); }, ring = (o, hot) => { const q = P(o.x, o.y); V.rings.push({ ...q, r: o.r * s, hot }); };
   fx.step(dt); let draw;
   if (S.g === 'g1') {
     stepBottle(dt, d); const ph = phase1(), done = ok('compare');
-    draw = (c) => { air.forEach((p) => drawP(c, p, 5.5, W.d, false, .5)); BX.forEach((x, i) => { W.shadow(x, FLOOR, 118); drawBottle(c, i); }); fx.draw(c, true); capDraw(c, BX[0], 66); if (ph !== 'cap') capDraw(c, BX[1], 66); };
+    draw = (c) => { air.forEach((p) => drawP(c, p, 5.5, W.d, W.low, .5)); BX.forEach((x, i) => { W.shadow(x, FLOOR, 118); drawBottle(c, i); }); fx.draw(c, true); capDraw(c, BX[0], 66); if (ph !== 'cap') capDraw(c, BX[1], 66); };
     if (ph === 'cap') V.front = (c) => { c.save(); c.translate(T.ox, T.oy); c.scale(s, s); const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capDraw(c, q.x, q.y, true); c.restore(); };
     BX.forEach((x, i) => { if (!i) kit.note('파란 알은 병 속 기체, 두 알이 붙은 것은 바깥 공기(질소·산소) 입자예요. 실제보다 훨씬 크게 그렸어요.'); lab('b' + i, x, 372, 'pill', `병 ${i ? '나' : '가'}`); lab('p' + i, x, 420, 'name', `입자 ${i ? S.nb : NA}개<br>압력 ${atmo(i ? S.nb / NB : 3)}`); const r = S.runs[S.runs.length - 1], v = cnt ? cnt.n[i] : r && (i ? r.b : r.a); if (v !== undefined) lab('c' + i, x, 488, 'name', `충돌 <b>${v}번</b>`); });
     if (ph === 'count') { if (!cnt) { ring(watchSpot, d && near(d, watchSpot)); tool('watch', watchHome, 'watch', 48); } else lab('w', 440, 280, 'pill', `${Math.ceil(cnt.t)}초`); }
@@ -209,10 +210,10 @@ W.onTick = (dt) => {
     stepJar(dt, d); draw = backJar; lab('jp', 740, 120, 'pill', `유리 종 속 ${atmo(lv2p())}`);
     if (S.look) lab('rec', 74, 130, 'name', '잰 압력(기압)<br>' + DIRS.map((n) => `${DKO[n]} <b>${S.rec[n] === null ? '–' : S.rec[n].toFixed(1)}</b>`).join('<br>'));
     if (!S.look) { if (!kit.held('lens')) tool('lens', lensHome, 'glass', 44); else V.front = (c) => { const u = U(d.x, d.y), R = 108 * s; c.save(); c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.fillStyle = '#E4F1F0'; c.fill(); c.clip(); c.translate(d.x, d.y); c.scale(s * 2.3, s * 2.3); c.translate(-u.x, -u.y); drawJar(c, true); c.restore(); c.strokeStyle = TOOL; c.lineWidth = 8 * k; c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.stroke(); }; }
-    else if (nDir() < 3) { const q = turnAt(); V.tools.push({ ...P(q.x, q.y), r: Math.max(26, 30 * s), art: 'turn', held: kit.held('turn') }); }
+    else if (nDir() < 4) { const q = turnAt(); V.tools.push({ ...P(q.x, q.y), r: Math.max(26, 30 * s), art: 'turn', held: kit.held('turn') }); }
     else if (!S.pumped) { const q = P(PX, handleY()); V.tools.push({ ...q, r: Math.max(28, 42 * s), art: 'ud', held: kit.held('pump') }); }
     else if (!S.refilled && refill <= 0) { const q = valveAt(); V.tools.push({ ...P(q.x, q.y), r: Math.max(28, 38 * s), art: 'up', held: kit.held('valve') }); }
-    if (S.look && nDir() >= 3 && !S.refilled) lab('pp', PX, 566, 'name', '진공 펌프');
+    if (S.look && nDir() < 4) lab('sn', SE.x + 4, SE.y + 62, 'name', '압력 센서'); if (S.look && nDir() >= 4 && !S.refilled) lab('pp', PX, 566, 'name', '진공 펌프');
   } else {
     stepStraw(dt); draw = backStraw; const n = { earth: '지구의 열린 컵', space: '공기가 없는 우주', sealed: '뚜껑으로 막은 병', why: '지구의 열린 컵' }[S.st]; lab('pl', 455, 566, 'pill', n);
     const bar = (id, y, t, v) => lab(id, 128, y, 'name', `${t}<br><span class="bar"><i style="width:${Math.round(v * 100)}%"></i></span>`);
@@ -227,7 +228,7 @@ const near = (d, o) => { const q = P(o.x, o.y); return Math.hypot(d.x - q.x, d.y
 function pick(x, y) {
   const at = (n, o, r = 48) => { const q = P(o.x, o.y); return Math.hypot(x - q.x, y - q.y) < Math.max(34, r * T.s) ? { n, ...q } : null; };
   if (S.g === 'g1') { const ph = phase1(); if (ph === 'cap') return at('cap', capAt(), 54); if (ph === 'count') return cnt ? null : at('watch', watchHome); if (ph === 'press') return at('hand', handHome); if (ok('compare')) return null; for (const [i, n] of ['gt', 'eq', 'lt'].entries()) { const q = at('s' + n, signHome(i), 42); if (q) return q; } return null; }
-  if (S.g === 'g2') { if (!S.look) return at('lens', lensHome); if (nDir() < 3) return at('turn', turnAt(), 40); if (!S.pumped) return at('pump', { x: PX, y: hand0 }, 56); return S.refilled || refill > 0 ? null : at('valve', valveAt(), 52); }
+  if (S.g === 'g2') { if (!S.look) return at('lens', lensHome); if (nDir() < 4) return at('turn', turnAt(), 40); if (!S.pumped) return at('pump', { x: PX, y: hand0 }, 56); return S.refilled || refill > 0 ? null : at('valve', valveAt(), 52); }
   if (!still()) return spoken ? null : at('suck', SUCK, 56); return S.why === 2 ? null : at('flag', flagHome);
 }
 function move(d, x, y) {
@@ -248,9 +249,9 @@ function drop(d, cancel) {
 function startCount() { cnt = { t: 5, n: [0, 0] }; sound.on(); }
 function choose(i) { S.whyTries++; S.why = i + 1; if (i === 1) { shell.clearBubbles(); sound.chime(); talk(); } else { sound.off(); const q = P(WHY[i].x, WHY[i].y); shell.bubble(q.x, q.y, '그렇다면 우주에서는 왜 안 올라왔을까요?', 2400); } push(); }
 function key() {
-  if (S.g === 'g1') { const ph = phase1(); if (ph === 'cap') { if (!S.open) { S.open = true; leave = 0; sound.hissOut(); push(); } else if (bot[1].length <= NB) closeCap(); } else if (ph === 'count') { if (!cnt) startCount(); } else if (ph === 'press') { const i = S.press[0] ? 1 : 0; S.press[i] = true; dent[i] = i ? 1 : .2; sound.ding(); push(); } else if (!ok('compare')) { S.cmp = { ...S.cmp, [signOf()]: '>' }; sound.ding(); talk(); push(); } }
-  else if (S.g === 'g2') { if (!S.look) S.look = true; else if (nDir() < 3) { S.rec[S.dir] = lv2p(); S.dir = DIRS[(DIRS.indexOf(S.dir) + 1) % 4]; stay = 0; } else if (!S.pumped) { stroke(); return; } else { if (!S.refilled) openValve(); return; } sound.ding(); push(); }
-  else if (still()) { if (S.why !== 2) choose(1); } else if (!spoken) { straw = []; S.suck[S.st] = Math.max(2, S.suck[S.st]); sound.soft(); if (S.st !== 'earth') talk(); push(); }
+  if (S.g === 'g1') { const ph = phase1(); if (ph === 'cap') { if (!S.open) { S.open = true; leave = 0; sound.hissOut(); push(); } else if (bot[1].length <= NB) closeCap(); } else if (ph === 'count') { if (!cnt) startCount(); } else if (ph === 'press') { const i = S.press[0] ? 1 : 0; S.press[i] = true; dent[i] = i ? 1 : .2; sound.ding(); push(); } else if (!ok('compare')) { const w = signOf(), n = (S.tries++) % 3; if (n === 2) { S.cmp = { ...S.cmp, [w]: '>' }; S.tries = 0; sound.ding(); talk(); } else sound.off(); push(); } }
+  else if (S.g === 'g2') { if (!S.look) { S.look = true; S.rec.up = lv2p(); } else if (nDir() < 4) { S.dir = DIRS[(DIRS.indexOf(S.dir) + 1) % 4]; S.rec[S.dir] = lv2p(); stay = 0; } else if (!S.pumped) { stroke(); return; } else { if (!S.refilled) openValve(); return; } sound.ding(); push(); }
+  else if (still()) { if (S.why !== 2) choose([0, 2, 1][S.whyTries % 3]); } else if (!spoken) { straw = []; S.suck[S.st] = Math.max(2, S.suck[S.st]); sound.soft(); if (S.st !== 'earth') talk(); push(); }
 }
 W.onSize = () => { if (kit.d) kit.end_(true); T = vt(); if (S.g && shell) ({ g1: initBottle, g2: initJar, g3: initStraw })[S.g](); };
 

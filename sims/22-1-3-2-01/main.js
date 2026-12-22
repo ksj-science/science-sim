@@ -200,7 +200,7 @@ function drop(d, cancel) {
 function put(m) { S.on = m; S.pt = 0; sound.thud(.3); talk(); push(); }
 function key() {
   if (S.g === 'g1') { if (!S.fair) { S.oil = 100; S.fair = true; sound.ding(); push(); } else if (S.pred < 0) { S.pred = 2; sound.ding(); push(); } else if (S.t < 0) start(); }
-  else if (S.g === 'g2') { const i = FOUR.findIndex((m, j) => S.J[j] < M[m][1]); if (i >= 0) S.J[i] = M[FOUR[i]][1]; else if (!S.mys) return; else if (S.jx < M.x[1]) S.jx = M.x[1]; else if (!S.match) S.match = true; else return; sound.ding(); talk(); push(); }
+  else if (S.g === 'g2') { const i = FOUR.findIndex((m, j) => S.J[j] < M[m][1]); if (i >= 0) S.J[i] = M[FOUR[i]][1]; else if (!S.mys) return; else if (S.jx < M.x[1]) S.jx = M.x[1]; else if (!S.match) { S.mt = (S.mt || 0) + 1; if (S.mt % 4 !== 3) { sound.off(); return; } S.match = true; } else return; sound.ding(); talk(); push(); }
   else if (S.g === 'g4') { const i = [0, 1].find((j) => !okT(goT(j))); if (i !== undefined) { S.q[i] = 20 * M[G4[i]][1] * GO / 1000; sound.ding(); } settle(); }
   else if (S.part === 'day') { if (!S.night) { S.h = Math.min(30, S.h + 4); hours(); push(); } } else if (S.pt < 0) put(PK.find((m) => !S.packs[m] && m !== 'water' && !Object.keys(S.packs).length) || 'water');
 }
