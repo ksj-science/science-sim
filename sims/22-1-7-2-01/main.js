@@ -73,7 +73,7 @@ function enter() { spoken = ''; say2 = false; W.setMode(S.g === 'g1' ? 'day' : '
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && S.rd === 1) return say('g1', '나무는 가만히 있는데 <b>반대쪽으로 움직이는 것처럼</b> 보여요. 내가 돌고 있기 때문이에요', '다음', () => go('g2'));
-  if (S.g === 'g2' && S.back >= 3) return say2 ? say('g2b', '그래서 별은 <b>동쪽에서 서쪽</b>으로 움직이는 것처럼 보여요. 이것을 별의 <b>겉보기 운동</b>이라고 해요', '다음', () => go('g3')) : say('g2', '지구는 <b>자전축</b>을 중심으로 하루에 한 바퀴, <b>시계 반대 방향(서쪽 → 동쪽)</b>으로 자전해요', '그래서?', () => { say2 = true; talk(); });
+  if (S.g === 'g2' && S.back >= 3) return say2 ? say('g2b', '그래서 별은 <b>동쪽에서 서쪽</b>으로 움직이는 것처럼 보여요. 이것을 별의 <b>겉보기 운동</b>이라고 해요', '다음', () => go('g3')) : say('g2', '북극 위에서 보면, 지구는 <b>자전축</b>을 중심으로 하루에 한 바퀴 <b>시계 반대 방향(서쪽 → 동쪽)</b>으로 자전해요', '그래서?', () => { say2 = true; talk(); });
   if (S.g === 'g3' && S.pole) return say('g3', '별은 <b>천구의 북극</b>을 중심으로 하루에 한 바퀴, 한 시간에 15°씩 돌아요(<b>일주 운동</b>)', '다음', () => go('g4'));
   if (S.g === 'g4' && matched()) return say('g4', '북쪽 하늘의 별은 <b>북극성을 중심으로 시계 반대 방향</b>, 남쪽 하늘의 별은 <b>동쪽에서 서쪽</b>으로 움직여 보여요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }

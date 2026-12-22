@@ -24,7 +24,7 @@ const full = (o) => DATE.every((_, i) => o[i]), here = () => DATE.findIndex((q) 
 const lay = () => {
   const t = W.tall, w = W.W, h = W.H, y0 = W.top + 4, one = S.g === 'g1';
   if (one) { const R = t ? Math.min(w * .44, (h - y0) * .33) : Math.min(w * .3, (h - y0 - 50) / 2); return { x: w * (t ? .5 : .34), y: y0 + R + 4, R, slot: { x: w * (t ? .5 : .79), y: t ? y0 + R * 2 + 110 : y0 + (h - y0) * .36 }, ty: h - (t ? 78 : 120), tx: w * (t ? .5 : .79), r: t ? 34 : Math.max(32, 42 * W.k) }; }
-  if (t) { const R = Math.min(w * .3, (h - y0) * .2), by = y0 + R * 2 + 20, bh = (h - y0) * .335; return { x: w / 2, y: y0 + R, R, b: { x: 20, y: by, w: w - 40, h: bh }, cy: by + bh + 38, ty: by + bh + 72, th: h - by - bh - 84 }; }
+  if (t) { const R = Math.min(w * .3, (h - y0) * .2), by = y0 + R * 2 + 20, bh = (h - y0) * .335; return { x: w / 2, y: y0 + R, R, b: { x: 20, y: by, w: w - 40, h: bh }, cy: by + bh + 38, ty: by + bh + 72, th: h - by - bh - 112 }; }
   const R = Math.min(w * .228, (h - y0 - 34) / 2), bh = (h - y0) * .55; return { x: w * .245, y: y0 + R + 4, R, b: { x: w * .5, y: y0 + 4, w: w * .48, h: bh }, cy: y0 + bh + 42, ty: y0 + bh + 76, th: h - y0 - bh - 90 };
 };
 const OR = .5, scr = (l) => l - L0 - 90, at = (l, r) => { const q = lay(), a = scr(l) * D; return { x: q.x + q.R * r * Math.cos(a), y: q.y - q.R * r * Math.sin(a) }; };   // 황경 → 화면(1월 1일 지구가 맨 위)
@@ -40,13 +40,13 @@ const rowHint = (o, x) => () => (here() < 0 || o[here()] ? toDay(nextD(o), '노�
 const MISSIONS = [
   { id: 'drag', tab: 'g1', label: '지구끌기', text: '노란 지구를 끌어 4월 1일까지 옮겨 보세요. 태양 뒤쪽의 별자리가 어떻게 바뀌나요?', ok: () => S.max >= 90, hint: () => toDay(90, '지구를 화살표 방향으로 둥글게 끌어요') },
   { id: 'year', tab: 'g1', label: '한바퀴', text: '1년이 지나 처음 자리로 돌아올 때까지 지구를 계속 공전시켜 보세요', ok: () => S.max >= 365, hint: () => toDay(Math.min(365, S.day + 70), '화살표 방향으로 이어서 끌어요') },
-  { id: 'revDir', tab: 'g1', label: '태양방향', text: '지구가 공전하면, 태양은 별자리 사이를 어느 방향으로 움직이는 것처럼 보이나요?', ok: () => S.rev === 1, hint: () => H(() => lay().slot, () => lay().slot, '지구를 다시 끌며 흰 점선의 끝을 따라가 보고, 알맞은 것을 이 칸에 놓아요') },
+  { id: 'revDir', tab: 'g1', label: '태양방향', text: '북극 위에서 내려다볼 때, 태양은 별자리 사이를 어느 방향으로 움직이는 것처럼 보이나요?', ok: () => S.rev === 1, hint: () => H(() => lay().slot, () => lay().slot, '지구를 다시 끌며 흰 점선의 끝을 따라가 보고, 알맞은 것을 이 칸에 놓아요') },
   { id: 'sun', tab: 'g2', label: '햇빛가리기', text: '낮에는 햇빛 때문에 별이 안 보여요. 햇빛 가리개를 끌어 하늘에 씌워 보세요', ok: () => S.shade, hint: () => H(toolAt, mid, '가리개를 하늘 창으로 끌어요') },
-  { id: 'trail', tab: 'g2', label: '발자취', text: '지구를 30일 뒤로 끌어 보세요. 태양은 별자리 사이를 얼마나 움직였나요?', ok: () => S.tr >= 30, hint: () => toDay(S.t0 + 30, '노란 지구를 조금만 끌어요') },
+  { id: 'trail', tab: 'g2', label: '발자취', text: '지구를 화살표 방향으로 끌어 30일이 지나게 해 보세요. 태양은 별자리 사이를 얼마나 움직였나요?', ok: () => S.tr >= 30, hint: () => toDay(S.t0 + 30, '노란 지구를 조금만 끌어요') },
   { id: 'noonRow', tab: 'g2', label: '낮기록', text: '네 날짜마다 태양과 가장 가까운 별자리를 찾아, 이름표를 태양에 붙여 보세요', ok: () => full(S.noon), hint: rowHint(S.noon, '태양 바로 뒤의 별자리 이름을 읽고, 알맞은 이름표를 여기에 붙여요') },
-  { id: 'predict', tab: 'g3', label: '예상', text: '1월 1일 밤 12시, 남쪽 하늘에는 어떤 별자리가 보일까요? 예상한 이름표를 놓아 보세요', ok: () => !!S.pred, hint: () => H(mid, mid, '밤에는 태양의 반대쪽을 봐요. 예상한 이름표를 이곳에 놓아요') },
-  { id: 'nightRow', tab: 'g3', label: '밤기록', text: '네 날짜마다 밤 12시에 남쪽 하늘 가운데에 있는 별자리를 찾아 이름표를 붙여 보세요', ok: () => full(S.night), hint: () => rowHint(S.night, '하늘 가운데 별자리의 이름을 읽고, 알맞은 이름표를 여기에 붙여요')() },
-  { id: 'orion', tab: 'g4', label: '오리온', text: '밤 12시에 오리온자리가 남쪽 하늘 가운데에 오도록 지구를 끌어 보세요. 어느 계절인가요?', ok: () => S.ori, hint: () => H(earth, () => earth(clamp(S.day + 60, 0, 365)), '하늘 창에서 오리온자리를 찾으며 지구를 천천히 끌어요') },
+  { id: 'predict', tab: 'g3', label: '예상', text: '1월 1일 밤 12시, 남쪽 하늘에는 어떤 별자리가 보일까요? 예상한 이름표를 놓아 보세요', ok: () => !!S.pred, hint: () => H(mid, mid, '그림에서 지구의 밤인 쪽이 어디를 향하는지 살펴보고, 예상한 이름표를 이곳에 놓아요') },
+  { id: 'nightRow', tab: 'g3', label: '밤기록', text: '네 날짜마다 밤 12시에 남쪽 하늘 가운데에 있는 별자리를 찾아 이름표를 붙여 보세요', ok: () => full(S.night), hint: () => rowHint(S.night, '보기의 네 별자리 가운데 하늘 가운데에 있는 것을 찾아, 이름표를 여기에 붙여요')() },
+  { id: 'orion', tab: 'g4', label: '오리온', text: '밤 12시에 오리온자리가 남쪽 하늘 가운데에 오도록 지구를 끌어 보세요. 몇 월인가요?', ok: () => S.ori, hint: () => H(earth, () => earth(clamp(S.day + 60, 0, 365)), '하늘 창에서 오리온자리를 찾으며 지구를 천천히 끌어요') },
   { id: 'orionDay', tab: 'g4', label: '못보는때', text: '이번에는 오리온자리가 태양과 같은 쪽에 있을 때를 찾아보세요', ok: () => S.orn, hint: () => H(earth, () => earth(clamp(S.day + (S.day > 240 ? -60 : 60), 0, 365)), '낮 하늘에서 태양이 오리온자리 가까이 올 때까지 지구를 끌어요') },
   { id: 'base', tab: 'g4', label: '생일놓기', text: '케이크를 끌어 지구가 도는 길에서 내 생일 날짜에 놓아 보세요', ok: () => S.bday >= 0, hint: () => H(toolAt, () => earth(120), '케이크를 원 위의 내 생일 날짜로 끌어요') },
   { id: 'astro', tab: 'g4', label: '생일별자리', text: '생일에 태양이 있던 별자리를 밤 12시 남쪽 하늘에서 보려면, 지구를 어디로 옮겨야 할까요?', ok: () => S.birth, hint: () => H(earth, () => earth(clamp(S.day + (S.day > 240 ? -60 : 60), 0, 365)), '하늘 창 가운데에 그 별자리가 올 때까지 지구를 끌어요') },
@@ -71,8 +71,8 @@ function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a);
 function talk() {
   if (S.g === 'g1' && S.rev === 1) return say('g1', '지구가 <b>공전</b>해서, 태양이 별자리 사이를 1년에 한 바퀴 도는 것처럼 보여요(<b>태양의 연주 운동</b>)', '다음', () => go('g2'));
   if (S.g === 'g2' && full(S.noon)) return say('g2', '태양 쪽 별자리는 <b>낮에 떠 있어서</b> 볼 수 없어요. 그럼 밤에는 어떤 별자리가 보일까요?', '다음', () => go('g3'));
-  if (S.g === 'g3' && full(S.night)) return say('g3', '한밤중 남쪽 하늘에는 <b>태양의 반대쪽</b> 별자리가 보여요. 그래서 계절마다 별자리가 달라져요', '다음', () => go('g4'));
-  if (S.g === 'g4' && S.birth) return say('g4', '생일 별자리는 생일 무렵에는 태양 쪽에 있어요. <b>약 6개월 뒤 한밤중</b>에 가장 잘 보여요', '처음 장면으로', () => go('g1'));
+  if (S.g === 'g3' && full(S.night)) return say('g3', '한밤중에는 <b>태양의 반대쪽</b> 별자리가 보여요. 지구가 <b>공전</b>해서 계절마다 별자리가 달라져요', '다음', () => go('g4'));
+  if (S.g === 'g4' && S.birth) return say('g4', '생일에 태양이 있던 별자리는 생일 무렵에는 볼 수 없어요. <b>약 6개월 뒤 한밤중</b>에 가장 잘 보여요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
 
@@ -102,7 +102,7 @@ function plan(c, q) {   // 북극 위에서 내려다본 태양·지구·별자�
 function sky(c, q) {
   const b = q.b, n = night(), l = n ? midL(vis) : noonL(vis); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10, 22); c.fill();
   const day = !n && S.g === 'g2' && !S.shade;
-  W.sky(b, { az: 180, lst: l, fill: true, round: 18, names: true, marks: true, ground: 42, span: 2, only: [...ZOD, 'ori'], nameTop: 50, day, shade: !n, extra: (c, pr, big) => {
+  W.sky(b, { az: 180, lst: l, fill: true, round: 18, names: true, marks: true, ground: 42, span: W.tall ? 2.35 : 2.05, only: [...ZOD, 'ori'], nameTop: 56, nameFix: true, day, shade: !n, extra: (c, pr, big) => {
     c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = 1.5; c.setLineDash([4, 8]); c.beginPath(); c.moveTo(b.x + b.w / 2, b.y + 48); c.lineTo(b.x + b.w / 2, b.y + b.h); c.stroke(); c.setLineDash([]);
     if (n) { const p = pr(enu(eq(midnightSouthLam(D0 + Math.round(vis)).lam), l)); mark = { x: b.x + b.w / 2, y: clamp(p[1], b.y + 90, b.y + b.h - 84) }; return; }
     if (S.g === 'g2' && S.shade && S.tr < 60) for (let d = S.t0; d < vis - 2; d += 5) { const p = pr(enu(eq(lam(d)), l)); c.fillStyle = 'rgba(255,170,90,.8)'; c.beginPath(); c.arc(p[0], p[1], 5, 0, TAU); c.fill(); }
@@ -112,7 +112,7 @@ function sky(c, q) {
 }
 /* ① 오른쪽: 물음과 보기 */
 function side(V, q, d) {
-  const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); kit.note(W.tall ? '' : '북극 위에서 내려다본 모습이에요. 크기와 거리는 실제와 달라요.'); return; }
+  if (!W.tall) kit.note('북극 위에서 내려다본 모습이에요. 크기와 거리는 실제와 달라요.'); const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); if (W.tall) kit.note('북극 위에서 내려다본 모습이에요. 크기와 거리는 실제와 달라요.'); return; }
   const r = q.r; kit.label('ask', x, q.slot.y - r - 44, 'name', '태양은 별자리 사이를'); const ok = S.rev === 1; if (ok) { V.tools.push({ ...q.slot, art: 'ccw', r, fixed: true }); kit.label('ans', x, q.slot.y + r + 10, 'name', '시계 반대 방향'); kit.label('n', x, q.slot.y + r + 64, 'pill', '1년에 360°'); return; }
   V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) }); TILES.forEach((t, i) => { const h = kit.held('t' + i), p = h ? d : tile(i); V.tools.push({ x: p.x, y: p.y, art: t[0], r, held: h }); if (!h) kit.label('tl' + i, p.x, p.y + r + 8, 'name', t[1]); });
 }
@@ -123,9 +123,9 @@ function panel(V, q, d) {
   if (S.g === 'g3' && !S.pred) V.rings.push({ ...mid(), r: 46, hot: d && d.n[0] === 'k' });
   const T = toolAt(), tool = (id, art, name) => { const h = kit.held(id), p = h ? d : T; V.tools.push({ x: p.x, y: p.y, art, held: h }); if (!h) kit.label(id, p.x, p.y + W.tr + 8, 'name', name); };
   if (S.g === 'g2') { if (!S.shade) tool('shade', 'shade', '햇빛 가리개'); else if (S.tr < 30) kit.label('n', bx, q.cy, 'pill', `${Math.max(0, Math.round(S.day - S.t0))}일 · 태양이 ${Math.round(Math.max(0, moved(S.day) - moved(S.t0)))}° 움직임`); }
-  if (S.g === 'g4') { if (S.orn && S.bday < 0) { tool('cake', 'cake', '내 생일'); if (kit.held('cake')) { const p = near(d); if (p >= 0) kit.label('bd', d.x, d.y - W.tr - 44, 'pill', text(p)); } } else kit.label('n', bx, q.cy - 10, 'pill', S.birth ? `${text(S.day)} · 생일 별자리 ${sunCon(S.bday)}` : S.bday >= 0 ? `생일(${text(S.bday)})에 태양은 ${sunCon(S.bday)}` : text(S.day)); }
+  if (S.g === 'g4') { if (S.orn && S.bday < 0) { tool('cake', 'cake', '내 생일'); if (kit.held('cake')) { const p = near(d); if (p >= 0) kit.label('bd', d.x, d.y - W.tr - 44, 'pill', text(p)); } } else kit.label('n', bx, q.cy - 10, 'pill', S.birth ? `${text(S.day)} · 생일에 태양이 있던 ${sunCon(S.bday)}` : S.bday >= 0 ? `생일(${text(S.bday)})에 태양은 ${sunCon(S.bday)}` : text(S.day)); }
   if (S.g === 'g4' && S.ori && S.bday < 0) kit.label('le', bx, S.orn ? T.y + W.tr + 48 : q.cy + 44, 'name', S.orn ? '여름에는 오리온자리가 태양과 함께 낮에 떠 있어서 볼 수 없어요' : '겨울에는 오리온자리가 한밤중 남쪽 하늘에 있어요');
-  kit.note(W.tall && S.g !== 'g4' ? '' : S.g === 'g4' ? (S.bday >= 0 ? '흔히 말하는 ‘생일 별자리’의 날짜는 실제로 태양이 있는 별자리와 조금 달라요.' : '') : '');
+  kit.note(S.g === 'g2' && S.tr >= 30 && !full(S.noon) ? '태양은 30일 동안 약 30°, 하루에 약 1°씩 서쪽에서 동쪽으로 움직이는 것처럼 보여요.' : S.g === 'g2' && !S.shade ? '실제로는 햇빛 때문에 태양 쪽 별을 볼 수 없어요. 태양을 직접 바라보면 안 돼요.' : W.tall && S.g !== 'g4' ? '' : S.g === 'g4' ? (S.bday >= 0 ? sunCon(S.bday) === '뱀주인자리' ? '뱀주인자리는 이 그림에 없어요. 전갈자리와 궁수자리 사이를 찾아보세요.' : '흔히 말하는 ‘생일 별자리’와 다를 수 있어요. 실제 태양의 자리는 보통 한 칸쯤 옆이에요.' : '') : '');
 }
 function near(d) { const q = lay(), r = Math.hypot(d.x - q.x, d.y - q.y) / q.R; if (r > .75 || r < .2) return -1; return Math.min(364, dayOf(dayAt(d.x, d.y))); }
 const dayOf = (deg) => { let lo = 0, hi = 365; while (hi - lo > .5) { const m = (lo + hi) / 2; if (moved(m) < deg) lo = m; else hi = m; } return Math.round(lo); };   // 공전한 각도 → 날수
