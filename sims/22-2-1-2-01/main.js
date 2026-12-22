@@ -45,7 +45,7 @@ const tow = (i, n) => { const k = W.k, top = W.top + 60 * k, h = (W.ty - W.top -
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text });
 const MISSIONS = [
-  { id: 'heat', tab: 'g1', label: '가열하기', text: '물과 에탄올이 섞여 있어요. 손잡이를 밀어 가열하고, 나온 기체가 어떻게 되는지 보세요', ok: () => S.n >= 1, hint: () => H(leverAt, () => ({ x: leverAt().x + LEV(), y: leverAt().y }), '노란 손잡이를 오른쪽 끝까지 밀어요') },
+  { id: 'heat', tab: 'g1', label: '가열하기', text: '물과 에탄올의 혼합물이에요. 손잡이를 밀어 가열하고, 나온 기체를 살펴보세요', ok: () => S.n >= 1, hint: () => H(leverAt, () => ({ x: leverAt().x + LEV(), y: leverAt().y }), '노란 손잡이를 오른쪽 끝까지 밀어요') },
   { id: 'swap', tab: 'g1', label: '나눠모으기', text: '시험관을 새것으로 바꾸어, 나중에 나오는 액체를 따로 모아 보세요', ok: () => S.n >= 3, hint: () => H(tubeH, rcT, '빈 시험관을 찬물에 끌어다 놓아요') },
   { id: 'burn', tab: 'g1', label: '불붙이기', text: '모은 순서대로 접시에 조금씩 덜었어요. 세 접시에 불을 대 보세요', ok: () => S.br.every(Boolean), hint: () => { const i = Math.max(0, S.br.indexOf(0)); return H(matH, () => ({ x: dish(i).x, y: dish(i).y - 30 * W.k }), '불을 접시 위로 끌어요. 세 접시를 모두 해 봐요'); } },
   { id: 'zone', tab: 'g2', label: '그래프읽기', text: '그래프의 어느 곳에서 에탄올이, 어느 곳에서 물이 주로 나왔을까요? 카드를 놓아 보세요', ok: () => S.tag.every(Boolean), hint: () => look(() => { const q = W.graphXY(gr()); return { x: q.X(11), y: q.Y(60) }; }, '물의 끓는점은 100 ℃, 에탄올의 끓는점은 78 ℃예요. 그래프의 온도와 견주어 봐요') },
@@ -147,7 +147,7 @@ function g1(V, dt, d, k) {
     const L = fh * .5 * r[2] / 100; flask(W, c, f.x, f.y, fw, fh, { lv: L, col: '#C6D6EC', in: (z) => { if (on) boil(W, z, f.x, f.y, fw * .8, L, 16); } }); c.fillStyle = '#54655D'; c.beginPath(); c.roundRect(f.x - fw * .19, f.y - fh - 10 * k, fw * .38, 24 * k, 6 * k); c.fill(); c.strokeStyle = INK; c.lineWidth = 4 * k; c.beginPath(); c.moveTo(f.x, f.y - fh - 60 * k); c.lineTo(f.x, f.y - 20 * k); c.stroke(); c.fillStyle = '#C2412D'; c.beginPath(); c.roundRect(f.x - 9 * k, f.y - fh - 72 * k, 18 * k, 32 * k, 6 * k); c.fill();
     W.graph(g); bands(c);
   };
-  kit.label('T', f.x, f.y - fh - 122 * k, 'pill', `${r[1].toFixed(1)} ℃`); kit.label('m', f.x, f.y + 70 * k, 'name', '물 + 에탄올'); kit.label('c', R.x, R.y + 14 * k, 'name', '찬물'); if (on) { kit.label('v', (f.x + R.x) / 2 + 10 * k, f.y - fh * .86 - 44 * k, 'name', '기체'); } if (on || full) kit.label('l', R.x + (tall() ? 74 : 72) * k + (tall() ? 60 : 24), ty - 210 * k, 'name', full ? `<b>${'①②③'[S.n - 1]}</b>` : '액체');
+  kit.label('T', tall() ? f.x - 128 * k : f.x, tall() ? f.y - fh * .82 : f.y - fh - 122 * k, 'pill', `${r[1].toFixed(1)} ℃`); kit.label('m', f.x, f.y + 70 * k, 'name', '물 + 에탄올'); kit.label('c', R.x, R.y + 14 * k, 'name', '찬물'); if (on) { kit.label('v', (f.x + R.x) / 2 + 10 * k, f.y - fh * .86 - 44 * k, 'name', '기체'); } if (on || full) kit.label('l', R.x + (tall() ? 74 : 72) * k + (tall() ? 60 : 24), ty - 210 * k, 'name', full ? `<b>${'①②③'[S.n - 1]}</b>` : '액체');
   if (!run) { if (!S.n) V.tools.push({ ...leverAt(), r: 30 * Math.max(.9, k), art: 'lr', held: kit.held('lever') }); else { const h = kit.held('tube'), p = h ? d : tubeH(); V.tools.push({ ...p, art: 'tube', held: h }); if (h) V.rings.push({ ...rcT(), r: 46 * k, hot: LEN(d, rcT()) < 180 * k }); else kit.label('tu', p.x + W.tr + 60, p.y - 14, 'name', '빈 시험관'); } }
 }
 function g2(V, dt, d, k) {
