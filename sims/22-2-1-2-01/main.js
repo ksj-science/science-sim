@@ -50,7 +50,7 @@ const MISSIONS = [
   { id: 'burn', tab: 'g1', label: '불붙이기', text: '모은 순서대로 접시에 조금씩 덜었어요. 세 접시에 불을 대 보세요', ok: () => S.br.every(Boolean), hint: () => { const i = Math.max(0, S.br.indexOf(0)); return H(matH, () => ({ x: dish(i).x, y: dish(i).y - 30 * W.k }), '불을 접시 위로 끌어요. 세 접시를 모두 해 봐요'); } },
   { id: 'zone', tab: 'g2', label: '그래프읽기', text: '그래프의 어느 곳에서 에탄올이, 어느 곳에서 물이 주로 나왔을까요? 카드를 놓아 보세요', ok: () => S.tag.every(Boolean), hint: () => look(() => { const q = W.graphXY(gr()); return { x: q.X(11), y: q.Y(60) }; }, '물의 끓는점은 100 ℃, 에탄올의 끓는점은 78 ℃예요. 그래프의 온도와 견주어 봐요') },
   { id: 'why', tab: 'g2', label: '먼저나온까닭', text: '에탄올이 물보다 먼저 많이 끓어 나온 까닭은 무엇일까요?', ok: () => S.why === WHYA, hint: () => look(qSlot, '두 액체를 함께 가열할 때 무엇이 달랐는지 떠올려, 이 빈칸에 카드를 놓아요') },
-  { id: 'soju', tab: 'g3', label: '소주만들기', text: '옛날에는 탁한 술을 끓여 맑은 소주를 얻었어요. 소줏고리 위에 찬물 그릇을 올려 보세요', ok: () => S.soju, hint: () => H(bowlH, bowlT, '찬물 그릇을 소줏고리 맨 위로 끌어요') },
+  { id: 'soju', tab: 'g3', label: '소주만들기', text: '옛날에는 탁한 술을 끓여 맑은 소주를 얻었어요. 소줏고리 위에 찬물 그릇을 올려 보세요', ok: () => S.soju, hint: () => sj > 0 ? look(() => ({ x: sojuP().x + 250 * W.k, y: sojuP().y - 60 * W.k }), '무엇이 모이는지 살펴봐요') : H(bowlH, bowlT, '찬물 그릇을 소줏고리 맨 위로 끌어요') },
   { id: 'sea', tab: 'g3', label: '바닷물', text: '섬에 마실 물이 없어요. 바닷물 통에 투명한 덮개를 씌워 보세요', ok: () => S.sea, hint: () => H(bowlH, filmT, '투명한 덮개를 물통 위로 끌어요') },
   { id: 'cup', tab: 'g3', label: '모인액체', text: '가운데 컵에 모인 것은 무엇일까요? 알맞은 카드를 컵에 놓아 보세요', ok: () => S.cup === CUPA, hint: () => look(() => ({ x: sea().x, y: sea().y - 180 * W.k }), '바닷물에서 무엇이 기체로 되어 덮개에 맺혔는지 생각해 봐요') },
   { id: 'tower', tab: 'g4', label: '원유', text: '원유를 끓여 증류탑에 넣어요. 끓는점이 낮은 물질일수록 위층에서 나와요. 층마다 카드를 놓아 보세요', ok: () => S.o0.every(Boolean), hint: () => look(() => tow(0, 5), '맨 위층부터 생각해요. 카드의 끓는점을 서로 견주어 봐요') },
@@ -80,7 +80,7 @@ function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a);
 function talk() {
   if (S.g === 'g1' && S.br.every(Boolean)) return say('g1', '혼합물을 끓여 나온 기체를 식혀 다시 액체로 모으는 것이 <b>증류</b>예요. 먼저 모은 액체에 에탄올이 많아요', '다음', () => go('g2'));
   if (S.g === 'g2' && S.why === WHYA) return say('g2', '<b>끓는점이 낮은</b> 물질이 먼저 많이 끓어 나와요. 그래서 끓는점 차로 액체 혼합물을 분리해요', '다음', () => go('g3'));
-  if (S.g === 'g3' && S.cup === CUPA) return say('g3', '바닷물에서 <b>물만 기체</b>가 되고, 덮개에서 식어 다시 물이 되었어요. 소금은 통에 남아요', '다음', () => go('g4'));
+  if (S.g === 'g3' && S.cup === CUPA) return say('g3', '바닷물에서 <b>물만 기체</b>가 되고, 덮개에서 식어 다시 물이 되었어요. 소금은 <b>끓는점이 훨씬 높아</b> 통에 남아요', '다음', () => go('g4'));
   if (S.g === 'g4' && ph4() && S.o1.every(Boolean)) return say('g4', '끓는점이 다른 물질이 섞여 있으면, <b>끓는점 차</b>로 여러 물질을 나누어 얻을 수 있어요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
@@ -109,10 +109,10 @@ function drop(d, cancel) {
 function start() { if (run || S.n >= 3) return; run = 1; sound.soft(); push(); }
 function burn(i) { if (bi >= 0) return; bi = i; bt[i] = .001; sound.soft(); }
 function tagz(i, z) { if (i === z) { S.tag[i] = 1; sound.chime(); } else { wrong(); const p = zone(z); hi(p.x, p.y + 70 * W.k, z ? '이때 온도는 물의 끓는점보다 한참 낮아요' : '이때 온도는 100 ℃에 가까워요'); } }
-function why(i) { S.why = i; if (i === WHYA) sound.chime(); else { wrong(); const q = cardAt(2, 3); hi(q.x, q.y + 46, i ? '물에 잘 녹는 것과 먼저 끓는 것은 관계가 없어요' : '밀도는 먼저 끓는 것과 관계가 없어요'); S.why = -1; } }
+function why(i) { S.why = i; if (i === WHYA) sound.chime(); else { wrong(); const q = qSlot(); hi(q.x, q.y - 130, i ? '물에 잘 녹는 것과 먼저 끓는 것은 관계가 없어요' : '밀도는 먼저 끓는 것과 관계가 없어요'); S.why = -1; } }
 function put() { sound.soft(); if (nx()) se = .001; else sj = .001; }
 function cup(i) { S.cup = i; if (i === CUPA) sound.chime(); else { wrong(); hi(sea().x, sea().y + 34 * W.k, i ? '소금은 이 온도에서 기체가 되지 않아요' : '소금물이 그대로 올라왔을까요? 덮개에 맺힌 것을 떠올려요'); S.cup = -1; } }
-function order(i, j) { const o = oo(), N = o.length; if (i === j) { o[i] = 1; sound.chime(); } else { wrong(); const q = tow(j, N); hi(q.x, q.y + 26, i < j ? '이 물질은 끓는점이 더 낮아요. 더 위예요' : '끓는점이 더 낮은 물질이 있어요'); } }
+function order(i, j) { const o = oo(), N = o.length; if (i === j) { o[i] = 1; sound.chime(); } else { wrong(); const q = tow(j, N); hi(q.x, q.y + 26, i < j ? '이 물질은 끓는점이 더 낮아요. 더 먼저 나와요' : '끓는점이 더 낮은 물질이 있어요'); } }
 function key() {
   if (S.g === 'g1') { if (run) return; if (S.n < 3) start(); else { const i = S.br.indexOf(0); if (i >= 0) burn(i); } }
   else if (S.g === 'g2') { if (!S.tag.every(Boolean)) { key.z = !key.z; const i = S.tag.indexOf(0); tagz(i, key.z ? 1 - i : i); } else if (S.why !== WHYA) { key.w = ((key.w ?? -1) + 1) % 3; why(key.w); } }
@@ -133,7 +133,7 @@ function g1(V, dt, d, k) {
   if (third) {
     if (bi >= 0) { bt[bi] += dt * .8; if (bt[bi] >= 1) { S.br[bi] = 1; if (bi < 2) sound.ding(); else sound.softLow(); bi = -1; talk(); push(); } }
     V.back = (c) => { W.graph(g); bands(c); [0, 1, 2].forEach((i) => { const p = dish(i), w = 150 * k; W.shadow(p.x, p.y + 6 * k, w * .56); c.fillStyle = '#fff'; c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.moveTo(p.x - w / 2, p.y - 32 * k); c.quadraticCurveTo(p.x - w * .4, p.y + 4 * k, p.x - w * .2, p.y + 4 * k); c.lineTo(p.x + w * .2, p.y + 4 * k); c.quadraticCurveTo(p.x + w * .4, p.y + 4 * k, p.x + w / 2, p.y - 32 * k); c.closePath(); c.fill(); c.stroke(); c.fillStyle = MIX[i]; c.beginPath(); c.ellipse(p.x, p.y - 32 * k, w * .47, 9 * k, 0, 0, TAU); c.fill(); const a = i < 2 && (S.br[i] || bi === i && bt[i] > .4) ? (i ? .45 : 1) : 0; if (a) { const h = 112 * k * a * (1 + Math.sin(W.t * 9 + i) * .06), s = w * .36 * (i ? .7 : 1); c.fillStyle = 'rgba(92,140,235,.55)'; c.beginPath(); c.moveTo(p.x - s, p.y - 34 * k); c.quadraticCurveTo(p.x - s * .8, p.y - 34 * k - h * .5, p.x + Math.sin(W.t * 6) * 6 * k, p.y - 34 * k - h); c.quadraticCurveTo(p.x + s * .8, p.y - 34 * k - h * .5, p.x + s, p.y - 34 * k); c.fill(); if (!i) { c.fillStyle = 'rgba(255,196,96,.75)'; c.beginPath(); c.moveTo(p.x - s * .5, p.y - 60 * k); c.quadraticCurveTo(p.x, p.y - 34 * k - h * .6, p.x + 4 * k, p.y - 34 * k - h * .9); c.quadraticCurveTo(p.x + s * .5, p.y - 34 * k - h * .5, p.x + s * .5, p.y - 60 * k); c.fill(); } } }); };
-    [0, 1, 2].forEach((i) => { const p = dish(i); kit.label('d' + i, p.x, p.y + 18 * k, 'name', `<b>${'①②③'[i]}</b> <small>${['먼저', '중간에', '나중에'][i]} 모은 액체</small>`); if (S.br[i]) kit.label('b' + i, p.x, p.y - 220 * k, 'pill', BURN[i]); if (S.br.every(Boolean)) kit.label('e' + i, p.x, p.y - 220 * k + 46, 'name', `<small>에탄올 약 ${PCT[i]} %</small>`); });
+    [0, 1, 2].forEach((i) => { const p = dish(i); kit.label('d' + i, p.x, p.y + 18 * k, 'name', `<b>${'①②③'[i]}</b> <small>${['먼저', '중간에', '나중에'][i]} 모은 액체</small>`); if (S.br[i]) kit.label('b' + i, p.x, p.y - 220 * k, 'pill', BURN[i]); if (S.br.every(Boolean)) kit.label('e' + i, p.x, p.y - 220 * k + 46, 'name', `<small>부피의 약 ${PCT[i]} %가 에탄올</small>`); });
     if (!S.br.every(Boolean)) { const h = kit.held('match'); if (bi < 0) V.tools.push({ ...(h ? d : matH()), art: 'match', held: h }); else V.tools.push({ x: dish(bi).x, y: dish(bi).y - 80 * k, art: 'match', held: true }); if (h) [0, 1, 2].forEach((i) => { if (!S.br[i]) V.rings.push({ x: dish(i).x, y: dish(i).y - 34 * k, r: 40 * k, hot: Math.abs(d.x - dish(i).x) < 110 * k }); }); }
     return kit.note('세 접시에는 같은 양의 액체가 담겨 있어요. 실제 실험은 선생님과 함께 해요.');
   }
@@ -152,10 +152,10 @@ function g1(V, dt, d, k) {
 }
 function g2(V, dt, d, k) {
   const g = { ...gr(), series: [{ p: RUN.map((e) => [e[0], e[1]]), col: '#C2412D', name: '물 + 에탄올' }] }, Q = W.graphXY(g), z = S.tag.every(Boolean), hz = d && d.n[0] === 'z', hw = d && d.n[0] === 'w', done = S.why === WHYA;
-  V.back = (c) => { W.graph(g); [0, 1].forEach((i) => { if (S.tag[i]) band(c, Q, i ? BOIL : END[1], i ? END[0] : END[2], ZC[i ? 0 : 2]); else if (!z && !hz) card(W, c, cardAt(i, 2), TAGS[i]); }); [0, 1].forEach((i) => { if (S.tag[i]) { const p = zone(i); card(W, c, { x: clamp(p.x, g.x + 170, g.x + g.w - 122), y: p.y + 62 * k, w: 214, h: 46 }, TAGS[i], true); } }); if (hz) [0, 1].forEach((i) => { if (!S.tag[i] && +d.n[1] !== i) card(W, c, cardAt(i, 2), TAGS[i]); }); if (z) { if (done) card(W, c, qSlot(), WHY[WHYA], true); else { slot(c, qSlot(), hw); WHY.forEach((t, i) => { if (!kit.held('w' + i)) card(W, c, cardAt(i, 3), t); }); } } };
+  V.back = (c) => { W.graph(g); c.setLineDash([5, 6]); c.lineWidth = 2; [78, 100].forEach((T, i) => { c.strokeStyle = i ? '#1C6AA3' : '#B4671F'; c.beginPath(); c.moveTo(Q.X(0), Q.Y(T)); c.lineTo(Q.X(TMAX), Q.Y(T)); c.stroke(); }); c.setLineDash([]); [0, 1].forEach((i) => { if (S.tag[i]) band(c, Q, i ? BOIL : END[1], i ? END[0] : END[2], ZC[i ? 0 : 2]); else if (!z && !hz) card(W, c, cardAt(i, 2), TAGS[i]); }); [0, 1].forEach((i) => { if (S.tag[i]) { const p = zone(i); card(W, c, { x: clamp(p.x, g.x + 170, g.x + g.w - 122), y: p.y + 62 * k, w: 214, h: 46 }, TAGS[i], true); } }); if (hz) [0, 1].forEach((i) => { if (!S.tag[i] && +d.n[1] !== i) card(W, c, cardAt(i, 2), TAGS[i]); }); if (z) { if (done) card(W, c, qSlot(), WHY[WHYA], true); else { slot(c, qSlot(), hw); WHY.forEach((t, i) => { if (!kit.held('w' + i)) card(W, c, cardAt(i, 3), t); }); } } };
   if (hz) { V.front = (c) => card(W, c, { ...cardAt(0, 2), x: d.x, y: d.y }, TAGS[+d.n[1]]); [0, 1].forEach((i) => { if (!S.tag[i]) V.rings.push({ ...zone(i), r: 30 * k, hot: LEN(d, zone(i)) < 130 * k && LEN(d, zone(i)) <= LEN(d, zone(1 - i)) }); }); } if (hw) V.front = (c) => card(W, c, { ...cardAt(0, 3), x: d.x, y: d.y }, WHY[+d.n[1]]);
-  if (z) kit.label('q', qSlot().x, qSlot().y - 74, 'name', '에탄올은 물보다…'); [[78, '에탄올 78 ℃'], [100, '물 100 ℃']].forEach((e, i) => kit.label('l' + i, Q.X(tall() ? 3.6 : 2.6), Q.Y(e[0]) - 38, 'name', `<small>끓는점</small> ${e[1]}`)); const b = V.back; V.back = (c) => { b(c); c.setLineDash([5, 6]); c.lineWidth = 2; [78, 100].forEach((T, i) => { c.strokeStyle = i ? '#1C6AA3' : '#B4671F'; c.beginPath(); c.moveTo(Q.X(0), Q.Y(T)); c.lineTo(Q.X(TMAX), Q.Y(T)); c.stroke(); }); c.setLineDash([]); };
-  kit.note('섞여 있는 액체라서, 끓는 동안에도 온도가 조금씩 올라가요.');
+  if (z) kit.label('q', qSlot().x, qSlot().y - 74, 'name', '에탄올은 물보다…'); [[78, '에탄올 78 ℃'], [100, '물 100 ℃']].forEach((e, i) => kit.label('l' + i, Q.X(tall() ? 3.6 : 2.6), Q.Y(e[0]) - 38, 'name', `<small>끓는점</small> ${e[1]}`));
+  kit.note('물과 섞여 있어서 78 ℃보다 조금 높은 온도에서 끓기 시작하고, 끓는 동안에도 온도가 조금씩 올라가요.');
 }
 const drops = (c, pts, sp, r) => { c.fillStyle = '#7FB4D2'; pts.forEach((p, i) => { const u = (W.t * sp + i * .37) % 1; c.beginPath(); c.arc(p[0] + (p[2] - p[0]) * u, p[1] + (p[3] - p[1]) * u, r, 0, TAU); c.fill(); }); };
 function g3(V, dt, d, k) {
@@ -173,7 +173,7 @@ function g3(V, dt, d, k) {
       glass(W, c, jx, y, 110 * k, 110 * k, { lv: Math.max(0, sj - .25) * 90 * k, col: '#D8E9F0' });
     };
     kit.label('a', x, y + 14 * k, 'name', '탁한 술 <small>물 + 에탄올 + 찌꺼기</small>'); kit.label('b', x - 176 * k, y - 300 * k, 'name', '소줏고리'); if (on && sj > .3) kit.label('c', jx, y + 14 * k, 'name', '맑은 소주'); if (on && sj > .2) kit.label('w', x + 250 * k, y - 396 * k, 'pill', '차가워서 기체가 액체로'); if (!on) { V.tools.push({ ...(H3 ? d : bowlH()), art: 'bowl', held: H3 }); if (H3) V.rings.push({ ...bowlT(), r: 46 * k, hot: LEN(d, bowlT()) < 200 * k }); else kit.label('t', bowlH().x, bowlH().y + W.tr + 8, 'name', '찬물 그릇'); }
-    return kit.note(on ? '' : '지금은 기체가 모두 공기 중으로 날아가고 있어요.');
+    return kit.note(on ? '끓는점이 낮은 에탄올이 먼저 많이 기체가 되어서, 모인 소주에는 에탄올이 더 많아요.' : '지금은 기체가 모두 공기 중으로 날아가고 있어요.');
   }
   if (se > 0 && !S.sea) { se = Math.min(1, se + dt * .22); if (se >= 1) { S.sea = true; sound.chime(); push(); talk(); } }
   const s = sea(), x = s.x, y = s.y, on = se > 0, cw = 110 * k, L = s.h * (.42 - se * .08), ok = S.cup === CUPA, ch = d && d.n[0] === 'c' ? +d.n[1] : -1;
@@ -186,7 +186,7 @@ function g3(V, dt, d, k) {
   };
   kit.label('s', x - s.w * .32, y + 14 * k, 'name', '바닷물'); kit.label('u', x, y + 14 * k, 'name', on ? '컵' : '빈 컵'); if (on && se > .25 && !ok) kit.label('w', x, y - s.h - (tall() ? 70 : 74) * k, 'pill', '덮개에서 식어 물방울로');
   if (!on) { V.tools.push({ ...(H3 ? d : bowlH()), art: 'film', held: H3 }); if (H3) V.rings.push({ ...filmT(), r: 46 * k, hot: LEN(d, filmT()) < 200 * k }); else kit.label('t', bowlH().x, bowlH().y + W.tr + 8, 'name', '투명한 덮개와 돌'); } if (ch >= 0) { V.front = (c) => card(W, c, { ...cupC(0), x: d.x, y: d.y }, CUP[ch]); V.rings.push({ ...cupT(), r: 46 * k, hot: LEN(d, cupT()) < 170 * k }); }
-  kit.note(p === 2 ? '' : '햇빛을 받으면 끓지 않아도 물이 조금씩 기체로 변해요. 실제로는 몇 시간이 걸려요.');
+  kit.note(p === 2 ? '' : '통에 햇빛이 비쳐요. 끓이지 않고 모으는 방법이라 실제로는 몇 시간이 걸려요.');
 }
 function g4(V, dt, d, k) {
   const p = ph4(), L = ORD[p], N = L.length, o = oo(), a = tow(0, N), z = tow(N - 1, N), x = a.x, tw = a.w + 50, h = d && d.n[0] === 'o' ? +d.n[1] : -1, end = p && o.every(Boolean), top = a.y - a.hh / 2 - 16 * k, bot = z.y + z.hh / 2 + 6 * k, C0 = ['#D9E8EE', '#F3E3A8', '#EBC98A', '#CFA26A', '#8C7257'], C1 = ['#D3E6F1', '#C7DAE9', '#B5D0E4'];

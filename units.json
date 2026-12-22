@@ -1197,7 +1197,7 @@
     "summary": "물과 에탄올의 혼합물을 증류해 나누어 모으고, 가열 그래프를 읽고, 소주·바닷물·원유·액체 공기에서 끓는점 차로 물질을 분리해요",
     "path": "sims/22-2-1-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
