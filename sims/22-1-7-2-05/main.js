@@ -11,7 +11,7 @@ const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = d
 // 부품: at = 경통 좌표(가대 0, 앞 +, 위 -), job = 하는 일(교과서)
 const PART = { obj: { n: '대물렌즈', at: [150, 0], job: '빛을 모아요' }, fin: { n: '파인더', at: [-46, -36], job: '볼 천체를 찾아요' }, eye: { n: '접안렌즈', at: [-134, -20], job: '눈을 대고 봐요' }, foc: { n: '초점 조절 장치', at: [-96, 25], job: '초점을 맞춰요' } }, PK = ['fin', 'foc', 'obj', 'eye'], JK = ['foc', 'obj', 'eye', 'fin'];
 // 볼 천체: T = 겨눌 각도(왼쪽 동, 오른쪽 서), F = 초점이 맞는 자리, r = 접안렌즈 속 크기(시야 반지름 = 1)
-const TG = { sun: { n: '태양', T: 118, F: .66, r: .72 }, moon: { n: '달', T: 30, F: .42, r: .72 }, jup: { n: '목성', T: 148, F: .7, r: .12 }, sat: { n: '토성', T: 56, F: .34, r: .34 } }, TK = ['sun', 'moon', 'jup', 'sat'];
+const TG = { sun: { n: '태양', T: 118, F: .66, r: .72 }, moon: { n: '달', T: 30, F: .42, r: .72 }, jup: { n: '목성', T: 148, F: .7, r: .3 }, sat: { n: '토성', T: 56, F: .34, r: .27 } }, TK = ['sun', 'moon', 'jup', 'sat'];
 const FEAT = ['흑점이 보여요', '운석 충돌구가 보여요', '줄무늬와 위성이 보여요', '고리가 보여요'], FK = [2, 0, 3, 1], FF = 15, EF = 3.2;   // FF·EF: 파인더·접안렌즈 시야의 반지름(°, 모형)
 const Q = { t: '접안렌즈로 본 달은, 맨눈으로 본 달과', a: ['똑같은 방향으로 보여요', '왼쪽과 오른쪽만 바뀌어 보여요', '위아래와 왼쪽, 오른쪽이 모두 바뀌어 보여요'], ok: 3 };
 
@@ -25,7 +25,7 @@ const cur = () => (S.g === 'g2' ? S.fil && !S.F.includes('sun') && 'sun' : S.g =
 const scope = () => { const q = lay(), one = S.g === 'g1', u = one ? Math.min(q.w * .84 / 340, q.h * .8 / 270) : Math.min(q.w * .34 / 205, q.h * .42 / 205), gy = q.y + q.h - 26; return { u, gy, x: q.x + q.w * (one ? .47 : .5), y: one ? q.y + q.h * .5 : gy - Math.max(96, 128 * u) }; };
 const at = (p, a = S.g === 'g1' ? 18 : S.a) => { const s = scope(), f = a > 90 ? -1 : 1, c = Math.cos(a * D), n = Math.sin(a * D); return { x: s.x + s.u * (p[0] * c + p[1] * f * n), y: s.y + s.u * (-p[0] * n + p[1] * f * c) }; };
 const spot = (k) => at(PART[k].at), tip = (a = S.a) => at([200, 0], a), front = () => at([184, 0]), finFront = () => at([-6, -36]);
-const body = (k) => { const q = lay(), s = scope(), t = TG[k].T * D, m = 46, L = Math.min((Math.cos(t) > 0 ? q.x + q.w - m - s.x : s.x - q.x - m) / Math.abs(Math.cos(t)), (s.y - q.y - (W.tall ? 84 : m)) / Math.sin(t)); return { x: s.x + L * Math.cos(t), y: s.y - L * Math.sin(t) }; };
+const body = (k) => { const q = lay(), s = scope(), t = TG[k].T * D, m = 46, L = Math.min((Math.cos(t) > 0 ? q.x + q.w - m - s.x : s.x - q.x - m) / Math.abs(Math.cos(t)), (s.y - q.y - 84) / Math.sin(t)); return { x: s.x + L * Math.cos(t), y: s.y - L * Math.sin(t) }; };
 const wins = () => { const q = lay(), t = W.tall; if (quizOn()) { const r = Math.min(q.pw * .2, q.ph * (t ? .15 : .19)); return { f: { x: q.px + q.pw * .25, y: q.py + 46 + r, r }, e: { x: q.px + q.pw * .75, y: q.py + 46 + r, r } }; } const r = Math.min(q.pw * .28, q.ph * (t ? .24 : .3)), y = q.py + 50 + r; return { f: { x: q.px + q.pw * .19, y, r: r * .62 }, e: { x: q.px + q.pw * .69, y, r } }; };
 const track = () => { const e = wins().e, w = Math.max(e.r, 120); return { x: e.x - w, w: w * 2, y: e.y + e.r + 62 }; }, fKnob = (f = S.f) => { const t = track(); return { x: t.x + t.w * f, y: t.y }; };
 const tray = (i, n) => { const q = lay(), t = W.tall, c = n > 2 && !t ? 2 : n, k = i % c, j = Math.floor(i / c); return { x: q.px + q.pw / 2 + (k - (c - 1) / 2) * Math.min(190, q.pw / c), y: q.py + q.ph * (t ? .34 : n > 2 ? .26 : .36) + j * 180, r: 48 }; };
@@ -71,8 +71,8 @@ function go(g) {
 function enter() { spoken = ''; W.setMode(S.g === 'g2' ? 'day' : 'night'); va = S.a; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  if (S.g === 'g1' && S.jobs.length === 4) return say('g1', '<b>대물렌즈</b>가 빛을 모으고, <b>접안렌즈</b>에 눈을 대고 봐요. <b>가대</b>는 경통을 받치고 방향을 바꿔요', '다음', () => go('g2'));
-  if (S.g === 'g2' && has('sun')) return say('g2', '표면의 어두운 점은 <b>흑점</b>이에요. 태양은 <b>태양 필터</b>나 <b>태양 투영판</b>을 써서 안전하게 봐요', '다음', () => go('g3'));
+  if (S.g === 'g1' && S.jobs.length === 4) return say('g1', '<b>대물렌즈</b>가 빛을 모으고 <b>접안렌즈</b>로 봐요. <b>경통</b>은 두 렌즈를 잇고, <b>가대</b>는 경통을 받치고 방향을 바꿔요', '다음', () => go('g2'));
+  if (S.g === 'g2' && has('sun')) return say('g2', '어두운 점은 <b>흑점</b>이에요. 들여다보지 않고, 접안렌즈 뒤 <b>태양 투영판</b>에 비친 태양을 보는 안전한 방법도 있어요', '다음', () => go('g3'));
   if (S.g === 'g3' && S.flip === Q.ok) return say('g3', '접안렌즈로 본 모습은 맨눈으로 본 모습과 <b>상하좌우가 바뀌어</b> 보일 수 있어요', '다음', () => go('g4'));
   if (S.g === 'g4' && S.feat.length === 4) return say('g4', '망원경으로 <b>흑점, 운석 충돌구, 줄무늬와 위성, 고리</b>를 보았어요. 맨눈으로는 보기 어려운 특징이에요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -115,7 +115,7 @@ function field(c) {
   box(c, q.x, s.gy - 6, q.w, 34, 12, day ? '#7FA070' : '#0A1226'); W.text('동', q.x + 26, s.gy + 11, 17, '#fff'); W.text('남', s.x, s.gy + 11, 17, '#fff'); W.text('서', q.x + q.w - 26, s.gy + 11, 17, '#fff');
   if (day) { const g = c.createRadialGradient(p.x, p.y, 8, p.x, p.y, 58); g.addColorStop(0, '#FFF6D8'); g.addColorStop(.3, 'rgba(255,214,130,.9)'); g.addColorStop(1, 'rgba(255,220,150,0)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, 58, 0, TAU); c.fill(); c.fillStyle = '#FFB057'; c.beginPath(); c.arc(p.x, p.y, 19, 0, TAU); c.fill(); W.text('태양', p.x - 44, p.y, 17, '#fff'); if (S.fil) shade(c, s); }
   else for (const n of S.g === 'g3' ? ['moon'] : ['jup', 'sat']) { const b = body(n); if (n === 'moon') luna(c, b.x, b.y, 24); else { c.fillStyle = n === 'jup' ? '#FFF3D6' : '#F2DFA8'; c.beginPath(); c.arc(b.x, b.y, n === 'jup' ? 5 : 4, 0, TAU); c.fill(); } W.text(TG[n].n, b.x + (n === 'sat' ? 32 : 0), b.y + (n === 'moon' ? 36 : n === 'sat' ? 0 : 22), 17, '#fff'); }
-  if (cur() && !aimed()) { const t = tip(va), e = { x: s.x + (t.x - s.x) * 1.9, y: s.y + (t.y - s.y) * 1.9 }; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.setLineDash([7, 8]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(e.x, e.y); c.stroke(); c.setLineDash([]); }
+  if (cur() && cur() !== 'sun' && !aimed()) { const t = tip(va), e = { x: s.x + (t.x - s.x) * 1.9, y: s.y + (t.y - s.y) * 1.9 }; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 2; c.setLineDash([7, 8]); c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(e.x, e.y); c.stroke(); c.setLineDash([]); }
   tube(c, va, PK, false); if (cur() && !aimed()) W.knob(tip(va), kit.held('tube'));
   if (day && !S.cap) goal(c, finFront(), 26); if (day && S.cap && !S.fil) goal(c, front(), 36);
 }
@@ -129,7 +129,7 @@ const buf = document.createElement('canvas'), sharp = document.createElement('ca
 function eyeImg(k, R, off) {
   const z = Math.round(R * 2 * PAD * W.d), b = Math.round(off * 60) / 60 * R * W.d * .95, key = [k, z, b.toFixed(1)].join(); if (key === bk) return buf; bk = key; for (const e of [buf, sharp]) if (e.width !== z) e.width = e.height = z;
   const s = sharp.getContext('2d'), c = buf.getContext('2d'), m = z / 2, r = TG[k].r * m / PAD; s.setTransform(1, 0, 0, 1, 0, 0); s.clearRect(0, 0, z, z); s.translate(m, m); s.rotate(Math.PI); const im = { sun: IMG.sunFilter, moon: IMG.moon, jup: IMG.jupiter, sat: IMG.saturn }[k];
-  if (k === 'jup') { s.fillStyle = '#fff'; for (const x of [-6.6, -2.6, 3.4, 5.2]) { const t = -20 * D; s.beginPath(); s.arc(x * r * Math.cos(t), x * r * Math.sin(t), Math.max(1.6, m * .016 / PAD), 0, TAU); s.fill(); } } s.drawImage(im, -r, -r, r * 2, r * 2); if (k === 'moon') { s.globalCompositeOperation = 'lighter'; s.drawImage(im, -r, -r, r * 2, r * 2); s.globalCompositeOperation = 'source-over'; }
+  if (k === 'jup') { s.fillStyle = '#fff'; for (const x of [-2.8, -1.6, 1.8, 2.5]) { const t = -20 * D; s.beginPath(); s.arc(x * r * Math.cos(t), x * r * Math.sin(t), Math.max(1.6, m * .016 / PAD), 0, TAU); s.fill(); } } s.drawImage(im, -r, -r, r * 2, r * 2); if (k === 'moon') { s.globalCompositeOperation = 'lighter'; s.drawImage(im, -r, -r, r * 2, r * 2); s.globalCompositeOperation = 'source-over'; }
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.fillStyle = '#05070E'; c.fillRect(0, 0, z, z); const n = b < 1 ? 1 : 16; if (n > 1) { const e = Math.max(8, Math.round(z / Math.max(1, b / 2.6))); if (small.width !== e) small.width = small.height = e; const q = small.getContext('2d'); q.clearRect(0, 0, e, e); q.imageSmoothingQuality = 'high'; q.drawImage(sharp, 0, 0, e, e); } c.globalCompositeOperation = 'lighter'; c.globalAlpha = 1 / n; for (let i = 0; i < n; i++) { const q = b * Math.sqrt((i + .5) / n), t = i * 2.39996; c.drawImage(n > 1 ? small : sharp, n > 1 ? q * Math.cos(t) : 0, n > 1 ? q * Math.sin(t) : 0, z, z); } return buf;
 }
 const clipO = (c, v, col) => { c.save(); c.beginPath(); c.arc(v.x, v.y, v.r, 0, TAU); c.fillStyle = col; c.fill(); c.clip(); }, rim = (c, v) => { c.restore(); c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.arc(v.x, v.y, v.r, 0, TAU); c.stroke(); };
@@ -148,7 +148,7 @@ function panel(d) {
   if (S.g === 'g1' && S.put.length === 4) kit.label('jt', q.px + q.pw / 2, job(0).y - 74, 'name', '부품이 하는 일');
   const k = shown(); if (k) { const z = quizOn(); kit.label('wf', v.f.x, v.f.y - v.f.r - 44, 'name', z ? '맨눈으로 본 달' : '파인더'); kit.label('we', v.e.x, v.e.y - v.e.r - 44, 'name', '접안렌즈'); if (k === 'sun') kit.label('cp', v.f.x, v.f.y - 16, 'name', '뚜껑 닫음'); if (z) kit.label('q', ans().x, ans().y - (W.tall ? 58 : 68), 'name', Q.t); else if (cur()) kit.label('st', v.e.x, track().y + 28, 'pill', !aimed() ? (Math.abs(TG[k].T - va) > EF * 1.6 ? '아직 보이지 않아요' : '한가운데에 넣어요') : has(k) ? '또렷해요' : '초점을 맞춰요'); }
   if (rec()) TK.forEach((t, i) => { const p = photo(i); kit.label('p' + i, p.x, p.y - p.r - 42, 'name', TG[t].n); });
-  kit.note(S.g === 'g1' ? '' : S.g === 'g2' ? '태양은 아주 잠깐이라도 그냥 보면 눈을 크게 다쳐요. 관측하는 동안 필터를 빼지 않아요.' : S.g === 'g3' ? '알아보기 쉽게 하늘의 달을 크게 그렸어요. 진짜 달은 눈부실 수 있어 필터로 빛을 줄여서 봐요.' : '목성과 토성은 실제로 달보다 훨씬 작게 보여요. 그림은 크게 나타냈어요.');
+  kit.note(S.g === 'g1' ? '' : S.g === 'g2' ? '태양은 아주 잠깐이라도 그냥 보면 눈을 크게 다쳐요. 관측하는 동안 필터를 빼지 않아요.' : S.g === 'g3' ? '알아보기 쉽게 하늘의 달을 크게 그렸어요. 진짜 달은 눈부실 수 있어 달 필터로 빛을 줄여서 봐요.' : '목성과 토성은 실제로 달보다 훨씬 작게 보여요. 그림은 크게 나타냈어요.');
 }
 const dash = (c, a, hot) => { c.fillStyle = hot ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, a.h / 2); c.fill(); c.stroke(); c.setLineDash([]); };
 function over(c, d) {
@@ -172,7 +172,7 @@ function pick(x, y) {
 }
 function move(d) { if (d.n === 'tube') { const s = scope(), a = Math.atan2(s.y - d.y, d.x - s.x) / D; S.a = clamp(a < -90 ? 180 : a, 12, 168); } else if (d.n === 'foc') { const t = track(); S.f = clamp((d.x - t.x) / t.w, 0, 1); } }
 function settle() {
-  const k = cur(); if (!k) return; const t = TG[k]; if (!aimed()) { if (Math.abs(S.a - t.T) < 1.1) { S.a = t.T; S.A = [...S.A, k]; sound.chime(); if (Math.abs(S.f - t.F) < .2) S.f = t.F > .5 ? t.F - .45 : t.F + .45; } }
+  const k = cur(); if (!k) return; const t = TG[k]; if (!aimed()) { if (Math.abs(S.a - t.T) < 2.5) { S.a = t.T; S.A = [...S.A, k]; sound.chime(); if (Math.abs(S.f - t.F) < .2) S.f = t.F > .5 ? t.F - .45 : t.F + .45; } }
   else if (Math.abs(S.f - t.F) < .035) { S.f = t.F; S.F = [...S.F, k]; sound.chime(); if (!rec()) shell.bubble(wins().e.x, wins().e.y + wins().e.r * .8, '찰칵! 사진을 찍었어요', 1800); talk(); }
 }
 function drop(d, cancel) {
