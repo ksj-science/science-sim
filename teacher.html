@@ -72,6 +72,7 @@
   <div class="legend">
     <span><span class="src code">🛠 클로드 코드</span> 3D·소리·자동 점검·검수를 거친 시뮬레이터 (단원 ID로 표시)</span>
     <span><span class="src chat">💬 채팅</span> 채팅에서 만든 시뮬레이터 (chat- 로 시작)</span>
+    <span>같은 내용이 여럿이면 제목 끝에 <b>새 버전 · 예전 버전 · 예전 3D 버전 · 클로드 코드 버전 · 채팅 버전</b>으로 구분</span>
   </div>
   <div id="list"><p class="hint">목록을 불러오는 중…</p></div>
   <footer><a href="./">학생용 목록</a> · 정답과 학생 기록은 학교 구글 시트에만 있습니다.</footer>
@@ -86,13 +87,14 @@ var all = [], f = { src: '', grade: '', gas: '', q: '' };
 
 document.getElementById('dashLink').href = WEBAPP + '?page=dashboard';
 fetch('units.json', { cache: 'no-cache' }).then(function (r) { return r.json(); }).then(function (units) {
-  all = units.filter(function (u) { return u.grade; });   // 예시(0학년) 제외
+  all = units;
   stats(); pending(); render();
 }).catch(function () { document.getElementById('list').innerHTML = '<p class="hint">목록을 불러오지 못했어요.</p>'; });
 
 function src(u) { return u.source === 'chat' ? 'chat' : 'code'; }
 function gasDone(u) { return !!u.gas; }
 function shown(u) { return u.dashboard !== false; }
+function lone(u) { return src(u) === 'chat' && !u.group ? 1 : 0; }   // 짝이 없는 채팅 시뮬레이터
 
 function stats() {
   var vis = all.filter(shown);
@@ -122,14 +124,15 @@ function render() {
     return true;
   });
   list.sort(function (a, b) {
-    return a.grade - b.grade || rom(a.chapter) - rom(b.chapter) ||
+    return (a.grade || 9) - (b.grade || 9) || rom(a.chapter) - rom(b.chapter) ||
       String(a.chapter).localeCompare(String(b.chapter), 'ko', { numeric: true }) ||
-      (src(a) === 'chat') - (src(b) === 'chat') || (a.page || 0) - (b.page || 0) ||
-      String(a.id).localeCompare(String(b.id), 'ko', { numeric: true });
+      lone(a) - lone(b) || (lone(a) ? (a.page || 0) - (b.page || 0) : 0) ||
+      String(a.group || a.id).localeCompare(String(b.group || b.id), 'ko', { numeric: true }) ||   // 같은 내용끼리 나란히
+      (src(a) === 'chat') - (src(b) === 'chat') || String(a.id).localeCompare(String(b.id), 'ko', { numeric: true });
   });
   var html = '', g = null, ch = null;
   list.forEach(function (u) {
-    if (u.grade !== g) { if (g !== null) html += '</div>'; g = u.grade; ch = null; html += '<h2 class="grade">' + g + '학년</h2>'; }
+    if (u.grade !== g) { if (g !== null) html += '</div>'; g = u.grade; ch = null; html += '<h2 class="grade">' + (g ? g + '학년' : '예시') + '</h2>'; }
     var big = String(u.chapter).split(' · ')[0];
     if (big !== ch) { if (ch !== null) html += '</div>'; ch = big; html += '<h3 class="chap">' + esc(big) + '</h3><div class="grid">'; }
     html += card(u);
@@ -139,7 +142,7 @@ function render() {
 
 function card(u) {
   var s = src(u), mid = String(u.chapter).split(' · ')[1] || '';
-  var webs = (u.web && u.web.length ? u.web : [u.id]);
+  var webs = (u.web && u.web.length ? u.web : [u.id]), web = gasDone(u) && u.grade;   // 웹앱에 없으면 시뮬레이터 주소를 바로 준다
   return '<div class="card ' + s + (shown(u) ? '' : ' wait') + '">' +
     '<div class="meta"><span class="src ' + s + '">' + (s === 'chat' ? '💬 채팅' : '🛠 클로드 코드') + '</span>' +
       (s === 'code' ? '<span class="uid">' + esc(u.id) + '</span>' : '') +
@@ -150,10 +153,10 @@ function card(u) {
       (gasDone(u) ? '<span class="st ok">웹앱 문항 등록' + (/^\d{4}-/.test(u.gas) ? ' ' + esc(u.gas.slice(5)) : '') + '</span>' : '<span class="st no">웹앱 미등록</span>') +
       (u.status ? '<span class="st mid">' + esc(u.status) + '</span>' : '') + '</div>' +
     '<div class="acts"><a class="go" href="' + esc(u.path) + '" target="_blank" rel="noopener">열기</a>' +
-      webs.map(function (w) { return '<button data-copy="' + esc(WEBAPP + '?unit=' + encodeURIComponent(w)) + '">학생용 링크' + (webs.length > 1 ? ' · ' + esc(w) : '') + '</button>'; }).join('') +
+      (!web ? '<button data-copy="' + esc(new URL(u.path, location.href).href) + '">시뮬레이터 링크</button>' : webs.map(function (w) { return '<button data-copy="' + esc(WEBAPP + '?unit=' + encodeURIComponent(w)) + '">학생용 링크' + (webs.length > 1 ? ' · ' + esc(w) : '') + '</button>'; }).join('') +
       '<a href="' + esc(WEBAPP + '?unit=' + encodeURIComponent(webs[0]) + '&demo=1') + '" target="_blank" rel="noopener">시연</a>' +
-      '<a href="' + esc(WEBAPP + '?page=dashboard&unit=' + encodeURIComponent(webs[0])) + '" target="_blank" rel="noopener">결과</a>' +
-      (s === 'code' ? '<a href="' + REPO + 'activities/' + encodeURIComponent(u.id) + '" target="_blank" rel="noopener">활동지</a>' : '') +
+      '<a href="' + esc(WEBAPP + '?page=dashboard&unit=' + encodeURIComponent(webs[0])) + '" target="_blank" rel="noopener">결과</a>') +
+      (s === 'code' && u.grade ? '<a href="' + REPO + 'activities/' + encodeURIComponent(u.id) + '" target="_blank" rel="noopener">활동지</a>' : '') +
     '</div></div>';
 }
 
