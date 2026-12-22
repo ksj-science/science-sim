@@ -1,0 +1,98 @@
+/* A안 공통 틀 — 장면을 화면 가득, 할 일은 한 문장, 노란 표시는 끌 수 있는 도구
+   (2026-12-22 고도화 기준. lib/sim.css 다음에 불러오고, lib/stage-shell.js와 함께 씀) */
+:root {
+  --st-ink: #20312A; --st-sub: #54655D; --st-main: #1F6F5C; --st-main-d: #164F42; --st-paper: #FFFFFF;
+  --st-soft: #E9EEEA; --st-tool: #F2B138;
+  --st-font: 'IBM Plex Sans KR', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+}
+html, body { height: 100%; overflow: hidden; }
+body.stage { background: #A3B59E; color: var(--st-ink); font-family: var(--st-font); user-select: none; -webkit-user-select: none; overscroll-behavior: none; }
+.stage button { font-family: inherit; }
+.stage :focus-visible { outline: 4px solid var(--st-main); outline-offset: 3px; }
+#stage { position: fixed; inset: 0; overflow: hidden; }
+#stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* 머리줄 */
+.st-top { position: absolute; left: 20px; right: 20px; top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 30; pointer-events: none; }
+.st-top > * { pointer-events: auto; }
+.st-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.st-brand h1 { margin: 0; font-size: 24px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
+.st-brand small { display: block; font-size: 13px; font-weight: 600; color: #3C4F46; white-space: nowrap; }
+.st-round { flex: none; width: 48px; height: 48px; border: 0; border-radius: 24px; background: var(--st-paper); color: var(--st-ink); display: grid; place-items: center; padding: 0; cursor: pointer; }
+.st-round svg { width: 22px; height: 22px; }
+.st-round:hover, .st-count:hover { background: var(--st-soft); }
+.st-tabs { display: flex; align-items: center; gap: 2px; background: var(--st-paper); border-radius: 24px; padding: 5px; }
+.st-tab { border: 0; background: transparent; color: var(--st-sub); border-radius: 19px; min-height: 38px; padding: 0 13px; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.st-tab:hover:not([disabled]) { background: var(--st-soft); }
+.st-tab[disabled] { color: #6A7971; opacity: 1; cursor: default; }
+.st-tab.done::after { content: " ✓"; font-weight: 700; color: var(--st-main); }
+.st-tab[aria-current=step] { background: var(--st-main); color: #fff; padding: 0 18px; }
+.st-tab[aria-current=step].done::after { color: #fff; }
+.st-right { display: flex; gap: 10px; }
+.st-count { height: 48px; border: 0; border-radius: 24px; background: var(--st-paper); color: var(--st-ink); padding: 0 16px; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.st-count b { font-weight: 700; color: var(--st-main); font-variant-numeric: tabular-nums; }
+.st-count.pop { animation: stPop .5s ease; }
+@keyframes stPop { 40% { transform: scale(1.12); } }
+
+/* 할 일 한 문장 */
+.st-say { position: absolute; left: 20px; right: 20px; top: 88px; display: flex; justify-content: center; z-index: 29; pointer-events: none; }
+.st-say > * { pointer-events: auto; }
+.stage .sg-todo, .st-learn { display: flex; align-items: center; gap: 16px; max-width: 100%; min-height: 52px; background: var(--st-ink); color: #fff; border: 0; border-radius: 28px; padding: 8px 28px; font-size: 22px; line-height: 1.3; font-weight: 600; }
+.stage .sg-todo.sg-all { background: var(--st-main); color: #fff; }
+.stage .sg-todo .sg-k { display: none; }
+.stage .sg-todo .sg-t { white-space: normal; overflow: visible; text-align: center; word-break: keep-all; }
+.stage .sg-hbtn { min-height: 38px; border: 0; background: #fff; color: var(--st-ink); font-size: 16px; font-weight: 700; margin-right: -14px; }
+.stage .sg-hbtn[disabled] { background: #3C4F46; color: #fff; }
+.st-learn { padding-right: 10px; word-break: keep-all; }
+.st-learn.nobtn { padding-right: 28px; }
+.st-learn b { font-weight: 700; color: #A9E6CF; }
+.st-next { flex: none; min-height: 40px; border: 0; border-radius: 20px; padding: 0 20px; background: #fff; color: var(--st-ink); font-size: 18px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.st-next:hover { background: var(--st-soft); }
+/* 힌트 테두리 — 노란색은 '끌 수 있는 도구'에만 쓰므로 힌트는 흰 테두리 */
+.stage ~ .sg-layer .sg-ring, .stage .sg-ring { border-color: #fff; box-shadow: 0 0 0 5px var(--st-main); }
+.stage .sg-bubble { background: #fff; color: var(--st-ink); font-size: 17px; font-weight: 600; max-width: 320px; }
+.stage .sg-bubble b { color: var(--st-main); }
+.stage .sg-bubble button { background: var(--st-main); color: #fff; min-height: 38px; font-size: 15px; }
+
+/* 장면 위 말·이름표 */
+.st-bubble { position: absolute; transform: translate(-50%, -100%); background: #fff; border-radius: 20px; padding: 6px 18px; font-size: 19px; font-weight: 700; white-space: nowrap; pointer-events: none; z-index: 20; transition: opacity .3s; animation: stBub .22s ease; }
+@keyframes stBub { from { opacity: 0; transform: translate(-50%, -70%); } }
+.st-tag { position: absolute; transform: translate(-50%, 0); background: #fff; border-radius: 18px; padding: 4px 16px; font-size: 18px; font-weight: 700; white-space: nowrap; pointer-events: none; z-index: 12; }
+
+/* 창(미션 목록·처음부터·정리) */
+.st-pop { position: absolute; right: 20px; top: 76px; width: min(420px, calc(100vw - 40px)); max-height: calc(100vh - 96px); overflow: auto; background: #fff; border-radius: 24px; padding: 18px 20px; z-index: 60; box-shadow: 0 10px 30px rgba(32,49,42,.25); }
+.st-pop h2 { margin: 0 0 8px; font-size: 20px; font-weight: 700; }
+.st-pop ol { list-style: none; margin: 0; padding: 0; }
+.st-mg { padding: 6px 0; }
+.st-mg > div { display: flex; justify-content: space-between; font-size: 16px; font-weight: 700; }
+.st-mg.done > div { color: var(--st-main); }
+.st-mg li { display: flex; gap: 8px; font-size: 15px; line-height: 1.4; padding: 2px 0 2px 4px; color: var(--st-sub); word-break: keep-all; }
+.st-mg li.done { color: var(--st-main); }
+.st-mg li.next { color: var(--st-ink); font-weight: 700; }
+.st-opt { display: block; width: 100%; text-align: left; border: 0; border-radius: 16px; background: var(--st-soft); color: var(--st-ink); padding: 12px 16px; margin-top: 8px; font-size: 18px; font-weight: 700; cursor: pointer; }
+.st-opt small { display: block; font-size: 14px; font-weight: 400; color: var(--st-sub); }
+.st-opt.plain { background: #fff; text-align: center; font-size: 16px; }
+.st-modal { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(32,49,42,.5); z-index: 50; padding: 20px; }
+.st-card { background: #fff; border-radius: 28px; padding: 28px 32px; max-width: 900px; width: 100%; max-height: 100%; overflow: auto; }
+.st-card h2 { margin: 0 0 8px; font-size: 28px; font-weight: 700; letter-spacing: -.02em; word-break: keep-all; }
+.st-card p { margin: 0 0 16px; font-size: 18px; word-break: keep-all; }
+.st-acts { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+.st-btn { min-height: 48px; border: 0; border-radius: 24px; padding: 0 24px; font-size: 18px; font-weight: 700; background: var(--st-soft); color: var(--st-ink); cursor: pointer; }
+.st-btn.main { background: var(--st-main); color: #fff; }
+.stage .toast { position: fixed; left: 50%; top: 154px; transform: translate(-50%, -12px); opacity: 0; transition: opacity .25s, transform .25s; background: var(--st-main); color: #fff; font-size: 18px; font-weight: 700; border-radius: 24px; padding: 10px 24px; z-index: 70; pointer-events: none; max-width: calc(100vw - 40px); word-break: keep-all; text-align: center; }
+.stage .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.sim-locked .st-tab, .sim-locked .st-next, .sim-locked #stage > canvas { pointer-events: none; }
+
+@media (max-width: 1180px) {
+  .stage .toast { top: 214px; }
+  .st-top { flex-wrap: wrap; row-gap: 10px; }
+  .st-tabs { order: 3; margin: 0 auto; }
+  .st-say { top: 136px; }
+  .stage .sg-todo, .st-learn { font-size: 20px; padding-left: 22px; }
+}
+@media (max-width: 640px) {
+  .st-tab { padding: 0 9px; font-size: 14px; } .st-tab[aria-current=step] { padding: 0 11px; }
+  .st-brand h1 { font-size: 18px; } .st-brand small { display: none; }
+  .stage .sg-todo, .st-learn { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) { .st-bubble, .st-count.pop { animation: none; } }

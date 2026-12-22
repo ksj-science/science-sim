@@ -180,6 +180,13 @@ try {
       // 열린 대화창·도움말은 Escape로 닫기
       await page.keyboard.press('Escape').catch(() => {});
     }
+    // 장면(캔버스)을 직접 끄는 시뮬레이터: 캔버스에 초점을 두고 엔터 = '지금 할 일을 한 번'(A안 공통 규칙)
+    for (const el of await page.$$('canvas[tabindex]')) {
+      const label = '#' + (await el.evaluate(e => e.id)) + ' 장면(엔터 키)';
+      const before = { shot: hash(await page.screenshot()), state: await bridge(page), snd: await page.evaluate(() => window.__snd) };
+      await el.focus(); await page.keyboard.press('Enter'); await sleep(1500);
+      result.controls.push({ label, screen: before.shot !== hash(await page.screenshot()), bridge: before.state !== await bridge(page), sound: (await page.evaluate(() => window.__snd)) > before.snd });
+    }
     if (covered.length) add('낮음', '조작', '다른 요소(열린 창 등)에 가려 바로 누를 수 없었던 버튼: ' + covered.join(', '));
     const ctl = result.controls.filter(c => !c.error);
     if (ctl.length && !ctl.some(c => c.bridge)) add('중간', 'SimBridge', '어떤 조작으로도 SimBridge 상태가 바뀌지 않음');
