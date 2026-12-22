@@ -25,7 +25,7 @@ const LIFE = [
 ];
 const Tc0 = 15, Th0 = 50, Vc = 200, TMAX = 7, GOAL = 30;
 const eqT = (Vh) => (Vc * Tc0 + Vh * Th0) / (Vc + Vh), tau = (Vh) => 1 / (55.6 * (1 / Vh + 1 / Vc));      // 분
-const temps = (t, Vh) => { const e = eqT(Vh), k = Math.exp(-t / tau(Vh)); return [e + (Tc0 - e) * k, e + (Th0 - e) * k]; };
+const temps = (t, Vh) => { const e = eqT(Vh), k = Math.exp(-t / tau(Vh)); return (Th0 - Tc0) * k < .5 ? [e, e] : [e + (Tc0 - e) * k, e + (Th0 - e) * k]; };   // 차가 0.5 ℃보다 작으면 같은 것으로
 const wA = new Water(1), wB = new Water(2);
 
 const fresh = () => ({ g: 'g1', pc: null, ph: null, t: -1, mark: null, eq: false, P: [60, 10], join: false, even: false, drawn: false, li: 0, put: false, dir: false, lt: 0, life: {}, vol: 0, t4: -1, ghost: null, goal: false, tries: 0 });
@@ -35,7 +35,7 @@ let S = fresh(), spoken = '', hx = 0, cup = null, mk = 1, seen = 0;
 const rig = () => { const k = W.k * (W.tall ? 1 : 1), x = W.W * (W.tall ? .63 : .345), w = 250 * k, h = 240 * k, y = W.ty + 24 * k; return { x, w, h, y, cw: 124 * k, ch: 214 * k, home: { x: W.W * (W.tall ? .2 : .115), y: y }, in: { x, y: y - 14 * k } }; };   // y = 바닥
 const gbox = () => (W.tall ? { x: 28, y: W.ty + 82 * W.k, w: W.W - 56, h: W.H - W.ty - 82 * W.k - 26 } : { x: W.W * .5, y: W.top + 14, w: W.W * .5 - 34, h: W.H - W.top - 50 });
 const gr = () => ({ ...gbox(), tMax: TMAX, lo: 0, hi: 60 });
-const kn = (n) => { const g = gr(), m = W.graphXY(g); return n === 'ph' ? { x: m.X(TMAX) - 4, y: m.Y(S.ph ?? Th0) } : { x: m.X(5.4), y: m.Y(S.pc ?? Tc0) }; };
+const kn = (n) => { const g = gr(), m = W.graphXY(g); const yh = m.Y(S.ph ?? Th0), yc = m.Y(S.pc ?? Tc0), o = Math.sqrt(Math.max(0, (KR() * 2.1) ** 2 - (yh - yc) ** 2)); return n === 'ph' ? { x: m.X(TMAX) - 4, y: yh } : { x: m.X(TMAX) - 4 - o, y: yc }; };
 const KR = () => Math.max(26, 30 * W.k);
 const flagAt = () => { const m = W.graphXY(gr()); return { x: m.X(mk), y: m.Y(4) }; };
 const two = () => { const [a, b] = W.tank, w = a.w; const bx = W.tall ? W.W * .5 + w / 2 : W.W * .5 + w * .56, ax0 = W.tall ? w / 2 + 14 : Math.max(w / 2 + 20, W.W * .5 - w * 1.02); return { b: { ...b, x: bx }, a: { ...a, x: S.join ? bx - w - 2 : clamp(ax0 + hx, ax0, bx - w - 2) }, ax0, to: bx - w - 2 }; };
@@ -48,7 +48,7 @@ const L = () => LIFE[S.li];
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
 const H = (...a) => kit.hint(...a);
-const arrowHint = () => H(() => { const [a, b] = ends(); return { x: (a.x + b.x) / 2, y: a.y - 6 }; }, () => { const [a, b] = ends(); return { x: (a.x + b.x) / 2, y: a.y }; }, '두 온도를 견주어 보고, 열이 나가는 쪽의 노란 단추를 잡아 받는 쪽으로 끌어요');
+const arrowHint = () => H(() => { const [a, b] = ends(); return { x: (a.x + b.x) / 2, y: a.y - 6 }; }, () => { const [a, b] = ends(); return { x: (a.x + b.x) / 2, y: a.y }; }, S.g === 'g2' ? '처음 온도를 떠올려, 열이 나간 쪽의 노란 단추를 받은 쪽으로 끌어요' : '두 온도를 견주어 보고, 열이 나가는 쪽의 노란 단추를 받는 쪽으로 끌어요');
 const lifeM = (i) => ({ id: LIFE[i].id, tab: 'g3', label: LIFE[i].a[0], text: LIFE[i].put.replace(/ 보세요$/, ' 보고, 열이 이동하는 방향을 그어 보세요'), ok: () => !!S.life[LIFE[i].id], hint: () => (S.put && !S.dir ? arrowHint() : S.put ? null : H(() => { const d = disc(); return { x: d.ax, y: d.y }; }, () => { const d = disc(); return { x: d.to, y: d.y }; }, `${L().a[0]}을(를) 끌어 오른쪽에 붙여요`.replace('을(를)', { melon: '을', thermo: '를', fish: '을' }[L().id]))) });
 const MISSIONS = [
   { id: 'predict', tab: 'g1', label: '예측', text: '7분 뒤 두 물의 온도는 몇 ℃가 될까요? 그래프의 노란 점 두 개를 끌어 예측해 보세요', ok: () => S.ph !== null && S.pc !== null, hint: () => { const n = S.ph === null ? 'ph' : 'pc'; return H(() => kn(n), () => ({ x: kn(n).x, y: kn(n).y + (n === 'ph' ? 40 : -40) }), '노란 점을 위아래로 끌어 내 생각을 나타내요. 그대로일 것 같으면 살짝 잡았다 놓아요'); } },
@@ -57,7 +57,7 @@ const MISSIONS = [
   { id: 'touch', tab: 'g2', label: '입자관찰', text: '뜨거운 물을 끌어 찬물에 붙이고 입자의 움직임이 어떻게 변하는지 보세요', ok: () => S.even, hint: () => (S.join ? null : H(() => two().a, () => ({ x: two().to, y: two().a.y }), '왼쪽 수조를 끌어 오른쪽 수조에 붙여요')) },
   { id: 'draw', tab: 'g2', label: '열의방향', text: '열이 어디에서 어디로 이동했나요? 노란 단추를 잡고 그어 보세요', ok: () => S.drawn, hint: arrowHint },
   lifeM(0), lifeM(1), lifeM(2),
-  { id: 'target', tab: 'g4', label: '30도맞추기', text: '뜨거운 물을 컵에 붓고 찬물에 넣어 열평형 온도를 30 ℃로 만들어 보세요', ok: () => S.goal, hint: () => { const r = rig(); return S.t4 >= 0 ? null : S.vol < 20 ? H(potHome, () => ({ x: r.home.x + 40 * W.k, y: r.y - r.ch - 60 * W.k }), '주전자를 컵 위로 끌어 가면 뜨거운 물이 나와요') : H(() => ({ x: r.home.x, y: r.y - r.ch * .5 }), () => ({ x: r.x, y: r.y - r.ch * .6 }), '물을 알맞게 부었으면 컵을 찬물에 넣어요'); } },
+  { id: 'target', tab: 'g4', label: '30도맞추기', text: '뜨거운 물을 컵에 붓고 찬물에 넣어 열평형 온도를 30 ℃로 만들어 보세요(29~31 ℃면 성공)', ok: () => S.goal, hint: () => { const r = rig(); return S.t4 >= 0 ? null : S.vol < 20 ? H(potHome, () => ({ x: r.home.x + 40 * W.k, y: r.y - r.ch - 60 * W.k }), '주전자를 컵 위로 끌어 가면 뜨거운 물이 나와요') : H(() => ({ x: r.home.x, y: r.y - r.ch * .5 }), () => ({ x: r.x, y: r.y - r.ch * .6 }), '물을 알맞게 부었으면 컵을 찬물에 넣어요'); } },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 접촉 실험', name: '접촉 실험' }, { id: 'g2', tab: '2 입자와 열', name: '입자와 열' }, { id: 'g3', tab: '3 생활 속 예', name: '생활 속 예' }, { id: 'g4', tab: '도전', name: '30 ℃ 만들기' }];
 const shell = new StageShell({
@@ -84,7 +84,7 @@ function talk() {
   if (S.g === 'g1') { if (S.eq) say('g1', '뜨거운 물은 온도가 낮아지고 찬물은 높아져 두 물의 온도가 같아졌어요. 이 상태가 <b>열평형</b>이에요', '입자 보기', () => go('g2')); else if (S.t >= 0 && S.t < TMAX) say('g1w', '두 물의 온도가 어떻게 변하는지 보세요'); else if (S.t >= TMAX && spoken) { spoken = ''; shell.learn(null); } }
   if (S.g === 'g2') { if (S.drawn) say('g2', '<b>열</b>은 온도가 높은 물체에서 낮은 물체로 이동해요. 열평형이 되면 두 물체 입자의 운동이 활발한 정도가 같아져요', '다음', () => go('g3')); else if (S.join && !S.even) say('g2w', '뜨거운 물 입자는 둔해지고 찬물 입자는 활발해지고 있어요'); else if (S.even && spoken) { spoken = ''; shell.learn(null); } }
   if (S.g === 'g3') { if (S.put && S.dir && S.life[L().id]) { const n = LIFE.findIndex((l) => !S.life[l.id]); say('g3' + S.li, L().say, n < 0 ? '도전하기' : '다음 물체', () => { if (n < 0) return go('g4'); S.li = n; S.put = S.dir = false; S.lt = 0; enter(); }); } else if (S.put && S.dir) say('g3w', '시간이 흐르면서 온도가 어떻게 변하는지 보세요'); else if (spoken) { spoken = ''; shell.learn(null); } }
-  if (S.g === 'g4') { if (S.goal) say('g4', `뜨거운 물 ${Math.round(S.vol)} mL로 열평형 온도 30 ℃를 만들었어요. 열평형 온도는 두 물의 처음 온도 <b>사이</b>에 있어요`, '처음 실험으로', () => go('g1')); else if (S.t4 >= TMAX) say('g4r', `열평형 온도가 ${Math.round(eqT(S.vol))} ℃예요. ${eqT(S.vol) < GOAL ? '목표보다 낮아요' : '목표보다 높아요'}`, '물의 양 바꾸기', () => { S.ghost = Math.round(S.vol); S.vol = 0; S.t4 = -1; enter(); }); else if (S.t4 >= 0) say('g4w', '두 물의 온도가 같아질 때까지 지켜보세요'); else if (spoken) { spoken = ''; shell.learn(null); } }
+  if (S.g === 'g4') { if (S.goal) say('g4', `성공! 뜨거운 물 ${Math.round(S.vol)} mL로 열평형 온도가 ${eqT(S.vol).toFixed(1)} ℃예요. 열평형 온도는 두 물의 처음 온도 <b>사이</b>에 있어요`, '처음 실험으로', () => go('g1')); else if (S.t4 >= TMAX) say('g4r', `열평형 온도가 ${eqT(S.vol).toFixed(1)} ℃예요. ${eqT(S.vol) < GOAL ? '목표보다 낮아요' : '목표보다 높아요'}`, '물의 양 바꾸기', () => { S.ghost = Math.round(S.vol); S.vol = 0; S.t4 = -1; enter(); }); else if (S.t4 >= 0) say('g4w', '두 물의 온도가 같아질 때까지 지켜보세요'); else if (spoken) { spoken = ''; shell.learn(null); } }
 }
 
 /* ───────── 그림: 열량계·금속 컵 ───────── */
@@ -127,10 +127,10 @@ W.onTick = (dt) => {
     if (!inn) { kit.label('tc', r.x, r.y + 12 * k, 'name', `찬물 ${Tc0} ℃ <small>${Vc} mL</small>`); kit.label('th', cup.x, Math.max(cup.y, r.y) + 12 * k, 'name', `뜨거운 물 ${Th0} ℃ <small>${Math.round(vol)} mL</small>`); }
     else { kit.label('tc', r.x - r.w * .62, r.y - r.h - 100 * k, 'name', `<span style="color:${COLD}">찬물 ${T[0].toFixed(1)} ℃</span>`); kit.label('th', r.x + r.w * .3, r.y - r.h - 100 * k, 'name', `<span style="color:${HOT}">뜨거운 물 ${T[1].toFixed(1)} ℃</span>`); }
   } else if (S.g === 'g2') {
-    const q = two(), D0 = 50; if (S.join && !S.even) { const e = (S.P[0] + S.P[1]) / 2, f = Math.exp(-dt / 3.1); S.P = S.P.map((v) => e + (v - e) * f); if (S.P[0] - S.P[1] < .5) { S.P = [e, e]; S.even = true; sound.chime(); talk(); push(); } }
-    const dT = S.P[0] - S.P[1], R = W.tw * .325; wA.step(S.P[0], dt); wB.step(S.P[1], dt); const y = q.a.y + q.a.h * .57;
-    V.back = (c) => { W.drawTank(q.b, { T: S.P[1] }); W.drawTank(q.a, { T: S.P[0] }); W.lens({ x: q.b.x, y, R, w: wB, T: S.P[1] }); W.lens({ x: q.a.x, y, R, w: wA, T: S.P[0] }); if (!S.join) { c.strokeStyle = TOOL; c.lineWidth = 7 * k; W.tankPath({ ...q.a, w: q.a.w + 16 * k, h: q.a.h + 8 * k }, q.a.y); c.stroke(); } if (S.join && !S.even) W.arrow(q.a.x + R * .72, y, q.b.x - R * .72, y, (10 + 34 * dT / D0) * k, 'rgba(194,65,45,.92)'); if (S.drawn) W.arrow(q.a.x + R * .5, y, q.b.x - R * .5, y, 24 * k, HOT); };
-    [q.a, q.b].forEach((t, i) => kit.label('p' + i, t.x, t.y + t.h + 10 * k, 'pill', `${S.even ? '' : i ? '찬물 ' : '뜨거운 물 '}${Math.round(S.P[i])} ℃`)); if (S.join && !S.even) kit.label('ar', (q.a.x + q.b.x) / 2, y - 62 * k, 'name', `<span style="color:${HOT}">열의 이동</span>`);
+    const q = two(); if (S.join && !S.even) { const e = (S.P[0] + S.P[1]) / 2, f = Math.exp(-dt / 3.1); S.P = S.P.map((v) => e + (v - e) * f); if (S.P[0] - S.P[1] < .5) { S.P = [e, e]; S.even = true; sound.chime(); talk(); push(); } }
+    const R = W.tw * .325; wA.step(S.P[0], dt); wB.step(S.P[1], dt); const y = q.a.y + q.a.h * .57;
+    V.back = (c) => { W.drawTank(q.b, { T: S.P[1] }); W.drawTank(q.a, { T: S.P[0] }); W.lens({ x: q.b.x, y, R, w: wB, T: S.P[1] }); W.lens({ x: q.a.x, y, R, w: wA, T: S.P[0] }); if (!S.join) { c.strokeStyle = TOOL; c.lineWidth = 7 * k; W.tankPath({ ...q.a, w: q.a.w + 16 * k, h: q.a.h + 8 * k }, q.a.y); c.stroke(); } if (S.drawn) W.arrow(q.a.x + R * .5, y, q.b.x - R * .5, y, 24 * k, HOT); };
+    [q.a, q.b].forEach((t, i) => kit.label('p' + i, t.x, t.y + t.h + 10 * k, 'pill', S.even ? `<small>처음 ${i ? 10 : 60} ℃ →</small> ${Math.round(S.P[i])} ℃` : `${i ? '찬물 ' : '뜨거운 물 '}${Math.round(S.P[i])} ℃`)); if (S.drawn) kit.label('ar', (q.a.x + q.b.x) / 2, y - 62 * k, 'name', `<span style="color:${HOT}">열의 이동</span>`);
     knobs(V, d); kit.note('열이 이동하는 데 걸리는 시간을 짧게, 움직임의 차이를 크게 나타냈어요.');
   } else {
     const l = L(), D = disc(); if (S.put && S.dir && !S.life[l.id]) { S.lt += dt / 4.5; if (S.lt >= 1) { S.lt = 1; S.life[l.id] = true; sound.chime(); talk(); push(); } }
@@ -138,7 +138,8 @@ W.onTick = (dt) => {
     V.back = (c) => { [[D.bx, l.b[2], 0], [D.ax, l.a[2], 1]].forEach(([x, art, me]) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, D.y, D.R, 0, 7); c.fill(); c.lineWidth = 7 * k; c.strokeStyle = me && !S.put ? TOOL : SUB; c.stroke(); const im = ART[art], s = D.R * 1.42; if (im.complete) c.drawImage(im, x - s / 2, D.y - s / 2, s, s); });
       if (S.dir && dT > .02) { const s = l.a[1] > l.b[1] ? 1 : -1, m = (D.ax + D.bx) / 2; W.arrow(m - s * D.R * .5, D.y, m + s * D.R * .5, D.y, (12 + 26 * dT) * k, HOT); } };
     kit.label('la', D.ax, D.y + D.R + 14 * k, 'pill', `${l.a[0]} ${S.lt >= 1 ? l.b[1] : Ta.toFixed(Ta % 1 && S.dir ? 1 : 0)} ℃`); kit.label('lb', D.bx, D.y + D.R + 14 * k, 'pill', `${l.b[0]} ${l.b[1]} ℃`); knobs(V, d);
-    kit.note({ melon: '계곡물은 양이 아주 많고 계속 흘러서 온도가 거의 변하지 않아요.', thermo: '체온계는 몸과 열평형이 될 때까지 기다렸다가 읽어요.', fish: '얼음은 녹는 동안 온도가 0 ℃로 유지돼요.' }[l.id]);
+    kit.note({ melon: '계곡물은 양이 아주 많고 계속 흘러서 온도가 거의 변하지 않아요. 걸리는 시간은 짧게 나타냈어요.', thermo: '체온계는 몸과 열평형이 될 때까지 기다렸다가 읽어요. 걸리는 시간은 짧게 나타냈어요.', fish: '얼음은 녹는 동안 온도가 0 ℃로 유지돼요. 걸리는 시간은 짧게 나타냈어요.' }[l.id]);
+    if (S.put && !S.dir) kit.note('열이 어느 쪽으로 이동할지 먼저 예측해 그어 보세요. 그은 뒤에 시간이 흘러요.');
   }
   kit.end(); W.V = V;
 };
@@ -148,6 +149,7 @@ const overCup = (p) => { const r = rig(); return Math.abs(p.x - r.home.x - 34 * 
 /* ───────── 끌기 ───────── */
 function pick(x, y) {
   const r = rig(), k = W.k;
+  if (S.g === 'g1' && S.t < 0 && (S.ph === null || S.pc === null) && Math.abs(x - r.home.x) < r.cw * .6 && y > r.y - r.ch && y < r.y) { shell.clearBubbles(); shell.bubble(r.home.x + 40 * k, r.y - r.ch - 50 * k, '먼저 그래프의 노란 점 두 개로 예측해요', 2000); return null; }
   if (S.g === 'g1' && S.t < 0) { const n = ['ph', 'pc'].sort((a, b) => Math.hypot(x - kn(a).x, y - kn(a).y) - Math.hypot(x - kn(b).x, y - kn(b).y))[0]; if (kit.near(x, y, kn(n), KR() * 1.4)) return { n, ...kn(n) }; }
   if (S.g === 'g1' && S.t >= TMAX && !S.eq) { const g = gbox(); return kit.near(x, y, flagAt(), KR() * 1.5) || (Math.abs(x - flagAt().x) < 26 && y > g.y && y < g.y + g.h) ? { n: 'flag', ...flagAt() } : null; }
   if (S.g === 'g4' && S.t4 < 0 && kit.near(x, y, potHome(), 80 * k)) return { n: 'pot', ...potHome() };
@@ -167,7 +169,7 @@ function move(d, x, y) {
 function start() { S[S.g === 'g1' ? 't' : 't4'] = 0; sound.bubble(); talk(); push(); }
 function drop(d, cancel) {
   if (d.n === 'ph' || d.n === 'pc') { if (S[d.n] === null) S[d.n] = d.n === 'ph' ? Th0 : Tc0; sound.ding(); push(); return; }
-  if (d.n === 'flag') { if (cancel) return; const t = temps(mk, 100); if (t[1] - t[0] <= 1.05) { S.mark = Math.round(mk * 10) / 10; S.eq = true; sound.chime(); talk(); } else { sound.softLow(); const p = flagAt(); shell.bubble(p.x, W.graphXY(gr()).Y(34) - 60, '아직 두 물의 온도가 달라요', 1800); } push(); return; }
+  if (d.n === 'flag') { if (cancel) return; const t = temps(mk, 100); shell.clearBubbles(); if (t[1] === t[0]) { S.mark = Math.round(mk * 10) / 10; S.eq = true; sound.chime(); talk(); } else { sound.softLow(); const p = flagAt(); shell.bubble(p.x, W.graphXY(gr()).Y(34) - 60, '아직 두 물의 온도가 달라요', 1800); } push(); return; }
   if (d.n === 'cup') { const r = rig(); if (!cancel && Math.abs(d.x - r.x) < r.w * .6) start(); else sound.softLow(); return; }
   if (d.n === 'pot') { push(); sound.soft(); return; }
   if (d.n === 'tank' || d.n === 'obj') { hx = 0; sound.softLow(); return; }
@@ -179,7 +181,7 @@ function arrow(i) {
   shell.clearBubbles(); if (S.g === 'g2') S.drawn = true; else S.dir = true; sound.ding(); talk(); push();
 }
 function key() {
-  if (S.g === 'g1') { if (S.ph === null) { S.ph = 40; sound.ding(); push(); } else if (S.pc === null) { S.pc = 20; sound.ding(); push(); } else if (S.t < 0) start(); else if (S.t >= TMAX && !S.eq) { mk = 5; S.mark = 5; S.eq = true; sound.chime(); talk(); push(); } }
+  if (S.g === 'g1') { if (S.ph === null) { S.ph = 40; sound.ding(); push(); } else if (S.pc === null) { S.pc = 20; sound.ding(); push(); } else if (S.t < 0) start(); else if (S.t >= TMAX && !S.eq) { mk = 5.5; S.mark = 5.5; S.eq = true; sound.chime(); talk(); push(); } }
   else if (S.g === 'g2') { if (!S.join) { S.join = true; sound.thud(.4); talk(); push(); } else if (needDraw()) arrow(0); }
   else if (S.g === 'g3') { if (!S.put) { S.put = true; sound.thud(.3); talk(); push(); } else if (needDraw()) arrow(L().a[1] > L().b[1] ? 0 : 1); }
   else if (S.t4 < 0) { if (S.vol < 150) { S.vol = Math.min(150, S.vol + 50); sound.bubble(); push(); } else start(); }

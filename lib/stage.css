@@ -85,8 +85,9 @@ body.stage { background: #A3B59E; color: var(--st-ink); font-family: var(--st-fo
 
 @media (max-width: 1180px) {
   .stage .toast { top: 214px; }
-  .st-top { flex-wrap: wrap; row-gap: 10px; }
-  .st-tabs { order: 3; margin: 0 auto; }
+  .st-top { flex-wrap: wrap; row-gap: 0; }
+  .st-top::after { content: ''; order: 2; flex: 0 0 100%; height: 0; }   /* 탭은 짧아도 늘 둘째 줄에 */
+  .st-tabs { order: 3; margin: 10px auto 0; }
   .st-say { top: 136px; }
   .stage .sg-todo, .st-learn { font-size: 20px; padding-left: 22px; }
 }
