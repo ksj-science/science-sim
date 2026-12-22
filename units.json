@@ -366,7 +366,7 @@
     "path": "sims/22-2-1-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-22",
     "progress": true,
     "hint": true,
     "web": [
@@ -382,7 +382,7 @@
     "path": "sims/22-2-1-1-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-22",
     "progress": true,
     "hint": true,
     "web": [
@@ -1172,6 +1172,22 @@
     ],
     "progress": true,
     "hint": true
+  },
+  {
+    "id": "22-2-1-1-04",
+    "grade": 2,
+    "chapter": "Ⅰ. 물질의 특성 · 1. 물질의 특성",
+    "title": "순물질과 혼합물",
+    "summary": "물과 소금물의 가열·냉각 그래프를 견주어 순물질과 혼합물을 구별하고, 물질의 특성을 재서 이름 모를 액체의 정체를 찾아요",
+    "path": "sims/22-2-1-1-04/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-1-1-04"
+    ]
   },
   {
     "id": "15-3-3-1-01",
