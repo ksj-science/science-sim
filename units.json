@@ -374,6 +374,22 @@
     ]
   },
   {
+    "id": "22-2-1-1-03",
+    "grade": 2,
+    "chapter": "Ⅰ. 물질의 특성 · 1. 물질의 특성",
+    "title": "녹는점과 끓는점",
+    "summary": "고체를 녹이고 액체를 끓이며 온도가 변하지 않는 구간을 찾고, 녹는점과 끓는점으로 물질과 상태를 알아내 쓰임새에 알맞은 물질을 골라요",
+    "path": "sims/22-2-1-1-03/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-1-1-03"
+    ]
+  },
+  {
     "id": "chat-matter-prop",
     "grade": 2,
     "chapter": "Ⅰ. 물질의 특성 · 1. 물질의 특성",

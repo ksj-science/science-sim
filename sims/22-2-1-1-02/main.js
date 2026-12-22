@@ -25,7 +25,7 @@ const CUBE = [['al', 3], ['al', 2], ['fe', 3], ['fe', 2]], vol = (i) => (i === 4
 const LIQ = [['gly', '글리세린', 1.26, '#C6DCCB'], ['wat', '물', 1, '#A5D2E4'], ['oil', '식용유', .92, '#F0CF6C']];      // 아래층부터
 const OBJ = [['stone', '돌', 2.6], ['wood', '나무', .6], ['rub', '고무', 1.15], ['pla', '플라스틱', .95]], CARD = [1.15, 2.6, .95, .6];
 const EGG = 1.07, brine = () => { const w = S.salt / (S.wat + S.salt); return .998 + .71 * w; };
-const GAS = { he: ['헬륨', .2], co2: ['이산화 탄소', 1.8] }, ROOM = [['LNG(메테인)', .7, 'hi'], ['LPG(프로페인)', 1.8, 'lo']];   // 1 L의 질량 g
+const GAS = { he: ['헬륨', .2], co2: ['이산화 탄소', 1.8] }, ROOM = [['LNG', .7, 'hi'], ['LPG', 1.8, 'lo']];   // 1 L의 질량 g
 const MIXQ = ['달걀의 질량이 달라져서', '소금과 물이 섞인 비율이 달라져서', '물의 온도가 달라져서'], MIXA = 1;
 
 const fresh = () => ({ g: 'g1', wt: [0, 0, 0, 0], pan: -1, al: false, fe: false, x: false, same: false, lq: 0, ob: [0, 0, 0, 0], dn: [0, 0, 0, 0], salt: 0, wat: 400, flo: false, snk: false, mix: -1, bal: '', up: false, rm: ['', ''] });
@@ -65,13 +65,13 @@ const MISSIONS = [
   { id: 'weigh', tab: 'g1', label: '질량재기', text: '네 조각을 하나씩 저울에 올려 질량을 재 보세요', ok: all4, hint: () => H(() => mid(nextCube(), home(nextCube())), pan(nextCube()), '조각을 끌어 저울 위에 놓아요') },
   { id: 'line', tab: 'g1', label: '직선긋기', text: '연필을 0에서 끌어, 같은 물질의 두 점을 지나는 직선을 하나씩 그어 보세요', ok: () => S.al && S.fe, hint: () => H(() => pt(0, 0), () => pt(28.5, 28.5 * RHO[nextLine()]), '0에서 시작해 색이 같은 두 점을 지나게 끌어요') },
   { id: 'mystery', tab: 'g1', label: '수수께끼', text: '페인트를 칠한 조각은 어떤 물질일까요? 질량을 재고 물음표를 알맞은 직선에 놓아 보세요', ok: () => S.same, hint: () => (!S.x ? H(() => mid(4, home(4)), pan(4), '먼저 조각을 저울에 올려요') : look(() => pt(12, mass(4)), '새 점이 어느 직선 위에 있는지 살펴봐요')) },
-  { id: 'layers', tab: 'g2', label: '액체쌓기', text: '밀도가 큰 액체부터 차례로 부어 층을 쌓아 보세요', ok: () => S.lq === 3, hint: () => look(() => tray(1, 3), '병 아래의 밀도를 견주어 보고, 가장 큰 것부터 통 위로 끌어요') },
+  { id: 'layers', tab: 'g2', label: '액체쌓기', text: '밀도가 큰 액체부터 차례로 부어 층을 쌓아 보세요', ok: () => S.lq === 3, hint: () => look(inCyl, '병마다 적힌 밀도를 견주어 보고, 가장 큰 것부터 이 통으로 끌어요') },
   { id: 'drop', tab: 'g2', label: '넣어보기', text: '네 물체를 액체에 넣고 어디에 머무는지 관찰해 보세요', ok: () => S.ob.every(Boolean), hint: () => { const i = Math.max(0, S.ob.indexOf(0)); return H(() => tray(i, 4), inCyl, '물체를 끌어 통에 넣어요'); } },
   { id: 'dens', tab: 'g2', label: '밀도찾기', text: '물체가 머문 자리를 보고, 밀도 카드를 알맞은 물체에 놓아 보세요', ok: () => S.dn.every(Boolean), hint: () => look(() => objAt(1), '물체 둘레에 있는 액체의 밀도와 견주어 봐요') },
   { id: 'salt', tab: 'g3', label: '달걀띄우기', text: '물에 가라앉은 달걀을 띄워 보세요. 소금을 한 숟가락씩 녹여요', ok: () => S.flo, hint: () => H(() => kitS(0), () => ({ x: bk().x, y: bk().y - bk().h }), '소금 숟가락을 비커 위로 끌어요. 여러 번 넣어요') },
-  { id: 'sink', tab: 'g3', label: '다시가라앉히기', text: '이번에는 떠 있는 달걀을 다시 가라앉혀 보세요. 무엇을 더 넣을까요?', ok: () => S.snk, hint: () => look(() => kitS(1), '소금물의 밀도를 작게 하려면 무엇을 더 넣어야 할까요?') },
-  { id: 'mixq', tab: 'g3', label: '까닭', text: '소금물의 밀도가 달라진 까닭은 무엇일까요?', ok: () => S.mix === MIXA, hint: () => look(() => qBox(1), '소금을 넣을 때와 물을 넣을 때 무엇이 달라졌는지 떠올리고, 카드를 빈칸에 놓아요') },
-  { id: 'balloon', tab: 'g4', label: '풍선띄우기', text: '풍선을 띄우려면 어떤 기체를 넣어야 할까요? 기체 통을 풍선으로 끌어 보세요', ok: () => S.up, hint: () => look(() => kitS(0), '같은 부피의 공기와 질량을 견주어 보고 통을 골라요') },
+  { id: 'sink', tab: 'g3', label: '다시가라앉히기', text: '이번에는 떠 있는 달걀을 다시 가라앉혀 보세요. 무엇을 더 넣을까요?', ok: () => S.snk, hint: () => look(() => ({ x: bk().x, y: bk().y - bk().h - 40 * W.k }), '소금물의 밀도를 작게 하려면 무엇을 더 넣어야 할까요?') },
+  { id: 'mixq', tab: 'g3', label: '까닭', text: '소금물의 밀도가 달라진 까닭은 무엇일까요?', ok: () => S.mix === MIXA, hint: () => look(qSlot, '소금을 넣을 때와 물을 넣을 때 무엇이 달라졌는지 떠올리고, 카드를 이 빈칸에 놓아요') },
+  { id: 'balloon', tab: 'g4', label: '풍선띄우기', text: '풍선을 띄우려면 어떤 기체를 넣어야 할까요? 기체 통을 풍선으로 끌어 보세요', ok: () => S.up, hint: () => look(bal, '같은 부피의 공기와 질량을 견주어 보고 통을 골라요') },
   { id: 'lng', tab: 'g4', label: 'LNG경보기', text: 'LNG가 새면 어디에 모일까요? 가스 경보기를 달 곳에 놓아 보세요', ok: () => S.rm[0] === 'hi', hint: () => look(() => ({ x: spotR(0, 'hi').x, y: (spotR(0, 'hi').y + spotR(0, 'lo').y) / 2 }), '공기와 LNG의 밀도를 견주어 보고, 위와 아래 가운데 골라요') },
   { id: 'lpg', tab: 'g4', label: 'LPG경보기', text: '이번에는 LPG예요. 가스 경보기를 달 곳에 놓아 보세요', ok: () => S.rm[1] === 'lo', hint: () => look(() => ({ x: spotR(1, 'hi').x, y: (spotR(1, 'hi').y + spotR(1, 'lo').y) / 2 }), '공기와 LPG의 밀도를 견주어 보고, 위와 아래 가운데 골라요') },
 ];
@@ -138,14 +138,14 @@ function drop(d, cancel) {
   talk(); push();
 }
 function line(p) {   // 0에서 놓은 곳까지의 직선이 같은 물질의 큰 점을 지나는지
-  const o = pt(0, 0), L = LEN(o, p); if (L < 90) return; const m = ['al', 'fe'].find((q) => { const a = pt(27, 27 * RHO[q]), D = LEN(o, a), t = ((a.x - o.x) * (p.x - o.x) + (a.y - o.y) * (p.y - o.y)) / L; return Math.abs((a.x - o.x) * (p.y - o.y) - (a.y - o.y) * (p.x - o.x)) / L < 26 && t > 0 && L > D * .6; });
+  const o = pt(0, 0), L = LEN(o, p); if (L < 90) return; const m = ['al', 'fe'].find((q) => { const a = pt(27, 27 * RHO[q]), D = LEN(o, a), t = ((a.x - o.x) * (p.x - o.x) + (a.y - o.y) * (p.y - o.y)) / L; return Math.abs((a.x - o.x) * (p.y - o.y) - (a.y - o.y) * (p.x - o.x)) / L < 26 && t > 0 && L > D * .85; });
   if (!m) { wrong(); return hi(p.x, Math.max(W.top + 20, p.y - 60), '0에서 색이 같은 두 점을 모두 지나게 길게 그어요'); } if (!S[m]) { S[m] = true; sound.ding(); }
 }
 function pour(i) { const j = POUR[i]; if (j === S.lq) { S.lq++; sound.soft(); return; } wrong(); hi(tray(i, 3).x, tray(i, 3).y - W.tr - 60 * W.k, '밀도가 더 큰 액체가 남아 있어요'); }
 function dropIn(i, y = cyl().y0) { S.ob[i] = 1; oy[i] = Math.min(y, surf() - OH()); sound.soft(); }
 function match(i, j) { if (OBJ[j][2] === CARD[i]) { S.dn[j] = 1; sound.ding(); } else { wrong(); hi(cyl().x, cyl().y1 + 24 * W.k, `${OBJ[j][1]} 둘레에 있는 액체의 밀도와 견주어 봐요`); } }
 function add(n) {
-  const b = bk(); if (n === 'salt') { if (S.salt >= 120) return hi(b.x, b.y - b.h - 60 * W.k, '소금은 이만하면 충분해요'); S.salt += 10; dust = Array.from({ length: 26 }, (_, i) => ({ x: (i * 61.8 % 100) / 100 - .5, y: -.15 - (i % 7) * .03, v: .5 + (i % 5) * .1 })); } else { if (S.wat >= 800) return; S.wat += 100; }
+  const b = bk(); if (n === 'salt') { if (S.flo) { wrong(); return hi(b.x, b.y - b.h - 116 * W.k, '소금을 더 넣으면 밀도가 더 커져서 계속 떠 있어요'); } S.salt += 10; dust = Array.from({ length: 26 }, (_, i) => ({ x: (i * 61.8 % 100) / 100 - .5, y: -.15 - (i % 7) * .03, v: .5 + (i % 5) * .1 })); } else { if (S.wat >= 800) return; S.wat += 100; }
   sound.soft(); const f = brine() > EGG; if (f && !S.flo) { S.flo = true; sound.chime(); } if (!f && S.flo && !S.snk) { S.snk = true; sound.chime(); } if (!f && n === 'water' && S.wat >= 800) S.wat = 800;
 }
 function answer(i) { S.mix = i; if (i === MIXA) sound.chime(); else { wrong(); S.mix = -1; hi(qSlot().x, qBox(2).y + 66, ['달걀의 질량은 그대로예요', '', '물의 온도는 그대로 두었어요'][i]); } }
@@ -200,22 +200,22 @@ function g2(V, dt, d, k) {
   };
   if (d && d.n[0] === 'd') V.front = (c) => { OBJ.forEach((_, j) => { if (!S.dn[j]) { const p = objAt(j); c.setLineDash([8, 7]); c.strokeStyle = LEN(d, p) < 62 * k ? MAIN : SUB; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 38 * k, 0, TAU); c.stroke(); c.setLineDash([]); } }); card(c, { ...cardAt(0), x: d.x, y: d.y }, CARD[+d.n[1]].toFixed(2) + ' g/cm³'); };
   LIQ.slice(0, S.lq).forEach((L, n) => kit.label('L' + n, c0.x + c0.w / 2 + 92 * k, c0.y1 - (n + .5) * c0.h - 16, 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`));
-  OBJ.forEach((o, i) => { if (S.dn[i]) kit.label('D' + i, c0.x - c0.w / 2 - 84 * k, oy[i] + h / 2 - 16, 'name', `${o[1]} <small>${o[2].toFixed(2)}</small>`); });
+  OBJ.forEach((o, i) => { if (S.dn[i]) kit.label('D' + i, c0.x - c0.w / 2 - 100 * k, oy[i] + h / 2 - 16, 'name', `${o[1]} <small>${o[2].toFixed(2)} g/cm³</small>`); });
   if (S.lq < 3) [0, 1, 2].forEach((i) => { if (poured(i)) return; const L = LIQ[POUR[i]], n = 'l' + i, p = kit.held(n) ? d : tray(i, 3); V.tools.push({ x: p.x, y: p.y, art: L[0], held: kit.held(n) }); if (!kit.held(n)) kit.label('t' + i, p.x, p.y + W.tr + 10, 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`); });
   else if (!S.ob.every(Boolean)) OBJ.forEach((o, i) => { if (S.ob[i]) return; const n = 'o' + i, p = kit.held(n) ? d : tray(i, 4); V.tools.push({ x: p.x, y: p.y, art: o[0], held: kit.held(n), r: W.tr * .95 }); if (!kit.held(n)) kit.label('u' + i, p.x, p.y + W.tr + 8, 'name', o[1]); });
-  kit.note('액체는 서로 섞이지 않는다고 보았어요. 20 ℃에서의 밀도예요.');
+  kit.note('글리세린과 물은 저으면 잘 섞여요. 여기서는 섞이기 전에 층을 이룬 모습이에요. (20 ℃)');
 }
 function g3(V, dt, d, k) {
   const b = bk(), r = brine(), f = r > EGG, ew = 124 * k, eh = 93 * k, sy = b.y - b.lv, tgt = f ? 0 : 1; ey += (tgt - ey) * Math.min(1, dt * 1.6);
   const yt = sy - eh * Math.max(.08, 1 - EGG / r) + eh / 2, yb = b.y - eh / 2 - 6 * k, y = yt + (yb - yt) * ey + Math.sin(W.t * 1.6) * 2 * k * (1 - ey); dust.forEach((p) => { p.y += p.v * dt; }); dust = dust.filter((p) => p.y < 1);
   V.back = (c) => {
     W.shadow(b.x, b.y + 4 * k, b.w * .6); const l = b.x - b.w / 2, q = 30 * k, path = (t) => { c.beginPath(); c.moveTo(l, t); c.lineTo(l, b.y - q); c.quadraticCurveTo(l, b.y, l + q, b.y); c.lineTo(l + b.w - q, b.y); c.quadraticCurveTo(l + b.w, b.y, l + b.w, b.y - q); c.lineTo(l + b.w, t); };
-    path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.55)'; c.fill(); img(c, 'egg', b.x - 30 * k, y, ew, eh); path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.22)'; c.fill(); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(l + 5 * k, sy, b.w - 10 * k, 4 * k); c.fillStyle = '#fff'; dust.forEach((p) => { c.globalAlpha = clamp(1.2 - p.y * 1.3, 0, 1); c.beginPath(); c.arc(b.x + p.x * b.w * .5, sy + p.y * b.lv, 4 * k, 0, TAU); c.fill(); }); c.globalAlpha = 1;
+    path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.55)'; c.fill(); img(c, 'egg', b.x - 46 * k, y, ew, eh); path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.22)'; c.fill(); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(l + 5 * k, sy, b.w - 10 * k, 4 * k); c.fillStyle = '#fff'; dust.forEach((p) => { c.globalAlpha = clamp(1.2 - p.y * 1.3, 0, 1); c.beginPath(); c.arc(b.x + p.x * b.w * .5, sy + p.y * b.lv, 4 * k, 0, TAU); c.fill(); }); c.globalAlpha = 1;
     path(b.y - b.h); c.strokeStyle = '#fff'; c.lineWidth = 10 * k; c.lineCap = 'round'; c.stroke(); path(b.y - b.h); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 1.6; c.stroke();
     if (S.snk) { const ok = S.mix === MIXA; if (ok) card(c, qSlot(), MIXQ[MIXA], 0, 1); else { slotD(c, qSlot(), d && LEN(d, qSlot()) < 90); MIXQ.forEach((t, i) => { if (!kit.held('q' + i)) card(c, qBox(i), t); }); } }
   };
   if (d && d.n[0] === 'q') V.front = (c) => card(c, { ...qBox(0), x: d.x, y: d.y }, MIXQ[+d.n[1]]);
-  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + 98 * k, y - 14, 'name', `달걀 ${EGG.toFixed(2)}`); if (!(tall() && S.snk)) kit.label('m', b.x, b.y + 16 * k, 'name', `물 ${S.wat} g · 소금 ${S.salt} g`);
+  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); if (!(tall() && S.snk)) kit.label('m', b.x, b.y + 16 * k, 'name', `물 ${S.wat} g · 소금 ${S.salt} g`);
   if (S.snk) kit.label('q', qSlot().x, qSlot().y - 68, 'name', '소금물의 밀도가 달라진 까닭은');
   else ['salt', 'water'].forEach((n, i) => { if (i && !S.flo) return; const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: i ? 'wat' : 'salt', held: kit.held(n) }); if (!kit.held(n)) kit.label('k' + i, p.x, p.y + W.tr + 10, 'name', i ? '물 <small>100 g</small>' : '소금 <small>10 g</small>'); });
   kit.note('달걀의 밀도는 1.07 g/cm³로 일정하다고 보았어요. 온도는 20 ℃예요.');
@@ -226,7 +226,7 @@ function g4(V, dt, d, k) {
     const q = { ...bal() }; q.y = Math.max(W.top + 80 * k, Math.min(W.ty - 78 * k, q.y)); const R = (S.bal ? 66 : 34) * k;
     V.back = (c) => { c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.moveTo(q.x, q.y + R * 1.1); c.quadraticCurveTo(q.x + 14 * k, q.y + R * 1.5, q.x, q.y + R * 1.1 + 60 * k); c.stroke(); c.fillStyle = '#D8483B'; c.beginPath(); c.ellipse(q.x, q.y, R * .92, R * 1.1, 0, 0, TAU); c.fill(); c.beginPath(); c.moveTo(q.x - 8 * k, q.y + R * 1.2); c.lineTo(q.x + 8 * k, q.y + R * 1.2); c.lineTo(q.x, q.y + R * 1.05); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.ellipse(q.x - R * .36, q.y - R * .45, R * .16, R * .28, .5, 0, TAU); c.fill(); };
     kit.label('air', W.W * (tall() ? .5 : .72), tall() ? W.ty + 30 * k : W.top + 60 * k, 'pill', '공기 1 L의 질량 1.2 g'); if (!S.bal) ['he', 'co2'].forEach((n, i) => { const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: n, held: kit.held(n) }); if (!kit.held(n)) kit.label('h' + i, p.x, p.y + W.tr + 10, 'name', `${GAS[n][0]} <small>1 L에 ${GAS[n][1]} g</small>`); });
-    kit.note('풍선 고무의 질량은 아주 작다고 보았어요.'); return;
+    kit.note('같은 부피(1 L)의 질량이 클수록 밀도가 커요. 풍선 고무의 질량은 아주 작다고 보았어요.'); return;
   }
   const a = ri(); [0, 1].forEach((i) => { const bad = S.rm[i] && S.rm[i] !== ROOM[i][2]; if (leak[i] > 0 && leak[i] < (bad ? 2 : 1)) { const o = leak[i]; leak[i] = Math.min(bad ? 2 : 1, o + dt * .42); if (o < 1 && leak[i] >= 1 && bad) { const s = spotR(i, S.rm[i]); wrong(); hi(s.x - 20 * k, S.rm[i] === 'hi' ? s.y + 50 * k : s.y - 100 * k, `가스가 ${i ? '아래' : '위'}쪽에 모여 경보기가 울리지 않아요`, 3200); } if (leak[i] >= (bad ? 2 : 1)) { const p = S.rm[i], s = spotR(i, p); if (p === ROOM[i][2]) { sound.ding(); sound.chime(); hi(s.x - 20 * k, p === 'hi' ? s.y + 92 * k : s.y - 100 * k, '삐뽀삐뽀! 가스를 찾았어요'); } else { S.rm[i] = ''; leak[i] = 0; } talk(); push(); } } });
   V.back = (c) => [0, 1].forEach((i) => {
@@ -235,7 +235,7 @@ function g4(V, dt, d, k) {
     if (leak[i] > 0) { c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip(); const hiG = ROOM[i][2] === 'hi', y0 = fy - sh - 12 * k; for (let n = 0; n < 90; n++) { const t = clamp(Math.min(1, leak[i]) * 2.1 - (n / 90) * 1.05, 0, 1), e = t * t * (3 - 2 * t); if (!t) continue; const u = (n * 61.8 % 100) / 100, w = (n * 75.49 % 100) / 100, tx = r.x + 12 * k + u * (r.w - 24 * k), ty = hiG ? r.y + 8 * k + w * w * r.h * .24 : fy - 6 * k - w * w * r.h * .24, x = sx + (tx - sx) * e + Math.sin(W.t * .9 + n) * 4 * k, y = y0 + (ty - y0) * Math.min(1, e * 1.15) + Math.cos(W.t * .8 + n * 2) * 3 * k; c.fillStyle = i ? 'rgba(150,84,30,.6)' : 'rgba(72,82,170,.55)'; c.beginPath(); c.arc(x, y, 5 * k, 0, TAU); c.fill(); } c.restore(); }
     ['hi', 'lo'].forEach((p) => { const s = spotR(i, p); if (S.rm[i] === p) { if (leak[i] >= 1 && p === ROOM[i][2]) { c.strokeStyle = '#C2412D'; c.lineWidth = 4 * k; const z = (W.t * 1.2) % 1; c.globalAlpha = 1 - z; c.beginPath(); c.arc(s.x, s.y, (32 + z * 26) * k, 0, TAU); c.stroke(); c.globalAlpha = 1; } img(c, 'bell', s.x, s.y, 58 * k, 58 * k); } else if (i === a && !S.rm[i]) W.ring({ ...s, hot: d && LEN(d, s) < 90 * k }); }); c.globalAlpha = 1;
   });
-  [0, 1].forEach((i) => { const r = room(i); kit.label('R' + i, r.x + r.w / 2, r.y + r.h + 14 * k, 'name', `${ROOM[i][0]} <small>1 L에 ${ROOM[i][1]} g</small>`); }); kit.label('air', W.W * (tall() ? .5 : .46), tall() ? W.ty + 84 * k : W.H - 84 * k, 'pill', '공기 1 L에 1.2 g');
+  [0, 1].forEach((i) => { const r = room(i); kit.label('R' + i, r.x + r.w / 2, r.y + r.h + 14 * k, 'name', `${ROOM[i][0]} <small>${i ? '주성분 프로페인' : '주성분 메테인'}, 1 L에 ${ROOM[i][1]} g</small>`); }); kit.label('air', W.W * (tall() ? .5 : .46), tall() ? W.ty + 84 * k : W.H - 84 * k, 'pill', '공기 1 L에 1.2 g');
   if (a >= 0 && !leak[a]) V.tools.push({ ...(kit.held('bell') ? { x: d.x, y: d.y } : bellHome()), art: 'bell', r: W.tr * .85, held: kit.held('bell') });
 }
 
