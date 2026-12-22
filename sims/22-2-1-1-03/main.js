@@ -14,8 +14,8 @@ Object.assign(ART, {
   ask: svg(60, 60, '<path d="M20 22q0-12 11-12t11 11q0 7-7 10-5 2-5 8" fill="none" stroke="#1F6F5C" stroke-width="7" stroke-linecap="round"/><circle cx="30" cy="50" r="4.6" fill="#1F6F5C"/>'),
   cu: coil('#D98A55'), w: coil('#8C979B'), pb: coil('#6F7B8A'), fe: coil('#A3ABAE'), sn: coil('#DCE3E6'), hg: jar('#AEB9BE'), wt: jar('#8FC7DB'), et: jar('#E0574A'),
 });
-/* ① 팔미트산: 물중탕(1분에 4 ℃, 85 ℃까지 → 20분부터 식힘)에 든 시료의 온도 */
-const MP = 63, HEAT = 20, END = 40, CURVE = [3, 5].map((m) => { let h = m * 1.8 * (25 - MP), Tb = 25; const L = m * 200, a = []; for (let s = 0; s <= END * 60; s++) { const T = h < 0 ? MP + h / (m * 1.8) : h <= L ? MP : MP + (h - L) / (m * 2.3); if (s % 10 === 0) a.push([s / 60, T, clamp(h / L, 0, 1), Tb]); Tb = s < HEAT * 60 ? Math.min(85, Tb + 4 / 60) : Tb + (25 - Tb) / 600; h += .2 * (Tb - T); } return a; });
+/* ① 팔미트산: 물중탕(1분에 3.5 ℃씩 18분 동안 데운 뒤 식힘)에 든 시료의 온도 */
+const MP = 63, HEAT = 18, END = 40, CURVE = [3, 5].map((m) => { let h = m * 1.8 * (25 - MP), Tb = 25; const L = m * 200, a = []; for (let s = 0; s <= END * 60; s++) { const T = h < 0 ? MP + h / (m * 1.8) : h <= L ? MP : MP + (h - L) / (m * 2.3); if (s % 10 === 0) a.push([s / 60, T, clamp(h / L, 0, 1), Tb]); Tb = s < HEAT * 60 ? Tb + 3.5 / 60 : Tb + (25 - Tb) / 600; h += .3 * (Tb - T); } return a; });
 const now = (i) => CURVE[i][Math.round(S.t * 6)];
 /* ② 전열기 70 W, 1기압. 질량 g, 비열 J/(g·℃), 끓는점 ℃ */
 const LIQ = [['에탄올', 50, 2.4, 78, '#C2412D'], ['에탄올', 100, 2.4, 78, '#E08A2E'], ['물', 100, 4.2, 100, '#1C6AA3'], ['수수께끼 액체', 80, 2.4, 78, '#6A3FA0']], BE = 12, tb = (i) => (LIQ[i][3] - 20) * LIQ[i][1] * LIQ[i][2] / (70 * 60), Tb = (i, t) => Math.min(LIQ[i][3], 20 + (LIQ[i][3] - 20) * t / tb(i));
@@ -45,8 +45,8 @@ const gr1 = () => ({ ...gbox(), tMax: END, lo: 20, hi: 90, xStep: 5, yStep: 10 }
 const knob = () => { const g = S.g === 'g1' ? gr1() : gr2(), q = W.graphXY(g); return { x: q.X(g.tMax * .93), y: q.Y(S.g === 'g1' ? S.line : S.bl) }; };
 const fl = (i) => { const k = W.k; return { x: W.W * (tall() ? (i === 3 ? .3 : [.18, .5, .82][i]) : i === 3 ? .14 : [.09, .245, .4][i]), y: tall() ? W.ty + 158 * k : W.H - 44 * k, w: 104 * k, h: 116 * k }; }, flC = (i) => ({ x: fl(i).x, y: fl(i).y - fl(i).h / 2 });
 const onPlate = () => { const r = rig(); return { x: r.x, y: r.y - 80 * W.k }; };
-const askHome = () => ({ x: W.W * (tall() ? .7 : .35), y: fl(3).y - 46 * W.k }), ringAt = (n) => { const q = W.graphXY(gr2()); return { x: q.X(BE * (n ? .62 : .9)), y: q.Y(n ? 100 : 78) }; };
-const pn = () => { const k = W.k, x = tall() ? 24 : W.W * .06, w = W.W - x * 2, y = W.top + 16 * k, h = W.H - y - (tall() ? 200 : 122) * k; return { x, y, w, h, a: x + (tall() ? 128 : 160), b: x + w - (tall() ? 92 : 120), rh: (h - 64) / 6, ry: y + 16 }; };
+const askHome = () => ({ x: W.W * (tall() ? .7 : .35), y: fl(3).y - 46 * W.k }), ringAt = (n) => { const q = W.graphXY(gr2()); return { x: q.X(BE * (n ? .84 : .5)), y: q.Y(n ? 100 : 78) }; };
+const pn = () => { const k = W.k, x = tall() ? 24 : W.W * .06, w = W.W - x * 2, y = W.top + 16 * k, h = W.H - y - (tall() ? 200 : 122) * k; return { x, y, w, h, a: x + (tall() ? 128 : 160), b: x + w - (tall() ? 92 : 120), rh: (h - 60) / 6, ry: y + 16 }; };
 const tk = () => { const p = pn(); return { x: p.a + (p.b - p.a) * toF(S.T), y: p.y + p.h + 40 * W.k }; };
 const obj = () => ({ x: W.W * (tall() ? .5 : .33), y: W.top + (W.ty - W.top) * .52 }), opt = (i) => (tall() ? { x: W.W * [.2, .5, .8][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .74 + (i - 1) * 176 * W.k, y: W.top + 200 * W.k });
 
@@ -90,8 +90,8 @@ function enter() {
 }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  if (S.g === 'g1' && S.t >= END) return say('g1', '녹는 동안에는 온도가 일정해요. 이 온도가 <b>녹는점</b>이에요. 양이 달라도 같고, 굳을 때의 <b>어는점</b>과도 같아요', '다음', () => go('g2'));
-  if (S.g === 'g2' && S.same) return say('g2', '끓는 동안 일정한 온도가 <b>끓는점</b>이에요. 양이 달라도 같고 물질마다 달라서, 물질을 구별할 수 있어요', '다음', () => go('g3'));
+  if (S.g === 'g1' && S.t >= END) return say('g1', '녹는 동안 일정한 온도가 <b>녹는점</b>이에요. 양이나 불의 세기가 달라도 같고, 굳을 때의 <b>어는점</b>과도 같아요', '다음', () => go('g2'));
+  if (S.g === 'g2' && S.same) return say('g2', '끓는 동안 일정한 온도가 <b>끓는점</b>이에요. 양이나 불의 세기가 달라도 같고, 물질마다 달라서 물질을 구별할 수 있어요', '다음', () => go('g3'));
   if (S.g === 'g3' && S.s.every(Boolean)) return say('g3', '<b>녹는점</b>보다 낮으면 고체, 녹는점과 끓는점 사이면 액체, <b>끓는점</b>보다 높으면 기체예요', '다음', () => go('g4'));
   if (S.g === 'g4' && part() < 0) return say('g4', '녹는점은 물질마다 달라요. 그래서 <b>쓰임새에 알맞은 물질</b>을 골라 쓸 수 있어요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -109,7 +109,7 @@ function pick(x, y) {
 function move(d) {
   if (d.n === 'lever') lever = clamp(d.x - (d.x0 - d.dx), S.t ? -LEV() : 0, S.t ? 0 : LEV());
   if (d.n === 'line') { const g1 = S.g === 'g1', q = W.graphXY(g1 ? gr1() : gr2()), v = clamp(q.V(d.y), g1 ? 22 : 4, g1 ? 88 : 116); if (g1) S.line = v; else S.bl = v; }
-  if (d.n === 'T') { const p = pn(), o = S.T; S.T = toT(clamp((d.x - p.a) / (p.b - p.a), 0, 1)); if (SUBST.some((_, i) => st(i, S.T) !== st(i, o))) sound.tick(.5); }
+  if (d.n === 'T') { const p = pn(), o = S.T; S.T = toT(clamp((d.x - p.a) / (p.b - p.a), 0, 1)); if (SUBST.some((s) => s[1] === S.T || s[2] === S.T)) S.T += 1; if (SUBST.some((_, i) => st(i, S.T) !== st(i, o))) sound.tick(.5); }
 }
 function drop(d, cancel) {
   const n = d.n, k = W.k; if (n === 'lever') { const l = lever; lever = 0; if (!cancel && Math.abs(l) > LEV() * .6) heat(); return; } if (cancel) return; shell.clearBubbles();
@@ -120,12 +120,12 @@ function drop(d, cancel) {
 }
 function heat() { run = S.t ? -1 : 1; sound.soft(); }
 function setLine() {
-  if (S.g === 'g1') { if (Math.abs(S.line - MP) < 3) { S.line = MP; S.mp = true; sound.chime(); } else { wrong(); hi(knob().x - 60, knob().y - 66, '두 그래프가 함께 평평한 곳을 찾아봐요'); } }
+  if (S.g === 'g1') { if (Math.abs(S.line - MP) < 3) { S.line = MP; S.mp = true; sound.chime(); } else { wrong(); hi(knob().x - 60, knob().y - 66, S.line > 70 ? '여기서는 이미 모두 녹아 액체예요' : '두 그래프가 함께 평평한 곳을 찾아봐요'); } }
   else if (Math.abs(S.bl - 78) < 4.5) { S.bl = 78; S.bp = true; sound.chime(); } else { wrong(); hi(knob().x - 60, knob().y - 66, Math.abs(S.bl - 100) < 5 ? '여기는 물이 끓는 온도예요' : '두 에탄올 그래프가 함께 평평한 곳을 찾아봐요'); }
 }
 function put(i) { S.on = i; S.bt[i] = .001; sound.soft(); }
 function who(i) { if (!i) { S.same = true; sound.chime(); } else { wrong(); hi(ringAt(1).x, ringAt(1).y - 74 * W.k, '새 그래프가 평평해진 온도와 달라요'); } }
-function tryT() { const n = S.s.indexOf(0); if (n >= 0 && okG(n)) { S.s[n] = 1; sound.chime(); } }
+function tryT() { const n = S.s.indexOf(0); if (n >= 0 && okG(n)) { S.s[n] = 1; sound.chime(); } else if (n >= 0) { const g = GOAL[n], i = st(g[0], S.T) === g[1] ? 2 : 0; hi(W.W / 2, tk().y - 74 * W.k, `지금 ${SUBST[g[i]][0]}${g[i] === 1 || g[i] === 2 || g[i] === 3 ? '은' : '는'} ${ST[st(g[i], S.T)]}예요`); } }
 function use(i) { try_ = i; ut = 0; sound.soft(); }
 function key() {
   if (S.g === 'g1') { if (run) return; if (!S.t || S.mp) { if (S.t < END) heat(); } else { S.line = MP; setLine(); } }
@@ -142,7 +142,7 @@ function g1(V, dt, d, k) {
   if (run === 1 && S.t < HEAT || run === -1 && S.t < END) { const o = S.t, e = run === 1 ? HEAT : END; S.t = Math.min(e, S.t + dt * 3.1); if (Math.floor(o / 2) !== Math.floor(S.t / 2)) sound.tick(S.t / END); if (S.t >= e) { if (run === 1) run = 0; sound.chime(); talk(); push(); } }
   const r = rig(), g = { ...gr1(), series: [0, 1].map((i) => ({ p: S.t ? CURVE[i].slice(0, Math.round(S.t * 6) + 1) : [[0, 25]], col: ['#C2412D', '#1C6AA3'][i], name: ['3 g', '5 g'][i] })) }, on = S.t > 0 && S.t < HEAT || run === 1, N = [now(0), now(1)];
   V.back = (c) => {
-    plate(W, c, r.x, r.y, r.w, on); const wt = clamp((N[0][3] - 25) / 60, 0, 1); glass(W, c, r.x, r.y, r.bw, r.bh * .8, { lv: r.bh * .62, col: `rgba(${150 + 70 * wt},${205 - 20 * wt},${226 - 50 * wt},.6)` }); if (on) boil(W, c, r.x, r.y - 6 * k, r.bw * .9, r.bh * .5, 5);
+    plate(W, c, r.x, r.y, r.w, on); const wt = clamp((N[0][3] - 25) / 60, 0, 1); glass(W, c, r.x, r.y, r.bw, r.bh * .8, { lv: r.bh * .62, col: `rgba(${150 + 70 * wt},${205 - 20 * wt},${226 - 50 * wt},.6)` });
     c.strokeStyle = '#B9C5BF'; c.lineWidth = 12 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(r.x - LEV() / 2, r.y + 36 * k); c.lineTo(r.x + LEV() / 2, r.y + 36 * k); c.stroke();
     [0, 1].forEach((i) => {
       const x = r.x + (i ? 58 : -58) * k, w = 62 * k, h = r.bh * .95, y = r.y - 16 * k, f = N[i][2], sh = (i ? 78 : 47) * k, solid = sh * (1 - f);
@@ -175,15 +175,16 @@ function g3(V, dt, d, k) {
   V.back = (c) => {
     c.fillStyle = INK; c.beginPath(); c.roundRect(p.x - 8, p.y - 8, p.w + 16, p.h + 16, 26); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(p.x, p.y, p.w, p.h, 18); c.fill(); const yb = p.ry + p.rh * 6;
     SUBST.forEach((s, i) => {
-      const y = p.ry + p.rh * i, h = p.rh * .56, y0 = y + (p.rh - h) / 2; if (want.includes(i)) { c.fillStyle = '#E3F0EA'; c.fillRect(p.x, y + 2, p.w, p.rh - 4); }
+      const y = p.ry + p.rh * i, h = p.rh * .54, y0 = y + p.rh * .38; if (want.includes(i)) { c.fillStyle = '#E3F0EA'; c.fillRect(p.x, y + 2, p.w, p.rh - 4); }
       [[-250, s[1]], [s[1], s[2]], [s[2], 2700]].forEach((r, j) => { const a = X(r[0]), b = X(r[1]); c.fillStyle = SC[j]; c.fillRect(a, y0, b - a, h); c.fillStyle = INK; c.font = W.font(16); c.textAlign = 'center'; c.textBaseline = 'middle'; if (b - a > 46) c.fillText(ST[j], (a + b) / 2, y0 + h / 2 + 1); });
+      c.fillStyle = SUB; c.font = W.font(14); c.textAlign = 'right'; c.fillText(num(s[1]), X(s[1]) + 7, y0 - 9); c.textAlign = 'left'; c.fillText(num(s[2]), X(s[2]) - 7, y0 - 9);
       c.fillStyle = INK; c.font = W.font(tall() ? 17 : 19, 700); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(s[0], p.x + 16, y + p.rh / 2);
     });
     c.fillStyle = SUB; c.font = W.font(15); c.textAlign = 'center'; AX.forEach((v) => { c.fillRect(X(v) - 1, yb + 2, 2, 8); if (!(tall() && [-170, 2700].includes(v))) c.fillText(num(v), X(v), yb + 24); }); c.textAlign = 'left'; c.fillText('온도(℃)', p.x + 16, yb + 24);
     c.strokeStyle = RED; c.lineWidth = 4; c.beginPath(); c.moveTo(t.x, p.y + 6); c.lineTo(t.x, t.y - 20); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 12 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.a, t.y); c.lineTo(p.b, t.y); c.stroke();
   };
-  SUBST.forEach((s, i) => kit.label('s' + i, p.b + (p.x + p.w - p.b) / 2, p.ry + p.rh * (i + .5) - 16, 'name', `<b style="color:${want.includes(i) ? MAIN : SUB}">${ST[st(i, S.T)]}</b>`));
-  V.tools.push({ x: t.x, y: t.y, r: 32, art: 'lr', held: kit.held('T') }); kit.label('T', clamp(t.x + (t.x > W.W * .7 ? -92 : 92), 70, W.W - 70), t.y - 20, 'pill', `${num(S.T)} ℃`); kit.note('1기압에서의 상태예요. 온도 눈금의 간격은 고르지 않아요.');
+  SUBST.forEach((s, i) => kit.label('s' + i, p.b + (p.x + p.w - p.b) / 2, p.ry + p.rh * (i + .5) - 16, 'name', `<b style="color:${want.includes(i) && st(i, S.T) === GOAL[n][GOAL[n].indexOf(i, 0) === 0 && GOAL[n][0] === i ? 1 : 3] ? MAIN : SUB}">${ST[st(i, S.T)]}</b>`));
+  V.tools.push({ x: t.x, y: t.y, r: 32, art: 'lr', held: kit.held('T') }); kit.label('T', clamp(t.x + (t.x > W.W * .7 ? -92 : 92), 70, W.W - 70), t.y - 20, 'pill', `${num(S.T)} ℃`); kit.note('막대 위의 두 숫자는 1기압에서의 녹는점과 끓는점(℃)이에요. 온도 눈금의 간격은 고르지 않아요.');
 }
 function g4(V, dt, d, k) {
   const n = part() < 0 ? 2 : part(), U = USE[n], o = obj(), i = try_, good = i === U.a; if (i >= 0) { const w = ut; ut += dt * .6; if (w < 1 && ut >= 1) { if (good) { S.u[n] = 1; sound.chime(); hi(o.x, o.y + 168 * k, ['녹지 않고 밝게 빛나요', '녹아서 두 전선이 이어졌어요', '얼지 않고 온도를 재요'][n], 2200); } else { wrong(); hi(o.x, o.y + 168 * k, U.bad()); } } if (ut >= (good ? 2 : 2.2)) { shell.clearBubbles(); try_ = -1; ut = 0; talk(); push(); } }
