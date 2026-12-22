@@ -1,7 +1,7 @@
 // 온도와 입자 운동 — ① 잉크 ② 입자 ③ 생활 속 예 ④ 도전 보온병 (A안: 끌어서 조작)
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { clamp } from '../../lib/utils.js';
-import { World, Water } from './world.js';
+import { World, Water } from '../../lib/heat-world.js';
 
 const $ = (id) => document.getElementById(id), G = ['g1', 'g2', 'g3', 'g4'];
 const W = new World($('scene')), cv = $('scene');
@@ -33,12 +33,12 @@ const H = (from, to, text) => ({ target: '#scene', point: at(from), action: 'dra
 const tankMid = (i) => () => ({ x: W.tank[i].x, y: W.tank[i].y + W.th * .5 });
 const MISSIONS = [
   { id: 'inkPredict', tab: 'g1', label: '예측', text: '어느 물에서 잉크가 더 빨리 퍼질까요? 깃발을 끌어 예측해 보세요', ok: () => S.pred >= 0, hint: () => H(flagHome, () => flagSpot(1), '깃발을 끌어 내 생각과 같은 동그라미에 놓아요') },
-  { id: 'inkDrop', tab: 'g1', label: '잉크실험', text: '손잡이를 아래로 당겨 두 물에 잉크를 동시에 떨어뜨려 보세요', ok: () => S.ink >= INK_END, hint: () => (S.pred < 0 ? H(flagHome, () => flagSpot(1), '먼저 깃발을 끌어 예측해요') : S.ink >= 0 ? null : H(barKnob, () => ({ x: W.W / 2, y: barY() + pullMax() }), '손잡이를 잡고 아래로 당겨요')) },
+  { id: 'inkDrop', tab: 'g1', label: '잉크실험', text: '손잡이를 아래로 당겨 두 물에 잉크를 동시에 떨어뜨려 보세요', ok: () => S.ink >= INK_END, hint: () => (S.pred < 0 ? H(flagHome, () => flagSpot(1), '먼저 깃발을 끌어 예측해요') : H(barKnob, () => ({ x: W.W / 2, y: barY() + pullMax() }), '손잡이를 잡고 아래로 당겨요')) },
   { id: 'heat', tab: 'g2', label: '데우기', text: '불꽃을 끌어 왼쪽 찬물을 40 ℃까지 데워 보세요', ok: () => S.heat, hint: () => H(() => toolHome('fire'), tankMid(0), '불꽃을 왼쪽 수조에 대고 잠시 기다려요') },
   { id: 'cool', tab: 'g2', label: '식히기', text: '얼음을 끌어 오른쪽 뜨거운 물을 20 ℃까지 식혀 보세요', ok: () => S.cool, hint: () => H(() => toolHome('ice'), tankMid(1), '얼음을 오른쪽 수조에 대고 잠시 기다려요') },
   { id: 'same', tab: 'g2', label: '같게하기', text: '두 물의 입자가 똑같이 활발하게 움직이도록 온도를 맞춰 보세요', ok: () => S.same, hint: () => (S.T[0] > S.T[1] ? H(() => toolHome('fire'), tankMid(1), '두 온도가 같아지도록 불꽃이나 얼음을 대요') : H(() => toolHome('fire'), tankMid(0), '두 온도가 같아지도록 불꽃이나 얼음을 대요')) },
   { id: 'match', tab: 'g3', label: '짝맞추기', text: '입자의 움직임을 보고 알맞은 물건을 돋보기 아래로 끌어 보세요', ok: () => Object.keys(S.put).length === 3, hint: () => { const n = ['cold', 'bath', 'tea'].find((o) => !(o in S.put)); return n ? H(() => objHome(n), () => ({ x: W.W / 2, y: W.slotY }), '세 돋보기의 움직임을 견주어 보고 물건을 끌어 놓아요') : null; } },
-  { id: 'order', tab: 'g3', label: '차례', text: '수수께끼 컵을 끌어 온도가 낮은 것부터 차례로 놓아 보세요', ok: () => S.sorted, hint: () => H(() => ({ x: W.X3[0], y: W.slotY }), () => ({ x: W.X3[1], y: W.slotY }), '입자가 가장 둔하게 움직이는 컵이 왼쪽에 오도록 자리를 바꿔요') },
+  { id: 'order', tab: 'g3', label: '차례', text: '수수께끼 컵을 끌어 온도가 낮은 것부터 차례로 놓아 보세요', ok: () => S.sorted, hint: () => H(() => ({ x: W.X3[0], y: W.slotY }), () => ({ x: W.X3[1], y: W.slotY }), '돋보기 속 움직임을 견주어 보고 컵을 옆으로 끌어 자리를 바꿔요') },
   { id: 'shake', tab: 'g4', label: '흔들기', text: '보온병을 위아래로 흔들어 물을 40 ℃까지 데워 보세요', ok: () => S.sh >= 40, hint: () => { const f = flask(); return H(() => ({ x: f.x, y: f.y + f.h * .6 }), () => ({ x: f.x, y: f.y + f.h * .6 - 90 * W.k }), '보온병을 잡고 위아래로 여러 번 움직여요'); } },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 잉크', name: '잉크 퍼짐' }, { id: 'g2', tab: '2 입자', name: '온도와 입자' }, { id: 'g3', tab: '3 생활 속 예', name: '생활 속 예' }, { id: 'g4', tab: '도전', name: '보온병 흔들기' }];
@@ -65,9 +65,9 @@ function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a);
 /** 장면을 끝냈으면 배운 점 한 문장 */
 function talk() {
   if (S.g === 'g1' && S.ink >= INK_END) say('g1', '<b>뜨거운 물</b>에서 잉크가 더 빨리 퍼졌어요. 물을 이루는 입자를 들여다볼까요?', '입자 보기', () => go('g2'));
-  else if (S.g === 'g2' && S.same) say('g2', '온도가 높을수록 물체를 이루는 <b>입자의 운동이 활발</b>해요. 온도가 같으면 활발한 정도도 같아요', '다음', () => go('g3'));
-  else if (S.g === 'g3' && S.sorted) say('g3b', '입자의 운동이 활발한 물체일수록 <b>온도</b>가 높아요', '도전하기', () => go('g4'));
-  else if (S.g === 'g3' && S.part === 'match' && Object.keys(S.put).length === 3) say('g3a', '뜨거운 차, 목욕물, 얼음물 차례로 <b>입자의 운동이 활발</b>해요', '수수께끼 컵', () => { S.part = 'order'; enter(); });
+  else if (S.g === 'g2' && S.same) say('g2', '<b>온도</b>는 물체를 이루는 <b>입자의 운동이 활발한 정도</b>를 나타내요. 온도가 달라도 입자의 크기와 개수는 그대로예요', '잉크는 왜?', () => say('g2b', '뜨거운 물은 물 <b>입자의 운동이 더 활발</b>해서 잉크가 더 빨리 퍼진 거예요', '다음', () => go('g3')));
+  else if (S.g === 'g3' && S.sorted) say('g3b', '물 입자의 운동이 활발할수록 <b>온도</b>가 높은 물이에요', '도전하기', () => go('g4'));
+  else if (S.g === 'g3' && S.part === 'match' && Object.keys(S.put).length === 3) say('g3a', '뜨거운 차 입자의 운동이 가장 <b>활발</b>하고, 그다음은 목욕물이에요. 얼음물이 가장 둔해요', '수수께끼 컵', () => { S.part = 'order'; enter(); });
   else if (S.g === 'g4' && S.sh >= 40) say('g4', '보온병을 흔들면 물 <b>입자의 운동이 활발</b>해져서 온도가 높아져요', '처음 실험으로', () => go('g1'));
   else if (S.g === 'g1' && S.ink >= 0) say('g1w', '잉크가 퍼지는 모습을 비교해 보세요');
 }
@@ -83,9 +83,10 @@ W.onTick = (dt) => {
   if (S.g === 'g1') {
     if (S.ink >= 0) { const b = S.ink; S.ink += dt; if (b < INK_END && S.ink >= INK_END) { sound.chime(); const ok = S.pred === 2; shell.bubble(W.W / 2, W.tank[0].y + W.th * .3, ok ? '내 예측과 같아요' : '내 예측과 달라요', 2600); talk(); push(); } S.ink = Math.min(S.ink, 11); }
     V.tanks = T1.map((T) => ({ T, ink: S.ink })); V.bar = { y: barY(), full: S.ink < 0 }; V.rings = []; V.tools = [];
-    if (S.pred < 0) { [0, 1, 2].forEach((i) => { const q = flagSpot(i); q.hot = held('flag') && over(q, drag); V.rings.push(q); label('p' + i, q.x, q.y + q.r + 8, 'name', i === 1 ? '비슷해요' : '여기가 더 빨리'); }); const h = held('flag') ? drag : flagHome(); V.tools.push({ x: h.x, y: h.y, art: 'flag', held: held('flag') }); }
+    if (S.pred < 0) { [0, 1, 2].forEach((i) => { const q = flagSpot(i); q.hot = held('flag') && over(q, drag); V.rings.push(q); label('p' + i, q.x, q.y + q.r + 8, 'name', i === 1 ? '비슷해요' : '이 물이 더 빨리'); }); const h = held('flag') ? drag : flagHome(); V.tools.push({ x: h.x, y: h.y, art: 'flag', held: held('flag') }); }
     else { if (S.ink < 0) { const q = barKnob(); V.tools.push({ ...q, art: 'down', held: held('pull') }); } const q = flagHome(); label('pred', q.x, q.y - 18, 'name', `내 예측 <small>${PRED[S.pred]}</small>`); }
     T1.forEach((T, i) => { const t = W.tank[i]; label('t' + i, t.x, t.y + t.h + 10 * k, 'pill', `${i ? '뜨거운 물' : '찬물'} ${T} ℃`); });
+    if (S.ink >= 0) nt = '잘 보이도록 실제보다 빠르게, 차이를 크게 나타냈어요.';
   } else if (S.g === 'g2') {
     if (drag && (drag.n === 'fire' || drag.n === 'ice')) {
       const i = onTank(drag.x, drag.y); if (i >= 0 && !shell.locked) { const o = S.T[i], T = clamp(o + (drag.n === 'fire' ? 13 : -13) * dt, 2, 95); S.T[i] = T; if (Math.floor(o / 4) !== Math.floor(T / 4)) sound.tick(T / 95);
@@ -95,7 +96,7 @@ W.onTick = (dt) => {
     V.tanks = S.T.map((T) => ({ T })); V.lenses = S.T.map((T, i) => { const t = W.tank[i], w = water[WT.g2[i]]; w.step(T, dt); return { x: t.x, y: t.y + t.h * .57, R: lensR(), w, T, path: true }; });
     V.tools = ['ice', 'fire'].map((n) => { const h = held(n) ? drag : toolHome(n); return { x: h.x, y: h.y, art: n, held: held(n) }; }); if (held('ice')) V.tools.reverse();
     S.T.forEach((T, i) => { const t = W.tank[i]; label('t' + i, t.x, t.y + t.h + 10 * k, 'pill', `${Math.round(T)} ℃`); });
-    nt = '짙은 입자 하나를 눈으로 따라가 보세요. 온도가 달라도 입자의 크기와 개수는 그대로예요. 움직임의 차이는 실제보다 크게 나타냈어요.';
+    nt = '둥근 창 속은 물 입자를 나타낸 모형이에요(실제 돋보기로는 보이지 않아요). 움직임의 차이는 실제보다 크게 나타냈어요. 짙은 입자 하나를 따라가 보세요.';
   } else if (S.g === 'g3' && S.part === 'match') {
     V.lenses = WANT.map((o, i) => { const w = water[WT[o]]; w.step(OBJ[o][1], dt); return { x: W.X3[i], y: W.Y3, R: W.R3, w, T: OBJ[o][1], stem: 34 * k }; }); V.rings = []; V.tools = [];
     WANT.forEach((o, i) => { if (!(o in S.put)) V.rings.push({ x: W.X3[i], y: W.slotY, r: W.tr * 1.02, hot: drag && Math.abs(drag.x - W.X3[i]) < W.R3 && drag.y < W.ty }); });
@@ -104,7 +105,7 @@ W.onTick = (dt) => {
   } else if (S.g === 'g3') {
     V.lenses = []; V.tools = []; const f = 1 - Math.exp(-dt * 12);
     S.order.forEach((c, i) => { const w = water[WT[c]], me = held(c); w.sx = me ? drag.x : w.sx === undefined || anim !== 'o' ? W.X3[i] : w.sx + (W.X3[i] - w.sx) * f; w.step(CUP[c], dt); const L = { x: w.sx, y: W.Y3, R: W.R3, w, T: CUP[c], stem: 34 * k }, Q = { x: w.sx, y: W.slotY, art: 'mug', held: me, fixed: S.sorted }; if (me) { V.lenses.push(L); V.tools.push(Q); } else { V.lenses.unshift(L); V.tools.unshift(Q); } if (S.sorted) label('c' + c, w.sx, W.slotY + W.tr + 8, 'name', `${CUP[c]} ℃`); }); anim = 'o';
-    const y = W.ty + (W.H - W.ty) * .5; V.arrow = { x1: W.X3[0] - W.R3 * .4, x2: W.X3[2] + W.R3 * .4, y }; label('lo', W.X3[0], y + 18 * k, 'name', '온도가 낮아요'); label('hi', W.X3[2], y + 18 * k, 'name', '온도가 높아요');
+    const y = W.ty + (W.H - W.ty) * .5; V.arrow = { x1: W.X3[0] - W.R3 * .4, x2: W.X3[2] + W.R3 * .4, y }; label('lo', W.X3[0], y + 18 * k, 'name', '온도가 낮아요'); label('hi', W.X3[2], y + 18 * k, 'name', '온도가 높아요'); nt = '둥근 창 속은 물 입자를 나타낸 모형이에요.';
   } else {
     const F = flask(), w = water[WT.sh], R = Math.min(W.W * (tall() ? .2 : .115), (W.ty - W.top) * .36), x = W.W * (tall() ? .72 : .7), y = W.top + 20 * k + R; if (!drag) flaskY *= Math.exp(-dt * 12);
     if (anim && anim.shake) { anim.shake -= dt; flaskY = -45 * k * (1 + Math.sin(anim.shake * 26)); if (anim.shake <= 0) anim = null; }
@@ -139,7 +140,7 @@ function drop(cancel) {
   const d = drag; drag = null; cv.style.cursor = ''; if (!d) return;
   if (d.n === 'pull') { pull = 0; sound.softLow(); return; }
   if (d.n === 'flag') { const i = cancel ? -1 : [0, 1, 2].findIndex((j) => over(flagSpot(j), d)); if (i >= 0) { S.pred = i; sound.ding(); push(); } else sound.softLow(); return; }
-  if (d.n === 'fire' || d.n === 'ice') { if (!cancel && S.heat && S.cool && !S.same && Math.abs(S.T[0] - S.T[1]) <= 3) { const i = onTank(d.x, d.y); if (i >= 0) S.T[i] = S.T[1 - i]; S.same = true; sound.chime(); talk(); } push(); return; }
+  if (d.n === 'fire' || d.n === 'ice') { if (!cancel && S.heat && S.cool && !S.same && Math.abs(S.T[0] - S.T[1]) <= 5) { const i = onTank(d.x, d.y); if (i >= 0) S.T[i] = S.T[1 - i]; S.same = true; sound.chime(); talk(); } push(); return; }
   if (S.g === 'g3' && S.part === 'match') { const i = cancel || d.y > W.ty + 10 ? -1 : W.X3.findIndex((x) => Math.abs(x - d.x) < W.R3); if (i < 0) return sound.softLow(); place(d.n, i); return; }
   if (S.g === 'g3') { if (!cancel && S.order.join('') === 'abc') { S.sorted = true; sound.chime(); talk(); } else sound.soft(); push(); return; }
   push();
