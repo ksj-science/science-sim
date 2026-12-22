@@ -365,7 +365,7 @@
     "summary": "조각의 질량을 재고 직선을 그어 밀도를 찾고, 액체 층과 소금물과 기체에서 밀도에 따라 뜨고 가라앉는 까닭을 알아봐요",
     "path": "sims/22-2-1-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
