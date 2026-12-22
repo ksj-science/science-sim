@@ -25,7 +25,7 @@ const LIFE = [
 ];
 const Tc0 = 15, Th0 = 50, Vc = 200, TMAX = 7, GOAL = 30;
 const eqT = (Vh) => (Vc * Tc0 + Vh * Th0) / (Vc + Vh), tau = (Vh) => 1 / (55.6 * (1 / Vh + 1 / Vc));      // 분
-const temps = (t, Vh) => { const e = eqT(Vh), k = Math.exp(-t / tau(Vh)); return (Th0 - Tc0) * k < .5 ? [e, e] : [e + (Tc0 - e) * k, e + (Th0 - e) * k]; };   // 차가 0.5 ℃보다 작으면 같은 것으로
+const temps = (t, Vh) => { const e = eqT(Vh), k = Math.exp(-t / tau(Vh)); return (Th0 - Tc0) * k < .8 ? [e, e] : [e + (Tc0 - e) * k, e + (Th0 - e) * k]; };   // 차가 0.8 ℃보다 작으면 같은 것으로
 const wA = new Water(1), wB = new Water(2);
 
 const fresh = () => ({ g: 'g1', pc: null, ph: null, t: -1, mark: null, eq: false, P: [60, 10], join: false, even: false, drawn: false, li: 0, put: false, dir: false, lt: 0, life: {}, vol: 0, t4: -1, ghost: null, goal: false, tries: 0 });

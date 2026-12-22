@@ -24,8 +24,8 @@ const packT = (m, min) => 22 + 48 * Math.exp(-min / (60 * M[m][1] / 4200));
 /* 바닷가의 하루: 같은 햇빛을 받고 공기로 열을 잃는 모래와 바닷물(바닷물은 데워지는 양이 훨씬 많다고 봄) */
 const DAY = [1, 32].map((C) => { let T = 26; const a = []; for (let d = 0; d < 90; d++) for (let i = 0; i < 240; i++) { const h = i / 10, s = Math.max(0, Math.sin(Math.PI * h / 12)) * (h < 12 ? 1 : 0); if (d === 89) a.push(T); T += (14 * s - .5 * (T - 18)) / C * .1; } a.push(T); return a; });
 const dayT = (i, h) => { const q = clamp((h - 6) * 10, 0, 240), n = Math.floor(q); return DAY[i][n] + (DAY[i][Math.min(240, n + 1)] - DAY[i][n]) * (q - n); };
-const clock = (h) => { const q = Math.floor(h + 1e-6) % 24, n = q % 12 || 12; return `${q < 6 ? '새벽' : q < 12 ? '오전' : q < 18 ? '오후' : '밤'} ${n}시`; };
-const GO = 200, G4 = ['water', 'oil'], R4 = 1300, goT = (i) => T0 + S.q[i] / (M[G4[i]][1] * GO / 1000), okT = (T) => T >= 38 && T <= 42;
+const clock = (h) => { const q = Math.floor(h + 1e-6) % 24, n = q % 12 || 12; return `${q === 0 ? '밤' : q < 6 ? '새벽' : q < 12 ? '오전' : q === 12 ? '낮' : q < 18 ? '오후' : q < 21 ? '저녁' : '밤'} ${n}시`; };
+const GO = 200, G4 = ['water', 'oil'], R4 = 1300, goT = (i) => T0 + S.q[i] / (M[G4[i]][1] * GO / 1000), okT = (T) => Math.round(T) >= 38 && Math.round(T) <= 42;
 
 const fresh = () => ({ g: 'g1', oil: 0, fair: false, pred: -1, t: -1, J: [0, 0, 0, 0], mys: false, jx: 0, match: false, part: 'day', h: 6, day: false, night: false, packs: {}, on: '', pt: -1, packed: false, q: [0, 0], both: false });
 let S = fresh(), spoken = '', lever = 0, burn = -1, over_ = [0, 0];
@@ -54,10 +54,10 @@ const MISSIONS = [
   { id: 'predict', tab: 'g1', label: '예측', text: '두 비커에 똑같은 열을 주면 어느 쪽 온도가 더 높아질까요? 깃발을 끌어 예측해 보세요', ok: () => S.pred >= 0, hint: () => H(flagHome, () => spot(1), '깃발을 끌어 내 생각과 같은 동그라미에 놓아요') },
   { id: 'heat', tab: 'g1', label: '가열', text: '손잡이를 오른쪽으로 밀어 두 비커를 똑같이 가열해 보세요', ok: () => S.t >= END, hint: () => H(leverAt, () => ({ x: leverAt().x + LEV(), y: leverAt().y }), '노란 손잡이를 잡고 오른쪽 끝까지 밀어요') },
   { id: 'four', tab: 'g2', label: '1도높이기', text: '불꽃을 비커 아래에 대어 네 물질의 온도를 각각 1 ℃씩 높여 보세요', ok: () => FOUR.every((m, i) => S.J[i] >= M[m][1]), hint: () => fireTo(Math.max(0, FOUR.findIndex((m, i) => S.J[i] < M[m][1])), '불꽃을 비커 아래에 대고 21 ℃가 될 때까지 기다려요') },
-  { id: 'match', tab: 'g2', label: '수수께끼', text: '수수께끼 물질을 가열해 보고, 네 물질 가운데 어느 것인지 찾아 물음표를 끌어 놓으세요', ok: () => S.match, hint: () => (!S.mys ? null : S.jx < M.x[1] ? fireTo(4, '먼저 수수께끼 물질 아래에 불꽃을 대어 1 ℃ 높여요') : H(askHome, () => { const c = cells()[1]; return { x: c.x, y: c.y - c.h * .45 }; }, '필요한 열량을 견주어 보고 물음표를 같은 물질에 놓아요')) },
+  { id: 'match', tab: 'g2', label: '수수께끼', text: '수수께끼 물질을 가열해 보고, 네 물질 가운데 어느 것인지 찾아 물음표를 끌어 놓으세요', ok: () => S.match, hint: () => (!S.mys ? null : S.jx < M.x[1] ? fireTo(4, '먼저 수수께끼 물질 아래에 불꽃을 대어 1 ℃ 높여요') : H(askHome, askHome, '필요한 열량을 견주어 보고 물음표를 같은 물질에 놓아요')) },
   { id: 'day', tab: 'g3', label: '낮바닷가', text: '시간 손잡이를 끌어 한낮으로 옮기고 모래와 바닷물의 온도를 견주어 보세요', ok: () => S.day, hint: () => H(knob, () => ({ x: knob().x + W.W * .24, y: knob().y }), '아래 손잡이를 오른쪽으로 끌어 오후로 가요') },
-  { id: 'night', tab: 'g3', label: '밤바닷가', text: '시간 손잡이를 끌어 새벽까지 옮겨 보세요. 어느 쪽이 더 많이 식나요?', ok: () => S.night, hint: () => H(knob, () => ({ x: Math.min(track().b, knob().x + W.W * .4), y: knob().y }), '손잡이를 오른쪽 끝까지 끌어요') },
-  { id: 'pack', tab: 'g3', label: '찜질팩', text: '30분 뒤에도 따뜻할 찜질 팩을 골라 배 위에 올려 보세요', ok: () => S.packed, hint: () => (S.part !== 'pack' ? null : S.pt >= 0 ? { action: 'look', target: '#scene', text: '30분 뒤 온도를 확인해요' } : H(() => packHome(PK[1]), tummy, '찜질 팩 하나를 골라 배 위로 끌어요. 여러 번 해 봐도 돼요')) },
+  { id: 'night', tab: 'g3', label: '밤바닷가', text: '시간 손잡이를 오른쪽 끝까지 끌어 새벽으로 옮겨 보세요. 어느 쪽이 더 많이 식나요?', ok: () => S.night, hint: () => H(knob, () => ({ x: Math.min(track().b, knob().x + W.W * .4), y: knob().y }), '손잡이를 오른쪽 끝까지 끌어요') },
+  { id: 'pack', tab: 'g3', label: '찜질팩', text: '30분 뒤에 가장 따뜻할 찜질 팩을 골라 배 위에 올려 보세요', ok: () => S.packed, hint: () => (S.part !== 'pack' ? null : S.pt >= 0 ? { action: 'look', target: '#scene', text: '30분 뒤 온도를 확인해요' } : H(() => packHome(PK[1]), tummy, '찜질 팩 하나를 골라 배 위로 끌어요. 여러 번 해 봐도 돼요')) },
   { id: 'both', tab: 'g4', label: '40도맞추기', text: '불꽃 하나를 옮겨 가며 물과 콩기름을 모두 40 ℃로 만들어 보세요(38~42 ℃면 성공)', ok: () => S.both, hint: () => fireTo(okT(goT(0)) ? 1 : 0, '불꽃을 비커 아래에 대고, 40 ℃가 되면 얼른 떼어요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 가열 비교', name: '가열 비교' }, { id: 'g2', tab: '2 비열', name: '비열' }, { id: 'g3', tab: '3 생활 속 예', name: '생활 속 예' }, { id: 'g4', tab: '도전', name: '40 ℃ 만들기' }];
@@ -84,8 +84,8 @@ function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a);
 const mute = () => { if (spoken) { spoken = ''; shell.learn(null); } };
 function talk() {
   if (S.g === 'g1') { if (S.t >= END) say('g1', '똑같은 열을 받았는데 <b>콩기름</b>의 온도가 물보다 더 많이 높아졌어요. 물질마다 데우는 데 필요한 열량이 다를까요?', '알아보기', () => go('g2')); else if (S.t >= 0) say('w', '두 물질의 온도가 어떻게 변하는지 보세요'); else mute(); }
-  if (S.g === 'g2') { if (S.match) say('g2', '비열은 물질마다 달라서 <b>물질을 구별하는 특성</b>이 돼요. 수수께끼 물질은 모래였어요', '다음', () => go('g3')); else if (!S.mys && FOUR.every((m, i) => S.J[i] >= M[m][1])) say('g2a', '물질 1 kg의 온도를 1 ℃ 높이는 데 필요한 열량이 <b>비열</b>이에요. 비열이 큰 물질일수록 온도가 잘 변하지 않아요', '수수께끼', () => { S.mys = true; enter(); }); else mute(); }
-  if (S.g === 'g3') { if (S.part === 'day') { if (S.night) say('g3a', '모래는 비열이 작아 빨리 뜨거워지고 빨리 식어요. <b>비열이 큰 물</b>은 온도가 조금만 변해요', '찜질 팩', () => { S.part = 'pack'; enter(); }); else mute(); } else if (S.packed && S.pt >= 30) say('g3b', '물은 비열이 커서 천천히 식어요. 그래서 찜질 팩에 <b>물</b>을 넣어요', '도전하기', () => go('g4')); else if (S.pt >= 0 && S.pt < 30) say('pw', '30분 동안 온도가 어떻게 변하는지 보세요'); else mute(); }
+  if (S.g === 'g2') { if (S.match) say('g2', '비열은 물질마다 달라서 <b>물질을 구별하는 특성</b>이 돼요. 수수께끼 물질은 모래였어요', '다음', () => go('g3')); else if (!S.mys && FOUR.every((m, i) => S.J[i] >= M[m][1])) say('g2a', '물질 1 kg을 1 ℃ 높이는 데 필요한 열량이 <b>비열</b>이에요. 물은 4,200 J/(kg·℃)로 커서 온도가 잘 변하지 않아요', '수수께끼', () => { S.mys = true; enter(); }); else mute(); }
+  if (S.g === 'g3') { if (S.part === 'day') { if (S.night) say('g3a', '모래는 비열이 작아 빨리 뜨거워지고 빨리 식어요. 바닷물은 <b>비열이 크고</b> 물이 섞이기도 해서 온도가 조금만 변해요', '찜질 팩', () => { S.part = 'pack'; enter(); }); else mute(); } else if (S.packed && S.pt >= 30) say('g3b', '물은 비열이 커서 천천히 식어요. 그래서 찜질 팩에 <b>물</b>을 넣어요', '도전하기', () => go('g4')); else if (S.pt >= 0 && S.pt < 30) say('pw', '30분 동안 온도가 어떻게 변하는지 보세요'); else mute(); }
   if (S.g === 'g4') { if (S.both) say('g4', `같은 온도만큼 높이는 데 물은 콩기름보다 열이 <b>2배 넘게</b> 필요해요. 물의 비열이 더 크기 때문이에요`, '처음 실험으로', () => go('g1')); else mute(); }
 }
 
@@ -126,25 +126,25 @@ function g1(V, dt, d, k) {
 function fireScene(V, dt, d, k) {
   const g4 = S.g === 'g4', C = cells(), was = burn, MM = g4 ? G4 : [...FOUR, 'x']; burn = kit.held('fire') ? under(d) : -1;
   if (burn >= 0 && burn !== was) sound.soft(); let heating = false;
-  if (g4) { if (burn >= 0 && !over_[burn] && !S.both) { heating = true; const o = goT(burn); S.q[burn] += R4 * dt; if (Math.floor(o) !== Math.floor(goT(burn))) sound.tick(goT(burn) / 50); if (goT(burn) > 42) { over_[burn] = 1.5; sound.softLow(); const q = C[burn]; shell.bubble(q.x, q.y - q.h - 110 * k, '40 ℃를 넘었어요. 다시 해 봐요', 1700); } } over_ = over_.map((v, i) => { if (v > 0 && v - dt <= 0) { S.q[i] = 0; return 0; } return Math.max(0, v - dt); }); if (was >= 0 && burn !== was) settle(); }
+  if (g4) { if (burn >= 0 && !over_[burn] && !S.both) { heating = true; const o = goT(burn); S.q[burn] += R4 * dt; if (Math.floor(o) !== Math.floor(goT(burn))) sound.tick(goT(burn) / 50); if (goT(burn) >= 42.5) { over_[burn] = 1.5; sound.softLow(); const q = C[burn]; shell.bubble(q.x, q.y - q.h - 110 * k, '40 ℃를 넘었어요. 다시 해 봐요', 1700); } } over_ = over_.map((v, i) => { if (v > 0 && v - dt <= 0) { S.q[i] = 0; return 0; } return Math.max(0, v - dt); }); if (was >= 0 && burn !== was) settle(); }
   else if (burn >= 0) { const c = M[MM[burn]][1], j = burn < 4 ? S.J[burn] : S.jx; if (j < c) { heating = true; const n = Math.min(c, j + RATE * dt); if (Math.floor(j / 400) !== Math.floor(n / 400)) sound.tick(n / 5000); if (burn < 4) S.J[burn] = n; else S.jx = n; if (n >= c) { sound.ding(); talk(); push(); } } }
   const top = W.top + 44 * k;
   V.back = (c) => C.forEach((q, i) => {
-    const m = MM[i], f = g4 ? .5 * (m === 'oil' ? 1.09 : 1) : { water: .74, oil: .8, sand: .47, x: .6 }[m] || 0; stand(c, q, burn === i && heating); beaker(c, q.x, q.y, q.w, q.h, m, f, { noq: S.g === 'g2' && S.jx >= M.x[1] && !S.match });
+    const m = i === 4 && S.match ? 'sand' : MM[i], f = g4 ? .5 * (m === 'oil' ? 1.09 : 1) : { water: .74, oil: .8, sand: .47, x: .96 }[m] || 0; stand(c, q, burn === i && heating); beaker(c, q.x, q.y, q.w, q.h, m, f, { noq: S.g === 'g2' && S.jx >= M.x[1] && !S.match });
     if (g4) return; const j = i < 4 ? S.J[i] : S.jx, b = q.by, full = b - top, h = full * j / 4200, w = q.bw; c.fillStyle = 'rgba(255,255,255,.65)'; c.beginPath(); c.roundRect(q.bx - w / 2, top, w, full, 8 * k); c.fill(); if (h > 1) { c.fillStyle = HOT; c.beginPath(); c.roundRect(q.bx - w / 2, b - h, w, h, Math.min(8 * k, h / 2)); c.fill(); }
   });
   C.forEach((q, i) => {
     const m = MM[i]; kit.label('n' + i, q.x, W.ty + 24 * k, 'name', g4 ? `${M[m][0]} <small>${GO} g</small>` : `${S.match && i === 4 ? '모래' : M[m][0]} <small>1 kg</small>`);
     const T = g4 ? goT(i) : T0 + (i < 4 ? S.J[i] : S.jx) / M[m][1]; kit.label('t' + i, q.x - (g4 ? 0 : q.w * .1), q.y - q.h - 78 * k, 'pill', `${g4 ? Math.round(T) : T.toFixed(1)} ℃`);
     if (!g4) { const j = i < 4 ? S.J[i] : S.jx; if (j > 0) kit.label('j' + i, q.bx, top - 34 * k, 'name', `<span style="color:${HOT}">${j >= M[m][1] ? M[m][1].toLocaleString() : Math.round(j / 10) * 10} J</span>`); }
-    else if (S.q[i]) kit.label('s' + i, q.x, q.y - q.h - 118 * k, 'name', okT(T) && burn !== i ? '<span style="color:#1F6F5C">40 ℃ 성공</span>' : `불꽃 ${(S.q[i] / R4).toFixed(1)}초`);
+    else if (S.q[i]) kit.label('s' + i, q.x, q.y - q.h - 118 * k, 'name', okT(T) && burn !== i ? `<span style="color:#1F6F5C">성공 · 불꽃 ${(S.q[i] / R4).toFixed(1)}초</span>` : `불꽃 ${(S.q[i] / R4).toFixed(1)}초`);
   });
   if (!g4 && S.mys && S.jx >= M.x[1] && !S.match) { const h = kit.held('ask') ? d : askHome(); C.slice(0, 4).forEach((q) => { if (kit.held('ask')) V.rings.push({ x: q.x, y: q.y - q.h * .45, r: q.w * .4, hot: Math.abs(d.x - q.x) < q.w * .7 }); }); V.tools.push({ x: h.x, y: h.y, r: Math.max(34, 42 * k), art: 'ask', held: kit.held('ask') }); }
   else if (fireOn()) { const h = kit.held('fire') ? d : fireHome(); V.tools.push({ x: h.x, y: h.y, art: 'fire', held: kit.held('fire') }); }
   kit.note(g4 ? '두 비커에 든 물질의 질량은 같아요. 공기로 빠져나가는 열은 없다고 보았어요.' : '막대는 온도를 1 ℃ 높이는 데 준 열량이에요. 공기로 빠져나가는 열은 없다고 보았어요.');
 }
 const fireOn = () => (S.g === 'g4' ? !S.both : S.mys ? S.jx < M.x[1] : !FOUR.every((m, i) => S.J[i] >= M[m][1]));
-function settle() { if (S.g !== 'g4' || S.both) return; [0, 1].forEach((i) => { if (okT(goT(i)) && !over_[i]) S.q[i] = 20 * M[G4[i]][1] * GO / 1000; }); if ([0, 1].every((i) => okT(goT(i)) && !over_[i])) { S.both = true; sound.chime(); talk(); } push(); }
+function settle() { if (S.g !== 'g4' || S.both) return; if ([0, 1].every((i) => okT(goT(i)) && !over_[i])) { S.both = true; sound.chime(); talk(); } push(); }
 function beach(V, d, k) {
   const h = S.h, up = h < 18 ? Math.sin(Math.PI * (h - 6) / 12) : 0, dn = h >= 18 ? Math.sin(Math.PI * (h - 18) / 12) : 0, hy = W.top + (W.H - W.top) * (W.tall ? .46 : .38), bot = W.H, y1 = Math.min(hy + (bot - hy) * .5, track().y - 142 * k), mx = (a, b, f) => `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(',')})`, L = clamp(up * 1.6, 0, 1), T = [dayT(0, h), dayT(1, h)];
   V.back = (c) => {
@@ -160,11 +160,11 @@ function beach(V, d, k) {
   const y = y1 + 38 * k; kit.label('sea', W.W * .27, y, 'pill', `바닷물 ${T[1].toFixed(1)} ℃`); kit.label('sand', W.W * .8, y, 'pill', `모래 ${T[0].toFixed(1)} ℃`); const q = knob(); kit.label('clk', W.W * .535, y, 'name', `지금 ${clock(S.h)}`); V.tools.push({ ...q, r: Math.max(30, 36 * k), art: 'lr', held: kit.held('knob') });
 }
 function packs(V, dt, d, k) {
-  const B = tummy(), run = S.pt >= 0; if (run && S.pt < 30) { const o = S.pt; S.pt = Math.min(30, S.pt + dt * 8.5); if (Math.floor(o / 5) !== Math.floor(S.pt / 5)) sound.tick(.4); if (S.pt >= 30) { S.packs[S.on] = true; if (S.on === 'water') { S.packed = true; sound.chime(); } else { sound.softLow(); shell.bubble(B.x, B.y - B.R * .5, '벌써 많이 식었어요', 2400); setTimeout(() => { if (S.g === 'g3' && !S.packed && S.pt >= 30) { S.on = ''; S.pt = -1; } }, 1500); } talk(); push(); } }
+  const B = tummy(), run = S.pt >= 0; if (run && S.pt < 30) { const o = S.pt; S.pt = Math.min(30, S.pt + dt * 8.5); if (Math.floor(o / 5) !== Math.floor(S.pt / 5)) sound.tick(.4); if (S.pt >= 30) { S.packs[S.on] = true; if (S.on === 'water') { S.packed = true; sound.chime(); } else { sound.softLow(); shell.bubble(B.x, B.y - B.R * .5, '더 따뜻한 팩이 있을까요?', 2400); setTimeout(() => { if (S.g === 'g3' && !S.packed && S.pt >= 30) { S.on = ''; S.pt = -1; } }, 1500); } talk(); push(); } }
   V.back = (c) => { c.save(); c.beginPath(); c.arc(B.x, B.y, B.R, 0, TAU); c.fillStyle = '#fff'; c.fill(); c.clip(); if (ART.tummy.complete) c.drawImage(ART.tummy, B.x - B.R, B.y - B.R, B.R * 2, B.R * 2); if (S.on) { const s = B.R * .82, im = ART[PACK[S.on][1]]; c.drawImage(im, B.x - s / 2, B.y - s * .4, s, s * .9); } c.restore(); c.strokeStyle = SUB; c.lineWidth = 7 * k; c.beginPath(); c.arc(B.x, B.y, B.R, 0, TAU); c.stroke(); };
-  if (run) kit.label('pt', B.x, B.y + B.R + 12 * k, 'pill', `${Math.round(S.pt)}분 뒤 ${Math.round(packT(S.on, S.pt))} ℃`);
+  if (run) kit.label('pt', B.x, B.y + B.R - 26 * k, 'pill', `${Math.round(S.pt)}분 뒤 ${Math.round(packT(S.on, S.pt))} ℃`);
   PK.forEach((m) => { if (S.on === m) return; const p = packHome(m), h = kit.held('p_' + m), q = h ? d : p; V.tools.push({ x: q.x, y: q.y, r: W.tr * 1.1, art: PACK[m][1], held: h, fixed: run }); kit.label('pk' + m, p.x, p.y + W.tr * 1.1 + 10 * k, 'name', `${PACK[m][0]} 팩 <small>${S.packs[m] ? `30분 뒤 ${Math.round(packT(m, 30))} ℃` : '70 ℃'}</small>`); }); V.tools.sort((a, b) => !!a.held - !!b.held);
-  kit.note('세 찜질 팩의 질량과 처음 온도는 같아요.');
+  kit.note('세 찜질 팩의 질량과 처음 온도는 같아요. 실제로는 수건에 싸서 써요.');
 }
 const overOil = (p) => { const r = rig(); return Math.abs(p.x - r.X[1]) < r.w * .62 && p.y < r.y - r.h + 10 * W.k; };
 
