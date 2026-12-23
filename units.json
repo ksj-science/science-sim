@@ -2202,7 +2202,7 @@
     "summary": "나침반과 철가루로 막대자석과 코일 주위의 자기장을 견주고, 전류의 방향과 세기를 바꾸고, 전자석으로 클립 옮기기",
     "path": "sims/22-2-7-3-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -2356,14 +2356,36 @@
     "id": "22-2-7-3-02",
     "grade": 2,
     "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
-    "title": "2-7-3. 자기장 속에서 코일이 받는 힘_v2",
-    "summary": "전기 그네에 매단 코일에 자석을 가까이 하며 끌림·밀림을 관찰하고, 정류자로 계속 도는 전동기와 스피커 같은 활용 장치를 살펴봐요",
+    "title": "2-7-3. 코일이 받는 힘과 전동기_v3",
+    "summary": "전기 그네로 코일이 받는 힘의 방향과 크기를 재고, 정류자를 바꾸어 끼우며 전동기를 돌리고, 스피커로 소리 내기",
     "path": "sims/22-2-7-3-02/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-12-07",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-7-3-02"
+    ],
+    "page": 256,
+    "lesson": "02차시"
+  },
+  {
+    "id": "22-2-7-3-02-old",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
+    "title": "2-7-3. 자기장 속에서 코일이 받는 힘_v2",
+    "summary": "전기 그네에 매단 코일에 자석을 가까이 하며 끌림·밀림을 관찰하고, 정류자로 계속 도는 전동기와 스피커 같은 활용 장치를 살펴봐요",
+    "path": "sims/22-2-7-3-02-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-7-3-02-old"
+    ],
+    "group": "22-2-7-3-02"
   },
   {
     "id": "15-3-6-2-01",
