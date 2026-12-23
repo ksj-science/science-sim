@@ -1,921 +1,283 @@
-// 22-2-7-2-03 저항의 연결 — ① 해 보기(전구 직렬·병렬) ② 장식용 전구 ③ 우리 집 전기(멀티탭·퓨즈)
-import { sound } from '../../lib/sound.js';
-import { toast as libToast } from '../../lib/utils.js';
-// 알림은 단계 띠·지금 할 일 줄 아래(무대 위쪽)에 띄워 단계 띠를 가리지 않게 함
-function placeToast() {
-  const els = ['#steps', '#todo'].map(q => document.querySelector(q)).filter(e => e && e.offsetParent);
-  const bottom = Math.max(56, ...els.map(e => e.getBoundingClientRect().bottom));
-  document.documentElement.style.setProperty('--toast-top', `${Math.round(bottom + 8)}px`);
-}
-function toast(msg, ms) { placeToast(); libToast(msg, ms); }
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import {
-  VW, VH, G1, sockets, boxBulbs, paths1, switchPoint, hit1, drawTab1,
-  TREE, hit2, drawTab2, HOLES, DEV_Y, BAR, hit3, overTap, drawTab3, setTextBoost,
-} from './draw.js';
+// 저항의 연결 — ① 직렬과 병렬 ② 전체 전류 ③ 장식용 전구 ④ 멀티탭 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat } from '../../lib/lab3d.js';
 
-const UNIT = '22-2-7-2-03';
-SimBridge.init(UNIT);
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const app = { tab: '1', paused: false, quality: 'high', locked: false };
-const isLow = () => app.quality === 'low';
-
-/* ═════════════ 상태 ═════════════ */
-const VOLT = 3.0, R1 = 10;              // 전원 3.0 V 고정, 전구 하나 10 Ω(모형 내부값, 화면에 표시 안 함)
-const LIMIT = 16.0;                     // 멀티탭 퓨즈 한계(A)
-const DEVS = {
-  tv: { name: '텔레비전', a: 0.5, ico: '📺' },
-  fan: { name: '선풍기', a: 0.3, ico: '🌀' },
-  rice: { name: '전기밥솥', a: 4.5, ico: '🍚' },
-  micro: { name: '전자레인지', a: 5.0, ico: '🍱' },
-  dryer: { name: '헤어드라이어', a: 7.0, ico: '💨' },
-  heater: { name: '전기난로', a: 9.0, ico: '🔥' },
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+const QZ = {
+  wq: { t: ['각 기구의 전압이 점점 낮아져서', '전체 전류가 커져 전선이 뜨거워져서', '기구들이 직렬로 바뀌어서'], a: 1, w: ['기구를 더 켜도 각 기구의 전압은 220 V 그대로였어요', '', '하나를 꺼도 다른 기구는 켜져 있었어요'] },
 };
-const DEV_IDS = Object.keys(DEVS);
-const josa = w => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c % 28 ? '을' : '를'; };
-const freshLab = () => ({
-  board: 'one', slots: 2, bulbs: [false], sw: false, flow: false, meter: false,
-  armSer: false, armPar: false, seenSer3: false, seenPar3: false,
-  rec: { amp: { one: '', ser: '', par: '' }, serBright: '', parBright: '', serOut: '', parOut: '' },
-});
-const freshDeco = () => ({ mode: 'ser', broken: [false, false, false, false, false, false], challenge: false, groupMode: 'ser', swY: false, swR: false, auto: false, seenY: false, seenR: false, serTries: 0 });
-const freshHouse = () => ({ plugged: [null, null, null, null], on: {}, fuseOk: true, maxA: 0, prevOn2: false, offSeen: false, blownCount: 0, safeOk: false });
-let S = freshLab();
-let D = freshDeco();
-let H = freshHouse();
-let glovesShown = false, introClosed = false;
-const V = { swAng: 0.75, phase: {}, drag: null, fly: null, t: 0, low: false, dragOver: -1 };   // 그리기용(저장 안 함)
-const HT = { overT: 0, safeT: 0, warnT: 0, autoT: 0 };
+const fresh = () => ({ g: 'g1', b: 0, bu: [-1, -1], sw: 0, rc: [0, 0, 0], so: 0, po: 0, br: [0, 0], ot: [0, 0], ab: [-1, -1, -1, -1], ms: [1, 0, 0], mp: [1, 0, 0], tc: [0, 0], rk: -1, rl: 0, rt: 0, an: [0, 0], ds: -1, dp: -1, dS: 0, dP: 0, m3: 0, gm: 0, sy: 0, sr: 0, yo: 0, ro: 0, ad: 0, pl: [-1, -1, -1, -1], on: [0, 0, 0, 0], fz: 1, fb: 0, off: 0, sf: 0, wq: -1, hs: [0, 0] });
+/* b: 놓인 회로판(0 전구 1개, 1 직렬, 2 병렬), bu: 전구→끼우개(-1 상자), rc: 잰 회로, so·po: 하나를 뺌, br·ot: 카드 / ab: ②의 전구 4개→자리(0·1 직렬, 2·3 병렬), ms·mp: 잰 개수, rk: 저항 막대 자리(0 끝, 1 옆) / ds·dp: 뺀 장식 전구, gm: 두 무리 연결(0 직렬, 1 병렬), sy·sr: 무리 스위치 / pl: 구멍→기구, on: 구멍 스위치, fz: 퓨즈 이어짐, fb: 끊어진 적 있음 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ t: 0, sa: 1, u: 0, u2: [0, 0], mt: 0, ht: 0, au: 0, at: 0, L: [1, 1] }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
-/* ═════════════ 모형 ═════════════ */
-const r2 = v => Math.round(v * 100) / 100;
-const r1 = v => Math.round(v * 10) / 10;
-const nIn = () => S.bulbs.filter(Boolean).length;
-/** ① 회로: 전체 전류 I, 전구마다 전압·전류·밝기 */
-function model() {
-  const n = S.bulbs.length, k = nIn();
-  const bulbs = S.bulbs.map(() => ({ V: 0, A: 0, b: 0 }));
-  let I = 0;
-  if (S.sw) {
-    if (S.board === 'one') { if (S.bulbs[0]) { I = r2(VOLT / R1); bulbs[0] = { V: VOLT, A: I }; } }
-    else if (S.board === 'ser') {
-      if (k === n) { I = r2(VOLT / (n * R1)); bulbs.forEach(b => { b.V = r1(VOLT / n); b.A = I; }); }
-    } else {
-      S.bulbs.forEach((on, i) => { if (on) bulbs[i] = { V: VOLT, A: r2(VOLT / R1) }; });
-      I = r2(k * VOLT / R1);
-    }
-  }
-  bulbs.forEach(b => { b.b = b.A > 0 ? (b.V * b.A) / (VOLT * VOLT / R1) : 0; });
-  return { V: VOLT, I, bulbs, lit: bulbs.filter(b => b.A > 0).length };
-}
-const full = () => S.bulbs.every(Boolean) && S.sw;
-const isCfg = (board, slots) => S.board === board && (board === 'one' || S.slots === slots);
-/** ② 장식용 전구: 켜진 전구 */
-function decoLit() {
-  const lit = [false, false, false, false, false, false];
-  if (!D.challenge) {
-    const nb = D.broken.filter(Boolean).length;
-    for (let i = 0; i < 6; i++) lit[i] = D.mode === 'ser' ? nb === 0 : !D.broken[i];
-  } else {
-    let y, r;
-    if (D.groupMode === 'par') { y = D.swY; r = D.swR; } else { y = r = D.swY && D.swR; }
-    TREE.forEach((p, i) => { lit[i] = p.c === 'Y' ? y : r; });
-  }
-  const litCount = lit.filter(Boolean).length;
-  const litY = lit[0], litR = lit[1];
-  return { lit, litCount, broken: D.broken.filter(Boolean).length, litY, litR, alt: D.challenge && D.seenY && D.seenR && litY !== litR };
-}
-/** ③ 멀티탭 */
-const pluggedIds = () => H.plugged.filter(Boolean);
-const demandA = () => r1(pluggedIds().reduce((s, id) => s + (H.on[id] ? DEVS[id].a : 0), 0));
-const tapA = () => (H.fuseOk ? demandA() : 0);
-const onCount = () => pluggedIds().filter(id => H.on[id]).length;
 
-/** 조작 뒤 파생 상태(미션 판정에 쓰는 '거쳐 간 상태') 갱신 */
-function updateDerived() {
-  if (isCfg('ser', 2) && full()) S.armSer = true;
-  if (isCfg('par', 2) && full()) S.armPar = true;
-  if (isCfg('ser', 3) && full()) S.seenSer3 = true;
-  if (isCfg('par', 3) && full()) S.seenPar3 = true;
-  if (D.challenge) {
-    const L = decoLit();
-    if (L.litY && !L.litR) D.seenY = true;
-    if (L.litR && !L.litY) D.seenR = true;
-  }
-  const a = tapA();
-  if (a > H.maxA) H.maxA = a;
-  if (H.fuseOk && onCount() >= 2) H.prevOn2 = true;
-}
+function gut(pts, rf, m, n = 80, k = 26) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p))), F = c.computeFrenetFrames(n), P = [], I = []; for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), r = rf(i / n); for (let j = 0; j <= k; j++) { const a = j / k * 6.2832, s = Math.sin(a) * r, q = -Math.cos(a) * r; P.push(p.x + q * F.normals[i].x + s * F.binormals[i].x, p.y + q * F.normals[i].y + s * F.binormals[i].y, p.z + q * F.normals[i].z + s * F.binormals[i].z); } } for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * (k + 1) + j, b = a + k + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const e = new THREE.Mesh(g, m); e.c = c; return e; }
+const noisy = (g, k, sd) => { const p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + k * (Math.sin(v.x * 5 + sd) * Math.cos(v.y * 6 + sd * 2) + Math.sin(v.z * 7 + sd)); p.setXYZ(i, v.x * f, v.y * f, v.z * f); } g.computeVertexNormals(); return g; };
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+/** 전하 알갱이: (+)는 빨간 원, 전자 (−)는 파란 원. 물체 속에 있어도 보이게 맨 앞에 그림 */
+const CT = [1, -1].map((s) => { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.arc(48, 48, 46, 0, 7); x.fill(); x.fillStyle = s > 0 ? '#D9372C' : '#2465C8'; x.beginPath(); x.arc(48, 48, 41, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillRect(24, 42, 48, 12); if (s > 0) x.fillRect(42, 24, 12, 48); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; });
+const CH = (s, r = .15) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: CT[s > 0 ? 0 : 1], depthTest: false, transparent: true })); m.scale.set(r * 2, r * 2, 1); m.renderOrder = 30 + (s < 0 ? 1 : 0); return m; };
+const strawM = (c, L) => { const g = GP(), m = fl(c, { transparent: true, opacity: .62 }), t = mesh(new THREE.CylinderGeometry(.27, .27, L, 40, 1, true), m); t.rotation.z = Math.PI / 2; g.add(t); [-1, 1].forEach((s) => { const e = mesh(new THREE.TorusGeometry(.27, .025, 10, 40), fl(c), s * L / 2); e.rotation.y = Math.PI / 2; g.add(e); }); return g; };
+/** 털 뭉치: 바탕 + 짧은 털 */
+const furM = (w, h, d, c1, c2, n = 420) => { const g = GP(), b = mesh(noisy(new THREE.SphereGeometry(1, 40, 28), .05, 3), fl(c1, { roughness: .9, clearcoat: 0 })); b.scale.set(w, h, d); g.add(b); const m = new THREE.InstancedMesh(new THREE.ConeGeometry(.032, .34, 6), fl(c2, { roughness: .9, clearcoat: 0 }), n), o = new THREE.Object3D(), r = rnd(7), up = new V3(0, 1, 0); for (let i = 0; i < n; i++) { const a = r() * 6.283, z = r() * 2 - 1, q = Math.sqrt(1 - z * z), v = new V3(Math.cos(a) * q, z, Math.sin(a) * q); o.position.set(v.x * w, v.y * h, v.z * d); v.set(v.x / w + (r() - .5) * .5, v.y / h + (r() - .5) * .5, v.z / d).normalize(); o.quaternion.setFromUnitVectors(up, v); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } g.add(m); return g; };
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  tok() { sound.soft(); },
-  insert() { tone({ freq: 1500, freq2: 900, type: 'square', dur: 0.03, vol: 0.06 }); noise({ dur: 0.05, from: 3000, to: 1600, vol: 0.1 }); tone({ freq: 700, type: 'triangle', dur: 0.06, vol: 0.12, delay: 0.04 }); },
-  remove() { tone({ freq: 760, freq2: 520, type: 'sine', dur: 0.09, vol: 0.15 }); },
-  swClose() { tone({ freq: 900, freq2: 300, type: 'square', dur: 0.03, vol: 0.08 }); noise({ dur: 0.04, from: 1600, to: 700, vol: 0.12 }); },
-  swOpen() { tone({ freq: 2400, freq2: 1400, type: 'square', dur: 0.025, vol: 0.07 }); noise({ dur: 0.03, from: 4000, to: 2600, vol: 0.09 }); },
-  hum(b) { if (b <= 0) return; tone({ freq: 180 + 260 * Math.sqrt(b), type: 'sine', dur: 0.22, vol: 0.03 + 0.06 * Math.sqrt(b), attack: 0.03, delay: 0.05 }); },
-  board() { sound.swish(0.28); },
-  beep() { sound.beep(1568); },
-  crack() { noise({ dur: 0.05, from: 6000, to: 3500, vol: 0.14 }); tone({ freq: 3200, freq2: 2600, type: 'triangle', dur: 0.04, vol: 0.06 }); },
-  allOff() { tone({ freq: 660, type: 'triangle', dur: 0.14, vol: 0.12 }); tone({ freq: 440, type: 'triangle', dur: 0.2, vol: 0.12, delay: 0.13 }); },
-  autoTick() { tone({ freq: 1900, type: 'sine', dur: 0.02, vol: 0.025 }); },
-  plug() { noise({ dur: 0.06, from: 1200, to: 500, vol: 0.14 }); tone({ freq: 220, freq2: 160, type: 'sine', dur: 0.08, vol: 0.12 }); },
-  devOn(id) {
-    if (id === 'tv') { tone({ freq: 1046, type: 'sine', dur: 0.12, vol: 0.1 }); tone({ freq: 1568, type: 'sine', dur: 0.18, vol: 0.09, delay: 0.1 }); }
-    else if (id === 'dryer' || id === 'fan') noise({ dur: 0.32, from: id === 'fan' ? 500 : 1400, to: id === 'fan' ? 900 : 3600, vol: 0.09 });
-    else if (id === 'heater') { tone({ freq: 120, type: 'sawtooth', dur: 0.3, vol: 0.03 }); noise({ dur: 0.25, from: 300, to: 700, vol: 0.05 }); }
-    else { tone({ freq: 880, type: 'triangle', dur: 0.1, vol: 0.1 }); tone({ freq: 660, type: 'triangle', dur: 0.12, vol: 0.08, delay: 0.1 }); }
-  },
-  devOff() { tone({ freq: 600, freq2: 380, type: 'triangle', dur: 0.12, vol: 0.1 }); },
-  warn() { tone({ freq: 110, type: 'sawtooth', dur: 0.35, vol: 0.035, attack: 0.05 }); },
-  blow() { noise({ dur: 0.12, from: 900, to: 200, vol: 0.22 }); tone({ freq: 520, freq2: 120, type: 'triangle', dur: 0.5, vol: 0.12, delay: 0.08 }); },
-  fuseFix() { sound.record(); },
-  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
-  whoosh() { sound.whoosh(); },
-};
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const HALO = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,226,120,.95)'); g.addColorStop(.35, 'rgba(255,214,90,.45)'); g.addColorStop(1, 'rgba(255,210,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 
-/* ═════════════ 캔버스 ═════════════ */
-const cv = $('#cv'), cx = cv.getContext('2d');
-const view = { w: 1, h: 1, s: 1, ox: 0, oy: 0, dpr: 1 };
-function resize() {
-  const r = $('#cvbox').getBoundingClientRect();
-  view.dpr = isLow() ? 1 : Math.min(2, window.devicePixelRatio || 1);
-  view.w = Math.max(1, r.width); view.h = Math.max(1, r.height);
-  cv.width = Math.round(view.w * view.dpr); cv.height = Math.round(view.h * view.dpr);
-  cv.style.width = view.w + 'px'; cv.style.height = view.h + 'px';
-  view.s = Math.min(view.w / VW, view.h / VH);
-  view.ox = (view.w - VW * view.s) / 2; view.oy = (view.h - VH * view.s) / 2;
-  setTextBoost(Math.min(1.2, Math.max(1, 0.72 / view.s)));
-  placeToast();
-  redraw = true;
+const LX = 3, LZ = 1.9, SP = [[0, -LZ], [LX, 0], [0, LZ], [-LX, 0]], SR = [0, -Math.PI / 2, Math.PI, Math.PI / 2], CP = [[-1.95, -LZ], [1.95, -LZ], [1.95, LZ], [-1.95, LZ]], PER = 4 * (LX + LZ);
+/** 고리 위의 점: u 0~1, 왼쪽 위 모서리에서 시계 방향 */
+const uP = (u) => { let s = ((u % 1) + 1) % 1 * PER; if (s < 2 * LX) return [-LX + s, -LZ]; s -= 2 * LX; if (s < 2 * LZ) return [LX, -LZ + s]; s -= 2 * LZ; if (s < 2 * LX) return [LX - s, LZ]; return [-LX, LZ - (s - 2 * LX)]; };
+function mkCir(board) {
+  const g = GP(), c = { g, p: [], e: [] }; if (board) { const b = rbox(8, .24, 5.6, .12, fl(0xEAF1E6)); b.position.y = -.16; g.add(sh(b)); }
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, z]) => g.add(sh(pipeG([[x * 1, .12, z * LZ], [x * 2.6, .12, z * LZ], [x * LX, .12, z * LZ * .8], [x * LX, .12, z * .95]], .065, CU, 40)))); SP.forEach(([x, z], k) => [-1, 1].forEach((s) => { const h = k % 2 ? [x, z + s * .95] : [x + s, z]; g.add(mesh(new THREE.SphereGeometry(.12, 16, 12), steel, h[0], .12, h[1])); }));
+  /* 전지 */ let q = GP(); { const b = mesh(new THREE.CylinderGeometry(.34, .34, 1.35, 40), BLK, -.08, .38), o = mesh(new THREE.CylinderGeometry(.345, .345, .45, 40), fl(0xD98A3A), .37, .38), n = mesh(new THREE.CylinderGeometry(.12, .12, .14, 24), steel, .68, .38), e = mesh(new THREE.CylinderGeometry(.3, .3, .05, 32), steel, -.77, .38); [b, o, n, e].forEach((m) => { m.rotation.z = Math.PI / 2; q.add(m); }); [-1, 1].forEach((s) => { const w = rbox(.12, .5, .5, .03, steel); w.position.set(s * .86, .26, 0); q.add(w); }); } c.p.push(q);
+  /* 전구 */ q = GP(); { const b = mesh(new THREE.CylinderGeometry(.42, .48, .2, 36), BLK, 0, .12), s = mesh(new THREE.CylinderGeometry(.2, .2, .34, 28), steel, 0, .36), gl = mesh(new THREE.SphereGeometry(.42, 40, 30), new THREE.MeshPhysicalMaterial({ color: 0xFFF6DC, transparent: true, opacity: .42, roughness: .05, emissive: 0xFFC93A, emissiveIntensity: 0, depthWrite: false }), 0, .88), f = mesh(new THREE.TorusGeometry(.13, .02, 8, 24, Math.PI), mat(0x7A6A50, { emissive: 0xFFB020, emissiveIntensity: 0 }), 0, .82), w = [-1, 1].map((k) => mesh(new THREE.CylinderGeometry(.014, .014, .32, 8), steel, k * .13, .66)), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, transparent: true, depthWrite: false, opacity: 0 })); h.position.y = .9; h.scale.set(2.7, 2.7, 1); q.add(b, s, f, ...w, gl, h); [-1, 1].forEach((k) => { const t = mesh(new THREE.CylinderGeometry(.05, .05, .55, 12), steel, k * .7, .12); t.rotation.z = Math.PI / 2; q.add(t); }); c.lit = (v) => { gl.material.emissiveIntensity = v * .9; gl.material.opacity = .42 + v * .3; f.material.emissiveIntensity = v * 3; h.material.opacity = v * .85; }; } c.p.push(q);
+  /* 스위치 */ q = GP(); { const b = rbox(1.7, .16, .6, .05, fl(0x4C86B8)); b.position.y = .1; q.add(b); [-1, 1].forEach((s) => { const w = rbox(.12, .4, .3, .03, steel); w.position.set(s * .6, .3, 0); q.add(w); }); const L = GP(); L.position.set(-.6, .42, 0); const m = rbox(1.3, .07, .16, .03, steel); m.position.x = .62; L.add(m); const k = mesh(new THREE.CapsuleGeometry(.1, .3, 10, 20), fl(0xD9372C), 1.4); k.rotation.z = Math.PI / 2; L.add(k); L.y = ring(.32, .035); L.y.position.x = 1.4; L.add(L.y); q.add(L); c.L = L; } c.p.push(q);
+  /* 전선 */ q = GP(); q.add(pipeG([[-.95, .12, 0], [-.5, .2, 0], [0, .24, 0], [.5, .2, 0], [.95, .12, 0]], .065, CU, 30)); [-1, 1].forEach((s) => { const w = rbox(.34, .2, .2, .05, fl(0xD9372C)); w.position.set(s * .86, .16, 0); q.add(w); }); c.p.push(q);
+  c.p.forEach((m) => { m.y = ring(1.02, .035); m.y.rotation.x = -Math.PI / 2; m.y.position.y = .06; m.add(m.y); g.add(sh(m)); }); for (let i = 0; i < 40; i++) { const m = CH(-1, .1); m.visible = false; g.add(m); c.e.push(m); } return c;
 }
-new ResizeObserver(resize).observe($('#cvbox'));
-function toV(e) { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - view.ox) / view.s, y: (e.clientY - r.top - view.oy) / view.s }; }
-function toScreen(x, y) { const r = cv.getBoundingClientRect(); return { x: r.left + view.ox + x * view.s, y: r.top + view.oy + y * view.s }; }
-const BG = { 1: '#dccbaf', 2: '#22325c', 3: '#ece1cf' };
-let redraw = true;
-function render() {
-  cx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  cx.fillStyle = BG[app.tab]; cx.fillRect(0, 0, view.w, view.h);
-  cx.save(); cx.translate(view.ox, view.oy); cx.scale(view.s, view.s);
-  cx.beginPath(); cx.rect(0, 0, VW, VH); cx.clip();
-  V.low = isLow();
-  if (app.tab === '1') drawTab1(cx, S, model(), V);
-  else if (app.tab === '2') drawTab2(cx, D, decoLit(), V);
-  else drawTab3(cx, H, { tapA: tapA() }, V, DEVS);
-  cx.restore();
-}
-function animating() {
-  if (V.drag || V.fly || Math.abs(V.swAng - (S.sw ? 0 : 0.75)) > 0.001) return true;
-  if (app.paused) return false;
-  if (app.tab === '1') return S.flow && model().I > 0;
-  if (app.tab === '2') return !isLow();
-  return onCount() > 0 && H.fuseOk || tapA() > LIMIT;
-}
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const pip = (P, c, r = .06) => sh(pipeG(P, r, fl(c), 60)), RED = 0xC8453A, DRK = 0x37444C, K0 = mkCir(false), K1 = mkCir(false), K2 = mkCir(false), NIC = () => new THREE.MeshPhysicalMaterial({ color: 0xA9A39A, metalness: .75, roughness: .3, emissive: 0xFF3A10, emissiveIntensity: 0 });
+const sens = (t, c) => { const g = GP(), m = rbc(1.6, .5, 1, .1, fl(c)); m.position.y = .27; g.add(m); const p = mesh(new THREE.PlaneGeometry(.56, .56), new THREE.MeshBasicMaterial({ map: DG(t, c === 0x2F78B8 ? '#235F95' : '#6A48A8') }), 0, .53); p.rotation.x = -Math.PI / 2; g.add(p); [-1, 1].forEach((s) => { const e = mesh(new THREE.CylinderGeometry(.1, .1, .3, 16), fl(s > 0 ? 0xD9372C : 0x2B3338), s * .82, .27); e.rotation.z = Math.PI / 2; g.add(e); }); g.y = ring(1.0, .035); g.y.rotation.x = -Math.PI / 2; g.y.scale.set(1, .72, 1); g.y.position.y = .06; g.add(g.y); return sh(g); };
+const flA = (g) => { const a = g.children[2], b = g.children[3], t = a.material; a.material = b.material; b.material = t; return g; }, bat2 = () => { const g = GP(); [-.42, .42].forEach((x) => { [[.33, .56, BLK, x - .06], [.335, .2, fl(0xD98A3A), x + .24], [.11, .1, steel, x + .38], [.3, .03, steel, x - .35]].forEach(([r, l, m, q]) => { const e = mesh(new THREE.CylinderGeometry(r, r, l, 36), m, q, .38); e.rotation.z = Math.PI / 2; g.add(e); }); }); [-1, 1].forEach((s) => { const w = rbc(.1, .5, .5, .03, steel); w.position.set(s * .9, .27, 0); g.add(w); }); g.y = GP(); return sh(g); };
+const n1 = (v) => v.toFixed(1), n2 = (v) => v.toFixed(2), full = (a) => a.every(Boolean), GRN = 0x2F9A72, wood = (w, d, z = 0, x = 0) => { const t = rbc(w, .3, d, .14, WOOD); t.position.set(x, -.16, z); return sh(t); };
+const bulbM = () => { const g = GP(), s = mesh(new THREE.CylinderGeometry(.19, .17, .36, 28), steel, 0, .18), gl = mesh(new THREE.SphereGeometry(.4, 40, 30), new THREE.MeshPhysicalMaterial({ color: 0xFFF6DC, transparent: true, opacity: .42, roughness: .05, emissive: 0xFFC93A, emissiveIntensity: 0, depthWrite: false }), 0, .68), f = mesh(new THREE.TorusGeometry(.12, .02, 8, 24, Math.PI), mat(0x7A6A50, { emissive: 0xFFB020, emissiveIntensity: 0 }), 0, .62), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, transparent: true, depthWrite: false, opacity: 0 })); h.position.y = .7; h.scale.set(2.6, 2.6, 1); g.add(s, f, gl, h); [-1, 1].forEach((k) => g.add(mesh(new THREE.CylinderGeometry(.013, .013, .28, 8), steel, k * .12, .48))); g.b = 0; g.lit = (v, dt) => { if (Math.abs(g.b - v) > .004) live = Math.max(live, .1); g.b = damp(g.b, v, 10, dt); const q = g.b; gl.material.emissiveIntensity = q * .9; gl.material.opacity = .42 + q * .3; f.material.emissiveIntensity = q * 3; h.material.opacity = q * .85; h.visible = q > .01; }; g.y = ring(.58, .035); g.y.rotation.x = -Math.PI / 2; g.y.position.y = .06; g.add(g.y); return sh(g); };
+const sockM = () => { const g = GP(); g.add(mesh(new THREE.CylinderGeometry(.42, .48, .22, 36), BLK, 0, .12), mesh(new THREE.CylinderGeometry(.24, .24, .14, 28), steel, 0, .28)); [-1, 1].forEach((k) => { const t = mesh(new THREE.CylinderGeometry(.05, .05, .3, 12), steel, k * .55, .12); t.rotation.z = Math.PI / 2; g.add(t); }); return sh(g); }, wire = (l, c = GRN, r = .055) => pip(l.map(([x, z]) => [x, .12, z]), c, r);
+/** 이어진 길: 끝점들 → 길이와 u(0~1) 위치 */
+const mkP = (P) => { const L = P.map((p, i) => { const q = P[(i + 1) % P.length]; return Math.hypot(q[0] - p[0], q[1] - p[1]); }), T = L.reduce((p, q) => p + q, 0); return { T, at: (u) => { let s = (((u % 1) + 1) % 1) * T; for (let i = 0; i < P.length; i++) { if (s <= L[i]) { const k = s / L[i], q = P[(i + 1) % P.length]; return [P[i][0] + (q[0] - P[i][0]) * k, P[i][1] + (q[1] - P[i][1]) * k]; } s -= L[i]; } return P[0]; } }; };
+/** 전자들: loops = 지금 전류가 흐르는 길들, u = 지나온 거리 */
+const flowE = (E, loops, u, hide) => { let j = 0; loops.forEach((l, k) => { const n = Math.round(l.T / .66); for (let i = 0; i < n && j < E.length; i++, j++) { const p = l.at((i + k / Math.max(1, loops.length)) / n + u / l.T); E[j].visible = !hide(p); E[j].position.set(p[0], .3, p[1]); } }); for (; j < E.length; j++) E[j].visible = false; }, mkE = (g, n) => Array.from({ length: n }, () => { const m = CH(-1, .085); m.visible = false; g.add(m); return m; });
 
-/* ═════════════ 시간 흐름 ═════════════ */
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  // 스위치 칼날
-  const tgt = S.sw ? 0 : 0.75;
-  if (V.swAng !== tgt) { V.swAng += (tgt - V.swAng) * Math.min(1, dt * 14); if (Math.abs(V.swAng - tgt) < 0.002) V.swAng = tgt; }
-  if (V.fly) { V.fly.k += dt / 0.32; const k = Math.min(1, V.fly.k), e = 1 - Math.pow(1 - k, 3); V.fly.x = V.fly.x0 + (V.fly.x1 - V.fly.x0) * e; V.fly.y = V.fly.y0 + (V.fly.y1 - V.fly.y0) * e - Math.sin(k * Math.PI) * 60; if (k >= 1) { const i = V.fly.i; V.fly = null; placeBulb(i); } }
-  if (!app.paused && !app.locked) {
-    V.t += dt;
-    // 전류 점: 0.30 A일 때 초당 60px
-    if (app.tab === '1' && S.flow) for (const p of paths1(S, model())) V.phase[p.id] = (V.phase[p.id] || 0) + 60 * (p.I / 0.30) * dt;
-    // ② 자동 깜빡이
-    if (D.challenge && D.auto) {
-      HT.autoT += dt;
-      if (HT.autoT >= 0.8) { HT.autoT = 0; const y = !D.swY; D.swY = y; D.swR = !y; if (app.tab === '2') sfx.autoTick(); updateDerived(); mark(); }
-    }
-    // ③ 멀티탭·퓨즈
-    const a = tapA();
-    if (H.fuseOk && a > LIMIT) { HT.overT += dt; if (HT.overT >= 1.5) blowFuse(); } else HT.overT = 0;
-    if (H.fuseOk && a >= 12) { HT.warnT += dt; if (HT.warnT >= 1) { HT.warnT = 0; if (app.tab === '3') sfx.warn(); } } else HT.warnT = 0.7;
-    if (H.blownCount > 0 && H.fuseOk && onCount() >= 2 && a <= LIMIT) { HT.safeT += dt; if (HT.safeT >= 3 && !H.safeOk) { H.safeOk = true; mark(); } } else HT.safeT = 0;
-  }
-  if (redraw || animating()) { redraw = false; render(); }
-  requestAnimationFrame(frame);
-}
+/* ───────── ① 직렬과 병렬 ───────── */
+const PT1 = .92, T1 = GP(), PZ = -2.5; lab.add(T1); T1.add(wood(12.6, 9.6, .7, .2)); { const g = GP(), m = rbc(2.7, 1.15, 1.5, .1, fl(0x55636B)); m.position.set(0, .58, PZ); g.add(m); const s = rbc(1.7, .06, .8, .04, fl(0x1E2A30)); s.position.set(0, 1.18, PZ - .1); g.add(s); [[1.4, 0xD9372C], [-1.4, 0x2B3338]].forEach(([x, c]) => g.add(mesh(new THREE.SphereGeometry(.15, 20, 16), fl(c), x, .3, PZ))); T1.add(sh(g)); }
+const SW1 = K0.p[2], SX = -3.1, LXX = 4.3; SW1.position.set(SX, 0, PZ); SW1.y.visible = false; T1.add(SW1); T1.add(pip([[-1.4, .3, PZ], [-1.8, .14, PZ], [-2.25, .12, PZ]], 0x37444C), wire([[-4, PZ], [-4.15, PZ], [-LXX, PZ + .2], [-LXX, -1], [-LXX, -.2], [-4.1, 0], [-2.75, 0]], 0x37444C), wire([[1.4, PZ], [2.4, PZ], [4, PZ], [LXX, PZ + .2], [LXX, -1], [LXX, -.2], [4.1, 0], [2.75, 0]], 0xC8453A));
+const BN = ['전구 1개', '직렬연결', '병렬연결'], SK = [[[0, 0]], [[-1.15, 0], [1.15, 0]], [[0, -.85], [0, .85]]], PRKx = (k) => (tall() ? [-3.95, -1.6, .75] : [-4.6, -2, .6])[k], DOCK = [0, 0, 0], BZ = 3.75, BRD = SK.map((sk, k) => { const g = GP(), p = rbc(5.5, .14, 3.1, .14, fl(0xEAF1E6)); p.position.y = -.02; g.add(p); const e = [-2.6, 2.6]; e.forEach((x) => g.add(mesh(new THREE.CylinderGeometry(.13, .13, .26, 20), steel, x, .14))); if (k === 0) g.add(wire([[-2.6, 0], [-1.4, 0], [-.6, 0]]), wire([[.6, 0], [1.4, 0], [2.6, 0]])); if (k === 1) g.add(wire([[-2.6, 0], [-2, 0], [-1.75, 0]]), wire([[-.6, 0], [0, 0], [.6, 0]]), wire([[1.75, 0], [2, 0], [2.6, 0]])); if (k === 2) [-1, 1].forEach((s) => g.add(wire([[s * 2.6, 0], [s * 2.2, 0], [s * 1.9, 0]]), wire([[s * 1.9, -.85], [s * 1.9, 0], [s * 1.9, .85]]), wire([[s * 1.9, -.85], [s * 1.2, -.85], [s * .6, -.85]]), wire([[s * 1.9, .85], [s * 1.2, .85], [s * .6, .85]]))); sk.forEach(([x, z]) => { const s = sockM(); s.position.set(x, .05, z); g.add(s); }); g.y = ring(1, .03); g.y.rotation.x = -Math.PI / 2; g.y.scale.set(3.1, 1.95, 1); g.y.position.y = .03; g.add(g.y); g.s = 1; T1.add(sh(g)); return g; });
+const OUT = (l) => [[-LXX, PZ], [-LXX, 0], [-2.6, 0], ...l, [2.6, 0], [LXX, 0], [LXX, PZ]], LP1 = [[mkP(OUT([]))], [mkP(OUT([]))], [-.85, .85].map((z) => mkP(OUT([[-1.9, 0], [-1.9, z], [1.9, z], [1.9, 0]])))], E1 = mkE(T1, 90), B1 = [0, 1].map(() => { const m = bulbM(); T1.add(m); return m; }), TR1 = [[3.2, 0, BZ], [4.8, 0, BZ]];
 
-/* ═════════════ 공통 도우미 ═════════════ */
-let dirty = true;
-function mark() { dirty = true; redraw = true; renderPanel(); }
-let bubbleT = 0;
-function bubble(txt, cls = '', ms = 3800) {
-  const el = $('#stageBubble'); el.innerHTML = txt; el.className = 'bubble ' + cls; el.hidden = false;
-  clearTimeout(bubbleT); bubbleT = setTimeout(() => { el.hidden = true; }, ms);
-}
-const guard = fn => (...a) => { if (!app.locked) return fn(...a); };
+/* ───────── ② 전체 전류 ───────── */
+const PT2 = .95, T2 = GP(); lab.add(T2); const TW2 = wood(15, 10, 1.4), TW2b = wood(10, 16.8, 1.4); T2.add(TW2, TW2b); const MDL = [0, 1].map((k) => { const g = GP(), p = rbc(6.6, .14, 5.9, .16, fl(k ? 0xE6EEF6 : 0xEAF1E6)); p.position.set(0, -.02, .7); g.add(p); const c = bat2(), m = flA(sens('A', 0x2F78B8)); c.position.set(-1.2, 0, -1.4); m.position.set(1.4, 0, -1.4); c.y.visible = m.y.visible = false; g.add(c, m); g.add(wire([[-2.1, -1.4], [-2.6, -1.4], [-2.8, -1.2], [-2.8, 0], [-2.8, k ? .2 : .9]]), wire([[-.3, -1.4], [.2, -1.4], [.6, -1.4]]), wire([[2.2, -1.4], [2.6, -1.4], [2.8, -1.2], [2.8, 0], [2.8, k ? .2 : .9]]));
+  g.sl = k ? [[0, .1], [0, 1.45], [0, 2.8]] : [[-1.75, 1.1], [0, 1.1], [1.75, 1.1]]; if (k) [-1, 1].forEach((s) => { g.add(wire([[s * 2.8, .1], [s * 2.8, 1.45], [s * 2.8, 2.8]])); [.1, 1.45, 2.8].forEach((z) => g.add(wire([[s * 2.8, z], [s * 1.6, z], [s * .6, z]]))); }); else g.add(wire([[-2.8, .9], [-2.7, 1.1], [-2.3, 1.1]]), wire([[-1.2, 1.1], [-.9, 1.1], [-.55, 1.1]]), wire([[.55, 1.1], [.9, 1.1], [1.2, 1.1]]), wire([[2.3, 1.1], [2.7, 1.1], [2.8, .9]]));
+  g.sl.forEach(([x, z]) => { const s = sockM(); s.position.set(x, .05, z); g.add(s); }); g.j = k ? [] : [1, 2].map((i) => { const [x, z] = g.sl[i], j = pip([[x - .6, .16, z], [x - .4, .62, z], [x, .7, z], [x + .4, .62, z], [x + .6, .16, z]], 0xC9713A, .05); g.add(j); return j; }); g.lp = k ? [.1, 1.45, 2.8].map((z) => mkP([[-2.8, -1.4], [-2.8, z], [2.8, z], [2.8, -1.4]])) : [mkP([[-2.8, -1.4], [-2.8, 1.1], [2.8, 1.1], [2.8, -1.4]])]; g.E = mkE(g, 80); g.f = bulbM(); g.f.position.set(g.sl[0][0], .32, g.sl[0][1]); g.f.y.visible = false; g.add(g.f); T2.add(sh(g)); return g; }), B2 = [0, 1, 2, 3].map(() => { const m = bulbM(); T2.add(m); return m; });
+/* 저항 막대 */
+const TR = GP(), RL = 2.6; lab.add(TR); TR.add(wood(12, 8, .9)); { const c = bat2(), m = flA(sens('A', 0x2F78B8)); c.position.set(-2.2, 0, -1.5); m.position.set(1.6, 0, -1.5); c.y.visible = m.y.visible = false; TR.add(c, m, wire([[-3.1, -1.5], [-4, -1.5], [-4.2, -1.3], [-4.2, .5], [-4, .8], [-2.7, .8]]), wire([[-1.3, -1.5], [-.3, -1.5], [.8, -1.5]])); }
+const rodR = (c) => { const g = GP(), m = mesh(new THREE.CylinderGeometry(.34, .34, RL, 40), fl(c, { roughness: .6 }), 0, .4); m.rotation.z = Math.PI / 2; g.add(m); g.y = ring(1.5, .035); g.y.rotation.x = -Math.PI / 2; g.y.scale.set(1, .42, 1); g.y.position.y = .07; g.add(g.y); g.y.visible = false; return sh(g); }, RD = [rodR(0x7E8C95), rodR(0x7E8C95)], RSH = wire([[0, .8], [2.2, .8], [3.8, .8], [4.2, .5], [4.2, -1.3], [4, -1.5], [2.4, -1.5]], 0x37444C), RLO = wire([[2.6, .8], [3.2, .8], [3.8, .8], [4.2, .5], [4.2, -1.3], [4, -1.5], [2.4, -1.5]], 0x37444C), RSP = [[1.3, 0, .8], [-1.3, 0, 1.5]], RHM = [1.6, 0, 3.4], RSL = RSP.map(([x, , z]) => { const m = mesh(new THREE.PlaneGeometry(RL, .66), new THREE.MeshBasicMaterial({ color: 0x4F5F58, transparent: true, opacity: .22 }), x, .05, z); m.rotation.x = -Math.PI / 2; TR.add(m); return m; }); const JR = mesh(new THREE.CylinderGeometry(.38, .38, .14, 40), steel, 0, .4, .8); JR.rotation.z = Math.PI / 2; TR.add(sh(JR)); TR.add(...RD, RSH, RLO); RD[0].position.set(-1.3, 0, .8); [-1, 1].forEach((s) => { const p = rbc(.1, .8, 1.5, .03, steel); p.position.set(s < 0 ? -2.65 : .05, .4, 1.1); TR.add(p); if (s > 0) TR.pl = p; });
 
-/* ═════════════ ① 조작 ═════════════ */
-const BNAME = { one: '전구 1개 회로', ser: '직렬연결', par: '병렬연결' };
-function setBoard(b, slots = S.slots) {
-  if (b === S.board && (b === 'one' || slots === S.slots)) { sfx.tok(); return; }
-  S.board = b; S.slots = slots;
-  S.bulbs = new Array(b === 'one' ? 1 : slots).fill(false);
-  S.sw = false; S.armSer = false; S.armPar = false; V.drag = null; V.fly = null;
-  sfx.board();
-  bubble(`${BNAME[b]}${b === 'one' ? '' : ` · 끼우개 ${slots}개`} 회로판이에요. 전구를 끼우고 스위치를 닫아 봐요.`);
-  mark();
-}
-function setSwitch(on) {
-  if (S.sw === on) return;
-  const before = model();
-  S.sw = on;
-  on ? sfx.swClose() : sfx.swOpen();
-  const m = model();
-  if (on) { const b = Math.max(0, ...m.bulbs.map(x => x.b)); sfx.hum(b); if (m.I === 0 && nIn() > 0) bubble('스위치를 닫았지만 전구가 켜지지 않아요. 전류가 흐르는 길이 이어져 있나요?', 'warn'); }
-  else if (before.I > 0) bubble('스위치를 열면 회로가 끊어져 전류가 흐르지 않아요.');
-  updateDerived(); mark();
-}
-function boxCount() { return 3 - nIn() - (V.fly ? 1 : 0); }
-function placeBulb(i) {
-  if (S.bulbs[i]) return;
-  const before = model();
-  S.bulbs[i] = true;
-  sfx.insert();
-  const m = model();
-  if (m.I > 0) sfx.hum(m.bulbs[i].b);
-  if (S.sw && before.I !== m.I) explain(before, m);
-  updateDerived(); mark();
-}
-function insertAt(i) {
-  if (S.bulbs[i] || V.fly) return;
-  if (boxCount() <= 0) { toast('부품 상자에 전구가 없어요'); return; }
-  const from = boxBulbs(boxCount())[boxCount() - 1], to = sockets(S)[i];
-  V.fly = { i, k: 0, x0: from.x + 12, y0: from.y, x1: to.x, y1: to.y, x: from.x, y: from.y };
-  sfx.tok(); redraw = true;
-}
-function removeAt(i) {
-  if (!S.bulbs[i]) return;
-  const before = model();
-  S.bulbs[i] = false;
-  sfx.remove();
-  if (!glovesShown) { glovesShown = true; toast('🧤 뜨거운 전구는 맨손으로 만지지 않아요 — 면장갑!', 3200); }
-  const m = model();
-  if (S.sw && before.I > 0) {
-    if (m.I === 0) { sfx.allOff(); }
-    explain(before, m, true);
-  }
-  updateDerived(); mark();
-}
-function explain(before, m, removed) {
-  if (!S.sw) return;
-  if (S.board === 'ser' && removed && m.I === 0) bubble('전구 하나를 뺐더니 <b>나머지 전구도 꺼졌어요</b>. 전류가 흐르는 길이 하나뿐이라 끊어졌기 때문이에요.', 'warn', 5200);
-  else if (S.board === 'par' && removed && m.lit > 0) bubble(`전구 하나를 빼도 <b>남은 전구는 그대로 켜져</b> 있어요. 전체 전류 ${before.I.toFixed(2)} A → ${m.I.toFixed(2)} A`, 'ok', 5200);
-  else if (m.I !== before.I) bubble(`전체 전류 ${before.I.toFixed(2)} A → <b>${m.I.toFixed(2)} A</b>`, '', 3000);
-}
-function cfgRow() {
-  if (!S.sw || !S.bulbs.every(Boolean)) return null;
-  if (S.board === 'one') return 'one';
-  if (S.slots !== 2) return null;
-  return S.board;
-}
-function recordAmp() {
-  const row = cfgRow();
-  if (!row) { toast('전구 1개 회로, 또는 끼우개 2개에 전구를 모두 끼운 직렬·병렬 회로에서 스위치를 닫고 기록해요', 3400); sfx.tok(); return; }
-  S.rec.amp[row] = model().I.toFixed(2);
-  sfx.beep();
-  const tr = $(`#recTable tr[data-row="${row}"]`); tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash');
-  toast(`📝 ${row === 'one' ? '전구 1개' : row === 'ser' ? '직렬 2개' : '병렬 2개'} 회로의 전체 전류 ${S.rec.amp[row]} A를 기록했어요`, 2400);
-  mark();
-}
-const REC_GATE = { serBright: 'ser', parBright: 'par', serOut: 'serOut', parOut: 'parOut' };
-const REC_NEED = { serBright: '직렬 2개에 불을 켜 본 뒤', parBright: '병렬 2개에 불을 켜 본 뒤', serOut: '직렬 회로에서 전구를 빼 본 뒤', parOut: '병렬 회로에서 전구를 빼 본 뒤' };
-const recDone = () => ['one', 'ser', 'par'].every(r => S.rec.amp[r]) && ['serBright', 'parBright', 'serOut', 'parOut'].every(k => S.rec[k]);
+/* ───────── ③ 장식용 전구 ───────── */
+const T3 = GP(); lab.add(T3); { const t = wood(13.4, 4.2, .3); t.position.y = -.3; T3.add(t); } const LAY = [[.5, 1.9, 1.75], [1.6, 1.7, 1.35], [2.6, 1.5, .95]], EP = LAY.flatMap(([y, h, r]) => [-1, 1].map((s) => { const q = r * .78, a = s * .62; return [Math.sin(a) * q, y + h * .2, Math.cos(a) * q + .08]; })), CR = (y) => Math.max(.02, ...LAY.map(([b, h, r]) => (y >= b - .02 && y <= b + h ? r * (1 - (y - b) / h) : 0))), srf = (a, y, o = .07) => { const q = CR(y) + o; return [Math.sin(a) * q, y, Math.cos(a) * q]; }, upW = (a, y0, y1) => { const n = Math.max(2, Math.round(Math.abs(y1 - y0) / .1)); return Array.from({ length: n + 1 }, (_, i) => srf(a, y0 + (y1 - y0) * i / n)); }, arc = (y, a0, a1) => Array.from({ length: 9 }, (_, i) => srf(a0 + (a1 - a0) * i / 8, y)), BY = LAY.map(([y, h]) => y + h * .2), TB = .52, WP = 0xD9574A, WN = 0x24343C, WY = 0xE0A92A, WR = 0xD9574A, wr3 = (P, c, r = .032) => sh(pipeG(P, r, fl(c), 220)), pw3 = () => { const g = GP(), b = rbc(1.3, .42, .6, .08, fl(0x55636B)); b.position.y = .12; g.add(b); [[-.4, WN], [.4, WP]].forEach(([x, c]) => g.add(mesh(new THREE.SphereGeometry(.1, 18, 12), fl(c), x, .36, -.05))); g.position.set(0, 0, 2.25); return sh(g); }, YEL = 0xFFC21F, REDL = 0xFF4A3A;
+const tree = (kd) => { const g = GP(); g.add(mesh(new THREE.CylinderGeometry(.2, .26, .8, 20), fl(0x7A5230), 0, .1), mesh(new THREE.CylinderGeometry(.7, .55, .5, 32), fl(0xB5483A), 0, -.05)); LAY.forEach(([y, h, r], i) => { const c = mesh(new THREE.ConeGeometry(r, h, 48), fl(0x2F7D4F - i * 0x000300, { roughness: .85, clearcoat: 0 }), 0, y + h / 2); g.add(c); }); const st = mesh(new THREE.OctahedronGeometry(.2), fl(0xF4F1E4), 0, 4.25); g.add(st); const mix = kd === 2, T0 = BY[2], J = [[-.4, .36, 2.2], [.4, .36, 2.2]]; g.add(pw3()); g.w = [GP(), GP()]; g.add(...g.w);
+  /* 전선은 전구 자리에서 끊겨 있고, 전구를 끼웠을 때만 br[i]가 이어 줌 */ const GA = .15, da = (y) => GA / CR(y), nub = (a, y) => g.w[0].add(mesh(new THREE.SphereGeometry(.05, 14, 10), steel, ...srf(a, y))); g.br = [];
+  if (kd === 0) { const C = 0x1D3B30, dT = da(T0); [-1, 1].forEach((s) => { const a = s * .62; g.w[0].add(wr3([J[s < 0 ? 0 : 1], [s * .75, .4, 2.05], srf(a, TB), ...upW(a, TB, BY[0] - GA)], C), wr3(upW(a, BY[0] + GA, BY[1] - GA), C), wr3(upW(a, BY[1] + GA, T0 - GA), C)); BY.forEach((y, i) => { nub(a, y - GA); if (i < 2) nub(a, y + GA); else nub(s * (.62 - dT), y); g.br[i * 2 + (s > 0 ? 1 : 0)] = wr3(i < 2 ? upW(a, y - GA, y + GA) : [...upW(a, y - GA, y), ...arc(y, a, s * (.62 - dT)).slice(1)], C); }); }); g.w[0].add(wr3(arc(T0, -.62 + dT, .62 - dT), C)); }
+  if (kd === 1) { [[-1, 1.18], [1, 1.18]].forEach(([s, a]) => g.w[0].add(wr3([J[0], ...(s > 0 ? [[-.4, .52, 2.36], [-.36, .4, 2.66], [-.2, .08, 2.72], [.5, .06, 2.72], [1.1, .1, 2.55]] : [[-.8, .44, 2.2], [-1, .3, 2.1]]), [s * 1.5, .3, 1.75], srf(s * a, TB), ...upW(s * a, TB, T0)], WN))); g.w[0].add(wr3([J[1], [.2, .42, 2.1], srf(0, TB), ...upW(0, TB, T0)], WP)); BY.forEach((y, i) => [-1, 1].forEach((s) => { const d = da(y); g.w[0].add(wr3(arc(y, 0, s * (.62 - d)), WP), wr3(arc(y, s * (.62 + d), s * 1.18), WN)); nub(s * (.62 - d), y); nub(s * (.62 + d), y); g.br[i * 2 + (s > 0 ? 1 : 0)] = wr3(arc(y, s * (.62 - d), s * (.62 + d)), 0x8A969C); })); [0, 1, 2].forEach((i) => [-1.18, 0, 1.18].forEach((a) => g.w[0].add(mesh(new THREE.SphereGeometry(.06, 14, 10), steel, ...srf(a, BY[i]))))); }
+  g.br.forEach((m) => g.add(m));
+  if (mix) { const st1 = (s, c) => [[s * 2.7, .16, 2], [s * 2.45, .2, 1.6], srf(s * .8, TB), ...upW(s * .62, TB + .1, T0)]; g.w.forEach((q, m) => { q.add(wr3(st1(-1), WY), wr3(st1(1), WR), wr3([J[0], [-.8, .24, 2.3], [-1.5, .16, 2]], WN)); if (m) q.add(wr3([J[0], [-.4, .52, 2.36], [-.36, .4, 2.66], [-.2, .08, 2.74], [.4, .06, 2.78], [1.1, .1, 2.6], [1.5, .16, 2]], WN), wr3([...arc(T0, -.62, -.1), ...upW(-.1, T0, TB), [0, .42, 2.05], J[1]], WY), wr3([...arc(T0, .62, .1), ...upW(.1, T0, TB), [.25, .42, 2.1], J[1]], WR)); else q.add(wr3(arc(T0, -.62, .62), 0x1D3B30), wr3([[1.5, .16, 2], [.95, .24, 2.3], J[1]], WP)); }); } g.b = EP.map((p, i) => { const c = mix ? (i % 2 ? REDL : YEL) : YEL, q = GP(), m = mesh(new THREE.SphereGeometry(.15, 24, 18), new THREE.MeshPhysicalMaterial({ color: c, transparent: true, opacity: .85, roughness: .1, emissive: c, emissiveIntensity: 0 })), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, color: c, transparent: true, depthWrite: false, opacity: 0 })); m.scale.y = 1.25; h.scale.set(1.5, 1.5, 1); q.add(m, h, mesh(new THREE.CylinderGeometry(.07, .07, .12, 14), BLK, 0, .2)); q.v = 0; q.lit = (v, dt) => { if (Math.abs(q.v - v) > .01) live = Math.max(live, .1); q.v = damp(q.v, v, 16, dt); m.material.emissiveIntensity = q.v * 1.5; h.material.opacity = q.v * .9; h.visible = q.v > .01; m.material.color.set(c).multiplyScalar(.45 + q.v * .55); }; q.y = ring(.3, .025); q.add(q.y); g.add(q); return q; }); return g; };
+const TRE = [tree(0), tree(1), tree(2)]; TRE.forEach((g) => T3.add(g)); const SWL = [K1.p[2], K2.p[2]]; SWL.forEach((m) => { m.y.visible = false; T3.add(m); });
 
-// 무대 포인터 (마우스·터치)
-let ptr = null;
-cv.addEventListener('pointerdown', guard(e => {
-  cv.focus({ preventScroll: true });
-  const p = toV(e);
-  if (app.tab === '1') {
-    const h = hit1(S, p.x, p.y);
-    if (!h) return;
-    if (h.type === 'switch') { setSwitch(!S.sw); return; }
-    if (h.type === 'socket') { insertAt(h.i); return; }
-    if (h.type === 'box') { if (boxCount() <= 0 || V.fly) { toast('부품 상자에 전구가 없어요'); return; } ptr = { kind: 'bulb', from: 'box', x0: p.x, y0: p.y, moved: false, id: e.pointerId }; }
-    if (h.type === 'bulb') ptr = { kind: 'bulb', from: h.i, x0: p.x, y0: p.y, moved: false, id: e.pointerId };
-    if (ptr) cv.setPointerCapture(e.pointerId);
-  } else if (app.tab === '2') {
-    const i = hit2(p.x, p.y);
-    if (i >= 0) toggleBroken(i);
-  } else {
-    const h = hit3(p.x, p.y);
-    if (h && h.type === 'dev' && H.plugged[h.i]) toggleDev(H.plugged[h.i]);
-    else if (h && h.type === 'hole' && !H.plugged[h.i]) { toast('오른쪽 기구 카드를 끌어 이 구멍에 꽂아요'); sfx.tok(); }
-  }
-}));
-function nearEmpty(x, y) {
-  let best = null, bd = 60;
-  sockets(S).forEach((s, i) => { if (S.bulbs[i] && ptr && ptr.from !== i) return; if (S.bulbs[i]) return; const d = Math.hypot(x - s.x, y - (s.y - 14)); if (d < bd) { bd = d; best = { ...s, i }; } });
-  return best;
-}
-cv.addEventListener('pointermove', e => {
-  if (!ptr || app.locked) return;
-  const p = toV(e);
-  if (!ptr.moved && Math.hypot(p.x - ptr.x0, p.y - ptr.y0) > 8) { ptr.moved = true; sfx.tok(); }
-  if (ptr.moved) { V.drag = { from: ptr.from, x: p.x, y: p.y, near: nearEmpty(p.x, p.y) }; redraw = true; }
-});
-function endPtr(e, cancel) {
-  if (!ptr) return;
-  const p = toV(e), d = ptr; ptr = null; V.drag = null; redraw = true;
-  if (cancel || app.locked) return;
-  if (d.from === 'box') {
-    if (!d.moved) { const i = S.bulbs.findIndex(b => !b); if (i >= 0) insertAt(i); else toast('빈 끼우개가 없어요'); return; }
-    const n = nearEmpty(p.x, p.y);
-    if (n) placeBulb(n.i); else sfx.tok();
-  } else {
-    if (!d.moved) { removeAt(d.from); return; }
-    const n = nearEmpty(p.x, p.y);
-    if (n && n.i !== d.from) { S.bulbs[d.from] = false; placeBulb(n.i); return; }
-    if (n && n.i === d.from) { sfx.tok(); return; }
-    removeAt(d.from);
-  }
-}
-cv.addEventListener('pointerup', e => endPtr(e, false));
-cv.addEventListener('pointercancel', e => endPtr(e, true));
-cv.addEventListener('keydown', guard(e => {
-  if (app.tab === '1') {
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setSwitch(!S.sw); }
-    const k = +e.key; if (k >= 1 && k <= S.bulbs.length) { e.preventDefault(); S.bulbs[k - 1] ? removeAt(k - 1) : insertAt(k - 1); }
-  } else if (app.tab === '2') { const k = +e.key; if (k >= 1 && k <= 6) toggleBroken(k - 1); }
-  else { const k = +e.key; if (k >= 1 && k <= 4 && H.plugged[k - 1]) toggleDev(H.plugged[k - 1]); }
-}));
+/* ───────── ④ 멀티탭 ───────── */
+const PT4 = .86, T4 = GP(); lab.add(T4); T4.add(wood(14.6, 9.6, .5)); const HX = [-2.85, -.95, .95, 2.85], HZ = 1.6, FX = -5.3, FL = [FX, 0, HZ]; { const s = rbc(7.8, .4, 1.5, .12, fl(0xF1F2EE)); s.position.set(0, .2, HZ); T4.add(sh(s)); HX.forEach((x) => { const c = mesh(new THREE.CylinderGeometry(.44, .44, .05, 36), fl(0xD5D9D4), x, .41, HZ - .22); T4.add(c); [-1, 1].forEach((k) => T4.add(mesh(new THREE.CylinderGeometry(.06, .06, .06, 14), BLK, x + k * .14, .42, HZ - .22))); }); const w = rbc(.9, 1.0, .9, .1, fl(0xDDE2DE)); w.position.set(-6.4, .5, HZ - 1.6); T4.add(sh(w)); }
+const CORD = [new THREE.MeshPhysicalMaterial({ color: 0x3C474D, roughness: .4, emissive: 0xFF2A10, emissiveIntensity: 0 })]; { const p = (l) => sh(pipeG(l, .09, CORD[0], 60)); T4.add(p([[-6.4, .3, HZ - 1.2], [-6.4, .14, HZ - .6], [-6.35, .14, HZ - .15], [-6, .2, HZ]]), p([[-4.6, .2, HZ], [-4.3, .16, HZ], [-3.8, .2, HZ]])); }
+{ const b = rbc(1.7, .16, .8, .08, fl(0xE6D9B8)); b.position.set(FX, .08, HZ); T4.add(sh(b)); [-1, 1].forEach((s) => { const c = rbc(.16, .5, .46, .04, steel); c.position.set(FX + s * .62, .3, HZ); T4.add(sh(c)); }); } const fuseM = () => { const g = GP(), t = mesh(new THREE.CylinderGeometry(.17, .17, .84, 32), new THREE.MeshPhysicalMaterial({ color: 0xDCEBF0, transparent: true, opacity: .45, roughness: .05, depthWrite: false })); t.rotation.z = Math.PI / 2; g.add(t); [-1, 1].forEach((s) => { const c = mesh(new THREE.CylinderGeometry(.19, .19, .22, 32), steel, s * .5); c.rotation.z = Math.PI / 2; g.add(c); }); g.ok = pipeG([[-.42, 0, 0], [-.2, .02, 0], [.2, -.02, 0], [.42, 0, 0]], .022, steel, 12); g.no = GP(); g.no.add(pipeG([[-.42, 0, 0], [-.3, .02, 0], [-.18, -.06, 0]], .022, fl(0x3A2A22), 8), pipeG([[.42, 0, 0], [.3, .02, 0], [.18, -.06, 0]], .022, fl(0x3A2A22), 8)); g.add(g.ok, g.no); g.y = ring(.72, .03); g.y.rotation.x = -Math.PI / 2; g.y.scale.y = .6; g.y.position.y = -.1; g.add(g.y); return sh(g); }, FU = fuseM(), FNW = fuseM(), FNH = [FX, .3, HZ + 2.2]; T4.add(FU, FNW); FNW.no.visible = false; FU.position.set(FX, .42, HZ); FU.y.visible = false;
+const AN = ['텔레비전', '선풍기', '전기밥솥', '전자레인지', '헤어드라이어', '전기난로'], AI = [.5, .3, 4.5, 5, 7, 9], AHM = (i) => [(i - 2.5) * 2.3, 0, -2.7], GLW = () => new THREE.MeshPhysicalMaterial({ color: 0x26333A, roughness: .2, emissive: 0x000000, emissiveIntensity: 1 });
+const APP = AN.map((t, i) => { const g = GP(), ad = (m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); return m; }, cy = (r, h, m, q = r) => new THREE.Mesh(new THREE.CylinderGeometry(r, q, h, 40), m); g.sp = null; g.m = GLW();
+  if (i === 0) { ad(rbc(1.5, 1.0, .14, .04, fl(0x2B3338)), 0, .72); const s = ad(new THREE.Mesh(new THREE.PlaneGeometry(1.34, .8), g.m), 0, .74, .085); g.em = 0x3C8FE0; ad(rbc(.7, .08, .5, .03, fl(0x2B3338)), 0, .04); ad(cy(.06, .3, BLK), 0, .16); }
+  if (i === 1) { ad(cy(.4, .1, fl(0xF2F4F2)), 0, .05); ad(cy(.05, .7, fl(0xF2F4F2)), 0, .4); const r = ad(new THREE.Mesh(new THREE.TorusGeometry(.46, .035, 12, 48), fl(0x9FB4BD)), 0, 1.05, .12); g.sp = GP(); [0, 1, 2, 3].forEach((k) => { const b = rbc(.34, .14, .03, .02, fl(0x5AA7D6)); b.position.set(Math.cos(k * 1.571) * .22, Math.sin(k * 1.571) * .22, 0); b.rotation.z = k * 1.571; g.sp.add(b); }); ad(g.sp, 0, 1.05, .12); const c = cy(.12, .3, fl(0xF2F4F2)); c.rotation.x = Math.PI / 2; ad(c, 0, 1.05, -.08); }
+  if (i === 2) { ad(cy(.58, .62, fl(0xF4F1EA)), 0, .36); const d = new THREE.Mesh(new THREE.SphereGeometry(.58, 40, 20, 0, 6.3, 0, 1.571), fl(0xD8D2C6)); d.scale.y = .42; ad(d, 0, .67); ad(cy(.1, .08, BLK), 0, .94); ad(new THREE.Mesh(new THREE.PlaneGeometry(.42, .22), g.m), 0, .36, .6); g.em = 0xFF8A2A; }
+  if (i === 3) { ad(rbc(1.5, .85, .8, .06, fl(0xE3E6E4)), 0, .43); ad(new THREE.Mesh(new THREE.PlaneGeometry(.95, .58), g.m), -.18, .44, .41); g.em = 0xFFC04A; ad(rbc(.24, .55, .03, .02, BLK), .54, .44, .41); }
+  if (i === 4) { const b = cy(.24, .9, fl(0xC9527A), .2); b.rotation.z = Math.PI / 2; ad(b, 0, .85); ad(rbc(.2, .75, .24, .06, fl(0xC9527A)), .25, .42); const n = new THREE.Mesh(new THREE.CircleGeometry(.2, 32), g.m); n.rotation.y = -Math.PI / 2; ad(n, -.46, .85); g.em = 0xFF5A20; ad(new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 10, 32), g.m), 0, .85).rotation.y = Math.PI / 2; }
+  if (i === 5) { ad(rbc(1.4, 1.15, .4, .08, fl(0x8D99A0)), 0, .66); [.38, .66, .94].forEach((y) => { const r = cy(.06, 1.1, g.m); r.rotation.z = Math.PI / 2; ad(r, 0, y, .22); }); g.em = 0xFF3A10; [-.5, .5].forEach((x) => ad(rbc(.2, .1, .6, .03, BLK), x, .05)); }
+  g.v = 0; g.y = ring(.95, .035); g.y.rotation.x = -Math.PI / 2; g.y.position.y = .05; g.y.scale.y = .62; g.add(g.y); g.c = GP(); T4.add(g.c); T4.add(sh(g)); return g; });
+const RK = HX.map((x) => { const g = GP(), b = rbc(.5, .1, .3, .04, new THREE.MeshPhysicalMaterial({ color: 0xB9403A, roughness: .3, emissive: 0xFF3020, emissiveIntensity: 0 })); g.add(b); g.b = b; g.position.set(x, .46, HZ + .48); g.y = ring(.4, .03); g.y.rotation.x = -Math.PI / 2; g.y.scale.y = .72; g.y.position.y = .06; g.add(g.y); T4.add(sh(g)); return g; }), PC4 = HX.map((x) => { const g = GP(); const p = mesh(new THREE.CylinderGeometry(.3, .26, .3, 28), BLK, x, .58, HZ - .22); g.add(p, pipeG([[x, .7, HZ - .22], [x, .85, HZ - .5], [x, .5, HZ - 1], [x, .14, HZ - 1.3]], .05, BLK, 24)); T4.add(sh(g)); return g; });
 
-$$('[data-board]').forEach(b => b.addEventListener('click', guard(() => setBoard(b.dataset.board, b.dataset.board === 'one' ? S.slots : S.slots))));
-$$('[data-slots]').forEach(b => b.addEventListener('click', guard(() => {
-  if (S.board === 'one') { toast('직렬연결이나 병렬연결 회로판에서 끼우개 수를 바꿀 수 있어요'); return; }
-  setBoard(S.board, +b.dataset.slots);
-})));
-$('#btnSwitch').addEventListener('click', guard(() => setSwitch(!S.sw)));
-$('#btnFlow').addEventListener('click', guard(() => { S.flow = !S.flow; sfx.tok(); if (S.flow) bubble('노란 점은 전류가 흐르는 방향과 세기를 보여 줘요. (+)극 → 회로 → (−)극'); mark(); }));
-$('#btnMeter').addEventListener('click', guard(() => { S.meter = !S.meter; sfx.tok(); mark(); }));
-$('#btnRec').addEventListener('click', guard(recordAmp));
-$$('.rchips').forEach(g => g.addEventListener('click', guard(e => {
-  const b = e.target.closest('.chip'); if (!b) return;
-  const key = g.dataset.rec;
-  S.rec[key] = S.rec[key] === b.dataset.v ? '' : b.dataset.v;
-  sfx.tok(); mark();
-})));
-$('#introClose').addEventListener('click', () => { introClosed = true; $('#intro').hidden = true; sfx.tok(); mark(); });
+/* ───────── 상태 ───────── */
+const cnt = () => S.bu.filter((v) => v >= 0).length, I1 = () => (!S.sw ? 0 : S.b === 0 ? cnt() * .3 : S.b === 1 ? (cnt() === 2 ? .15 : 0) : cnt() * .3), Ib = (j) => (S.bu[j] < 0 || !I1() ? 0 : S.b === 1 ? .15 : .3), need = () => (S.b ? 2 : 1), nS = () => 1 + S.ab.filter((v) => v === 0 || v === 1).length, nP = () => 1 + S.ab.filter((v) => v > 1).length, brt = (i) => (i / .3) ** 1.35, tapA = () => (S.fz ? S.pl.reduce((s, a, k) => s + (a >= 0 && S.on[k] ? AI[a] : 0), 0) : 0), nOn = () => S.pl.filter((a, k) => a >= 0 && S.on[k]).length, rodM = () => S.g === 'g2' && full(S.tc), bkM = () => S.g === 'g3' && S.m3;
+const PCS = { br: { N: ['직렬로 연결한 전구', '병렬로 연결한 전구'], C: ['더 밝아요', '같아요', '더 어두워요'], a: [2, 1], w: ['직렬 회로의 전구를 전구 1개일 때와 견주어 봐요', '병렬 회로의 전구를 전구 1개일 때와 견주어 봐요'] }, ot: { N: ['직렬 회로', '병렬 회로'], C: ['나머지도 꺼져요', '나머지는 켜져 있어요'], a: [0, 1], w: ['표에서 하나를 뺐을 때의 전체 전류를 봐요', '표에서 하나를 뺐을 때의 전체 전류를 봐요'] }, tc: { N: ['직렬로 늘리면', '병렬로 늘리면'], C: ['커져요', '작아져요', '그대로예요'], a: [1, 0], w: ['표의 직렬 줄을 왼쪽에서 오른쪽으로 살펴봐요', '표의 병렬 줄을 왼쪽에서 오른쪽으로 살펴봐요'] }, an: { N: ['직렬연결', '병렬연결'], C: ['굵어지는 것', '길어지는 것'], a: [1, 0], w: ['전구를 한 줄로 이을 때와 닮은 막대는 어느 것이었나요?', '전구를 나란히 이을 때와 닮은 막대는 어느 것이었나요?'] }, hs: { N: ['전기 기구와 전기 기구', '전기 기구들과 퓨즈'], C: ['직렬연결', '병렬연결'], a: [1, 0], w: ['하나를 꺼도 다른 기구는 켜져 있었어요', '퓨즈가 끊어지자 모든 기구가 꺼졌어요'] } };
+const PCk = () => (S.g === 'g1' ? (full(S.rc) && S.so && S.po ? (!full(S.br) ? 'br' : !full(S.ot) ? 'ot' : '') : '') : S.g === 'g2' ? (full(S.ms) && full(S.mp) && !full(S.tc) ? 'tc' : S.rl && S.rt && !full(S.an) ? 'an' : '') : S.g === 'g4' && S.wq === 1 && !full(S.hs) ? 'hs' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => (kit.d && kit.d.n[0] !== 'c' ? null : S.g === 'g4' && S.sf && S.wq !== 1 ? ['wq', 'wq'] : null), done = { g1: () => full(S.ot), g2: () => full(S.an), g3: () => !!(S.yo && S.ro), g4: () => full(S.hs) };
+const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 2) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const skP = (i, b = S.b) => at(SK[b][i][0], .7, SK[b][i][1]), b1P = (j) => (S.bu[j] < 0 ? at(TR1[j][0], .6, TR1[j][2]) : skP(S.bu[j])), bdP = (k) => at(PRKx(k), .1, BZ), dkP = () => at(0, .1, 0), lev = (x, z) => (o) => { const a = o * .95; return at(x - .6 + Math.cos(a) * 1.4, .42 + Math.sin(a) * 1.4, z); }, lvP = (o = A.sa) => lev(SX, PZ)(o);
+const MC2 = (k) => (tall() ? [0, k ? 4.6 : -1.9] : [k ? 3.6 : -3.6, 0]), slW = (v) => { const k = v > 1 ? 1 : 0, c = MC2(k), p = MDL[k].sl[(v % 2) + 1]; return [c[0] + p[0], .32, c[1] + p[1]]; }, TR2 = (j) => (tall() ? [(j - 1.5) * 1.9, 0, 9.5] : [(j - 1.5) * 2, 0, 4.85]), b2P = (j) => { const p = S.ab[j] < 0 ? TR2(j) : slW(S.ab[j]); return at(p[0], p[1] + .5, p[2]); }, sl2 = (v) => { const p = slW(v); return at(p[0], .8, p[2]); }, fxP = () => { const c = MC2(0), p = MDL[0].sl[0]; return at(c[0] + p[0], .8, c[1] + p[1]); }, rdP = () => at(...(S.rk < 0 ? RHM : RSP[S.rk]).map((v, i) => (i === 1 ? .4 : v))), rsP = (k) => at(RSP[k][0], .4, RSP[k][2]);
+const TX3 = (k) => (k === 2 ? (tall() ? 0 : -.6) : (k ? 1 : -1) * (tall() ? 2.3 : 3)), eP = (k, i) => at(TX3(k) + EP[i][0], EP[i][1], EP[i][2]), oP = (k) => at(TX3(k) + 1.75, .1, 1.9), LX3 = (k) => [TX3(2) + (k ? 2.1 : -2.1), 0, 2], l3P = (k, o = A.L[k]) => { const p = LX3(k), a = o * .95; return at(p[0] - .6 + Math.cos(a) * 1.4, .42 + Math.sin(a) * 1.4, p[2]); }, slG = () => { const T = tall(), w = 190, x = T ? W.W / 2 : at(TX3(2), 0, 0).x; return { x0: x - w / 2, x1: x + w / 2, y: W.H - (T ? 96 : 58) }; }, auP = () => (tall() ? { x: W.W / 2, y: W.H - 40, w: 230, h: 40 } : { x: slG().x1 + 260, y: slG().y, w: 230, h: 40 }), gmP = (v = S.gm) => { const g = slG(); return { x: v ? g.x1 : g.x0, y: g.y }; };
+const hoP = (k) => at(HX[k], .5, HZ - .22), apL = (i) => { const k = S.pl.indexOf(i); return k < 0 ? AHM(i) : [HX[k], 0, HZ - 1.75]; }, apP = (i) => { const p = apL(i); return at(p[0], .6, p[2]); }, rkP = (k) => at(HX[k], .5, HZ + .48), fnP = () => at(...FNH), fuP = () => at(FX, .42, HZ);
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), F = (f, b, p, r = 0, tp = T ? 60 : 10) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - r, h: h - t - b - tp }, { snap, pitch: p }), b0 = q ? (T ? 330 : 145) : PC() ? (T ? 270 : 210) : 0;
+  if (S.g === 'g1') return F({ x: .1, y: .2, z: b0 ? -.5 : .75, w: 11.6, h: b0 ? 5.4 : 8 }, T ? (b0 ? b0 + 190 : 250) : b0 || 12, PT1, T ? 0 : w * .24);
+  if (rodM()) return F({ x: 0, y: .2, z: .7, w: 10.4, h: b0 ? 5.6 : 7 }, b0 ? b0 + 100 : T ? 230 : 112, PT2);
+  if (S.g === 'g2') return T ? F({ x: 0, y: .2, z: b0 ? 2.6 : 3.5, w: 8, h: b0 ? 12.4 : 13.6 }, b0 ? b0 + 120 : 150, PT2) : F({ x: 0, y: .2, z: b0 ? .5 : 1.4, w: 14.8, h: b0 ? 6 : 8 }, b0 ? b0 + 90 : 108, PT2);
+  if (S.g === 'g3') return bkM() ? F({ x: T ? 0 : 1, y: 1.9, z: 0, w: T ? 8.4 : 11, h: 5.6 }, T ? 190 : 110, .16) : F({ x: 0, y: 1.9, z: 0, w: T ? 8.6 : 12, h: 5.4 }, T ? 160 : 40, .14);
+  F({ x: 0, y: .5, z: b0 ? -.4 : .2, w: 14, h: b0 ? 7.4 : 8.6 }, b0 ? b0 + (T ? 90 : 0) : T ? 170 : 84, PT4);
+}
+W.onSize = () => { frame(true); lab.touch(600); };
 
-/* ═════════════ ② 조작 ═════════════ */
-function toggleBroken(i) {
-  if (D.challenge) { toast('도전 중에는 전구를 고장 내지 않아요. 무리 스위치를 눌러 봐요'); sfx.tok(); return; }
-  const before = decoLit();
-  D.broken[i] = !D.broken[i];
-  D.broken[i] ? sfx.crack() : sfx.insert();
-  const L = decoLit();
-  if (D.broken[i] && before.litCount > 0 && L.litCount === 0) { sfx.allOff(); bubble('전구 하나가 고장 났더니 <b>모든 전구가 꺼졌어요</b>!', 'warn'); }
-  else if (D.broken[i] && L.litCount > 0) bubble(`고장 난 전구만 꺼지고 <b>나머지 ${L.litCount}개는 켜져 있어요</b>.`, 'ok');
-  updateDerived(); mark();
-}
-function setDecoMode(m) { if (D.mode === m) { sfx.tok(); return; } D.mode = m; sfx.board(); updateDerived(); mark(); }
-$('#decoSer').addEventListener('click', guard(() => setDecoMode('ser')));
-$('#decoPar').addEventListener('click', guard(() => setDecoMode('par')));
-$('#decoFix').addEventListener('click', guard(() => {
-  if (!D.broken.some(Boolean)) { toast('고장 난 전구가 없어요'); sfx.tok(); return; }
-  D.broken.fill(false); sfx.insert(); toast('🔧 고장 난 전구를 모두 고쳤어요'); updateDerived(); mark();
-}));
-$('#btnChallenge').addEventListener('click', guard(() => {
-  D.challenge = !D.challenge;
-  if (D.challenge) { D.broken.fill(false); D.swY = false; D.swR = false; bubble('노랑 무리와 빨강 무리에 스위치가 하나씩 있어요. 번갈아 켜지게 해 봐요!'); sound.rise(); }
-  else { D.auto = false; sfx.tok(); }
-  updateDerived(); mark();
-}));
-function setGroupMode(m) { if (D.groupMode === m) { sfx.tok(); return; } D.groupMode = m; sfx.board(); updateDerived(); mark(); }
-$('#grpSer').addEventListener('click', guard(() => setGroupMode('ser')));
-$('#grpPar').addEventListener('click', guard(() => setGroupMode('par')));
-function flipGroupSw(k) {
-  if (!D.challenge) return;
-  D.auto = false;
-  D[k] = !D[k]; D[k] ? sfx.swClose() : sfx.swOpen();
-  if (D.groupMode === 'ser') D.serTries++;
-  const L = decoLit();
-  if (D.groupMode === 'ser' && D[k] && L.litCount === 0) bubble('스위치를 닫았는데 불이 안 켜져요. 다른 무리 스위치는 어떤가요?', 'warn');
-  updateDerived(); mark();
-}
-$('#swY').addEventListener('click', guard(() => flipGroupSw('swY')));
-$('#swR').addEventListener('click', guard(() => flipGroupSw('swR')));
-$('#btnAuto').addEventListener('click', guard(() => {
-  if (!D.challenge) return;
-  D.auto = !D.auto; HT.autoT = 0.8; sfx.tok();
-  if (D.auto) { D.swY = false; D.swR = true; }
-  updateDerived(); mark();
-}));
-
-/* ═════════════ ③ 조작 ═════════════ */
-function plug(id, hole = -1) {
-  if (H.plugged.includes(id)) return;
-  if (hole < 0 || H.plugged[hole]) hole = H.plugged.findIndex(x => !x);
-  if (hole < 0) { toast('멀티탭 구멍이 다 찼어요. 기구 하나를 뽑아요'); sfx.tok(); return; }
-  H.plugged[hole] = id; H.on[id] = false;
-  sfx.plug(); toast(`🔌 ${DEVS[id].name}${josa(DEVS[id].name)} 멀티탭에 꽂았어요. 기구를 눌러 켜요`, 2200);
-  updateDerived(); mark();
-}
-function unplug(id) {
-  const i = H.plugged.indexOf(id); if (i < 0) return;
-  H.plugged[i] = null; delete H.on[id]; sfx.remove(); updateDerived(); mark();
-}
-function toggleDev(id) {
-  const before = H.fuseOk ? onCount() : 0;
-  H.on[id] = !H.on[id];
-  if (H.on[id]) { sfx.devOn(id); if (!H.fuseOk) toast('퓨즈가 끊어져서 전기가 오지 않아요'); }
-  else {
-    sfx.devOff();
-    if (H.fuseOk && before >= 2 && onCount() >= 1) {
-      H.offSeen = true;
-      bubble(`${DEVS[id].name}만 꺼지고 <b>다른 기구는 그대로 켜져</b> 있어요.`, 'ok');
-    }
-  }
-  const a = tapA();
-  if (H.fuseOk && a > LIMIT) bubble(`전체 전류 ${a.toFixed(1)} A — <b>한계 16 A를 넘었어요!</b> 전선이 뜨거워져요`, 'warn', 2600);
-  updateDerived(); mark();
-}
-function blowFuse() {
-  H.fuseOk = false; H.blownCount++; HT.overT = 0;
-  sfx.blow();
-  bubble('💥 <b>퓨즈가 끊어졌어요!</b> 한계보다 큰 전류가 흘러 퓨즈 속 전선이 녹았어요. 멀티탭의 기구가 모두 꺼졌어요.', 'warn', 5600);
-  $('#safeNote').hidden = false;
-  updateDerived(); mark();
-}
-$('#btnFuse').addEventListener('click', guard(() => {
-  if (H.fuseOk) return;
-  H.fuseOk = true; HT.overT = 0; sfx.fuseFix();
-  const a = tapA();
-  toast(a > LIMIT ? `퓨즈를 바꿨어요. 그런데 전체 전류가 ${a.toFixed(1)} A예요 — 그대로면 또 끊어져요!` : '🔧 새 퓨즈로 바꿨어요', 3000);
-  updateDerived(); mark();
-}));
-function buildDevCards() {
-  $('#devs').innerHTML = DEV_IDS.map(id => `<div class="dev" data-dev="${id}">
-    <span class="di" aria-hidden="true">${DEVS[id].ico}</span>
-    <span class="dn"><b>${DEVS[id].name}</b><small>220 V · ${DEVS[id].a.toFixed(1)} A</small></span>
-    <span class="da"></span></div>`).join('');
-}
-function renderDevCards() {
-  $$('#devs .dev').forEach(card => {
-    const id = card.dataset.dev, pl = H.plugged.includes(id), on = !!H.on[id];
-    card.classList.toggle('plugged', pl); card.classList.toggle('on', pl && on && H.fuseOk);
-    const want = pl ? `${on ? 'off' : 'on'}|unplug` : 'plug';
-    const da = card.querySelector('.da');
-    if (da.dataset.k === want) return;
-    da.dataset.k = want;
-    da.innerHTML = pl
-      ? `<button class="btn sm ${on ? '' : 'primary'}" data-act="toggle">${on ? '끄기' : '켜기'}</button><button class="btn sm ghost" data-act="unplug" title="멀티탭에서 뽑기">뽑기</button>`
-      : `<button class="btn sm" data-act="plug">꽂기</button>`;
-  });
-}
-$('#devs').addEventListener('click', guard(e => {
-  const b = e.target.closest('[data-act]'); if (!b) return;
-  const id = b.closest('.dev').dataset.dev;
-  if (b.dataset.act === 'plug') plug(id);
-  else if (b.dataset.act === 'toggle') toggleDev(id);
-  else unplug(id);
-}));
-// 기구 카드 끌어 꽂기
-let cdrag = null;
-$('#devs').addEventListener('pointerdown', guard(e => {
-  if (e.target.closest('button')) return;
-  const card = e.target.closest('.dev'); if (!card || H.plugged.includes(card.dataset.dev)) return;
-  cdrag = { id: card.dataset.dev, x0: e.clientX, y0: e.clientY, moved: false, ghost: null, pid: e.pointerId };
-  card.setPointerCapture(e.pointerId);
-}));
-$('#devs').addEventListener('pointermove', e => {
-  if (!cdrag) return;
-  if (!cdrag.moved && Math.hypot(e.clientX - cdrag.x0, e.clientY - cdrag.y0) > 8) {
-    cdrag.moved = true;
-    const g = document.createElement('div'); g.className = 'dragghost'; g.textContent = DEVS[cdrag.id].ico + ' ' + DEVS[cdrag.id].name;
-    document.body.appendChild(g); cdrag.ghost = g; sfx.tok();
-  }
-  if (cdrag.ghost) {
-    cdrag.ghost.style.transform = `translate(${e.clientX - 40}px, ${e.clientY - 24}px)`;
-    const p = toV(e);
-    let hv = -1;
-    if (overTap(p.x, p.y)) { let bd = 1e9; HOLES.forEach((h, i) => { if (H.plugged[i]) return; const d = Math.abs(p.x - h.x); if (d < bd) { bd = d; hv = i; } }); }
-    if (hv !== V.dragOver) { V.dragOver = hv; redraw = true; }
-  }
-});
-function endCard(e, cancel) {
-  if (!cdrag) return;
-  const d = cdrag; cdrag = null;
-  if (d.ghost) d.ghost.remove();
-  const hv = V.dragOver; V.dragOver = -1; redraw = true;
-  if (cancel || app.locked) return;
-  if (!d.moved) { plug(d.id); return; }
-  if (hv >= 0) plug(d.id, hv);
-  else { const p = toV(e); if (overTap(p.x, p.y)) plug(d.id); else sfx.tok(); }
-}
-$('#devs').addEventListener('pointerup', e => endCard(e, false));
-$('#devs').addEventListener('pointercancel', e => endCard(e, true));
-
-/* ═════════════ 화면 패널 ═════════════ */
-function setPressed(el, on) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
-function renderPanel() {
-  // ①
-  const m = model();
-  $$('[data-board]').forEach(b => setPressed(b, b.dataset.board === S.board));
-  $$('[data-slots]').forEach(b => { setPressed(b, S.board !== 'one' && +b.dataset.slots === S.slots); b.classList.toggle('dim', S.board === 'one'); });
-  const bs = $('#btnSwitch');
-  bs.textContent = S.sw ? '🔌 스위치 열기' : '🔌 스위치 닫기'; bs.classList.toggle('primary', !S.sw);
-  setPressed($('#btnFlow'), S.flow); setPressed($('#btnMeter'), S.meter);
-  $('#mV').textContent = `${m.V.toFixed(1)} V`;
-  $('#mA').textContent = `${m.I.toFixed(2)} A`;
-  $('#mLit').textContent = `${m.lit} 개`;
-  ['one', 'ser', 'par'].forEach(r => {
-    const td = $(`[data-amp="${r}"]`); const v = S.rec.amp[r];
-    td.textContent = v ? `${v} A` : '—'; td.classList.toggle('filled', !!v);
-    $(`#recTable tr[data-row="${r}"]`).classList.toggle('cur', cfgRow() === r);
-  });
-  $$('.rchips').forEach(g => {
-    const key = g.dataset.rec, open = MDONE.has(REC_GATE[key]);
-    g.classList.toggle('locked', !open);
-    g.title = open ? '관찰한 대로 골라요' : `${REC_NEED[key]} 고를 수 있어요`;
-    g.querySelectorAll('.chip').forEach(c => { c.disabled = !open || app.locked; setPressed(c, S.rec[key] === c.dataset.v); });
-  });
-  $('#btnRec').classList.toggle('ready', !!cfgRow() && !S.rec.amp[cfgRow()]);
-  $('#analogy').hidden = !recDone();
-  $('#recHelp').hidden = recDone();
-  $('#intro').hidden = introClosed || app.tab !== '1';
-  // ②
-  const L = decoLit();
-  setPressed($('#decoSer'), D.mode === 'ser'); setPressed($('#decoPar'), D.mode === 'par');
-  $('#decoSer').disabled = $('#decoPar').disabled = $('#decoFix').disabled = D.challenge;
-  setPressed($('#btnChallenge'), D.challenge);
-  $('#btnChallenge').textContent = D.challenge ? '⭐ 도전 끝내기 (고장 내기로 돌아가기)' : '⭐ 번갈아 켜기 도전 시작';
-  $('#chalBody').classList.toggle('off', !D.challenge);
-  ['#grpSer', '#grpPar', '#swY', '#swR', '#btnAuto'].forEach(s => { $(s).disabled = !D.challenge; });
-  setPressed($('#grpSer'), D.groupMode === 'ser'); setPressed($('#grpPar'), D.groupMode === 'par');
-  setPressed($('#swY'), D.swY); setPressed($('#swR'), D.swR); setPressed($('#btnAuto'), D.auto);
-  $('#swY small').textContent = D.swY ? '닫힘' : '열림'; $('#swR small').textContent = D.swR ? '닫힘' : '열림';
-  $('#dLit').textContent = `${L.litCount} 개`; $('#dBroken').textContent = `${D.challenge ? 0 : L.broken} 개`;
-  // ③
-  renderDevCards();
-  const a = tapA();
-  $('#hA').textContent = `${a.toFixed(1)} A`;
-  $('#hA').className = a > LIMIT ? 'red' : a >= 12 ? 'amber' : '';
-  $('#hOn').textContent = `${H.fuseOk ? onCount() : 0} 개`;
-  $('#hFuse').textContent = H.fuseOk ? '이어짐' : '끊어짐';
-  $('#hFuse').className = H.fuseOk ? '' : 'red';
-  $('#btnFuse').disabled = H.fuseOk || app.locked;
-  $('#fuseHelp').textContent = H.fuseOk ? '퓨즈 한계 16 A' : '퓨즈가 끊어졌어요';
-  $('#safeNote').hidden = H.blownCount === 0;
-}
-
-/* ═════════════ 미션 ═════════════ */
-const GROUPS = [
-  { tab: '1', name: '① 해 보기' },
-  { tab: '2', name: '② 장식용 전구' },
-  { tab: '3', name: '③ 우리 집 전기' },
-];
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), tbP = () => (tall() ? { x: W.W / 2, y: W.H - (S.g === 'g1' ? (PC() ? 370 : 150) : PC() ? 330 : 70) } : S.g === 'g1' ? { x: W.W - 172, y: W.top + 100 } : { x: W.W / 2, y: W.H - (PC() ? 250 : 45) }), tbl = (t) => ({ ...look(tbP, t), ...(tall() || S.g !== 'g1' ? { bubble: 'above' } : {}) }), swH = () => H(() => lvP(), () => lvP(0), '손잡이를 아래로 끌어 닫아요');
+const mkH = (k) => () => { if (S.b !== k) return H(() => bdP(k), dkP, `${BN[k]} 회로판을 가운데로 끌어요`); const j = S.bu.indexOf(-1); if (cnt() < need()) return H(() => b1P(j), () => skP([0, 1].find((i) => i < need() && !S.bu.includes(i)) ?? 0), '빈 끼우개로 끌어 끼워요'); return swH(); }, otH = (k) => () => { if (S.b !== k || (cnt() < 2 && !(cnt() === 1 && S.sw))) return mkH(k)(); if (!S.sw) return swH(); return H(() => b1P(1), () => at(TR1[1][0], .6, TR1[1][2]), '전구 하나를 빼서 상자 쪽으로 끌어요'); };
 const MISSIONS = [
-  { id: 'one', label: '전구1개', tab: '1', step: '전구 1개', text: '전구 1개 회로를 만들고 스위치를 닫아 밝기 보기', ok: () => isCfg('one') && full() },
-  { id: 'ser', label: '직렬', tab: '1', step: '직렬 2개', text: '전구 2개를 직렬로 연결해 밝기를 전구 1개와 비교하기', ok: () => isCfg('ser', 2) && full() },
-  { id: 'serOut', label: '직렬빼기', tab: '1', step: '직렬 빼기', text: '직렬 회로에서 전구 1개를 빼고 나머지 전구 보기', ok: () => S.armSer && isCfg('ser', 2) && S.sw && nIn() === 1 },
-  { id: 'par', label: '병렬', tab: '1', step: '병렬 2개', text: '전구 2개를 병렬로 연결해 밝기를 전구 1개와 비교하기', ok: () => isCfg('par', 2) && full() },
-  { id: 'parOut', label: '병렬빼기', tab: '1', step: '병렬 빼기', text: '병렬 회로에서 전구 1개를 빼고 나머지 전구 보기', ok: () => S.armPar && isCfg('par', 2) && S.sw && nIn() === 1 },
-  { id: 'rec', label: '기록표', tab: '1', step: '기록표', text: '관찰 기록표(밝기·전체 전류·뺐을 때) 모두 채우기', ok: recDone },
-  { id: 'more', label: '3개', tab: '1', step: '전구 3개', text: '전구 3개를 직렬로, 병렬로 연결해 전체 전류 비교하기', ok: () => S.seenSer3 && S.seenPar3 },
-  { id: 'decS', label: '직렬줄', tab: '2', step: '직렬 줄 고장', text: '직렬로 연결한 장식용 전구 하나를 고장 내고 나머지 보기', ok: () => D.mode === 'ser' && !D.challenge && D.broken.some(Boolean) },
-  { id: 'decP', label: '병렬줄', tab: '2', step: '병렬 줄 고장', text: '병렬로 연결한 장식용 전구 하나를 고장 내고 나머지 보기', ok: () => D.mode === 'par' && !D.challenge && D.broken.some(Boolean) && decoLit().litCount >= 1 },
-  { id: 'blink', label: '번갈아', tab: '2', step: '번갈아 켜기', text: '노랑과 빨강 장식 전구가 번갈아 켜지고 꺼지게 만들기', ok: () => D.seenY && D.seenR },
-  { id: 'tapOn', label: '멀티탭', tab: '3', step: '기구 2개 켜기', text: '멀티탭에 전기 기구 2개를 꽂아 켜기', ok: () => H.fuseOk && onCount() >= 2 },
-  { id: 'tapOff', label: '따로끄기', tab: '3', step: '하나만 끄기', text: '켜진 기구 중 하나만 끄고 다른 기구 보기', ok: () => H.offSeen },
-  { id: 'fuse', label: '과부하', tab: '3', step: '한계 넘기', text: '기구를 더 켜서 전체 전류 변화를 보고, 한계를 넘으면 어떻게 되는지 보기', ok: () => H.blownCount > 0 },
-  { id: 'safe', label: '안전', tab: '3', step: '안전하게 쓰기', text: '퓨즈를 바꾸고 16 A를 넘지 않게 기구 2개 이상 다시 쓰기', ok: () => H.safeOk },
+  { id: 'one', tab: 'g1', label: '전구1개', text: '전구를 끼우개에 끼우고 스위치를 닫아, 전구 1개일 때의 밝기를 보세요', ok: () => !!S.rc[0], hint: mkH(0) },
+  { id: 'ser', tab: 'g1', label: '직렬', text: '직렬연결 회로판으로 바꾸고 전구 2개를 끼워 불을 켜 보세요', ok: () => !!S.rc[1], hint: mkH(1) },
+  { id: 'serOut', tab: 'g1', label: '직렬빼기', text: '직렬로 켜진 전구 중 하나를 빼고, 나머지 전구를 보세요', ok: () => !!S.so, hint: otH(1) },
+  { id: 'par', tab: 'g1', label: '병렬', text: '병렬연결 회로판으로 바꾸고 전구 2개를 끼워 불을 켜 보세요', ok: () => !!S.rc[2], hint: mkH(2) },
+  { id: 'parOut', tab: 'g1', label: '병렬빼기', text: '병렬로 켜진 전구 중 하나를 빼고, 나머지 전구를 보세요', ok: () => !!S.po, hint: otH(2) },
+  { id: 'bright', tab: 'g1', label: '밝기', text: '전구 1개일 때와 견주면 전구 2개의 밝기는 어떤가요? 카드를 놓아 보세요', ok: () => full(S.br), hint: () => tbl('표에서 전구 하나에 흐르는 전류를 견주어 봐요') },
+  { id: 'out', tab: 'g1', label: '하나빼면', text: '전구 하나를 빼면 나머지 전구는 어떻게 될까요? 카드를 놓아 보세요', ok: () => full(S.ot), hint: () => tbl('표에서 하나를 뺐을 때의 전체 전류를 봐요') },
+  { id: 'more', tab: 'g2', label: '늘리기', text: '전구를 끌어 끼워 직렬과 병렬 회로의 전구를 3개까지 늘리고, 전체 전류를 재어 보세요', ok: () => full(S.ms) && full(S.mp), hint: () => { const v = [0, 1, 2, 3].find((x) => !S.ab.includes(x)), j = S.ab.indexOf(-1); return H(() => b2P(j), () => sl2(v), '빈 끼우개로 끌어 끼워요'); } },
+  { id: 'total', tab: 'g2', label: '전체전류', text: '전구의 수를 늘리면 전체 전류는 어떻게 될까요? 카드를 놓아 보세요', ok: () => full(S.tc), hint: () => tbl('표의 값을 왼쪽에서 오른쪽으로 살펴봐요') },
+  { id: 'rod', tab: 'g2', label: '저항막대', text: '저항 막대를 하나 더 끌어, 한 줄로 길게 이어 보고 옆에 나란히도 붙여 보세요', ok: () => !!(S.rl && S.rt), hint: () => H(rdP, () => rsP(S.rl ? 1 : 0), S.rl ? '첫 막대의 옆자리로 끌어요' : '첫 막대의 끝자리로 끌어요') },
+  { id: 'like', tab: 'g2', label: '길이굵기', text: '저항을 직렬이나 병렬로 연결하는 것은 저항 막대가 어떻게 되는 것과 같을까요?', ok: () => full(S.an), hint: () => look(() => at(-1.3, .4, 1), '막대를 이은 모습과 전구를 이은 모습을 견주어 봐요') },
+  { id: 'decS', tab: 'g3', label: '직렬줄', text: '왼쪽 나무의 장식용 전구는 직렬로 이었어요. 전구 하나를 빼 보세요', ok: () => !!S.dS, hint: () => H(() => eP(0, 1), () => { const p = eP(0, 1); return { x: p.x + 20, y: p.y + 110 }; }, '전구 하나를 나무 밖으로 끌어요') },
+  { id: 'decP', tab: 'g3', label: '병렬줄', text: '오른쪽 나무의 장식용 전구는 병렬로 이었어요. 전구 하나를 빼 보세요', ok: () => !!S.dP, hint: () => H(() => eP(1, 1), () => { const p = eP(1, 1); return { x: p.x + 20, y: p.y + 110 }; }, '전구 하나를 나무 밖으로 끌어요') },
+  { id: 'blink', tab: 'g3', label: '번갈아', text: '노란 전구만, 또 빨간 전구만 켜 보세요. 두 무리를 어떻게 연결해야 할까요?', ok: () => !!(S.yo && S.ro), hint: () => { if (!S.m3) return { target: '#scene', point: { x: W.W / 2, y: W.top + 20 }, action: 'look', text: '위쪽의 [만들러 가기]를 눌러요' }; const k = S.yo ? 1 : 0, o = k ? S.sy : S.sr, t = k ? S.sr : S.sy; if (o) return H(() => l3P(1 - k), () => l3P(1 - k, 1), '이 스위치는 열어 봐요'); if (!t) return H(() => l3P(k), () => l3P(k, 0), '스위치를 닫아 봐요'); return look(() => gmP(), '하나만 닫아도 켜지게 하려면 연결을 어떻게 바꿀까요?'); } },
+  { id: 'tapOff', tab: 'g4', label: '따로끄기', text: '전기 기구 2개를 멀티탭에 꽂고, 구멍 앞의 스위치를 눌러 하나만 꺼 보세요', ok: () => !!S.off, hint: () => { const i = AN.findIndex((_, j) => !S.pl.includes(j)), k = S.pl.indexOf(-1); return S.pl.filter((a) => a >= 0).length < 2 && k >= 0 ? H(() => apP(i), () => hoP(k), '멀티탭의 구멍으로 끌어요') : { ...look(() => rkP(Math.max(0, S.pl.findIndex((a) => a >= 0))), nOn() < 2 ? '스위치를 눌러 두 기구를 모두 켜요' : '스위치를 눌러 하나만 꺼요'), action: 'click' }; } },
+  { id: 'fuse', tab: 'g4', label: '과부하', text: '기구를 더 꽂아 켜며 전체 전류가 16 A를 넘으면 어떻게 되는지 보세요', ok: () => !!S.fb, hint: () => { const i = [5, 4, 3, 2, 1, 0].find((j) => !S.pl.includes(j)), k = S.pl.indexOf(-1), z = S.pl.findIndex((a, j) => a >= 0 && !S.on[j]); return k >= 0 ? H(() => apP(i), () => hoP(k), '전류가 큰 기구도 꽂아 봐요') : z >= 0 ? { ...look(() => rkP(z), '꺼진 기구를 켜 봐요'), action: 'click' } : H(() => apP(i), () => apP(S.pl.reduce((m, a) => (AI[a] < AI[m] ? a : m))), '전류가 큰 기구로 바꾸어 꽂아요'); } },
+  { id: 'safe', tab: 'g4', label: '안전하게', text: '새 퓨즈로 바꾸고, 16 A를 넘지 않게 기구를 2개 이상 써 보세요', ok: () => !!S.sf, hint: () => (S.pl.reduce((s, a, k) => s + (a >= 0 && S.on[k] ? AI[a] : 0), 0) > 16 ? { ...look(() => rkP(S.pl.reduce((m, a, k) => (a >= 0 && S.on[k] && (m < 0 || AI[a] > AI[S.pl[m]]) ? k : m), -1)), '먼저 전류가 큰 기구를 꺼요'), action: 'click' } : !S.fz ? H(fnP, fuP, '새 퓨즈를 끌어 바꾸어 끼워요') : { ...look(() => rkP(Math.max(0, S.pl.findIndex((a, k) => a >= 0 && !S.on[k]))), '기구를 2개 이상 켜 두어요'), action: 'click' }) },
+  { id: 'danger', tab: 'g4', label: '위험까닭', text: '멀티탭에 많은 전기 기구를 한꺼번에 쓰면 위험한 까닭은 무엇일까요?', ok: () => S.wq === 1, hint: () => look(() => at(-3.8, .2, HZ), '퓨즈가 끊어지기 전에 전선이 어떻게 되었나요?') },
+  { id: 'house', tab: 'g4', label: '집의연결', text: '멀티탭의 기구들과 퓨즈는 각각 어떻게 연결되어 있을까요? 카드를 놓아 보세요', ok: () => full(S.hs), hint: () => look(() => at(0, .4, HZ), '하나를 껐을 때와 퓨즈가 끊어졌을 때를 떠올려 봐요') },
 ];
-
-/* 힌트 (교사가 웹앱 대시보드에서 켬) — 캔버스 속 물체는 point, 패널은 target */
-const sp = (x, y) => () => toScreen(x, y);
-const swPt = () => { const p = switchPoint(V.swAng); return toScreen(p.x, p.y); };
-function hintBuild(board, slots, extra = '') {
-  if (S.board !== board) return { target: `[data-board="${board}"]`, text: `<b>${BNAME[board]}</b> 카드를 눌러 회로판을 골라요.${extra}` };
-  if (board !== 'one' && S.slots !== slots) return { target: `[data-slots="${slots}"]`, text: `<b>끼우개 ${slots}개</b>를 골라요.${extra}` };
-  const socks = sockets(S), e = S.bulbs.findIndex(b => !b);
-  if (e >= 0) {
-    const bb = boxBulbs(Math.max(1, boxCount()))[0];
-    return { point: sp(bb.x + 12, bb.y), action: 'drag', toPoint: sp(socks[e].x, socks[e].y - 18), text: `부품 상자의 전구를 끌어 <b>빈 끼우개</b>에 끼워요. (빈 끼우개를 눌러도 돼요)${extra}` };
-  }
-  if (!S.sw) return { point: swPt, text: `<b>스위치</b>를 눌러 닫아 불을 켜요.${extra}` };
-  return null;
-}
-function hintOut(arm, board, txt) {
-  if (!arm) return hintBuild(board, 2, ' 먼저 불을 켠 뒤 전구를 빼요.');
-  if (!isCfg(board, 2)) return hintBuild(board, 2);
-  if (!S.sw) return { point: swPt, text: '<b>스위치</b>를 닫아요.' };
-  const i = S.bulbs.findIndex(Boolean), socks = sockets(S);
-  if (nIn() >= 2) return { point: sp(socks[i].x, socks[i].y - 18), action: 'drag', toPoint: sp(G1.box.x + 90, G1.box.y + 44), text: txt };
-  return hintBuild(board, 2);
-}
-const devPt = i => sp(HOLES[i].x, DEV_Y);
-const firstHole = () => Math.max(0, H.plugged.findIndex(x => !x));
-function hintPlugNext(text) {
-  const id = DEV_IDS.find(x => !H.plugged.includes(x));
-  if (!id || !H.plugged.includes(null)) return null;
-  return { target: `#devs .dev[data-dev="${id}"]`, action: 'drag', toPoint: sp(HOLES[firstHole()].x, HOLES[firstHole()].y), text };
-}
-const HINTS = {
-  one: () => hintBuild('one', 2) || { target: '#mA', action: 'look', text: '전구의 밝기와 전체 전류를 봐요.' },
-  ser: () => hintBuild('ser', 2, ' 두 전구를 한 줄로 이어요. 전구 1개일 때와 밝기를 비교해 봐요.'),
-  serOut: () => hintOut(S.armSer, 'ser', '켜진 전구 하나를 끌어 <b>부품 상자</b>로 빼요(눌러도 빠져요). 남은 전구를 잘 봐요.'),
-  par: () => hintBuild('par', 2, ' 두 갈래 길에 전구를 하나씩 끼워요.'),
-  parOut: () => hintOut(S.armPar, 'par', '전구 하나를 빼요. <b>다른 전구는 어떻게 될까요?</b>'),
-  rec: () => {
-    const need = ['one', 'ser', 'par'].find(r => !S.rec.amp[r]);
-    if (need) {
-      if (cfgRow() === need) return { target: '#btnRec', text: '<b>📝 전류 기록</b>을 눌러 전원 장치 표시창의 전체 전류를 적어요.' };
-      return hintBuild(need, 2, ' 회로를 다시 만들고 전류 표시창 값을 기록해요.');
-    }
-    const k = ['serBright', 'parBright', 'serOut', 'parOut'].find(x => !S.rec[x]);
-    return { target: `[data-rec="${k}"]`, text: '관찰한 대로 골라요.' };
-  },
-  more: () => (!S.seenSer3 ? hintBuild('ser', 3, ' 전구를 하나 더 늘리면 전체 전류는?') : hintBuild('par', 3, ' 병렬도 3개로! 전체 전류는?')),
-  decS: () => D.challenge ? { target: '#btnChallenge', text: '도전을 끝내고 고장 내기로 돌아가요.' }
-    : D.mode !== 'ser' ? { target: '#decoSer', text: '<b>직렬 줄</b>을 골라요.' }
-    : { point: sp(TREE[2].x, TREE[2].y), text: '트리의 전구 하나를 눌러 <b>고장</b> 내 봐요.' },
-  decP: () => D.challenge ? { target: '#btnChallenge', text: '도전을 끝내고 고장 내기로 돌아가요.' }
-    : D.mode !== 'par' ? { target: '#decoPar', text: '<b>병렬 줄</b>을 골라요.' }
-    : { point: sp(TREE[3].x, TREE[3].y), text: '이번에는 병렬이에요. 하나가 고장 나면?' },
-  blink: () => {
-    if (!D.challenge) return { target: '#btnChallenge', text: '<b>번갈아 켜기 도전</b>을 시작해요.' };
-    if (D.groupMode === 'ser' && D.serTries >= 3) return { target: '#groupModes', text: '두 무리를 <b>잇는 방법</b>을 바꿔 봐요.' };
-    const t = !D.seenY ? (D.swR ? '#swR' : '#swY') : (D.swY ? '#swY' : '#swR');
-    return { target: t, text: '스위치를 하나씩 눌러 봐요. 한쪽만 켜지나요?' };
-  },
-  tapOn: () => {
-    if (pluggedIds().length < 2) return hintPlugNext('기구 카드를 끌어 <b>멀티탭 빈 구멍</b>에 꽂아요. ([꽂기]를 눌러도 돼요)');
-    const i = H.plugged.findIndex(id => id && !H.on[id]);
-    if (!H.fuseOk) return { target: '#btnFuse', text: '<b>퓨즈 바꾸기</b>를 눌러요.' };
-    return i >= 0 ? { point: devPt(i), text: '꽂힌 기구를 눌러 <b>켜요</b>.' } : hintPlugNext('기구를 하나 더 꽂아요.');
-  },
-  tapOff: () => {
-    if (!H.fuseOk) return { target: '#btnFuse', text: '<b>퓨즈 바꾸기</b>를 눌러요.' };
-    if (onCount() < 2) return HINTS.tapOn();
-    const i = H.plugged.findIndex(id => id && H.on[id]);
-    return { point: devPt(i), text: '켜진 기구 <b>하나만</b> 눌러 꺼 봐요. 다른 기구는?' };
-  },
-  fuse: () => {
-    const off = H.plugged.findIndex(id => id && !H.on[id]);
-    if (tapA() > LIMIT) return { point: sp(BAR.x + BAR.w * 0.8, BAR.y + 15), action: 'look', text: '전체 전류 막대를 지켜봐요!' };
-    if (off >= 0) return { point: devPt(off), text: '꺼진 기구를 눌러 켜고 <b>전류 막대</b>를 봐요.' };
-    const nx = hintPlugNext('기구를 하나씩 더 꽂아 켜며 <b>전류 막대</b>를 봐요.');
-    if (nx) return nx;
-    const small = H.plugged.filter(Boolean).sort((a, b) => DEVS[a].a - DEVS[b].a)[0];
-    return { target: `#devs .dev[data-dev="${small}"] [data-act="unplug"]`, text: '전류가 작은 기구를 <b>뽑고</b> 전류가 큰 기구를 꽂아 봐요.' };
-  },
-  safe: () => {
-    if (!H.fuseOk) {
-      if (demandA() > LIMIT) { const i = H.plugged.reduce((bi, id, k) => (id && H.on[id] && (bi < 0 || DEVS[id].a > DEVS[H.plugged[bi]].a) ? k : bi), -1); return { point: devPt(i), text: '전류가 큰 기구를 눌러 <b>꺼서</b> 줄여요. 그다음 퓨즈를 바꿔요.' }; }
-      return { target: '#btnFuse', text: '<b>퓨즈 바꾸기</b>를 눌러요.' };
-    }
-    if (demandA() > LIMIT) { const i = H.plugged.findIndex(id => id && H.on[id] && DEVS[id].a >= 5); return { point: devPt(Math.max(0, i)), text: '서둘러요! 전류가 큰 기구를 꺼요.' }; }
-    if (onCount() < 2) { const off = H.plugged.findIndex(id => id && !H.on[id]); return off >= 0 ? { point: devPt(off), text: '기구 2개 이상을 켜요(16 A를 넘지 않게).' } : hintPlugNext('기구를 꽂아요.'); }
-    return { point: sp(BAR.x + BAR.w / 2, BAR.y + 15), action: 'look', text: '<b>한계선 아래</b>로 쓰고 있나요? 3초 동안 지켜봐요.' };
-  },
-};
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const TABNUM = { 1: '①', 2: '②', 3: '③' };
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-function progressExtra() {
-  return {
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-    recSerBright: S.rec.serBright, recParBright: S.rec.parBright, recSerOut: S.rec.serOut, recParOut: S.rec.parOut,
-    tapMaxA: H.maxA.toFixed(1),
-  };
-}
-function checkMissions(quiet = false) {
-  if (app.locked) return;
-  updateDerived();
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    const steps = {}, labels = {};
-    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-    SimBridge.progress(steps, labels, progressExtra());
-    renderMissions();
-    renderPanel();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
-  }
-}
-function renderSteps() {
-  const ms = MISSIONS.filter(m => m.tab === app.tab);
-  const next = ms.find(m => !MDONE.has(m.id));
-  $('#steps').innerHTML = ms.map((m, i) => `<li class="${MDONE.has(m.id) ? 'done' : ''}${next === m ? ' now' : ''}" title="${m.text}"><i>${MDONE.has(m.id) ? '✓' : i + 1}</i><span>${m.step}</span></li>`).join('');
-}
-let guide = null;
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  $$('.tab').forEach(b => {
-    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
-  });
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-  guide && guide.refresh();
-}
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => { const b = e.target.closest('.mitem'); if (!b) return; closeMissions(); setTab(b.dataset.tab); });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
-
-/* ═════════════ SimBridge 상태 ═════════════ */
-function bridgeState() {
-  const m = model(), L = decoLit(), lit = m.bulbs.find(b => b.A > 0);
-  return {
-    tab: app.tab,
-    board: S.board === 'one' ? 'one' : S.board === 'ser' ? 'series' : 'parallel', slots: S.board === 'one' ? 1 : S.slots,
-    bulbsIn: nIn(), switchOn: S.sw, voltV: m.V, totalA: m.I,
-    bulbV: lit ? lit.V : 0, bulbA: lit ? lit.A : 0, litCount: m.lit, brightness: lit ? Math.round(lit.b * 100) / 100 : 0,
-    flowView: S.flow, meterView: S.meter,
-    recOneA: S.rec.amp.one, recSerA: S.rec.amp.ser, recParA: S.rec.amp.par,
-    recSerBright: S.rec.serBright, recParBright: S.rec.parBright, recSerOut: S.rec.serOut, recParOut: S.rec.parOut,
-    decoMode: D.mode === 'ser' ? 'series' : 'parallel', decoBroken: D.challenge ? 0 : L.broken, decoLit: L.litCount, decoChallenge: D.challenge,
-    groupMode: D.groupMode === 'ser' ? 'series' : 'parallel', swYellow: D.swY, swRed: D.swR, autoBlink: D.auto,
-    plugged: pluggedIds().join(','), devicesOn: H.fuseOk ? onCount() : 0, tapA: tapA(), tapMaxA: H.maxA, deviceV: 220,
-    fuseOk: H.fuseOk, fuseBlownCount: H.blownCount,
-    paused: app.paused, quality: app.quality,
-  };
-}
-function flush() {
-  dirty = false;
-  if (app.locked) return;
-  SimBridge.setState(bridgeState());
-  checkMissions();
-  save.saveSoon(snapshot);
-}
-setInterval(() => { if (dirty) flush(); }, 150);
-
-/* ═════════════ 탭·공통 조작 ═════════════ */
-function setTab(t, quiet = false) {
-  if (!GROUPS.some(g => g.tab === t)) return;
-  if (t === app.tab) { if (!quiet) { sfx.tok(); const st = $('#steps'); st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash'); } return; }
-  app.tab = t;
-  $$('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  $$('.side').forEach(p => { p.hidden = p.dataset.side !== t; });
-  document.body.dataset.tab = t;
-  $('#stageBubble').hidden = true;
-  renderSteps();
-  if (!quiet) sfx.whoosh();
-  mark();
-}
-$$('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸';
-  $('#btnPlay').title = p ? '애니메이션 재생' : '애니메이션 일시정지';
-  document.body.classList.toggle('paused', p);
-  mark();
-}
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); toast(app.paused ? '멈췄어요 — 전류 점·깜빡이·퓨즈 시간이 멈춰요 (▶로 다시 재생)' : '다시 움직여요', 2200); }));
-function setQuality(q) {
-  app.quality = q;
-  document.body.classList.toggle('lowq', q === 'low');
-  $('#btnQuality').title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  setPressed($('#btnQuality'), q === 'low');
-  $('#btnQuality').textContent = q === 'high' ? '✨' : '⚡';
-  resize(); mark();
-}
-$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (빛 번짐·점·연기를 줄여요)', 1800); }));
-const btnMute = $('#btnMute');
-const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; setPressed(btnMute, sound.muted); };
-btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
-showMute();
-function resetTab(t) {
-  if (t === '1') { const keep = { flow: S.flow, meter: S.meter, rec: S.rec }; S = { ...freshLab(), ...keep }; V.drag = null; V.fly = null; }
-  else if (t === '2') D = freshDeco();
-  else { H = { ...freshHouse(), maxA: H.maxA, blownCount: H.blownCount, offSeen: H.offSeen, safeOk: H.safeOk }; HT.overT = HT.safeT = 0; }
-}
-$('#btnReset').addEventListener('click', guard(() => {
-  resetTab(app.tab); sfx.whoosh(); sound.reset();
-  toast(app.tab === '1' ? '회로를 처음으로 돌렸어요 · 기록표와 미션 기록은 그대로예요' : '이 탭의 조작을 처음으로 돌렸어요 · 미션 기록은 그대로예요', 2600);
-  mark();
-}));
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
-
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  if (on) { flush(); save.saveNow(snapshot); }
-  app.locked = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) { closeMissions(); closeRestart(); ptr = null; V.drag = null; if (cdrag && cdrag.ghost) cdrag.ghost.remove(); cdrag = null; D.auto = false; }
-  renderPanel(); redraw = true;
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-03, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  return {
-    tab: app.tab, quality: app.quality, missions: [...MDONE],
-    s: {
-      board: S.board, slots: S.slots, bulbs: [...S.bulbs], sw: S.sw, flow: S.flow, meter: S.meter,
-      armSer: S.armSer, armPar: S.armPar, seenSer3: S.seenSer3, seenPar3: S.seenPar3, rec: S.rec, glovesShown,
-      deco: { ...D, broken: [...D.broken] },
-      house: { plugged: [...H.plugged], on: { ...H.on }, fuseOk: H.fuseOk, maxA: H.maxA, prevOn2: H.prevOn2, offSeen: H.offSeen, blownCount: H.blownCount, safeOk: H.safeOk },
-      introClosed,
-    },
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    const s = d.s;
-    if (!d.keepMissions && s) {
-      const nb = s.board === 'one' ? 1 : s.slots;
-      if (['one', 'ser', 'par'].includes(s.board) && [2, 3].includes(s.slots) && Array.isArray(s.bulbs) && s.bulbs.length === nb) {
-        Object.assign(S, { board: s.board, slots: s.slots, bulbs: s.bulbs.map(Boolean), sw: !!s.sw });
-      }
-      Object.assign(S, { flow: !!s.flow, meter: !!s.meter, armSer: !!s.armSer, armPar: !!s.armPar, seenSer3: !!s.seenSer3, seenPar3: !!s.seenPar3 });
-      if (s.rec && s.rec.amp) S.rec = { ...freshLab().rec, ...s.rec, amp: { ...freshLab().rec.amp, ...s.rec.amp } };
-      glovesShown = !!s.glovesShown; introClosed = !!s.introClosed;
-      if (s.deco) { D = { ...freshDeco(), ...s.deco }; if (!Array.isArray(D.broken) || D.broken.length !== 6) D.broken = freshDeco().broken; }
-      if (s.house) {
-        const h = s.house; H = { ...freshHouse(), ...h, plugged: (h.plugged || []).slice(0, 4).map(x => (DEVS[x] ? x : null)), on: { ...(h.on || {}) } };
-        while (H.plugged.length < 4) H.plugged.push(null);
-      }
-      V.swAng = S.sw ? 0 : 0.75;
-    }
-    if (d.keepMissions) { introClosed = true; }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, tab: app.tab, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-buildDevCards();
-const restored = restoreSaved();
-document.body.dataset.tab = '1';
-if (restored && restored.tab && restored.tab !== '1') setTab(String(restored.tab), true);
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
+const GROUPS = [{ id: 'g1', tab: '1 직렬과 병렬', name: '전구의 연결 견주기' }, { id: 'g2', tab: '2 전체 전류', name: '전체 전류와 저항 알아보기' }, { id: 'g3', tab: '3 장식 전구', name: '장식용 전구의 연결 알아보기' }, { id: 'g4', tab: '4 멀티탭', name: '집 안의 연결 알아보기' }];
+const shell = new StageShell({
+  unit: '22-2-7-2-03', title: '저항의 연결', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ series: `${S.ms.filter(Boolean).length}/3`, parallel: `${S.mp.filter(Boolean).length}/3`, fuse: S.fb ? '끊어 봄' : '' }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
-resize(); renderPanel();
-checkMissions(true); flush(); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
+shell.onLock = () => kit.end_(true);
+function push() {
+  if (!shell.locked) window.SimBridge.setState({ tab: String(G.indexOf(S.g) + 1), board: ['one', 'series', 'parallel'][S.b], bulbsIn: cnt(), switchOn: !!S.sw, voltV: 3, totalA: +n2(I1()), recOneA: S.rc[0] ? .3 : '', recSerA: S.rc[1] ? .15 : '', recParA: S.rc[2] ? .6 : '', seriesN: nS(), parallelN: nP(), seriesA: +n2(.3 / nS()), parallelA: +n2(.3 * nP()), rod: ['', 'long', 'thick'][S.rk + 1], groupMode: S.gm ? 'parallel' : 'series', swYellow: !!S.sy, swRed: !!S.sr, plugged: S.pl.filter((a) => a >= 0).map((a) => ['tv', 'fan', 'rice', 'micro', 'dryer', 'heater'][a]).join(','), devicesOn: S.fz ? nOn() : 0, tapA: +n1(tapA()), fuseOk: !!S.fz });
+  lab.touch(800); shell.check();
 }
-requestAnimationFrame(frame);
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); lab.home(); A = fr(); A.L = [S.sy ? 0 : 1, S.sr ? 0 : 1]; A.sa = S.sw ? 0 : 1; [...BRD, ...B1, ...B2, ...RD, ...APP, FNW].forEach((g) => { g.p = null; }); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  if (S.g === 'g1' && done.g1()) return say('g1', '<b>직렬</b>은 전류가 흐르는 길이 하나라서 하나를 빼면 모두 꺼지고, <b>병렬</b>은 길이 나뉘어 있어 나머지는 켜져 있어요', '다음', () => go('g2'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '<b>직렬</b>은 저항이 길어지는 것과 같아 전체 저항이 커지고, <b>병렬</b>은 굵어지는 것과 같아 전체 저항이 작아져요', '다음', () => go('g3'));
+  if (S.g === 'g3' && done.g3()) return say('g3', '두 무리를 <b>병렬</b>로 연결하면 따로 켜고 끌 수 있어서 번갈아 켜지는 장식을 만들 수 있어요', '다음', () => go('g4'));
+  if (S.g === 'g3' && S.dS && S.dP && !S.m3) return say('m3', '두 나무를 견주어 봤나요? 이제 전구가 <b>번갈아 켜지는 장식</b>을 만들어요', '만들러 가기', () => { S.m3 = 1; A.mt = 0; spoken = ''; shell.clearBubbles(); shell.learn(null); sound.whoosh?.(); live = 1; push(); });
+  if (S.g === 'g4' && done.g4()) return say('g4', '집 안의 전기 기구는 <b>병렬</b>로 연결해 같은 220 V로 따로 써요. <b>퓨즈</b>는 직렬로 연결해 너무 센 전류를 막아요', '처음 장면으로', () => go('g1'));
+  if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
-// 콘솔 확인용 (모형 상태만)
-window.__sim = { app, get S() { return S; }, get D() { return D; }, get H() { return H; }, model, decoLit, tapA, missions: MDONE, bridgeState, guide, toScreen };
+/* ───────── 사건 ───────── */
+const topP = () => ({ x: W.W * (!tall() && S.g === 'g1' ? .4 : tall() && bkM() ? .33 : .5), y: W.top + 96 });
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); }
+function put(c, i) { const P = PC(), a = P && S[P.k]; if (!P || a[i]) return; if (P.a[i] !== c) { wrong(); hi({ x: b2G(i).x, y: b2G(i).y - 66 }, P.w[i], 3400); return; } a[i] = 1; shell.clearBubbles(); if (full(a)) { sound.chime(); const m = { br: '직렬은 전구마다 걸리는 전압과 전류가 작아져요. 병렬은 전구 1개일 때와 같아요', tc: '이번에는 저항 막대를 이어 까닭을 알아봐요' }[P.k]; if (m) hi(topP(), m, 4200); } else sound.ding(); }
+function chk() { if (S.g !== 'g1' || !S.sw) return; const n = cnt(); if (n === need() && !S.rc[S.b]) { S.rc[S.b] = 1; sound.chime(); } if (n === 1 && S.b === 1 && S.rc[1] && !S.so) { S.so = 1; sound.ding(); hi(topP(), '나머지 전구도 꺼졌어요', 3000); } if (n === 1 && S.b === 2 && S.rc[2] && !S.po) { S.po = 1; sound.ding(); hi(topP(), '나머지 전구는 그대로 켜져 있어요', 3000); } }
+function setSw(v) { if (S.sw === v) return; S.sw = v; sound.click?.(); live = 1; chk(); push(); }
+function setB(k) { if (S.b === k) return; S.b = k; S.bu = [-1, -1]; S.sw = 0; A.u = 0; sound.whoosh?.(); live = 1; push(); }
+function setG3() { live = 1; const y = S.gm ? S.sy : S.sy && S.sr, r = S.gm ? S.sr : S.sy && S.sr; if (y && !r) S.yo = 1; if (r && !y) S.ro = 1; if (S.yo && S.ro && !S.ad) { S.ad = 1; A.au = 1; A.at = 0; sound.chime(); } push(); }
+function setL3(k, v) { const s = k ? 'sr' : 'sy'; if (S[s] === v) return; A.au = 0; S[s] = v; sound.click?.(); if (!S.gm && v && !S[k ? 'sy' : 'sr']) hi(topP(), '스위치를 하나 닫았는데 켜지지 않아요', 2600); setG3(); }
+function plug(i, k) { const o = S.pl.indexOf(i), z = S.pl[k]; if (o === k) return; if (o >= 0) { S.pl[o] = -1; S.on[o] = 0; } S.pl[k] = i; S.on[k] = 1; if (z >= 0) sound.tap(); sound.ding(); live = 1; A.ht = 0; push(); }
+function tog(k) { if (S.pl[k] < 0) { hi({ x: rkP(k).x, y: rkP(k).y + 40 }, '먼저 기구를 꽂아요', 1800); return; } const n = nOn(); S.on[k] = 1 - S.on[k]; sound.click?.(); if (!S.on[k] && n >= 2 && S.fz && !S.off) { S.off = 1; sound.chime(); hi(topP(), '하나를 꺼도 다른 기구는 그대로 켜져 있어요', 3000); } live = 1; A.ht = 0; push(); }
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(); if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (S.g === 'g1') return best([nr('l0', lvP(), .5), nr('b0', b1P(0), .55, .75), (S.b || S.bu[1] >= 0 || S.bu[0] < 0) && nr('b1', b1P(1), .55, .75)]) || o([0, 1, 2].map((k) => k !== S.b && nr('k' + k, bdP(k), 1.15, .7)));
+  if (rodM()) return nr('r0', rdP(), 1.3, .5);
+  if (S.g === 'g2') return best([0, 1, 2, 3].map((j) => nr('a' + j, b2P(j), .6, .8)).concat(nr('f0', fxP(), .5, .7)));
+  if (S.g === 'g3') { if (bkM()) { const u = auP(); if (S.ad && S.gm && Math.abs(x - u.x) < u.w / 2 && Math.abs(y - u.y) < 24) return { n: 'u0', x: u.x, y: u.y }; const p = gmP(); return Math.hypot(x - p.x, y - p.y) < 40 ? { n: 'g0', x: p.x, y: p.y } : best([0, 1].map((k) => nr('v' + k, l3P(k), .5))); } return best([0, 1].flatMap((k) => EP.map((_, i) => nr('e' + (k * 6 + i), (k ? S.dp : S.ds) === i ? oP(k) : eP(k, i), .28)))); }
+  return best([!S.fz && nr('n0', fnP(), .8, .4), ...HX.map((_, k) => nr('t' + k, rkP(k), .36, .28)), ...AN.map((_, i) => nr('m' + i, apP(i), .85, .75))]);
+}
+function grab() { live = .3; }
+const seg = (d, a, b) => { const vx = b.x - a.x, vy = b.y - a.y; return clamp(((d.x - a.x) * vx + (d.y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1); };
+function move(d) { live = .3; if (d.n === 'l0') A.sd = 1 - seg(d, lvP(1), lvP(0)); if (d.n[0] === 'v') A.vd = 1 - seg(d, l3P(+d.n[1], 1), l3P(+d.n[1], 0)); }
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.replace(/\D+/, ''), nr = (p, r) => Math.hypot(d.x - p.x, d.y - p.y) < lab.u * r; live = .6; const sd = A.sd, vd = A.vd; A.sd = A.vd = null; if (cancel) { talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n === 'l0') setSw(still ? 1 - S.sw : (sd ?? 1) < .5 ? 1 : 0);
+  else if (n[0] === 'k') { if (nr(dkP(), 2.4) && !still) setB(i); else hi({ x: d.x, y: d.y - 60 }, '가운데 회로판 자리로 끌어요', 2000); }
+  else if (n[0] === 'b') { if (still) hi({ x: d.x, y: d.y - 70 }, S.bu[i] < 0 ? '빈 끼우개로 끌어요' : '끌어서 뺄 수 있어요', 1800); else { const k = SK[S.b].findIndex((_, j) => nr(skP(j), .95)); if (k >= 0 && !S.bu.includes(k)) { S.bu[i] = k; sound.ding(); } else if (k < 0 && S.bu[i] >= 0) { S.bu[i] = -1; sound.tap(); } else if (k < 0) hi({ x: d.x, y: d.y - 70 }, '빈 끼우개로 끌어요', 1800); chk(); } }
+  else if (n[0] === 'a') { if (still) hi({ x: d.x, y: d.y - 70 }, '빈 끼우개로 끌어요', 1800); else { let k = [0, 1, 2, 3].filter((v) => nr(sl2(v), 1)).sort((p, q) => Math.hypot(d.x - sl2(p).x, d.y - sl2(p).y) - Math.hypot(d.x - sl2(q).x, d.y - sl2(q).y))[0]; if (k !== undefined && !S.ab.includes(k)) { S.ab[i] = k; sound.ding(); } else if (k === undefined) S.ab[i] = -1; } }
+  else if (n === 'f0') { if (!still) hi(topP(), '전구 없이 전선만 이으면 합선이 되어 아주 센 전류가 흘러 위험해요', 3600); }
+  else if (n === 'r0') { const k = [0, 1].find((j) => Math.abs(d.x - rsP(j).x) < lab.u * 1.4 && Math.abs(d.y - rsP(j).y) < lab.u * .6); if (k !== undefined) { S.rk = k; S[k ? 'rt' : 'rl'] = 1; sound.ding(); } else if (!still) S.rk = -1; else hi({ x: d.x, y: d.y - 60 }, '첫 막대의 끝이나 옆으로 끌어요', 2000); }
+  else if (n[0] === 'e') { const k = i > 5 ? 1 : 0, s = k ? 'dp' : 'ds', p = eP(k, i % 6), far = Math.hypot(d.x - p.x, d.y - p.y) > lab.u * .5; if (S[s] === i % 6) { if (!far) { S[s] = -1; sound.ding(); } else if (still) hi({ x: d.x, y: d.y - 60 }, '빈자리로 끌어 다시 끼울 수 있어요', 1800); } else if (far) { S[s] = i % 6; sound.tap(); hi(topP(), k ? '병렬 줄의 나머지 전구는 켜져 있어요' : '직렬 줄의 전구가 모두 꺼졌어요', 3000); const m = k ? 'dP' : 'dS'; if (!S[m]) { S[m] = 1; sound.ding(); } } else hi({ x: d.x, y: d.y - 60 }, '나무 밖으로 끌어 빼요', 1800); }
+  else if (n[0] === 'v') setL3(i, still ? 1 - S[i ? 'sr' : 'sy'] : (vd ?? 1) < .5 ? 1 : 0);
+  else if (n === 'g0') { const g = slG(), v = still ? 1 - S.gm : d.x > (g.x0 + g.x1) / 2 ? 1 : 0; if (v !== S.gm) { S.gm = v; A.au = 0; sound.click?.(); setG3(); } }
+  else if (n === 'u0') { A.au = A.au ? 0 : 1; A.at = 0; if (A.au && S.sy === S.sr) { S.sy = 1; S.sr = 0; } sound.click?.(); }
+  else if (n === 'n0') { if (nr(fuP(), 1.2)) { S.fz = 1; A.ht = 0; sound.ding(); hi(topP(), '새 퓨즈로 바꾸었어요', 2000); } else hi({ x: d.x, y: d.y - 50 }, '끊어진 퓨즈 자리로 끌어요', 2000); }
+  else if (n[0] === 't') tog(i);
+  else if (n[0] === 'm') { const o = S.pl.indexOf(i); if (still) hi({ x: d.x, y: d.y - 66 }, o < 0 ? '멀티탭의 구멍으로 끌어요' : '끌어서 뽑거나 앞의 스위치를 눌러요', 2000); else { const k = [0, 1, 2, 3].filter((j) => Math.abs(d.x - hoP(j).x) < lab.u * .9 && d.y > apY() && d.y < hoP(0).y + lab.u * 1).sort((p, q) => Math.abs(d.x - hoP(p).x) - Math.abs(d.x - hoP(q).x))[0]; if (k !== undefined) plug(i, k); else if (o >= 0) { S.pl[o] = -1; S.on[o] = 0; sound.tap(); } } }
+  talk(); push();
+}
+const apY = () => at(0, .6, -1.3).y;
+function key() {
+  if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); } else if (PC()) { const P = PC(), i = S[P.k].indexOf(0); put(P.a[i], i); }
+  else if (S.g === 'g1') { const t = !S.rc[0] ? 0 : !S.so ? 1 : !S.po ? 2 : S.b; if (S.b !== t) setB(t); else if (cnt() < need() && !(S.rc[S.b] && S.sw)) { const j = S.bu.indexOf(-1); S.bu[j] = [0, 1].find((v) => !S.bu.includes(v)); sound.ding(); } else if (!S.sw) setSw(1); else { S.bu[1] = S.bu[1] < 0 ? [0, 1].find((v) => !S.bu.includes(v)) : -1; if (!S.b && cnt() > 1) S.bu[1] = -1; sound.tap(); } chk(); }
+  else if (rodM()) { S.rk = S.rk === 0 ? 1 : 0; S[S.rk ? 'rt' : 'rl'] = 1; sound.ding(); } else if (S.g === 'g2') { const j = S.ab.indexOf(-1); if (j >= 0) { S.ab[j] = [0, 1, 2, 3].find((v) => !S.ab.includes(v)); sound.ding(); } else S.ab = [-1, -1, -1, -1]; }
+  else if (S.g === 'g3') { if (!S.dS) { S.ds = 1; S.dS = 1; } else if (!S.dP) { S.dp = 1; S.dP = 1; } else if (!S.m3) S.m3 = 1; else if (!S.gm) { S.gm = 1; setG3(); } else if (!S.sy && !S.sr) setL3(0, 1); else { const y = S.sy; setL3(0, y ? 0 : 1); setL3(1, y ? 1 : 0); } sound.tap(); }
+  else if (!S.fz) { S.pl = S.pl.map((a, k) => { if (a >= 0 && AI[a] > 6) { S.on[k] = 0; return -1; } return a; }); S.fz = 1; } else if (!S.off) { if (nOn() < 2) plug(nOn() ? 5 : 3, S.pl.indexOf(-1)); else tog(0); } else if (!S.fb) { const z = S.pl.findIndex((a, k) => a >= 0 && !S.on[k]); if (z >= 0) tog(z); else plug([4, 2, 0, 1].find((a) => !S.pl.includes(a)), S.pl.indexOf(-1)); } else { const z = S.pl.findIndex((a) => a < 0); if (nOn() < 2 && z >= 0) plug([0, 1, 2].find((a) => !S.pl.includes(a)), z); else tog(0); }
+  live = .6; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+function go3(g, to, dt, k = 9) { if (!g.p) { g.p = 1; g.position.set(...to); } const mv = Math.abs(g.position.x - to[0]) + Math.abs(g.position.y - to[1]); if (mv > .02) live = Math.max(live, .1); g.position.set(...g.position.toArray().map((v, j) => damp(v, to[j], k, dt))); return mv; }
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+function s1(V_, d, dt, idle) {
+  const T = tall(), P = PC(), hid = P && T, I = I1(), fre = !P && !shell.locked, tg = A.sd ?? (S.sw ? 0 : 1); A.sa = damp(A.sa, tg, 14, dt); if (Math.abs(A.sa - tg) > .003) live = Math.max(live, .1); K0.L.rotation.z = A.sa * .95; face(K0.L.y); K0.L.y.visible = fre && (!d || d.n === 'l0');
+  BRD.forEach((g, k) => { const h = d && d.n === 'k' + k, c = h && pk(d.x, d.y, .6), on = k === S.b; go3(g, h ? [c[0], .5, c[1]] : on ? DOCK : [PRKx(k), 0, BZ], dt, h ? 40 : 9); const s = on ? 1 : h ? .6 : .42; if (Math.abs(g.s - s) > .004) live = Math.max(live, .1); g.s = damp(g.s, s, 10, dt); g.scale.setScalar(g.s); g.visible = !P || on; g.y.visible = !on && fre && (!d || !!h); if (!h && g.visible && !hid) nm('k' + k, on ? at(-1.9, 0, 1.6) : at(PRKx(k), 0, BZ + .7), BN[k] + (on ? ' 회로' : ''), 0); });
+  B1.forEach((g, j) => { const h = d && d.n === 'b' + j, c = h && pk(d.x, d.y, 1), s = S.bu[j]; go3(g, h ? [c[0], .7, c[1]] : s >= 0 ? [SK[S.b][s][0], .32, SK[S.b][s][1]] : TR1[j], dt, h ? 40 : 11); const i = h ? 0 : Ib(j); g.lit(i ? brt(i) + .06 : 0, dt); g.visible = !P || s >= 0; g.y.visible = fre && (!d || !!h); if (!h && g.visible) { if (s < 0) nm('b' + j, at(TR1[j][0], 0, TR1[j][2]), '전구', lab.u * .55); else if (!hid) nm('b' + j, S.b === 2 && s === 0 ? at(1.35, .75, -.85) : at(SK[S.b][s][0], 0, SK[S.b][s][1]), i ? `${n1(i * 10)} V · ${n2(i)} A` : '<small style="margin:0">꺼짐</small>', S.b === 2 && s === 0 ? 0 : lab.u * .5); } });
+  if (I > 0 && !(d && d.n[0] === 'b' && S.bu[+d.n[1]] >= 0 && S.b < 2)) { A.u += dt * (S.b === 1 ? .55 : 1.1); run = .1; } const lp = I > 0 ? (S.b === 2 ? LP1[2].filter((_, k) => S.bu.includes(k)) : LP1[S.b]) : []; flowE(E1, lp, A.u, (p) => Math.abs(p[0]) < 1.5 && p[1] < -2);
+  if (!hid) { nm('ps', at(0, 1.25, PZ), `전원 장치 3.0 V · 전체 전류 <b>${n2(I)} A</b>`, -18); nm('sw', at(SX, 0, PZ + .4), '스위치', 2); nm('el', at(LXX, .1, -1.2), '<b style="color:#2465C8">●</b> 전자', -12); }
+  const R = ['전구 1개', '직렬 2개', '병렬 2개'], a = (k) => (S.rc[k] ? B_(n2([.3, .15, .6][k])) : ''), e = (k) => (S.rc[k] ? B_(n2([.3, .15, .3][k])) : ''), x = (k) => (k === 1 && S.so ? B_('0.00') : k === 2 && S.po ? B_('0.30') : k ? '' : '−'); tag('tb', T ? { x: W.W / 2, y: W.H - (P ? 460 : 236) } : { x: W.W - 172, y: W.top + 24 }, 'name', tb(thd(['', '전체<br>전류(A)', '전구 하나의<br>전류(A)', '하나를 뺄 때<br>전체 전류(A)']) + [0, 1, 2].map((k) => `<tr${k === S.b ? ' style="background:#E4F1EC"' : ''}>${td(R[k])}${td(a(k))}${td(e(k))}${td(x(k))}</tr>`).join(''), 14));
+}
+function s2(V_, d, dt, idle) {
+  const T = tall(), P = PC(), hid = P && T, fre = !P && !shell.locked, nn = [nS(), nP()], II = [.3 / nn[0], .3 * nn[1]]; TW2.visible = !T; TW2b.visible = T; TW2b.position.z = 3.5; if (S.ab.some((v) => v >= 0)) { A.mt += dt; live = Math.max(live, .1); if (A.mt > .5) { A.mt = 0; let c = 0; if (!S.ms[nn[0] - 1]) c = S.ms[nn[0] - 1] = 1; if (!S.mp[nn[1] - 1]) c = S.mp[nn[1] - 1] = 1; if (c) { sound.ding(); push(); } } }
+  MDL.forEach((g, k) => { const c = MC2(k); g.position.set(c[0], 0, c[1]); g.f.lit(k ? brt(.3) : brt(II[0]) + .06, dt); g.j.forEach((j, i) => { j.visible = !S.ab.includes(i); }); A.u2[k] += dt * (k ? 1.1 : 1.1 / nn[0]); run = .1; flowE(g.E, k ? g.lp.filter((_, i) => i === 0 || S.ab.includes(i + 1)) : g.lp, A.u2[k], (p) => p[1] < -1.2 && p[0] > -2 && p[0] < 2.2); nm('q' + k, at(c[0], .1, c[1] - 2.25), `<b>${k ? '병렬' : '직렬'}</b> 회로 · 전구 ${nn[k]}개`, -18); if (!hid) nm('c' + k, at(c[0] + 1.4, .5, c[1] - 1.4), `전체 전류 <b>${n2(II[k])} A</b>`, lab.u * .5); });
+  B2.forEach((g, j) => { const h = d && d.n === 'a' + j, c = h && pk(d.x, d.y, 1), v = S.ab[j]; go3(g, h ? [c[0], .7, c[1]] : v >= 0 ? slW(v) : TR2(j), dt, h ? 40 : 11); g.lit(h || v < 0 ? 0 : v > 1 ? brt(.3) : brt(II[0]) + .06, dt); g.visible = !P || v >= 0; g.y.visible = fre && (!d || !!h); }); if (!P && S.ab.includes(-1)) nm('tr', T ? at(0, 0, 10.2) : at(0, 0, 5.5), '전구', 0);
+  const r = (n, m, f) => `<tr>${td(n)}${[1, 2, 3].map((i) => td(m[i - 1] ? B_(n2(f(i))) : '', 'min-width:44px')).join('')}</tr>`; tag('tb', { x: W.W / 2, y: W.H - (T ? (P ? 385 : 130) : P ? 296 : 92) }, 'name', tb(thd(['전구의 수', '1개', '2개', '3개']) + r('직렬(A)', S.ms, (i) => .3 / i) + r('병렬(A)', S.mp, (i) => .3 * i), 14));
+}
+function sR(V_, d, dt, idle) {
+  const P = PC(), h = d && d.n === 'r0', c = h && pk(d.x, d.y, .5), k = S.rk, I = k === 0 ? .15 : k === 1 ? .6 : .3; go3(RD[1], h ? [c[0], .3, c[1]] : k < 0 ? RHM : RSP[k], dt, h ? 40 : 10); RD[1].visible = !P || k >= 0; RD[1].y.visible = !P && !shell.locked && (!d || !!h); RSH.visible = k !== 0; RLO.visible = JR.visible = k === 0; TR.pl.position.x = k === 0 ? 2.65 : .05; RSL.forEach((m, i) => { m.visible = k !== i && !P; });
+  nm('ra', at(1.6, .5, -1.5), `전체 전류 <b>${n2(I)} A</b>`, lab.u * .5); nm('rb', at(-2.2, .5, -1.5), '전지 3.0 V', lab.u * .5); nm('rc', at(-1.3, .7, .5), '저항 막대', -24); if (k < 0 && !h) nm('rd', at(RHM[0], 0, RHM[2] + .5), '굵기와 길이가 같은 저항 막대', 0); if (k >= 0 && !P) nm('re', at(0, 0, 2.6), k ? '옆에 나란히 붙인 모습' : '한 줄로 이은 모습', 0);
+  tag('tb', P ? { x: W.W / 2, y: W.H - (tall() ? 385 : 300) } : { x: W.W / 2, y: W.H - (tall() ? 150 : 100) }, 'name', tb(thd(['막대 1개', '한 줄로 이을 때', '나란히 붙일 때']) + `<tr>${td('<b>0.30 A</b>')}${td(S.rl ? '<b>0.15 A</b>' : '')}${td(S.rt ? '<b>0.60 A</b>' : '')}</tr>`, 14));
+}
+function s3(V_, d, dt, idle) {
+  const M = bkM(), T = tall(), fre = !shell.locked; 
+  if (M && A.au && S.gm && !d) { A.at += dt; run = .1; if (A.at > .9) { A.at = 0; const y = S.sy; S.sy = y ? 0 : 1; S.sr = y ? 1 : 0; } }
+  TRE.forEach((g, k) => { g.visible = M ? k === 2 : k < 2; if (!g.visible) return; g.position.set(TX3(k), 0, 0); g.w[0].visible = k < 2 || !S.gm; g.w[1].visible = k === 2 && !!S.gm; const rm = k === 0 ? S.ds : k === 1 ? S.dp : -1, dn = d && d.n[0] === 'e' ? +d.n.slice(1) : -1, dg = dn >= 0 && (dn > 5 ? 1 : 0) === k ? dn % 6 : -1; g.b.forEach((q, i) => { const out = i === rm, h = dg === i; if (g.br[i]) g.br[i].visible = !out && !h; const c = h && lab.pick(d.x, d.y, 1.9), far = h && Math.hypot(d.x - eP(k, i).x, d.y - eP(k, i).y) > lab.u * .4; q.position.set(...(h ? [c.x - TX3(k), c.y, 1.9] : out ? [1.75, .1, 1.9] : EP[i])); if (h) live = .3; let v = k === 0 ? (rm < 0 ? 1 : 0) : k === 1 ? 1 : (S.gm ? (i % 2 ? S.sr : S.sy) : S.sy && S.sr) ? 1 : 0; if (out || h && far) v = 0; if (k === 0 && dg >= 0 && Math.hypot(d.x - eP(0, dg).x, d.y - eP(0, dg).y) > lab.u * .4) v = 0; q.lit(v, dt); face(q.y); q.y.visible = k < 2 && fre && (h || !d) && (out || h || rm < 0); }); });
+  if (!M) { nm('t0', at(TX3(0), 4.6, 0), '<b>직렬</b> <small>전구를 한 줄로 이음</small>', -20); nm('t1', at(TX3(1), 4.6, 0), '<b>병렬</b> <small>전구마다 줄을 나눔</small>', -20); nm('u0', at(TX3(0), -.5, 1.2), `켜진 전구 <b>${S.ds < 0 ? 6 : 0}개</b>`, 14); nm('u1', at(TX3(1), -.5, 1.2), `켜진 전구 <b>${S.dp < 0 ? 6 : 5}개</b>`, 14); }
+  SWL.forEach((m, k) => { m.visible = !!M; const K = k ? K2 : K1, v = k ? S.sr : S.sy; if (!M) return; const p = LX3(k), tg = d && d.n === 'v' + k && A.vd != null ? A.vd : v ? 0 : 1; m.position.set(p[0], 0, p[2]); A.L[k] = damp(A.L[k], tg, 14, dt); if (Math.abs(A.L[k] - tg) > .003) live = Math.max(live, .1); K.L.rotation.z = A.L[k] * .95; face(K.L.y); K.L.y.visible = fre && (!d || d.n === 'v' + k); nm('v' + k, at(p[0], 0, p[2] + .4), k ? '빨간 전구 스위치' : '노란 전구 스위치', 6); });
+  if (M) { const s = slG(), hx = d && d.n === 'g0' ? clamp(d.x, s.x0, s.x1) : gmP().x; V_.back = (c) => { c.lineCap = 'round'; c.strokeStyle = '#9DAAA4'; c.lineWidth = 6; c.beginPath(); c.moveTo(s.x0, s.y); c.lineTo(s.x1, s.y); c.stroke(); c.fillStyle = '#F2B138'; c.beginPath(); c.arc(hx, s.y, 17, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); if (S.ad && S.gm) btn(c, auP(), A.au ? '깜빡이 멈추기' : '번갈아 깜빡이기', 16, !!A.au); schem(c); }; nm('g1', { x: s.x0 - 62, y: s.y }, S.gm ? '직렬' : '<b>직렬</b>', -14); nm('g2', { x: s.x1 + 62, y: s.y }, S.gm ? '<b>병렬</b>' : '병렬', -14); nm('g3', { x: (s.x0 + s.x1) / 2, y: s.y }, '두 무리의 연결', -52); nm('g4', scX(), '회로의 모습', -26); }
+}
+const scX = () => (tall() ? { x: W.W - 150, y: W.H * .22 } : { x: W.W * .8, y: W.H * .3 });
+/** 두 무리의 회로를 간단한 그림으로 */
+function schem(c) {
+  const x = scX().x - 120, y = scX().y + 14, w = 240, on = [S.gm ? S.sy : S.sy && S.sr, S.gm ? S.sr : S.sy && S.sr], ln = (...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.stroke(); }, sw = (a, b, v) => { c.fillStyle = '#37444C'; [a, a + 26].forEach((q) => { c.beginPath(); c.arc(q, b, 3, 0, 7); c.fill(); }); ln(a, b, a + 26, b - (v ? 0 : 14)); }, lamp = (a, b, col, v) => { c.beginPath(); c.arc(a, b, 13, 0, 7); c.fillStyle = v ? col : '#E4E8E6'; c.fill(); c.stroke(); ln(a - 9, b - 9, a + 9, b + 9); ln(a - 9, b + 9, a + 9, b - 9); }; c.save(); c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.roundRect(x - 22, y - 12, w + 44, 190, 14); c.fill(); c.strokeStyle = '#37444C'; c.lineWidth = 2.4; c.lineCap = 'round';
+  ln(x + 108, y + 150, x, y + 150, x, y + 36); ln(x + w, y + 36, x + w, y + 150, x + 122, y + 150); c.lineWidth = 3; ln(x + 108, y + 140, x + 108, y + 160); ln(x + 122, y + 134, x + 122, y + 166); c.lineWidth = 2.4; const br = (b, k, a0, a1) => { const m = (a0 + a1) / 2; ln(a0, b, m - 46, b); sw(m - 46, b, k ? S.sr : S.sy); ln(m - 20, b, m + 17, b); ln(m + 43, b, a1, b); lamp(m + 30, b, k ? '#FF6A5A' : '#FFCF3A', on[k]); }; if (S.gm) { br(y + 36, 0, x, x + w); br(y + 92, 1, x, x + w); } else { br(y + 36, 0, x, x + w / 2); br(y + 36, 1, x + w / 2, x + w); } c.restore();
+}
+function s4(V_, d, dt, idle) {
+  const T = tall(), q = Q(), P = PC(), hid = T && (q || P), fre = !q && !P && !shell.locked, I = tapA(), hot = clamp((I - 15) / 2, 0, 1); if (I > 16) { A.ht += dt; run = .1; if (A.ht > 1.8 && !d) { S.fz = 0; S.fb = 1; A.ht = 0; sound.softLow(); hi(topP(), '퓨즈 속 전선이 녹아 끊어져 모든 기구가 꺼졌어요', 3800); push(); } } else if (S.fb && S.fz && nOn() >= 2 && !S.sf && !d) { A.ht += dt; live = Math.max(live, .1); if (A.ht > 1.6) { S.sf = 1; sound.chime(); push(); } } else if (I <= 16) A.ht = 0;
+  const e = CORD[0]; if (Math.abs(e.emissiveIntensity - hot) > .01) live = Math.max(live, .1); e.emissiveIntensity = damp(e.emissiveIntensity, hot, 4, dt); FU.ok.visible = !!S.fz; FU.no.visible = !S.fz; const hf = d && d.n === 'n0', cf = hf && pk(d.x, d.y, .5); FNW.visible = !S.fz; go3(FNW, hf ? [cf[0], .6, cf[1]] : FNH, dt, hf ? 40 : 10); FNW.y.visible = fre && (!d || !!hf);
+  APP.forEach((g, i) => { const h = d && d.n === 'm' + i, c = h && pk(d.x, d.y, .9), k = S.pl.indexOf(i), v = k >= 0 && S.on[k] && S.fz && !h ? 1 : 0, L = apL(i); go3(g, h ? [c[0], .4, c[1]] : L, dt, h ? 40 : 10); if (Math.abs(g.v - v) > .01) live = Math.max(live, .1); g.v = damp(g.v, v, 9, dt); if (g.em) g.m.emissive.set(g.em).multiplyScalar(g.v); if (g.sp && g.v > .02) { g.sp.rotation.z -= dt * 14 * g.v; run = .1; } g.y.visible = fre && (!d || !!h); if (!h && !hid && !((q || P) && k >= 0)) nm('m' + i, k < 0 ? at(L[0], 0, L[2] + .4) : at(HX[k], .3, HZ + .85), `${AN[i]}<br>${k >= 0 && v ? '<small style="margin:0">220 V</small> · ' : ''}<b>${k < 0 || v ? n1(AI[i]) + ' A' : '꺼짐'}</b>`, 0); });
+  RK.forEach((g, k) => { const v = S.pl[k] >= 0 && S.on[k]; g.b.rotation.x = v ? .28 : -.28; g.b.material.emissiveIntensity = v && S.fz ? .9 : 0; g.y.visible = fre && S.pl[k] >= 0 && !d; PC4[k].visible = S.pl[k] >= 0 && !(d && d.n === 'm' + S.pl[k]); });
+  if (!hid) { nm('wl', at(-6.4, 1, HZ - 1.6), '220 V', -22); nm('fu', at(FX, .1, HZ + .5), S.fz ? '퓨즈' : '퓨즈 <b style="color:#C2321F">끊어짐</b>', 2); if (!S.fz && !hf) nm('fn', at(...FNH), '새 퓨즈', 18); }
+  const pc = clamp(I / 20, 0, 1) * 100, col = I > 16 ? '#D9372C' : I >= 12 ? '#D98A1E' : '#2F9A72'; tag('br', { x: W.W / 2, y: W.H - (q ? (T ? 420 : 222) : P ? (T ? 350 : 285) : T ? 130 : 78) }, 'name', `<div style="width:${T ? 420 : 460}px;text-align:left"><div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>멀티탭 전체 전류 <b>${n1(I)} A</b></span><span>${I > 16 ? '<b style="color:#D9372C">전선이 뜨거워져요</b>' : '한계 16 A'}</span></div><div style="position:relative;height:14px;border-radius:7px;background:#E1E7E3"><div style="position:absolute;left:0;top:0;bottom:0;width:${pc}%;border-radius:7px;background:${col}"></div><div style="position:absolute;left:80%;top:-3px;bottom:-3px;width:3px;background:#D9372C"></div></div></div>`);
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh), BGC = { g1: new THREE.Color(0xE9EEF3), g2: new THREE.Color(0xF1EEE8), g3: new THREE.Color(0x93A9C4), g4: new THREE.Color(0xE8F0EA) }; ROOM.forEach((m) => { m.visible = false; }); let bgk = '', mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; live = Math.max(0, live - dt); run = 0;
+  if (bgk !== S.g) { bgk = S.g; lab.scene.background = BGC[S.g]; } const R = rodM(), md = S.g + (Q() || '') + PCk() + R + !!bkM(); if (md !== mdk) { mdk = md; live = 1; }
+  frame(); T1.visible = S.g === 'g1'; T2.visible = S.g === 'g2' && !R; TR.visible = !!R; T3.visible = S.g === 'g3'; T4.visible = S.g === 'g4'; (S.g === 'g1' ? s1 : R ? sR : S.g === 'g2' ? s2 : S.g === 'g3' ? s3 : s4)(V_, d, dt, idle);
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; lab.render(dt, !!d || live > 0 || run > 0);
+};
+
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, skP, b1P, bdP, dkP, lvP, b2P, sl2, fxP, rdP, rsP, eP, l3P, gmP, hoP, apP, rkP, fnP, fuP, out: () => at(TR1[1][0], .6, TR1[1][2]) } };   // 자동 점검용
