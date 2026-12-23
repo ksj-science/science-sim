@@ -12,15 +12,15 @@ const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d ||
 const EL = { H: { c: 0xE9EDF0, r: .3, t: '#33413B' }, C: { c: 0x4A5157, r: .44, t: '#fff' }, O: { c: 0xDE4B3C, r: .42, t: '#fff' }, N: { c: 0x3F78D0, r: .43, t: '#fff' }, Cu: { c: 0xD0803F, r: .5, t: '#2A1405' }, Mg: { c: 0xA9B4BC, r: .52, t: '#26332D' }, Cl: { c: 0x7DBE4E, r: .5, t: '#1E2B24' } };
 /* 분자 모형: [원자, 오른쪽, 위, 앞] — 앞은 보는 쪽 */
 const MO = {
-  CH4: { n: '메테인', f: 'CH₄', a: [['C', 0, 0, 0], ['H', -.42, 0, .32], ['H', .42, 0, .32], ['H', 0, .44, -.28], ['H', 0, -.44, -.1]] },
-  O2: { n: '산소', f: 'O₂', a: [['O', -.31, 0, 0], ['O', .31, 0, 0]] }, CO2: { n: '이산화 탄소', f: 'CO₂', a: [['C', 0, 0, 0], ['O', -.64, 0, 0], ['O', .64, 0, 0]] },
+  CH4: { n: '메테인', f: 'CH₄', a: [['C', 0, 0, 0], ['H', -.4, -.1, .34], ['H', .48, -.08, .1], ['H', 0, .5, -.06], ['H', .02, -.46, .2]] },
+  CO: { n: '일산화 탄소', f: 'CO', a: [] }, O2: { n: '산소', f: 'O₂', a: [['O', -.31, 0, 0], ['O', .31, 0, 0]] }, CO2: { n: '이산화 탄소', f: 'CO₂', a: [['C', 0, 0, 0], ['O', -.64, 0, 0], ['O', .64, 0, 0]] },
   H2O: { n: '물', f: 'H₂O', a: [['O', 0, .1, 0], ['H', -.4, -.2, .06], ['H', .4, -.2, .06]] }, H2O2: { n: '과산화 수소', f: 'H₂O₂', a: [['O', -.3, 0, 0], ['O', .3, 0, 0], ['H', -.6, .3, .06], ['H', .6, -.3, .06]] },
   N2: { n: '질소', f: 'N₂', a: [['N', -.31, 0, 0], ['N', .31, 0, 0]] }, H2: { n: '수소', f: 'H₂', a: [['H', -.22, 0, 0], ['H', .22, 0, 0]] }, NH3: { n: '암모니아', f: 'NH₃', a: [['N', 0, .08, 0], ['H', -.43, -.14, .1], ['H', .43, -.14, .1], ['H', 0, -.36, .2]] },
   Cu: { n: '구리', f: 'Cu', a: [['Cu', 0, 0, 0]] }, CuO: { n: '산화 구리(Ⅱ)', f: 'CuO', a: [['Cu', -.36, 0, 0], ['O', .44, 0, 0]] },
   Mg: { n: '마그네슘', f: 'Mg', a: [['Mg', 0, 0, 0]] }, HCl: { n: '염산', f: 'HCl', a: [['Cl', .12, 0, 0], ['H', -.5, 0, .05]] }, MgCl2: { n: '염화 마그네슘', f: 'MgCl₂', a: [['Mg', 0, 0, 0], ['Cl', -.8, 0, 0], ['Cl', .8, 0, 0]] },
 };
 const RX = { me: { L: ['CH4', 'O2'], R: ['CO2', 'H2O'], n: '메테인의 연소' }, wa: { L: ['H2', 'O2'], R: ['H2O'], n: '물의 생성' }, am: { L: ['N2', 'H2'], R: ['NH3'], n: '암모니아의 생성' }, cu: { L: ['Cu', 'O2'], R: ['CuO'], n: '구리의 가열' }, mg: { L: ['Mg', 'HCl'], R: ['MgCl2', 'H2'], n: '마그네슘과 염산' }, hp: { L: ['H2O2'], R: ['H2O', 'O2'], n: '과산화 수소의 분해' } }, R5 = ['cu', 'mg', 'hp'];
-const NA = ['이산화 탄소', '산소', '불꽃', '메테인', '물'], NM = ['CO2', 'O2', '', 'CH4', 'H2O'], FA = ['H2O', 'CH4', 'CO2', 'H2O2', 'O2'];   // ① 카드
+const NA = ['이산화 탄소', '산소', '불꽃', '메테인', '물'], NM = ['CO2', 'O2', '', 'CH4', 'H2O'], FA = ['H2O', 'CO', 'CH4', 'CO2', 'H2O2', 'O2'];   // ① 카드
 const QZ = {
   cf: { t: ['수소 원자가 2개 있다', '물 분자가 2개 있다', '산소 원자가 2개 붙어 있다'], a: 1, w: ['오른쪽 쟁반에서 물 분자의 수를 세어 봐요', '', '오른쪽 쟁반에서 물 분자의 수를 세어 봐요'] },
   wy: { t: ['원자가 사라지기 때문이다', '식이 너무 길어지기 때문이다', '다른 물질이 되기 때문이다'], a: 2, w: ['원자의 수는 그대로예요. 물질의 이름을 다시 봐요', '물질의 이름이 어떻게 달라졌나요?', ''] },
@@ -38,7 +38,7 @@ const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.h
 const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), cnt = (a) => a.filter(Boolean).length, gcd = (p, q) => (q ? gcd(q, p % q) : p);
 const rx = () => ({ g2: 'me', g3: 'wa', g4: 'am' })[S.g] || S.r5, rs = (k = rx()) => [...RX[k].L, ...RX[k].R], sd = (i, k = rx()) => (i < RX[k].L.length ? 0 : 1), kk = () => (S.g === 'g4' && S.ok.am ? S.k : 1);
 const atoms = (k = rx()) => { const o = {}; rs(k).forEach((m, i) => MO[m].a.forEach(([e]) => { (o[e] ||= [0, 0])[sd(i, k)] += S.c[k][i]; })); return o; }, even = (k = rx()) => Object.values(atoms(k)).every(([p, q]) => p === q), simp = (k = rx()) => S.c[k].reduce(gcd) === 1, subM = () => S.g === 'g3' && S.wy !== 2;
-const PCS = { rt: { N: ['반응식의 계수의 비는', '반응 전과 후에 분자의 수는'], C: ['늘 같다', '분자 수의 비와 같다', '달라질 수 있다'], a: [1, 2], w: ['표에서 분자의 수를 가장 간단한 비로 나타내 봐요', '표에서 반응 전과 후의 분자 수를 더해 견주어 봐요'] } };
+const PCS = { rt: { N: ['계수의 비로 알 수 있는 것은', '반응 전과 후에 분자의 수는'], C: ['늘 같다', '분자 수의 비', '달라질 수 있다'], a: [1, 2], w: ['표에서 분자의 수를 가장 간단한 비로 나타내 봐요', '표에서 반응 전과 후의 분자 수를 더해 견주어 봐요'] } };
 const PCk = () => (S.g === 'g4' && full(S.nn) && !full(S.rt) && !A.go ? 'rt' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
 const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g2' ? (S.rd && S.cf !== 1 && !A.go ? 'cf' : '') : S.g === 'g3' ? (S.sb && S.wy !== 2 ? 'wy' : '') : ''; return k ? [k, k] : null; }, done = { g1: () => full(S.fm), g2: () => S.cf === 1, g3: () => !!S.ok.wa, g4: () => full(S.rt), g5: () => R5.every((k) => S.ok[k]) };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
@@ -67,7 +67,7 @@ const PRP = { cu: GP(), mg: GP(), hp: GP() }, BUB = []; Object.values(PRP).forEa
   const o = mesh(lathe([[0, 0], [.75, 0], [.8, .08], [.8, 1.4], [.32, 1.85], [.32, 2.15], [0, 2.15]], 48), fl(0x8A5226, { transparent: true, opacity: .92 })), c = mesh(new THREE.CylinderGeometry(.38, .38, .34, 32), fl(0xF3F4F2), 0, 2.28); PRP.hp.add(sh(o), sh(c)); Object.values(PRP).forEach((g) => { g.position.set(0, -.1, 4); g.scale.setScalar(.95); }); }
 
 /* ───────── 자리 ───────── */
-const SX = [-7.2, -2.6, 2.6, 7.2], sl4 = (i) => { const T = tall(), g = T ? 184 : 270; return { x: row(i, 4, g), y: W.H - (T ? 178 : 124), w: T ? 144 : 190, h: 54 }; }, ca5 = (i) => { const T = tall(), g = T ? 148 : 190; return { x: row(i, 5, g), y: W.H - (T ? 78 : 42), w: g - 14, h: 54 }; }, g1f = () => S.nm.every((v) => v >= 0), CA = () => (g1f() ? FA.map((m) => MO[m].f) : NA), used = (i) => (g1f() ? S.fm.some((v, k) => v && NM[S.nm[k]] === FA[i]) : S.nm.includes(i));
+const SX = [-7.2, -2.6, 2.6, 7.2], sl4 = (i) => { const T = tall(), g = T ? 184 : 270; return { x: row(i, 4, g), y: W.H - (T ? 178 : 124), w: T ? 144 : 190, h: 54 }; }, ca5 = (i) => { const T = tall(), n = CA().length, g = T ? (n > 5 ? 124 : 148) : 190; return { x: row(i, n, g), y: W.H - (T ? 78 : 42), w: g - 14, h: 54 }; }, g1f = () => S.nm.every((v) => v >= 0), CA = () => (g1f() ? FA.map((m) => MO[m].f) : NA), used = (i) => (g1f() ? S.fm.some((v, k) => v && NM[S.nm[k]] === FA[i]) : S.nm.includes(i));
 const pdP = (i) => { const p = padX(i); return at(p[0], .6, p[2]); }, trP = (s) => at(s * TX_, .2, TZ), mlP = (i, j) => { const p = cell(i, j); return at(p[0], .4, p[2]); }, topP = () => ({ x: eqP().x, y: W.top + (tall() ? 300 : 196) }), lfP = () => { const p = cell(1, 0); return at(p[0] + .39, .5, p[2]); }, h2P = () => { const p = cell(2, 0); return at(p[0], .4, p[2]); };
 const drg = () => S.g !== 'g1' && !subM() && !Q() && !PC() && !(S.g === 'g4' && S.ok.am) && !A.go;
 const BT = () => { if (S.g === 'g1' || Q() || PC() || subM()) return []; if (S.g === 'g4' && S.ok.am) return [1, 2, 3].map((k) => ['n' + k, k + '번 반응', S.k === k && A.to ? 1 : 0]); const L = [['n0', A.to ? '반응 전으로' : '반응시키기', 0]]; if (S.g === 'g5') R5.forEach((k, i) => L.push(['n' + (i + 5), (S.ok[k] ? '✓ ' : '') + RX[k].n, S.r5 === k ? 1 : 0])); return L; };
@@ -82,11 +82,11 @@ W.onSize = () => { lab.y0 = 0; lab.yaw = 0; frame(true); lab.touch(600); };
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
 const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), tbB = () => ({ x: tbP().x, y: tbP().y + 60 });
-const balH = () => { if (A.to) return btH('n0', '눌러서 반응 전으로 되돌려요'); const o = atoms(), e = Object.keys(o).find((x) => o[x][0] !== o[x][1]); if (!e) return look(tbB, '모든 계수를 같은 수로 나눌 수 있어요. 분자를 빼서 더 간단하게 만들어요'); const s = o[e][0] < o[e][1] ? 0 : 1, i = rs().findIndex((m, j) => sd(j) === s && MO[m].a.some((q) => q[0] === e)); return H(() => pdP(i), () => trP(s ? 1 : -1), `${e} 원자의 수가 달라요. 분자를 쟁반에 더하며 견주어요`); };
+const KC = { me: [1, 2, 1, 2], wa: [2, 1, 2], am: [1, 3, 2], cu: [2, 1, 2], mg: [1, 2, 1, 1], hp: [2, 2, 1] }, balH = () => { if (A.to) return btH('n0', '눌러서 반응 전으로 되돌려요'); if (even()) return look(tbB, '모든 계수를 같은 수로 나눌 수 있어요. 분자를 빼서 더 간단하게 만들어요'); const c = S.c[rx()], K = KC[rx()], m = [1, 2, 3].find((v) => K.every((k, i) => k * v <= 6 && c[i] <= k * v)); if (!m) { const r = c.map((v, i) => v / K[i]), i = r.indexOf(Math.max(...r)); return H(() => mlP(i, c[i] - 1), () => pdP(i), '이 분자가 많아요. 쟁반 밖으로 끌어 빼 봐요'); } const i = K.findIndex((k, q) => c[q] < k * m); return H(() => pdP(i), () => trP(sd(i) ? 1 : -1), '표에서 원자의 수를 견주며, 분자를 쟁반에 더해요'); };
 const MISSIONS = [
   { id: 'nm', tab: 'g1', label: '이름', text: '메테인이 산소와 만나 타면 이산화 탄소와 물이 생겨요. 물질의 이름을 알맞은 칸에 놓아 보세요', ok: g1f, hint: () => ({ ...look(() => ca5(Math.max(0, NM.findIndex((m, i) => m && !S.nm.includes(i)))), '반응 전 물질은 화살표 왼쪽, 생긴 물질은 오른쪽 칸으로 끌어요'), bubble: 'above' }) },
   { id: 'fm', tab: 'g1', label: '화학식', text: '모형에서 원자의 종류와 수를 세어, 물질의 이름을 화학식으로 바꾸어 보세요', ok: () => full(S.fm), hint: () => look(() => at(SX[Math.max(0, S.fm.indexOf(0))], 1.2, 1.6), '원자의 종류와 수를 세고, 맞는 화학식을 아래 칸에 놓아요') },
-  { id: 'bal', tab: 'g2', label: '계수', text: '화살표 양쪽 원자의 종류와 수가 같아지도록, 분자를 쟁반에 끌어 더해 보세요', ok: () => !!S.ok.me, hint: balH },
+  { id: 'bal', tab: 'g2', label: '계수', text: '화살표 양쪽 원자의 종류와 수가 같아지도록, 분자를 쟁반에 끌어 더하거나 쟁반 밖으로 빼 보세요', ok: () => !!S.ok.me, hint: balH },
   { id: 'run', tab: 'g2', label: '반응시키기', text: '[반응시키기]를 눌러 원자들이 어떻게 되는지 살펴보세요', ok: () => !!S.rd, hint: () => btH('n0', '눌러서 반응시켜요') },
   { id: 'cf', tab: 'g2', label: '계수의뜻', text: '반응식의 2H₂O에서 앞에 붙은 2는 무엇을 뜻할까요?', ok: () => S.cf === 1, hint: () => look(() => trP(1), '물 분자가 몇 개 있나요?') },
   { id: 'sub', tab: 'g3', label: '첨자바꾸기', text: '산소 원자가 하나 남았어요. 남은 원자를 물 분자에 끌어 붙이면 무엇이 될까요?', ok: () => !!S.sb, hint: () => H(lfP, h2P, '남은 산소 원자를 물 분자로 끌어요') },
@@ -114,7 +114,7 @@ function go(g) { kit.end_(true); S.g = g; enter(); }
 function enter() { W.size(); A = fr(); lab.y0 = 0; lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  const nx = { g1: ['반응 전 물질(<b>반응물질</b>)은 화살표 왼쪽, 생긴 물질(<b>생성물질</b>)은 오른쪽에 써요. 이제 원자의 수를 맞춰 볼까요?', 'g2'], g2: ['화학식 앞의 수가 <b>계수</b>예요. 원자는 새로 생기거나 없어지지 않으므로 양쪽 원자의 종류와 수가 같아요', 'g3'], g3: ['화학식은 그대로 두고 <b>계수</b>로 원자의 수를 맞춰요. 계수는 가장 간단한 정수로 나타내고 1은 쓰지 않아요', 'g4'], g4: ['화학 반응식의 <b>계수의 비는 분자 수의 비</b>와 같아요', 'g5'], g5: ['반응 전후 <b>원자의 종류와 수가 같도록</b> 여섯 가지 반응식을 모두 완성했어요', 'g1'] }[S.g];
+  const nx = { g1: ['반응 전 물질(<b>반응물질</b>)은 화살표 왼쪽, 생긴 물질(<b>생성물질</b>)은 오른쪽에 써요. 이제 원자의 수를 맞춰 볼까요?', 'g2'], g2: ['화학식 앞의 수가 <b>계수</b>예요. 원자는 새로 생기거나 없어지지 않으므로 양쪽 원자의 종류와 수가 같아요', 'g3'], g3: ['화학식 속 아래 첨자를 바꾸면 다른 물질이 돼요. 원자의 수는 <b>계수</b>로 맞추고, 계수 1은 쓰지 않아요', 'g4'], g4: ['화학 반응식의 <b>계수의 비는 분자 수의 비</b>와 같아요', 'g5'], g5: ['반응 전후 <b>원자의 종류와 수가 같도록</b> 여섯 가지 반응식을 모두 완성했어요', 'g1'] }[S.g];
   if (done[S.g]()) return say(S.g, nx[0], S.g === 'g5' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
@@ -129,18 +129,18 @@ function place(i, k) {
   shell.clearBubbles();
 }
 function chg(i, v) {
-  const k = rx(), c = S.c[k]; if (v > 0 && c[i] >= 6) { hi(trP(sd(i) ? 1 : -1), '한 물질은 6개까지 놓을 수 있어요'); return; } if (v < 0 && c[i] <= 1) { hi(trP(sd(i) ? 1 : -1), '이 반응에 꼭 있어야 하는 물질이라 1개는 남겨요'); return; }
+  const k = rx(), c = S.c[k]; if (v > 0 && c[i] >= 6) { hi(trP(sd(i) ? 1 : -1), '한 물질은 6개까지 놓을 수 있어요. 다른 분자를 빼 봐요'); return; } if (v < 0 && c[i] <= 1) { hi(trP(sd(i) ? 1 : -1), '이 반응에 꼭 있어야 하는 물질이라 1개는 남겨요'); return; }
   c[i] += v; A.r = A.to = 0; if (v > 0) sound.tock(); else sound.tap(); live = 1; if (even()) { if (simp()) { if (!S.ok[k]) sound.chime(); S.ok[k] = 1; shell.clearBubbles(); } else hi(topP(), `원자의 수는 같아요. 그런데 모든 계수를 ${c.reduce(gcd)}(으)로 나눌 수 있어요`, 4200); }
 }
 function react() { if (A.to) { A.to = 0; A.r = 0; live = 1; sound.whoosh(); return; } A.to = 1; A.r = 0; A.go = 1; sound.whoosh(); live = 1; if (!even()) S.un = 1; }
-function reacted() { A.go = 0; if (even()) { sound.chime(); if (S.g === 'g2' && S.ok.me) S.rd = 1; if (S.g === 'g4' && S.ok.am) S.nn[S.k - 1] = 1; } else { sound.softLow(); hi(topP(), '원자가 남거나 자리가 비었어요. 원자는 새로 생기거나 없어지지 않아요', 4600); } talk(); push(); }
+function reacted() { A.go = 0; if (even()) { sound.chime(); if (S.g === 'g2' && S.ok.me && simp()) S.rd = 1; if (S.g === 'g4' && S.ok.am) S.nn[S.k - 1] = 1; } else { sound.softLow(); { const o = atoms(), T_ = (f, w) => { const l = Object.keys(o).filter((e) => f(o[e]) > 0).map((e) => `${e} ${f(o[e])}개`); return l.length ? `${l.join(', ')}가 ${w}` : ''; }; hi(topP(), [T_(([p, q]) => p - q, '남고'), T_(([p, q]) => q - p, '모자라요')].filter(Boolean).join(' ').replace(/남고$/, '남아요') + '. 원자는 새로 생기거나 없어지지 않아요', 5200); }; } talk(); push(); }
 function bt(n) { const i = +n[1]; if (n === 'n0') react(); else if (i < 4) { S.k = i; A.to = 0; react(); } else { S.r5 = R5[i - 5]; A.r = A.to = A.go = 0; A.sc = {}; sound.tock(); live = 1; } }
 
 /* ───────── 끌기 ───────── */
 function pick(x, y) {
   const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(); if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
   if (A.go) return null; const b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b;
-  if (S.g === 'g1') return full(S.fm) ? null : o([0, 1, 2, 3, 4].map((i) => !used(i) && bx('a' + i, ca5(i))));
+  if (S.g === 'g1') return full(S.fm) ? null : o(CA().map((_, i) => !used(i) && bx('a' + i, ca5(i))));
   if (subM()) return S.sb ? null : best([nr('o0', lfP(), .7)]);
   if (!drg()) return null; const m = []; rs().forEach((_, i) => { for (let j = 0; j < S.c[rx()][i]; j++) m.push(nr('m' + i + j, mlP(i, j), .55)); }); return best(rs().map((_, i) => nr('s' + i, pdP(i), 1))) || (A.to ? null : best(m));
 }
@@ -194,11 +194,11 @@ function lab2(V_, d, dt) {
   Object.keys(PRP).forEach((x) => { PRP[x].visible = S.g === 'g5' && x === k; }); if (S.g === 'g5') { run = .1; if (k === 'cu') { PRP.cu.f.scale.y = 1 + Math.sin(A.u * 10) * .1; PRP.cu.p.material.color.setHex(0xC4703A).lerp(new THREE.Color(0x2A2320), r); } if (k === 'mg') BUB.forEach((b, i) => { const t = (b.s + A.u * .35) % 1; b.position.set(.1 + Math.sin(i * 7.1) * .3 - t * .1, .3 + t * .95, Math.cos(i * 3.7) * .3); }); }
   /* 글자 */
   const q2 = (q, i) => { const bad = sub && S.sb && i === N.length - 1; return `${C[i] > 1 ? `<b style="color:#1F7A56">${C[i]}</b>` : ''}<span style="${bad ? 'color:#C2372B' : ''}">${bad ? 'H₂O₂' : MO[q].f}</span>`; }, nl = RX[k].L.length; tag('eq', eqP(), 'name', `<span style="font-size:${T ? 25 : 28}px;font-weight:700;white-space:nowrap">${RX[k].L.map(q2).join(' + ')} &nbsp;→&nbsp; ${RX[k].R.map((q, i) => q2(q, i + nl)).join(' + ')}</span>`);
-  if (sub) nm('sn', at(cell(2, 0)[0], 0, cell(2, 0)[2] + .5), S.sb ? '<b style="color:#C2372B">과산화 수소</b> <small>물이 아니에요</small>' : '<b>물</b>', 8); if (sub && !S.sb && !d) nm('so', lfP(), '남은 산소 원자', 24);
+  if (sub) nm('sn', at(cell(2, 0)[0], 0, cell(2, 0)[2] + .5), S.sb ? '<b>과산화 수소</b>' : '<b>물</b>', 8); if (sub && !S.sb && !d) nm('so', lfP(), '남은 산소 원자', 24);
   if (PAD[0].visible) N.forEach((q, i) => nm('pd' + i, at(padX(i)[0], 0, padX(i)[2] + .9), `${MO[q].f} <small>${MO[q].n}</small>`, T ? 2 : 0));
-  nm('tl', at(-TX_, 0, TZ - TD / 2 - .2), '반응 전', T ? -30 : -28); nm('tr', at(TX_, 0, TZ - TD / 2 - .2), r === 1 || sub ? '반응 후' : '반응 후 <small>생길 자리</small>', T ? -30 : -28);
+  nm('tl', at(-TX_ * 1.25, 0, TZ - TD / 2 - .2), '반응 전', T ? -34 : -38); nm('tr', at(TX_ * 1.25, 0, TZ - TD / 2 - .2), r === 1 || sub ? '반응 후' : '반응 후 <small>생길 자리</small>', T ? -34 : -38);
   if (S.g === 'g4' && S.ok.am) { const R_ = (v, i) => `<tr style="${S.k === v ? HL : ''}">${td(v + '번 반응', 'color:#54655D')}${N.map((_, j) => td(S.nn[i] ? B_(C[j] * v + '개') : '', 'min-width:58px')).join('')}${td(S.nn[i] ? `${B_((C[0] + C[1]) * v)} → ${B_(C[2] * v)}개` : '', 'min-width:86px')}</tr>`; tag('tb', tbP(), 'name', tb(thd(['분자 수', ...N.map((q) => MO[q].f), '반응 전 → 후']) + [1, 2, 3].map(R_).join(''), 15)); }
-  else if (!sub) { const o = atoms(), E = Object.keys(o); tag('tb', tbP(), 'name', tb(thd(['원자 수', ...E]) + [0, 1].map((s) => `<tr>${td(s ? '반응 후' : '반응 전', 'color:#54655D')}${E.map((e) => td(B_(o[e][s] + '개'), 'min-width:44px;' + (o[e][0] === o[e][1] ? HL : 'background:#FBE6E2'))).join('')}</tr>`).join(''), T ? 15 : 16)); }
+  else if (!sub) { const o = atoms(), E = Object.keys(o); tag('tb', tbP(), 'name', tb(thd(['원자 수', ...E]) + [0, 1].map((s) => `<tr>${td(s ? '화살표 오른쪽' : '화살표 왼쪽', 'color:#54655D')}${E.map((e) => td(B_(o[e][s] + '개'), 'min-width:44px;' + (o[e][0] === o[e][1] ? HL : 'background:#FBE6E2'))).join('')}</tr>`).join(''), T ? 15 : 16) + (S.g === 'g5' && k !== 'hp' ? `<div style="font-size:13px;color:#54655D;padding-top:5px;text-align:center;line-height:1.4">분자가 아닌 물질은<br>화학식 하나를 모형 하나로 나타냈어요</div>` : '')); }
   btns(V_);
 }
 const LFR = ring(.68, .05); lab.add(LFR);

@@ -50,14 +50,36 @@
     "id": "15-3-1-2-02",
     "grade": 3,
     "chapter": "Ⅰ. 화학 반응의 규칙과 에너지 변화 · 2. 화학 반응의 규칙과 에너지 변화",
-    "title": "3-1-2. 마그네슘을 태워 질량비 찾기_v2",
-    "summary": "마그네슘을 태워 생긴 산화 마그네슘의 질량을 재고, 그래프로 마그네슘과 산소의 질량비가 일정함을 찾아본다",
+    "title": "3-1-2. 마그네슘을 태워 질량비 찾기_v3",
+    "summary": "마그네슘 리본을 도가니에 넣어 태우고 저울로 재어, 산화 마그네슘을 이루는 마그네슘과 산소의 질량비 찾기",
     "path": "sims/15-3-1-2-02/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-11-28",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "15-3-1-2-02"
+    ],
+    "page": 26,
+    "lesson": "일정 성분비 법칙"
+  },
+  {
+    "id": "15-3-1-2-02-old",
+    "grade": 3,
+    "chapter": "Ⅰ. 화학 반응의 규칙과 에너지 변화 · 2. 화학 반응의 규칙과 에너지 변화",
+    "title": "3-1-2. 마그네슘을 태워 질량비 찾기_v2",
+    "summary": "마그네슘을 태워 생긴 산화 마그네슘의 질량을 재고, 그래프로 마그네슘과 산소의 질량비가 일정함을 찾아본다",
+    "path": "sims/15-3-1-2-02-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "15-3-1-2-02-old"
+    ],
+    "group": "15-3-1-2-02"
   },
   {
     "id": "22-2-3-1-01",
@@ -1972,7 +1994,7 @@
     "source": "code",
     "progress": true,
     "hint": true,
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "web": [
       "15-3-1-1-01"

@@ -1,4 +1,4 @@
-/* 15-3-1-2-02 마그네슘을 태워 질량비 찾기 */
+/* 15-3-1-2-02-old 마그네슘을 태워 질량비 찾기 */
 html, body { overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
 [hidden] { display: none !important; }
