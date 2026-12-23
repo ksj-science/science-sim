@@ -14,7 +14,7 @@ ART.lr = arrow('M12 30h36M22 18L10 30l12 12M38 18l12 12-12 12'); ART.ud = arrow(
 const R = 1.75, CY = 2.2, TH = 1.16, ST = [0, 0, 1, 0], SN = ['고체', '액체'], STATE = ['고체', '고체', '액체', '고체'], NAMES = [2, 0, 3, 1], VO = [1, 3, 0, 2], THICK = ['대륙 지각과 해양 지각의 두께는 같다', '해양 지각이 대륙 지각보다 두껍다', '대륙 지각이 해양 지각보다 두껍다'], THA = 2, BASE = [35, 5];
 
 const fresh = () => ({ g: 'g1', cut: 0, d: 0, mx: 0, liq: false, nm: [0, 0, 0, 0], st: [0, 0, 0, 0], dr: [0, 0], ok: [false, false], th: -1, pl: 0, pd: false, vo: [0, 0, 0, 0] });
-let S = fresh(), spoken = '', cutV = 0, dV = 0, plV = 0, snd = 0;   // cutV·dV·plV: 화면에 보이는 값(부드럽게 따라감)
+let S = fresh(), spoken = '', cutV = 0, dV = 0, plV = 0, snd = 0, acc = 0, cost = .016, drew = false;   // cutV·dV·plV: 화면에 보이는 값(부드럽게 따라감)
 const opened = () => S.cut >= 1, named = () => S.nm.every(Boolean), stated = () => S.st.every(Boolean), wrong = () => sound.softLow();
 
 /* ───────── 3D ───────── */
@@ -34,7 +34,7 @@ const PX = [-3.55, -.25, 2.55, 4.25], pX = (j) => (tall() ? [-1.6, 1.6, -1.3, 1.
 const vS = (j) => { const p = at(pX(j), pY(j) - (tall() && j > 1 ? 1 : 1.62)); return { x: p.x, y: p.y + (tall() ? 34 : 40), w: 130, h: 52 }; }, vH = (i) => ({ x: W.W / 2 + (i - 1.5) * 166, y: W.H - (tall() ? 90 : 46), w: 146, h: 56 });
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top;
-  if (S.g === 'g1') lab.frame({ x: 0, y: 2.1, w: 4.4, h: 4.3 }, tall() ? { x: 20, y: t + 20, w: w - 40, h: h - t - 200 } : { x: w * .12, y: t, w: w * .62, h: h - t - 52 }, { snap, pitch: .3 });
+  if (S.g === 'g1') lab.frame({ x: 0, y: 2, w: 4.4, h: 4.55 }, tall() ? { x: 20, y: t + 20, w: w - 40, h: h - t - 200 } : { x: w * .12, y: t, w: w * .62, h: h - t - 52 }, { snap, pitch: .3 });
   if (S.g === 'g2') lab.frame({ x: 0, y: 2.1, w: 4, h: 4.3 }, tall() ? { x: 0, y: t + 10, w: w - 330, h: h - t - 220 } : { x: w * .06, y: t, w: w * .52, h: h - t - 92 }, { snap, pitch: .3 });
   if (S.g === 'g3') lab.frame({ x: 0, y: 1.9, w: 7.3, h: 4.6 }, tall() ? { x: 44, y: t + 20, w: w - 52, h: h - t - 330 } : { x: 10, y: t - 6, w: w - 20, h: h - t - (S.ok[0] && S.ok[1] ? 130 : 30) }, { snap, pitch: .3 });
   if (S.g === 'g4') lab.frame({ x: tall() ? 0 : -.1, y: tall() ? 2.75 : 1.6, w: tall() ? 7 : 10.8, h: tall() ? 7 : 4.3 }, { x: 6, y: t, w: w - 12, h: h - t - 130 }, { snap, pitch: .3 });
@@ -124,7 +124,9 @@ function key() {
 const tag = (id, x, y, z, cls, t, dy = 0) => { const p = at(x, y, z); kit.label(id, p.x, p.y + dy, cls, t); }, idle = () => !shell.locked, big = () => 30 * Math.max(.9, W.k);
 W.onTick = (dt) => {
   const V = { tools: [], rings: [] }; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; frame();
-  cutV = damp(cutV, S.cut, 12, dt); dV = damp(dV, S.d, 14, dt); plV = damp(plV, S.pl, 9, dt); ({ g1, g2, g3, g4 })[S.g](V, d); kit.end(); W.V = V; lab.render(dt, S.g !== 'g3' || !!d);
+  cutV = damp(cutV, S.cut, 12, dt); dV = damp(dV, S.d, 14, dt); plV = damp(plV, S.pl, 9, dt); ({ g1, g2, g3, g4 })[S.g](V, d); kit.end(); W.V = V; 
+  const mv = Math.abs(cutV - S.cut) + Math.abs(dV - S.d) / 6400 + Math.abs(plV - S.pl) > .002, sw = S.g !== 'g3' && !(S.g === 'g1' && cutV < .01), lv = !!d || mv; acc += dt; if (drew) cost += (dt - cost) * .3;   // 외핵 소용돌이만 움직일 때는 1초에 20번쯤(느린 기기는 더 드물게), 그림자는 다시 그리지 않음
+  const go1 = lv || lab.hot > 0; lab.R.shadowMap.autoUpdate = go1; const pulse = sw && !go1 && acc > Math.max(.048, cost * 6); drew = pulse; if (go1 || pulse) acc = 0; lab.render(dt, lv || pulse);
 };
 function g1(V, d) {
   show(E, ...(opened() && cutV > .9 ? [PB] : [])); E.open(cutV * TH); const j = layerAt(S.d), l = LAY[j]; E.tick(lab.t, opened() && S.d > 0 ? j : -1); PB.position.set(0, depY(dV), 0);

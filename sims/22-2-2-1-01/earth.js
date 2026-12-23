@@ -25,8 +25,8 @@ export function cutMat() {
         float r=length(p)/uR; vec2 q=p/uR; vec3 c; float j;
         float e=fwidth(r)*1.2;
         vec3 cr=vec3(.42,.29,.19), mt=mix(vec3(.93,.45,.20),vec3(.62,.17,.09),smoothstep(.54,1.,r)); mt*=.84+.32*fb(q*9.);
-        float a=uT*.16; vec2 w=q+.05*vec2(sin(q.y*13.+uT*.9),cos(q.x*13.-uT*.7)); w=mat2(cos(a),-sin(a),sin(a),cos(a))*w; float f=fb(w*13.+fb(w*8.+uT*.12)*2.6);
-        vec3 oc=mix(vec3(.98,.55,.06),vec3(1.,.88,.36),smoothstep(.28,.72,f));
+        vec3 oc=vec3(1.,.72,.2); if(r<.56 && r>.19){ float a=uT*.16; vec2 w=q+.05*vec2(sin(q.y*13.+uT*.9),cos(q.x*13.-uT*.7)); w=mat2(cos(a),-sin(a),sin(a),cos(a))*w; float f=fb(w*13.+fb(w*8.+uT*.12)*2.6);
+        oc=mix(vec3(.98,.55,.06),vec3(1.,.88,.36),smoothstep(.28,.72,f)); }
         vec3 ic=mix(vec3(1.,.97,.80),vec3(.98,.86,.55),r/.203)*(.93+.1*n(q*60.));
         c=ic; j=3.; float k=smoothstep(.2031-e,.2031+e,r); c=mix(c,oc,k); if(r>.2031) j=2.; k=smoothstep(.5469-e,.5469+e,r); c=mix(c,mt,k); if(r>.5469) j=1.; k=smoothstep(.9945-e,.9945,r); c=mix(c,cr,k); if(r>.9945) j=0.;
         if(uHi>-.5 && abs(j-uHi)>.5) c=mix(c,vec3(.80,.82,.80),.62);

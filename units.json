@@ -1355,7 +1355,7 @@
     "path": "sims/22-2-1-2-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
