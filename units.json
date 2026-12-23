@@ -1114,7 +1114,7 @@
     "path": "sims/22-2-6-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1132,7 +1132,7 @@
     "path": "sims/22-2-6-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1150,7 +1150,7 @@
     "path": "sims/22-2-6-2-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -2132,7 +2132,7 @@
     "summary": "털가죽으로 빨대를 문질러 전자가 옮겨 가는 모습을 보고, 전하를 띤 물체 사이의 전기력 알아보기",
     "path": "sims/22-2-7-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -2167,7 +2167,7 @@
     "summary": "실에 매단 금속 구와 금속 깡통에 대전체를 가까이 하며, 금속 속 전자가 움직여 전하가 나뉘는 모습 알아보기",
     "path": "sims/22-2-7-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -2211,27 +2211,71 @@
     "id": "22-2-7-2-01",
     "grade": 2,
     "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
-    "title": "2-7-2. 옴의 법칙: 니크롬선의 전압·전류 측정 실험실_v2",
-    "summary": "니크롬선에 걸리는 전압을 1.5 V씩 높이며 전류를 재어 그래프로 옴의 법칙을 찾고, 저항이 생기는 까닭과 도체·부도체·반도체를 알아봐요",
+    "title": "2-7-2. 옴의 법칙_v3",
+    "summary": "센서로 전압과 전류를 재어 옴의 법칙을 찾고, 저항이 생기는 까닭과 도체·부도체·반도체 알아보기",
     "path": "sims/22-2-7-2-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-12-07",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-7-2-01"
+    ],
+    "page": 240,
+    "lesson": "02차시"
+  },
+  {
+    "id": "22-2-7-2-01-old",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
+    "title": "2-7-2. 옴의 법칙: 니크롬선의 전압·전류 측정 실험실_v2",
+    "summary": "니크롬선에 걸리는 전압을 1.5 V씩 높이며 전류를 재어 그래프로 옴의 법칙을 찾고, 저항이 생기는 까닭과 도체·부도체·반도체를 알아봐요",
+    "path": "sims/22-2-7-2-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-7-2-01-old"
+    ],
+    "group": "22-2-7-2-01"
   },
   {
     "id": "22-2-7-2-02",
     "grade": 2,
     "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
-    "title": "2-7-2. 전하의 이동 — 전선 속 전자와 전류_v2",
-    "summary": "전지·전구·스위치로 회로를 만들고 전선 속 전자의 움직임과 전류 방향을 비교한 뒤, 물 흐름 모형으로 전지와 전압의 역할을 설명해요",
+    "title": "2-7-2. 전하의 이동_v3",
+    "summary": "부품을 끌어 회로를 만들고, 전선 속 전자의 움직임과 물 흐름 모형으로 전류와 전압 알아보기",
     "path": "sims/22-2-7-2-02/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-12-07",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-7-2-02"
+    ],
+    "page": 238,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-7-2-02-old",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 2. 전류와 전기 에너지",
+    "title": "2-7-2. 전하의 이동 — 전선 속 전자와 전류_v2",
+    "summary": "전지·전구·스위치로 회로를 만들고 전선 속 전자의 움직임과 전류 방향을 비교한 뒤, 물 흐름 모형으로 전지와 전압의 역할을 설명해요",
+    "path": "sims/22-2-7-2-02-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-7-2-02-old"
+    ],
+    "group": "22-2-7-2-02"
   },
   {
     "id": "22-2-7-2-03",
