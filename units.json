@@ -1006,7 +1006,7 @@
     "path": "sims/22-2-5-1-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1032,6 +1032,24 @@
     ],
     "page": 173,
     "lesson": "01차시"
+  },
+  {
+    "id": "22-2-5-2-02",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 2. 식물의 호흡과 에너지",
+    "title": "2-5-2. 광합성으로 만들어진 양분의 저장과 이용_v3",
+    "summary": "감자밭의 하루를 따라가며 양분이 이동하고 저장되는 과정과 저장 기관을 알아보기",
+    "path": "sims/22-2-5-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-2-02"
+    ],
+    "page": 176,
+    "lesson": "02차시"
   },
   {
     "id": "chat-photo-product",
