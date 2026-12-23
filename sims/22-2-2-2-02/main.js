@@ -14,10 +14,10 @@ const IG = ['ba', 'ry', 'ga', 'gr'], SE = ['co', 'sa', 'mu', 'li'], PA = ['gr', 
 const MADE = { dt: 'ba', dd: 'ga', lt: 'ry', ld: 'gr' }, SED = { co: '자갈', sa: '모래', mu: '진흙', li: '조개껍데기' }, FEEL = { ba: '어둡고 결정이 작아요', ry: '밝고 결정이 작아요', ga: '어둡고 결정이 커요', gr: '밝고 결정이 커요' };
 const QZ = {
   g1: { t: ['빨리 식을수록 결정이 크다', '천천히 식을수록 결정이 크다', '식는 빠르기와 관계없다'], a: 1, w: ['돋보기에서 결정이 크게 자란 곳은 어디였나요?', '', '두 곳에서 자란 결정의 크기를 견주어 봐요'] },
-  g2: { t: ['층리', '결정', '화산'], a: 0, w: ['', '결정은 마그마가 식을 때 자라는 알갱이예요', '쌓인 물질이 층을 이룬 모습이에요'] },
+  g2: { t: ['층리', '결정', '엽리'], a: 0, w: ['', '결정은 마그마가 식을 때 자라는 알갱이예요', '엽리는 눌려서 생긴 줄무늬예요. 이 줄무늬는 쌓여서 생겼어요'] },
   g3: { t: ['나란한 방향', '수직인 방향', '아무 방향'], a: 1, w: ['위에서 아래로 눌렀을 때 줄무늬는 어느 쪽으로 뻗었나요?', '', '편마암과 편암의 줄무늬 방향이 비슷했어요'] },
 };
-const USE = { ba: '맷돌', gr: '건물 바닥과 계단', li: '시멘트의 원료', ma: '조각 작품' }, UO = ['li', 'ma', 'ba', 'gr'], UW = { ba: '구멍이 많고 단단해서 곡식을 갈기 좋아요. 어느 암석에 구멍이 많았나요?', gr: '단단하고 큰 결정이 보여 무늬가 고운 암석이에요', li: '조개껍데기 같은 석회질이 쌓여 굳은 암석이에요', ma: '흰색이고 무른 편이라 깎아 다듬기 좋아요' };
+const USE = { ba: '맷돌', gr: '건물 바닥과 계단', li: '시멘트의 원료', ma: '조각 작품' }, UO = ['li', 'ma', 'ba', 'gr'], UW = { ba: '맷돌은 구멍이 많고 단단한 암석으로 만들어요. 어느 암석에 구멍이 많았나요?', gr: '바닥과 계단에는 단단하고 큰 결정이 보여 무늬가 고운 암석을 써요', li: '시멘트는 조개껍데기 같은 석회질이 쌓여 굳은 암석으로 만들어요', ma: '조각 작품에는 희고 무른 편이라 깎아 다듬기 좋은 암석을 써요' };
 const pick2 = (l) => { const a = l.slice().sort(() => Math.random() - .5); return a.slice(0, 2); };
 const deal = () => { const o = [...pick2(IG), ...pick2(SE), ...pick2(['sc', 'gn', 'ma', 'qu'])]; for (let i = 5; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return { o, c: o.slice().sort(() => Math.random() - .5) }; };
 const fresh = () => ({ g: 'g1', ig: {}, q1: -1, ly: [], pr: 0, q2: -1, me: {}, on: '', q3: -1, dk: deal(), ob: {}, so: {}, nm: {}, us: {} });
@@ -69,14 +69,14 @@ const MISSIONS = [
   { id: 'cool', tab: 'g1', label: '마그마식히기', text: '마그마를 지표와 땅속 깊은 곳에서 식혀 보고, 자라는 결정을 비교해 보세요', ok: () => !!(made('t') && made('d')), hint: () => { const s = made('t') ? 'd' : 't'; return H(() => mP('d'), () => sP(s), s === 't' ? '마그마를 땅 위로 끌어 놓아요' : '이번에는 땅속 깊은 곳에 놓아요'); } },
   { id: 'size', tab: 'g1', label: '결정크기', text: '마그마가 식는 빠르기와 결정의 크기는 어떤 관계일까요? 카드를 놓아 보세요', ok: () => S.q1 === QZ.g1.a, hint: () => look(() => rP('ga'), '땅속에서 천천히 식은 암석과 지표에서 빨리 식은 암석을 견주어 봐요') },
   { id: 'four', tab: 'g1', label: '화성암4가지', text: '마그마 두 가지와 식는 곳 두 군데로, 화성암 네 가지를 모두 만들어 보세요', ok: () => all(S.ig, IG), hint: () => { const c = lack(); return H(() => mP(c[0]), () => sP(c[1]), '아직 해 보지 않은 짝으로 식혀 봐요'); } },
-  { id: 'layer', tab: 'g2', label: '퇴적물쌓기', text: '호수 바닥에 퇴적물이 쌓여요. 네 가지 퇴적물을 수조로 끌어 차례로 쌓아 보세요', ok: () => S.ly.length >= 4, hint: () => H(() => hP(SE.find((k) => !S.ly.includes(k)) || 'co'), boxP, '접시를 수조 위로 끌어요. 차례는 마음대로예요') },
+  { id: 'layer', tab: 'g2', label: '퇴적물쌓기', text: '바다나 호수 바닥에 퇴적물이 쌓여요. 네 가지 퇴적물을 수조로 끌어 차례로 쌓아 보세요', ok: () => S.ly.length >= 4, hint: () => H(() => hP(SE.find((k) => !S.ly.includes(k)) || 'co'), boxP, '접시를 수조 위로 끌어요. 차례는 마음대로예요') },
   { id: 'press', tab: 'g2', label: '눌러굳히기', text: '위에 두껍게 쌓인 무게로 눌러요. 노란 손잡이를 끝까지 내려 보세요', ok: () => S.pr >= 1, hint: () => H(() => knP(false, S.pr), () => knP(false, 1), '손잡이를 아래로 끌어요') },
-  { id: 'bed', tab: 'g2', label: '층리', text: '퇴적물이 쌓여 생긴 이 줄무늬를 무엇이라고 할까요? 카드를 놓아 보세요', ok: () => S.q2 === QZ.g2.a, hint: () => look(boxP, '층을 이룬 결이라는 뜻의 이름이에요') },
+  { id: 'bed', tab: 'g2', label: '층리', text: '퇴적물이 쌓여 생긴 이 줄무늬를 무엇이라고 할까요? 카드를 놓아 보세요', ok: () => S.q2 === QZ.g2.a, hint: () => look(boxP, '눌려서 생긴 줄무늬인지, 쌓여서 생긴 줄무늬인지 옆에서 살펴봐요') },
   { id: 'meta', tab: 'g3', label: '변성암만들기', text: '암석을 누름틀에 올리고 뜨겁게 눌러 보세요. 네 암석은 어떻게 변할까요?', ok: () => all(S.me, PA), hint: () => (S.on ? H(() => knP(true, A.pp), () => knP(true, 1), '손잡이를 끝까지 내리고 잠깐 기다려요') : H(() => rP(npa()), boxP, '암석을 가운데 누름틀 위로 끌어요')) },
   { id: 'foli', tab: 'g3', label: '엽리방향', text: '편마암의 줄무늬는 누르는 힘과 어떤 방향으로 생겼나요? 카드를 놓아 보세요', ok: () => S.q3 === QZ.g3.a, hint: () => look(boxP, '힘은 위아래로 주었어요. 줄무늬는 어느 쪽으로 뻗었나요?') },
   { id: 'look', tab: 'g4', label: '돋보기관찰', text: '암석 6개를 돋보기로 관찰해 보세요', ok: seen, hint: () => H(() => ({ x: loH().x, y: loH().y }), () => rP(nob()), '돋보기를 암석 위로 끌어요') },
-  { id: 'sort', tab: 'g4', label: '암석분류', text: '관찰한 특징으로 화성암, 퇴적암, 변성암을 나누어 담아 보세요', ok: sorted, hint: () => look(() => rP(nso()), '맞물린 결정인지, 알갱이가 쌓인 것인지, 눌린 줄무늬인지 살펴봐요') },
-  { id: 'name', tab: 'g4', label: '암석이름', text: '이제 이름을 맞혀 봐요. 이름 카드를 알맞은 암석에 놓아 보세요', ok: () => all(S.nm, S.dk.o), hint: () => look(() => rP(S.dk.o.find((k) => !S.nm[k]) || S.dk.o[0]), '돋보기로 다시 보고, 앞에서 만든 암석과 견주어 봐요') },
+  { id: 'sort', tab: 'g4', label: '암석분류', text: '관찰한 특징으로 화성암, 퇴적암, 변성암을 나누어 담아 보세요', ok: sorted, hint: () => look(() => rP(nso()), '맞물린 결정인지, 알갱이가 쌓인 것인지, 눌린 줄무늬인지 살펴봐요. 줄무늬가 없는 변성암도 있어요') },
+  { id: 'name', tab: 'g4', label: '암석이름', text: '이제 이름을 맞혀 봐요. 이름 카드를 알맞은 암석에 놓아 보세요', ok: () => all(S.nm, S.dk.o), hint: () => look(() => rP(S.dk.o.find((k) => !S.nm[k]) || S.dk.o[0]), '돋보기로 다시 보고, 앞에서 만든 암석을 떠올려 봐요') },
   { id: 'use', tab: 'g5', label: '암석의쓰임', text: '암석은 어디에 쓰일까요? 카드를 알맞은 암석에 놓아 보세요', ok: () => all(S.us, US), hint: () => { const k = US.find((q) => !S.us[q]) || 'ba'; return look(() => rP(k), { ba: '구멍이 많고 단단해요. 무엇을 갈기 좋을까요?', gr: '단단하고 무늬가 고와요. 많이 밟는 곳에 쓰기 좋아요', li: '석회질이 굳은 암석이에요. 가루로 만들어 써요', ma: '흰색이고 깎아 다듬기 좋아요' }[k]); } },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 화성암', name: '화성암 만들기' }, { id: 'g2', tab: '2 퇴적암', name: '퇴적암 만들기' }, { id: 'g3', tab: '3 변성암', name: '변성암 만들기' }, { id: 'g4', tab: '4 분류하기', name: '암석 분류하기' }, { id: 'g5', tab: '5 쓰임', name: '암석의 쓰임' }];
@@ -99,7 +99,7 @@ function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a);
 function talk() {
   if (S.g === 'g1' && all(S.ig, IG) && S.q1 === QZ.g1.a && !A.cool) return say('g1', '마그마가 식어 굳은 암석이 <b>화성암</b>이에요. 지표에서 빨리 식으면 결정이 작고, 땅속 깊은 곳에서 천천히 식으면 커요', '다음', () => go('g2'));
   if (S.g === 'g2' && S.q2 === QZ.g2.a) return say('g2', '퇴적물이 쌓여 다져지고 굳은 암석이 <b>퇴적암</b>이에요. 줄무늬인 <b>층리</b>나 화석이 보이기도 해요', '다음', () => go('g3'));
-  if (S.g === 'g3' && S.q3 === QZ.g3.a) return say('g3', '암석이 높은 열과 압력을 받아 성질이 변하면 <b>변성암</b>이에요. 누르는 힘에 수직으로 생긴 줄무늬는 <b>엽리</b>예요', '다음', () => go('g4'));
+  if (S.g === 'g3' && S.q3 === QZ.g3.a) return say('g3', '암석이 녹지 않고 높은 열과 압력을 받아 성질이 변하면 <b>변성암</b>이에요. 누르는 힘에 수직으로 생긴 줄무늬는 <b>엽리</b>예요', '다음', () => go('g4'));
   if (S.g === 'g4' && all(S.nm, S.dk.o)) return say('g4', '암석은 만들어진 과정에 따라 <b>화성암, 퇴적암, 변성암</b>으로 나누고, 그 흔적이 겉모습에 남아요', '다음', () => go('g5'), '다른 암석으로', () => { clearG('g4'); enter(); });
   if (S.g === 'g5' && all(S.us, US)) return say('g5', '암석은 저마다의 특징에 맞게 건축 재료와 생활 도구로 쓰이는 <b>자원</b>이에요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -112,7 +112,7 @@ function cool(m, s) { A.cool = { m, s, t: 0, T: s === 't' ? 1.8 : 6, k: MADE[m +
 function cooled() { const c = A.cool; A.cool = null; S.ig[c.k] = 1; RK[c.k].fresh = false; const p = siteP(c.s); RK[c.k].p.set(p.x, p.y, p.z); sound.ding(); hi(sP(c.s), `<b>${R[c.k].n}</b>이 되었어요. ${FEEL[c.k]}`, 2600); talk(); push(); }
 function pour(k) { if (S.ly.includes(k) || A.pour) return; A.pour = { k, t: 0 }; sound.soft(); }
 function pressed() { S.pr = 1; sound.chime(); hi(at(PR().x, 2.3, PR().z), '알갱이 사이가 다져지고 굳어서 암석이 되었어요', 2600); talk(); push(); }
-function baked() { const k = S.on; S.me[k] = 1; S.on = ''; A.bake = 0; const m = RK[ME[k]], q = PR(); m.fresh = false; m.p.set(q.x, .7, q.z); sound.chime(); hi(at(q.x, 2.3, q.z), `${jo(R[k].n, '이', '가')} <b>${R[ME[k]].n}</b>으로 변했어요. ${k === 'gr' || k === 'mu' ? '줄무늬가 생겼어요' : '알갱이가 다시 자라 커졌어요'}`, 3000); talk(); push(); }
+function baked() { const k = S.on; S.me[k] = 1; S.on = ''; A.bake = 0; const m = RK[ME[k]], q = PR(); m.fresh = false; m.p.set(q.x, .7, q.z); sound.chime(); hi(at(q.x, 2.3, q.z), `${jo(R[k].n, '이', '가')} <b>${R[ME[k]].n}</b>으로 변했어요. ${k === 'gr' || k === 'mu' ? '녹지 않고 눌려 줄무늬가 생겼어요' : '녹지 않고 알갱이가 다시 자라 맞물렸어요'}`, 3000); talk(); push(); }
 const WT = { ig: '화성암이라면 마그마가 식으며 자란 결정이나, 빨리 식은 흔적이 보여야 해요', se: '퇴적암이라면 자갈, 모래, 진흙, 조개껍데기 같은 알갱이가 보여야 해요', me: '변성암이라면 눌린 줄무늬나, 다시 자라 맞물린 알갱이가 보여야 해요' };
 function sortTo(k, t) { if (R[k].t === t) { S.so[k] = t; sound.ding(); } else { wrong(); hi(above(k), WT[t], 3400); } }
 function named(c, k) { if (c === k) { S.nm[k] = 1; sound.ding(); } else { wrong(); hi(above(k), `${R[c].n}: ${R[c].o}`, 3400); } }
@@ -171,7 +171,7 @@ function scene(V, d, dt) {
 function lens(c, x, y, r, f, grab) { c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.translate(x - r, y - r); f(c, r * 2); c.restore(); const g = c.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(.35, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = grab ? '#F2B138' : '#FFFFFF'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.strokeStyle = 'rgba(32,49,42,.55)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 4.5, 0, 7); c.stroke(); c.beginPath(); c.arc(x, y, r - 4.5, 0, 7); c.stroke(); }
 function s1(V, d, dt, idle) {
   const g0 = gd(), c = A.cool; GD.position.set(g0.x, 0, g0.z);
-  ['d', 'l'].forEach((m) => { const o = MG[m], h = mgH(m), held = d && d.n === 'm' + m; if (c && c.m === m) { const p = siteP(c.s), u = c.t / c.T; o.fresh = false; go3(o, p.x, p.y - (c.s === 't' ? .06 : .2), p.z, 14, dt); o.scale.setScalar(1.15); o.ball.material.color.setRGB(1 - u * .55, 1 - u * .5, 1 - u * .4); } else { o.scale.setScalar(1); o.ball.material.color.setRGB(1, 1, 1); if (held) { const q = onDesk(d.x, d.y, 1); o.p.x = q.x; o.p.z = q.z; go3(o, q.x, .75, q.z, 24, dt); } else go3(o, h.x, 0, h.z, 9, dt); } o.ring.visible = idle && !c && !all(S.ig, IG); if (!held && o.visible && !(c && c.m === m)) tag('m' + m, h.x, 0, h.z + .5, 'name', m === 'd' ? '어두운 광물이<br>많아질 마그마' : '밝은 광물이<br>많아질 마그마', 2); });
+  ['d', 'l'].forEach((m) => { const o = MG[m], h = mgH(m), held = d && d.n === 'm' + m; if (c && c.m === m) { const p = siteP(c.s), u = c.t / c.T; o.fresh = false; go3(o, p.x, p.y - (c.s === 't' ? .06 : .2), p.z, 14, dt); o.scale.setScalar(1.15); o.ball.material.color.setRGB(1 - u * .55, 1 - u * .5, 1 - u * .4); } else { o.scale.setScalar(1); o.ball.material.color.setRGB(1, 1, 1); if (held) { const q = onDesk(d.x, d.y, 1); o.p.x = q.x; o.p.z = q.z; go3(o, q.x, .75, q.z, 24, dt); } else go3(o, h.x, 0, h.z, 9, dt); } o.ring.visible = idle && !c && !all(S.ig, IG); if (!held && o.visible && !(c && c.m === m)) tag('m' + m, h.x, 0, h.z + .5, 'name', m === 'd' ? '식으면 <b>어두운 광물</b>이<br>많은 마그마' : '식으면 <b>밝은 광물</b>이<br>많은 마그마', 2); });
   const S1 = d && d.n[0] === 'm'; ['t', 'd'].forEach((s) => { tag('s' + s, siteP(s).x + .1, siteP(s).y, siteP(s).z, 'name', s === 't' ? '지표' : '땅속 깊은 곳', s === 't' ? (S1 ? 26 : 8) : 40); });
   IG.forEach((k) => { const h = igH(k); if (S.ig[k]) tag('r' + k, h.x, 0, h.z + .58, 'name', `<b>${R[k].n}</b><br><small>${FEEL[k]}</small>`, 3); });
   const bk = (x) => { if (!S1) return; ['t', 'd'].forEach((s) => { const p = sP(s), r = lab.u * .5; x.save(); x.setLineDash([8, 7]); x.lineWidth = 3; x.strokeStyle = '#fff'; x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.ellipse(p.x, p.y, r, r * .72, 0, 0, 7); x.fill(); x.stroke(); x.restore(); }); }; V.back = bk;
@@ -198,8 +198,9 @@ function s3(V, d, dt, idle, P) {
 function s4(V, d, dt) {
   const T = tall(), h0 = loH(), held = d && d.n === 'lo', L = held ? { x: d.x, y: d.y } : h0, r = LR(), i = d && d.n[0] === 'n' ? +d.n[1] : -1; let k = null; if (held) { let m = lab.u * .8; S.dk.o.forEach((e) => { const q = LEN(L, rP(e)); if (q < m) { m = q; k = e; } }); if (k && k === A.lk) { A.hov += dt; if (A.hov > .35) observe(k); } else { A.lk = k; A.hov = 0; } live = .2; }
   TY.forEach((t, j) => { const h = trH(j); tag('t' + t, h.x, 0, h.z - (T ? 1.1 : .75), 'pill', TN[t], T ? -34 : -64); });
-  S.dk.o.forEach((e) => { if (d && d.n === 'r' + e) return; const h = dkH(e); if (S.nm[e]) tag('r' + e, h.x, 0, h.z + .5, 'name', `<b>${R[e].n}</b>`, 2); else if (S.ob[e] && !S.so[e]) tag('r' + e, h.x, 0, h.z + .58, 'name', '<small>✓ 관찰함</small>', 2); });
-  if (k) kit.label('lt', clamp(L.x, 170, W.W - 170), L.y + r + 12, 'name', R[k].o); else if (!held && !seen()) kit.label('lt', L.x, L.y + r + 10, 'name', '돋보기');
+  S.dk.o.forEach((e) => { if (d && d.n === 'r' + e) return; const h = dkH(e); if (S.nm[e]) tag('r' + e, h.x, 0, h.z + .5, 'name', `<b>${R[e].n}</b>`, 2); else if (S.ob[e] && !S.so[e] && e !== k) tag('r' + e, h.x, 0, h.z + .58, 'name', '<small>✓ 관찰함</small>', 2); });
+  if (k) kit.label('lt', clamp(L.x, 210, W.W - 210), L.y + r + 12, 'name', R[k].o); else if (!held && !seen()) kit.label('lt', L.x, L.y + r + 10, 'name', '돋보기');
+  if (!sorted()) kit.note('같은 암석도 나온 곳에 따라 색과 알갱이 크기가 조금씩 달라요');
   V.back = (c) => { if (sorted()) S.dk.c.forEach((e, j) => { if (!S.nm[e] && j !== i) card(W, c, nH(j), R[e].n); }); };
   V.front = (c) => { if (i >= 0) card(W, c, { ...nH(0), x: d.x, y: d.y }, R[S.dk.c[i]].n); c.save(); c.translate(L.x, L.y); c.rotate(T ? Math.PI * .25 : Math.PI * .3); c.fillStyle = '#3D4B45'; c.beginPath(); c.roundRect(r + 4, -9, held ? 74 : 44, 18, 9); c.fill(); c.restore(); lens(c, L.x, L.y, r, (q, D) => { if (k) q.drawImage(face(k).image, 130, 130, 250, 250, 0, 0, D, D); else { q.fillStyle = 'rgba(255,255,255,.35)'; q.fillRect(0, 0, D, D); } }, !shell.locked); };
 }
