@@ -49,7 +49,7 @@
     "path": "sims/22-2-3-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "web": [
       "22-2-3-1-01"
     ],
@@ -67,7 +67,7 @@
     "path": "sims/22-2-3-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "web": [
       "22-2-3-1-01-old"
     ],
@@ -84,7 +84,7 @@
     "path": "sims/22-2-3-1-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -101,7 +101,7 @@
     "summary": "반투명 거울 뒤에 말을 놓아 상과 겹쳐 보고, 반사된 빛의 길과 거울 속 글자를 살펴봐요",
     "path": "sims/22-2-3-1-04/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,

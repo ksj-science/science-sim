@@ -28,7 +28,7 @@ const ring = (g, r) => { const h = mesh(new THREE.RingGeometry(r, r + .07, 44), 
 lab.cam.layers.enable(1);   // 1번 층(노란 고리·눈금종이 글자)은 거울에 비치지 않음
 { const back = mesh(new THREE.PlaneGeometry(120, 60), new THREE.MeshBasicMaterial({ color: 0xDDEBE7, side: THREE.DoubleSide, toneMapped: false }), 0, 20, 33); back.layers.set(2); lab.add(back); }
 /* 눈금종이: 한 칸 1 cm */
-const PAPER = (() => { const m = mesh(new THREE.PlaneGeometry(6.5, 5.5), new THREE.MeshStandardMaterial({ roughness: .9, map: tex(1300, 1100, (c, w, h) => { c.fillStyle = '#FBFDFC'; c.fillRect(0, 0, w, h); for (let i = -13; i <= 13; i++) { const X = w / 2 + i * 50; c.fillStyle = i % 5 ? '#CFE2EA' : '#8FB9CC'; c.fillRect(X - (i % 5 ? 1 : 2), 0, i % 5 ? 2 : 4, h); } for (let i = -11; i <= 11; i++) { const Y = h / 2 + i * 50; c.fillStyle = i % 5 ? '#CFE2EA' : '#8FB9CC'; c.fillRect(0, Y - (i % 5 ? 1 : 2), w, i % 5 ? 2 : 4); } }) }), 0, .006); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return lab.add(m); })();
+const PAPER = (() => { const m = mesh(new THREE.PlaneGeometry(6.5, 5.5), new THREE.MeshStandardMaterial({ roughness: .9, map: tex(1300, 1100, (c, w, h) => { c.fillStyle = '#FBFDFC'; c.fillRect(0, 0, w, h); for (let i = -13; i <= 13; i++) { const X = w / 2 + i * 50; c.fillStyle = i % 5 ? '#A9CBD9' : '#5E9BB6'; c.fillRect(X - (i % 5 ? 1 : 2), 0, i % 5 ? 2 : 4, h); } for (let i = -11; i <= 11; i++) { const Y = h / 2 + i * 50; c.fillStyle = i % 5 ? '#A9CBD9' : '#5E9BB6'; c.fillRect(0, Y - (i % 5 ? 1 : 2), w, i % 5 ? 2 : 4); } }) }), 0, .006); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return lab.add(m); })();
 /* 거울: 앞의 모습이 실제로 비침(Reflector). mix: 비치는 정도(반투명 거울) */
 const MW = 6, MH = 2.45, MIR = lab.add(new THREE.Group());
 { const sd = { name: 'HalfMirror', uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, mixA: { value: .6 } }, vertexShader: 'uniform mat4 textureMatrix; varying vec4 vUv; void main() { vUv = textureMatrix * vec4(position, 1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform sampler2D tDiffuse; uniform float mixA; varying vec4 vUv; void main() { vec4 b = texture2DProj(tDiffuse, vUv); gl_FragColor = vec4(b.rgb * vec3(.97, 1., 1.), mixA);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' };
@@ -38,7 +38,7 @@ const GRIP = lab.add(mesh(new THREE.CapsuleGeometry(.09, .7, 6, 18), mat(YE, { r
 /* 말 */
 const pawn = (col, k = 1) => { const g = new THREE.Group(), m = mat(col, { roughness: .35 }), s = new THREE.Group(); s.add(mesh(lathe([[0, 0], [.33, 0], [.34, .07], [.27, .14], [.16, .32], [.12, .62], [.2, .68], [.12, .73], [0, .73]], 44), m), mesh(new THREE.SphereGeometry(.2, 30, 22), m, 0, .88)); s.scale.setScalar(k); g.add(sh(s), blob(.36 * k)); return tool(ring(g, .42 * k)); };
 const SZ = [.68, 1, 1.35], SN = ['작은 말', '중간 말', '큰 말'], RED = pawn(0xD8432F), BLUE = SZ.map((k) => pawn(0x2F74C8, k)), GHOST = pawn(0xD8432F); GHOST.traverse((m) => { if (m.isMesh && m !== GHOST.ring) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity *= .5; m.castShadow = false; } }); GHOST.traverse((m) => m.layers.set(1));
-const HH = .55, shelf = (k) => (tall() ? { x: -2 + k * 2, z: 4.1 } : { x: [3.75, 4.75, 3.9][k], z: [-1.9, -.7, 1.75][k] });
+const HH = .55, shelf = (k) => (tall() ? { x: -2 + k * 2, z: 4.1 } : { x: [3.75, 4.85, 4.0][k], z: [-2.2, -.9, 2.35][k] });
 /* 눈 */
 const EYE = (() => { const g = new THREE.Group(), b = new THREE.Group(); b.add(mesh(new THREE.SphereGeometry(.3, 36, 26), mat(0xffffff, { roughness: .15 })), mesh(new THREE.SphereGeometry(.17, 28, 20), mat(0x6B4A2B, { roughness: .2 }), 0, 0, -.165), mesh(new THREE.SphereGeometry(.09, 22, 16), mat(0x0E0C0B, { roughness: .05 }), 0, 0, -.262)); const l = mesh(new THREE.SphereGeometry(.335, 34, 18, 0, Math.PI * 2, 0, 1.25), mat(0xEDBE98, { roughness: .6 })); l.rotation.x = .35; b.add(l); b.position.y = HH; g.ball = b; g.add(b, mesh(new THREE.CylinderGeometry(.05, .05, .3, 14), mat(0x59666B, { metalness: .6, roughness: .3 }), 0, .15), mesh(new THREE.CylinderGeometry(.26, .3, .06, 30), mat(0x59666B, { metalness: .6, roughness: .3 }), 0, .03), blob(.34)); sh(b); return tool(ring(g, .42)); })();
 /* 글자 카드·구급차 */
@@ -69,18 +69,18 @@ W.onSize = () => { frame(true); lab.touch(600); };
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), gr = (d = 0) => at(0, MH + .16 + d, 0), blp = (k) => { const s = S.b && S.b.k === k ? S.b : shelf(k); return at(s.x, .5 * SZ[k], s.z); };
 const MISSIONS = [
-  { id: 'match', tab: 'g1', label: '상과겹치기', text: '거울 뒤에 파란 말을 놓아, 빨간 말의 상과 꼭 겹치게 해 보세요', ok: () => S.rec.length >= 1, hint: () => H(() => blp(1), () => at(S.a[0], .5, -S.a[1] * .6), '크기가 맞을 것 같은 파란 말을 거울 뒤, 상이 보이는 곳으로 끌어요') },
+  { id: 'match', tab: 'g1', label: '상과겹치기', text: '거울 뒤에 파란 말을 놓아, 빨간 말의 상과 꼭 겹치게 해 보세요', ok: () => S.rec.length >= 1, hint: () => look(() => at(S.a[0], .5, -S.a[1]), '여기에 상이 보여요. 크기가 맞을 것 같은 파란 말을 이곳에 놓아요') },
   { id: 'lift', tab: 'g1', label: '거울치우기', text: '거울을 위로 들어 치우고, 두 말이 거울에서 얼마나 떨어져 있는지 보세요', ok: () => !!S.lifted, hint: () => H(() => gr(), () => gr(.6), '노란 손잡이를 위로 끌어요') },
-  { id: 'again', tab: 'g1', label: '다른자리', text: '빨간 말을 다른 거리로 옮기고, 파란 말을 다시 상과 겹쳐 보세요', ok: () => two(), hint: () => (S.b && g1ok() ? H(() => at(S.a[0], .5, S.a[1]), () => at(.8, .5, S.a[1] > 1.6 ? 1 : 2.2), '빨간 말을 끌어 거울까지의 거리를 바꿔요') : H(() => blp(1), () => at(S.a[0], .5, -S.a[1] * .7), '파란 말을 새로 생긴 상과 겹쳐요')) },
+  { id: 'again', tab: 'g1', label: '다른자리', text: '빨간 말을 다른 거리로 옮기고, 파란 말을 다시 상과 겹쳐 보세요', ok: () => two(), hint: () => (S.b && g1ok() ? H(() => at(S.a[0], .5, S.a[1]), () => at(.8, .5, S.a[1] > 1.6 ? 1 : 2.2), '빨간 말을 끌어 거울까지의 거리를 바꿔요') : look(() => at(S.a[0], .5, -S.a[1]), '파란 말을 새로 생긴 상과 겹쳐요')) },
   { id: 'rule', tab: 'g1', label: '상의규칙', text: '빨간 말이 거울 앞 5 cm에 있으면 상은 어디에 어떻게 생길까요? 카드를 놓아 보세요', ok: () => S.qr === QZ.rule.a, hint: () => look(() => at(0, .1, 0), '표에서 두 거리를 견주어 봐요') },
   { id: 'bounce', tab: 'g2', label: '반사길찾기', text: '빛이 거울에서 반사되어 눈에 들어가도록, 거울의 노란 점을 옮겨 보세요', ok: () => !!S.hit, hint: () => H(() => at(S.bx, HH), () => at(clamp(S.bx + .5, -2.6, 2.6), HH), '노란 점을 좌우로 끌며 화살표 끝을 봐요') },
   { id: 'image', tab: 'g2', label: '보이는자리', text: '눈은 빛이 곧게 왔다고 여겨요. 흐린 말을 눈에 보이는 자리에 놓아 보세요', ok: () => !!S.im, hint: () => look(() => p3(IM), '눈으로 들어온 빛을 거꾸로 곧게 이은 점선을 따라가요') },
   { id: 'eye', tab: 'g2', label: '눈옮기기', text: '눈을 다른 자리 두 곳으로 옮겨, 상의 자리가 바뀌는지 살펴보세요', ok: () => S.sp.length >= 2, hint: () => H(() => at(S.ex, HH, EZ), () => at(S.ex > .8 ? .2 : 2.3, HH, EZ), '눈을 왼쪽이나 오른쪽으로 끌어요') },
   { id: 'why', tab: 'g2', label: '보이는까닭', text: '거울 뒤에 상이 보이는 까닭은 무엇일까요? 카드를 놓아 보세요', ok: () => S.qw === QZ.why.a, hint: () => look(() => p3(IM), '점선이 있는 곳에 진짜 빛이 있나요?') },
-  { id: 'guess', tab: 'g3', label: '예상하기', text: '글자 카드를 거울 쪽으로 돌리면 거울에 어떻게 보일까요? 예상한 모양을 빈칸에 놓아 보세요', ok: () => S.gu >= 0, hint: () => look(() => qH(1), '셋 가운데 하나를 골라 빈칸으로 끌어요') },
+  { id: 'guess', tab: 'g3', label: '예상하기', text: '글자 카드를 거울 쪽으로 돌리면 거울에 어떻게 보일까요? 예상한 모양을 빈칸에 놓아 보세요', ok: () => S.gu >= 0, hint: () => look(() => qS(), '셋 가운데 하나를 골라 빈칸으로 끌어요') },
   { id: 'turn', tab: 'g3', label: '비춰보기', text: '글자 카드를 옆으로 끌어 거울 쪽으로 돌리고, 거울 속 글자를 보세요', ok: () => S.seen.length >= 1, hint: () => H(() => at(CP.x, 1.1, CP.z), () => at(CP.x + 1.6, 1.1, CP.z), '카드를 옆으로 끌면 돌아가요') },
-  { id: 'swap', tab: 'g3', label: '다른글자', text: '다른 글자 카드도 세워 거울에 비춰 보세요', ok: () => S.seen.length >= 2, hint: () => H(() => qH(1), () => at(CP.x, 1.1, CP.z), '아래의 글자 카드를 받침대로 끌어요') },
-  { id: 'ambul', tab: 'g3', label: '구급차글자', text: '앞차 거울에 ‘구급차’가 바르게 보이려면 어떤 스티커를 붙여야 할까요? 구급차에 붙여 보세요', ok: () => S.st === 1, hint: () => look(() => qH(1), '거울에 비치면 모양이 어떻게 바뀌었는지 떠올려 봐요') },
+  { id: 'swap', tab: 'g3', label: '다른글자', text: '다른 글자 카드도 세워 거울에 비춰 보세요', ok: () => S.seen.length >= 2, hint: () => (S.seen.includes(S.lt) ? H(() => qH(S.lt === 1 ? 2 : 1), () => at(CP.x, 1.1, CP.z), '아래의 글자 카드를 받침대로 끌어요') : H(() => at(CP.x, 1.1, CP.z), () => at(CP.x + 1.6, 1.1, CP.z), '카드를 옆으로 끌어 거울 쪽으로 돌려요')) },
+  { id: 'ambul', tab: 'g3', label: '구급차글자', text: '앞차 거울에 ‘구급차’가 바르게 보이려면 어떤 스티커를 붙여야 할까요? 구급차에 붙여 보세요', ok: () => S.st === 1, hint: () => look(() => at(VP.x, .9, CZ), '거울에 비치면 모양이 어떻게 바뀌었는지 떠올려 봐요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 상의 자리와 크기', name: '상의 자리와 크기 찾기' }, { id: 'g2', tab: '2 상이 보이는 까닭', name: '상이 보이는 까닭 알기' }, { id: 'g3', tab: '3 거울 속 글자', name: '거울 속 글자 살피기' }];
 const shell = new StageShell({
@@ -110,7 +110,7 @@ function lift(u) { if (!!S.up === !!u) return; S.up = u ? 1 : 0; if (u && S.rec.
 function setBlue(k, x, z) {
   const ix = S.a[0], iz = -S.a[1], miss = Math.hypot(x - ix, z - iz), p = at(ix, 2.1, iz); if (z > -.2 || Math.abs(x) > 3.2 || z < -2.8) { S.b = null; if (Math.abs(x) < 3.2) { wrong(); hi(at(x, 1.2, z), '거울 뒤쪽에 놓아 봐요'); } return; }
   S.b = { k, x: Math.round(x * 8) / 8, z: Math.round(z * 8) / 8 }; if (miss < .2) { S.b.x = ix; S.b.z = iz; } sound.tap();
-  if (S.up) return; if (g1ok()) { if (!S.rec.some((r) => r[0] === cm(iz)) && S.rec.length < 4) S.rec.push([cm(iz), cm(iz)]); sound.chime(); hi(p, '꼭 겹쳤어요! 자리도 크기도 상과 같아요'); } else if (miss < .2) { wrong(); hi(p, `자리는 맞는데 상보다 ${k ? '커요' : '작아요'}. 다른 말로 바꿔 봐요`); } else hi(p, Math.abs(x - ix) > .2 && Math.abs(z - iz) < .2 ? '거리는 맞아요. 좌우 자리를 맞춰 봐요' : z > iz ? '상은 더 뒤쪽에 있어요' : '상은 더 앞쪽에 있어요', 2400);
+  if (S.up) { if (!two()) hi(at(0, 1.6, 0), '거울이 없어 상이 안 보여요. 거울을 다시 놓아요'); return; } if (g1ok()) { if (S.rec.every((r) => Math.abs(r[0] - cm(iz)) >= 1.4) && S.rec.length < 4) S.rec.push([cm(iz), cm(iz)]); else if (S.lifted && !two()) { hi(p, '겹쳤어요. 이번에는 빨간 말을 더 먼 거리로 옮겨 견주어 봐요'); return; } sound.chime(); hi(p, '꼭 겹쳤어요! 자리도 크기도 상과 같아요'); } else if (miss < .2) { wrong(); hi(p, `자리는 맞는데 상보다 ${k ? '커요' : '작아요'}. 다른 말로 바꿔 봐요`); } else hi(p, Math.abs(x - ix) > .2 && Math.abs(z - iz) < .2 ? '거리는 맞아요. 좌우 자리를 맞춰 봐요' : z > iz ? '상은 더 뒤쪽에 있어요' : '상은 더 앞쪽에 있어요', 2400);
 }
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
 function bounce(x, end) { S.bx = clamp(x, -2.7, 2.7); if (end) { if (Math.abs(endX(S.bx) - S.ex) < .3) { S.bx = bestX(); if (!S.hit) { S.hit = 1; A.t = 0; sound.chime(); hi(lo(), '반사된 빛이 눈에 들어왔어요! 입사각과 반사각의 크기가 같아요', 3600); } } else { wrong(); hi(lo(), `빛이 눈의 ${endX(S.bx) > S.ex ? '오른쪽' : '왼쪽'}으로 지나갔어요`, 2400); } } }
@@ -120,24 +120,24 @@ function tile(i) {
 function face(f) { if (S.face === f) return; S.face = f; sound.tick?.(); if (f && !S.seen.includes(S.lt)) { S.seen.push(S.lt); sound.ding(); if (S.seen.length === 1) hi(at(-1.4, 2.3, 0), S.gu === 1 ? '예상대로 좌우가 바뀌어 보여요!' : '예상과 달라요. 좌우가 바뀌어 보여요', 3600); } }
 
 /* ───────── 끌기 ───────── */
-const redOn = () => S.rec.length > 0 && S.lifted && !two(), eyeOn = () => S.g === 'g2' && S.im && !Q();
+const redOn = () => S.rec.length > 0 && S.lifted && !Q(), eyeOn = () => S.g === 'g2' && S.im && !Q();
 function pick(x, y) {
   const it = (n, p, r) => (Math.hypot(x - p.x, y - p.y) < r ? { n, x: p.x, y: p.y } : null), o = (a) => a.find(Boolean) || null;
   if (Q() || TI()) for (let i = 0; i < 3; i++) { if (TI() === 'lt' && i === S.lt) continue; const q = qH(i); if (Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(y - q.y) < q.h / 2 + 6) return { n: 'c' + i, x: q.x, y: q.y }; } if (Q()) return null;
-  if (S.g === 'g1') { if (done.g1()) return null; return o([S.rec.length > 0 && it('grip', gr(), 52), redOn() && it('red', at(S.a[0], .5, S.a[1]), 52), ...[0, 1, 2].map((k) => it('b' + k, blp(k), 44 + k * 6))]); }
+  if (S.g === 'g1') { return o([S.rec.length > 0 && it('grip', gr(), 52), it('red', at(S.a[0], .5, S.a[1]), 52), ...[0, 1, 2].map((k) => it('b' + k, blp(k), 44 + k * 6))]); }
   if (S.g === 'g2') return o([!S.hit && it('dot', at(S.bx, HH), 54), S.hit && !S.im && it('gh', p3(GP()), 54), eyeOn() && it('eye', at(S.ex, HH, EZ), 60)]);
   if (S.gu >= 0 && !amb()) return it('card', at(CP.x, 1.1, CP.z), Math.max(70, lab.u * .8)); return null;
 }
 const GP = () => (S.im ? IM : { x: 2.5, z: -1.4 });
 function move(d) {
-  live = .3; const n = d.n; if (n === 'red') { const p = gp(d.x, d.y, .5); S.a = [clamp(Math.round(p.x * 8) / 8, -2.5, 2.5), clamp(Math.round(p.z * 8) / 8, .75, 2.5)]; S.up = 0; S.b = null; }
+  live = .3; const n = d.n; if (n === 'red' && redOn()) { const p = gp(d.x, d.y, .5); S.a = [clamp(Math.round(p.x * 8) / 8, -2.5, 2.5), clamp(Math.round(p.z * 8) / 8, .75, 2.5)]; S.up = 0; S.b = null; }
   if (n === 'dot') bounce(lab.pick(d.x, d.y, 0).x); if (n === 'eye') { S.ex = clamp(gp(d.x, d.y, HH).x, -.3, 2.7); S.bx = bestX(); } if (n === 'card') A.dr = clamp(Math.abs(d.x - d.x0 + (d.dx || 0)) / (lab.u * 1.5), 0, 1); if (n === 'grip') A.lf = clamp((d.y0 - (d.dy || 0) - d.y) / lab.u, -1, 1);
 }
 function drop(d, cancel) {
   const n = d.n, D = (p, r) => Math.hypot(d.x - p.x, d.y - p.y) < r, dr = A.dr, lf = A.lf; A.dr = null; A.lf = null; if (cancel) { talk(); return; }
   if (/^c\d$/.test(n)) { const i = +n[1], q = qS(), t = TI(); if (Q()) { if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); } else if (t === 'gu') { if (D(q, 110)) tile(i); } else if (t && D(at(t === 'st' ? VP.x : CP.x, .9, CZ), lab.u * 1.6)) tile(i); }
   else if (n === 'grip') { if (Math.abs(lf || 0) > .2) lift(lf > 0); }
-  else if (n === 'red') { if (S.rec.some((r) => Math.abs(r[0] - cm(S.a[1])) < 1.4)) { wrong(); hi(at(S.a[0], 1.4, S.a[1]), '거울까지의 거리가 더 많이 달라지게 옮겨요'); } else sound.tap(); }
+  else if (n === 'red') { if (!redOn()) hi(at(S.a[0], 1.4, S.a[1]), S.rec.length ? '먼저 거울을 들어 두 말의 거리를 봐요' : '먼저 파란 말을 상과 겹쳐 봐요', 2400); else if (!two() && S.rec.some((r) => Math.abs(r[0] - cm(S.a[1])) < 1.4)) { wrong(); hi(at(S.a[0], 1.4, S.a[1]), '거울까지의 거리가 더 많이 달라지게 옮겨요'); } else sound.tap(); }
   else if (n[0] === 'b') { const k = +n[1], p = gp(d.x, d.y, .5 * SZ[k]); setBlue(k, p.x, p.z); }
   else if (n === 'dot') bounce(S.bx, 1);
   else if (n === 'gh') { const p = gp(d.x, d.y, HH); if (Math.hypot(p.x - IM.x, p.z - IM.z) < .42) { S.im = 1; sound.chime(); hi(lo(), '맞아요! 두 점선이 만나는 곳에 상이 보여요'); } else { wrong(); hi(p3(IM), '두 점선이 만나는 곳을 찾아봐요', 2600); } }
@@ -166,16 +166,16 @@ function scene(V, d, dt) {
   const q = Q(), b0 = V.back; if (q) { const Z = QZ[q[0]], i = d && /^c\d$/.test(d.n) ? +d.n[1] : -1; V.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); }
 }
 function s1(V, d, dt, idle) {
-  const a = S.a, up = A.u > .5, act = idle && !Q() && !done.g1(); RED.visible = true; RED.ring.visible = !!(act && redOn()); go3(RED, a[0], 0, a[1], d && d.n === 'red' ? 30 : 11, dt); tag('ra', at(a[0], 0, a[1]), 'name', '빨간 말', 16);
-  BLUE.forEach((m, k) => { const h = d && d.n === 'b' + k, on = S.b && S.b.k === k; m.visible = true; m.ring.visible = !!(act && (!S.rec.length || (S.lifted && !two() && !g1ok()))); if (h) { const p = gp(d.x, d.y, .5 * SZ[k]); go3(m, p.x, 0, p.z, 30, dt); } else if (on) go3(m, S.b.x, 0, S.b.z, 14, dt); else { const s = shelf(k); go3(m, s.x, 0, s.z, 11, dt); if (!Q()) tag('b' + k, at(s.x, 0, s.z), 'name', SN[k], 16); } });
-  if (S.rec.length && !Q() && !done.g1()) { GRIP.visible = true; GRIP.position.set(0, MH + .16, 0); { const p = gr(); tag('gr', { x: p.x + 112, y: p.y }, 'name', S.up ? '↓ 거울 놓기' : '↑ 거울 치우기', -15); }; }
+  const a = S.a, up = A.u > .5, act = idle && !Q(); RED.visible = true; RED.ring.visible = !!(act && redOn()); go3(RED, a[0], 0, a[1], d && d.n === 'red' ? 30 : 11, dt); tag('ra', at(a[0], 0, a[1]), 'name', '빨간 말', 16);
+  BLUE.forEach((m, k) => { const h = d && d.n === 'b' + k, on = S.b && S.b.k === k; m.visible = true; const ly = h || on ? 0 : 1; if (m.ly !== ly) { m.ly = ly; m.traverse((e) => { if (e !== m.ring) e.layers.set(ly); }); } m.ring.visible = !!(act && (!S.rec.length || (S.lifted && !g1ok()))); if (h) { const p = gp(d.x, d.y, .5 * SZ[k]); go3(m, p.x, 0, p.z, 30, dt); } else if (on) go3(m, S.b.x, 0, S.b.z, 14, dt); else { const s = shelf(k); go3(m, s.x, 0, s.z, 11, dt); if (!Q()) tag('b' + k, at(s.x, 0, s.z), 'name', SN[k], 16); } });
+  if (S.rec.length && !Q()) { GRIP.visible = true; GRIP.position.set(0, MH + .16, 0); { const p = gr(); tag('gr', { x: p.x + 112, y: p.y }, 'name', S.up ? '↓ 거울 놓기' : '↑ 거울 치우기', -15); }; }
   V.back = (c) => {
     if (up) { line(c, [at(-MW / 2, 0), at(MW / 2, 0)], '#5D7F8C', 3, [12, 9]); }
     if (up || S.rec.length >= 2) for (const [x, z, col] of [[a[0] + .55, a[1], EC], S.b ? [S.b.x + .55, S.b.z, VC] : null].filter(Boolean)) line(c, [at(x, 0, 0), at(x, 0, z)], col, 4);
   };
-  if (up) tag('mr', at(-MW / 2 + .8, 0, 0), 'name', '거울이 있던 자리', 6); else tag('mr', at(-MW / 2 + .7, MH + .1, 0), 'name', '반투명 거울', -40);
+  if (up) tag('mr', at(-MW / 2 + .8, 0, 0), 'name', '거울이 있던 자리', 6); else tag('mr', at(MW / 2 - .7, MH + .1, 0), 'name', '반투명 거울', -40);
   if (up || S.rec.length >= 2) { tag('da', at(a[0] + .55, 0, a[1] / 2), 'name', `<b style="color:#B93E1D">${CM(a[1])}</b>`, -14); if (S.b) tag('db', at(S.b.x + .55, 0, S.b.z / 2), 'name', `<b style="color:${VC}">${CM(S.b.z)}</b>`, -14); }
-  if (S.lifted) tag('rc', tall() ? { x: 118, y: W.top + 14 } : { x: 128, y: W.top + 30 }, 'name', `<b>거울까지의 거리</b><br>${S.rec.map((r) => `<span style="color:#B93E1D">빨간 ${r[0]} cm</span> · <span style="color:${VC}">파란 ${r[1]} cm</span>`).join('<br>')}`);
+  if (S.lifted) tag('rc', tall() ? { x: 170, y: W.top + 60 } : { x: 172, y: W.top + 14 }, 'name', `<b>거울까지의 거리</b><br>${S.rec.map((r) => `<span style="color:#B93E1D">빨간 ${r[0]} cm</span> · <span style="color:${VC}">파란 ${r[1]} cm</span> · 두 말 사이 ${r[0] + r[1]} cm`).join('<br>')}`);
 }
 function s2(V, d, dt, idle) {
   live = Math.max(live, .05); RED.visible = true; RED.ring.visible = false; go3(RED, OB.x, 0, OB.z, 11, dt); tag('ra', at(OB.x, 0, OB.z), 'name', '빨간 말', 16); EYE.visible = true; EYE.ring.visible = !!(idle && eyeOn() && S.sp.length < 2); go3(EYE, S.ex, 0, EZ, d && d.n === 'eye' ? 40 : 10, dt); tag('ey', at(S.ex, 0, EZ), 'name', eyeOn() && S.sp.length < 2 ? '← 눈 →' : '눈', 16);
@@ -185,10 +185,11 @@ function s2(V, d, dt, idle) {
   V.back = (c) => {
     if (!hit) { const L = [T3(o3.x, o3.z), T3(bx, 0), T3(endX(bx, EZ + .3), EZ + .3)], n = [T3(bx, 0), T3(bx, 1.5)]; line(c, n, '#5E6F69', 2, [8, 7]); line(c, L, EC, 4.5); head(c, L[0], L[1], .55, EC); head(c, L[1], L[2], .62, EC); arcs(c, bx, 1); const p = L[1]; c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, 15, 0, 7); c.fill(); c.stroke(); return; }
     for (const e of [-.17, .17]) { const r = ray(S.ex + e); line(c, [T3(r.b, 0), T3(IM.x, IM.z)], VC, 2.5, [9, 8]); line(c, r.L, EC, 3); head(c, r.L[0], r.L[1], .55, EC); head(c, r.L[1], r.L[2], .5, EC); }
-    const r = ray(S.ex), s = r.L, l = [0, 1].map((i) => Math.hypot(s[i + 1].x - s[i].x, s[i + 1].y - s[i].y)); for (let i = 0; i < 3; i++) { let u = (A.t * .4 + i / 3) % 1 * (l[0] + l[1]), j = 0; if (u > l[0]) { u -= l[0]; j = 1; } const f = u / l[j]; c.fillStyle = '#FFF9DC'; c.strokeStyle = EC; c.lineWidth = 2; c.beginPath(); c.arc(s[j].x + (s[j + 1].x - s[j].x) * f, s[j].y + (s[j + 1].y - s[j].y) * f, 6, 0, 7); c.fill(); c.stroke(); }
+    const r = ray(S.ex); line(c, [T3(r.b, 0), T3(r.b, 1.3)], '#5E6F69', 2, [8, 7]); arcs(c, r.b); const s = r.L, l = [0, 1].map((i) => Math.hypot(s[i + 1].x - s[i].x, s[i + 1].y - s[i].y)); for (let i = 0; i < 3; i++) { let u = (A.t * .4 + i / 3) % 1 * (l[0] + l[1]), j = 0; if (u > l[0]) { u -= l[0]; j = 1; } const f = u / l[j]; c.fillStyle = '#FFF9DC'; c.strokeStyle = EC; c.lineWidth = 2; c.beginPath(); c.arc(s[j].x + (s[j + 1].x - s[j].x) * f, s[j].y + (s[j + 1].y - s[j].y) * f, 6, 0, 7); c.fill(); c.stroke(); }
   };
   if (!hit) { const g = Math.round(Math.atan(Math.abs(bx - OB.x) / OB.z) * 180 / Math.PI), s = Math.sign(bx - OB.x) || 1; tag('ai', at(bx - s * .62, HH, .95), 'name', `입사각 ${g}°`, -14); tag('ar', at(bx + s * .62, HH, .95), 'name', `반사각 ${g}°`, -14); tag('nm', at(bx, HH, 1.5), 'name', '법선', 2); }
-  else if (S.im) tag('no', at(1.6, .2, -1.7), 'name', '거울 뒤에는<br>빛이 오지 않아요');
+  else if (!Q() && !done.g2()) { const m = ray(S.ex).b, g = Math.round(Math.atan((m - OB.x) / OB.z) * 180 / Math.PI); tag('ai', at(m - .5, HH, .55), 'name', `입사각 ${g}°`, -44); tag('ar', at(m + .95, HH, .55), 'name', `반사각 ${g}°`, -30); }
+  if (S.im) tag('no', at(1.6, .2, -1.7), 'name', '거울 뒤에는<br>빛이 오지 않아요');
   tag('mr', at(-MW / 2 + .5, MH + .1, 0), 'name', '거울', -36);
 }
 function arcs(c, bx) { const t = Math.atan((bx - OB.x) / OB.z), n = 14; for (const [s, col] of [[-1, '#2C7A63'], [1, '#2C7A63']]) { c.strokeStyle = col; c.lineWidth = 3.5; c.beginPath(); for (let i = 0; i <= n; i++) { const a = s * t * i / n, p = at(bx + Math.sin(a) * .5, HH, Math.cos(a) * .5); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); } c.stroke(); } }
@@ -200,7 +201,8 @@ function s3(V, d, dt, idle) {
   else { LC.visible = true; LC.ring.visible = !!(idle && S.gu >= 0 && !(t === 'lt' && S.face)); go3(LC, CP.x, 0, CP.z, 11, dt); const dr = d && d.n === 'card' ? A.dr || 0 : null, f = dr === null ? S.face : S.face ? 1 - dr : dr; if (Math.abs(A.f - f) > .003) live = .15; A.f = damp(A.f, f, dr === null ? 9 : 30, dt); LC.rot.rotation.y = A.f * Math.PI; if (LC.f.material.map !== TXL[S.lt]) { LC.f.material.map = TXL[S.lt]; LC.f.material.needsUpdate = true; } if (S.gu >= 0 && !S.face && !d) tag('tn', at(CP.x, 0, CP.z), 'name', '↔ 돌리기', 22); }
   const X = (j) => (t === 'gu' ? [LT[0], j] : t === 'lt' ? [LT[j], 0] : ['구급차', j, '#C22B1B', 34]);
   if (t) { V.back = (c) => { if (t === 'gu') slot(c, qS(), i >= 0); for (let j = 0; j < 3; j++) if (j !== i && !(t === 'lt' && j === S.lt)) gcard(c, qH(j), ...X(j)); }; if (i >= 0) V.front = (c) => gcard(c, { ...qH(i), x: d.x, y: d.y }, ...X(i)); if (t === 'gu') tag('sl', { x: qS().x, y: qS().y }, 'name', '나의 예상', -12); }
-  else if (S.gu >= 0 && !S.seen.length) { V.back = (c) => gcard(c, { x: 92, y: W.H - (tall() ? 90 : 76), w: 118, h: 96 }, LT[0], S.gu, '#1E2B28', 58, 0); tag('my', { x: 92, y: W.H - (tall() ? 90 : 76) }, 'name', '나의 예상', -84); }
+  if (am && S.st >= 0 && i < 0) { const b = V.back, q = { x: 112, y: W.H - (tall() ? 190 : 66), w: 164, h: 62 }; V.back = (c) => { if (b) b(c); gcard(c, q, '구급차', S.st, '#C22B1B', 34, 0); }; tag('fs', { x: q.x, y: q.y }, 'name', '구급차 앞에 쓴 글자', -66); }
+  if (!t && S.gu >= 0 && !S.seen.length) { V.back = (c) => gcard(c, { x: 92, y: W.H - (tall() ? 90 : 76), w: 118, h: 96 }, LT[0], S.gu, '#1E2B28', 58, 0); tag('my', { x: 92, y: W.H - (tall() ? 90 : 76) }, 'name', '나의 예상', -84); }
 }
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
