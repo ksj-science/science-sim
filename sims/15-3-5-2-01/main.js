@@ -1,356 +1,306 @@
-// 15-3-5-2-01 멘델의 유전 원리 — 우열의 원리·분리의 법칙(바둑알 모의 실험)·퍼넷 사각형·독립의 법칙
-import { sound } from '../../lib/sound.js';
-import { toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import { createDom } from './dom.js';
-import { createSeg } from './seg.js';
-import { createPunnett } from './punnett.js';
-import { createIndep } from './indep.js';
+// 멘델의 유전 원리 — ① 우열의 원리 ② 분리의 법칙(바둑알) ③ 유전자형 표 ④ 독립의 법칙 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-5-2-01';
-SimBridge.init(UNIT);
-const $ = s => document.querySelector(s);
-const app = { tab: 'dom', paused: false, quality: 'high', locked: false };
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 
-/* ═════════════ 애니메이션 시계 (일시정지하면 멈춤) ═════════════ */
-let clock = 0;
-const tweens = new Set();
-const easeIO = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-/** ms 동안 fn(0~1) 호출, 끝나면 resolve. owner 별로 취소 가능 */
-function tween(ms, fn, owner, ease = easeIO) {
-  return new Promise(res => {
-    const tw = { t0: clock, ms: Math.max(1, ms), fn, res, owner, ease };
-    tweens.add(tw);
-    try { fn(0); } catch (e) { console.warn(e); }
-  });
+
+
+
+
+import { traitIcon } from './draw.js';
+
+const TR = [['씨 모양', '둥글다', '주름지다', 'seedShape'], ['씨 색깔', '노란색', '초록색', 'seedColor'], ['꽃 색깔', '보라색', '흰색', 'flowerColor'], ['콩깍지 모양', '매끈하다', '주름지다', 'podShape'], ['콩깍지 색깔', '초록색', '노란색', 'podColor'], ['꽃이 피는 위치', '줄기 옆', '줄기 끝', 'flowerPos'], ['줄기의 키', '크다', '작다', 'stemHeight']], TW = [0, 1, 0, 1, 1, 0, 1];   // 앞이 우성(멘델의 실험 결과), TW: 왼쪽에 놓는 쪽
+const ICON = TR.map((t) => [0, 1].map((k) => { const m = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(traitIcon(t[3], k).replace('width="34" height="34"', 'xmlns="http://www.w3.org/2000/svg" width="176" height="176"')); return m; }));
+const GN = ['RR', 'Rr', 'rr'], PN = ['둥근 완두', '주름진 완두'], P4 = ['둥글고 노란색', '둥글고 초록색', '주름지고 노란색', '주름지고 초록색'], PX = [-3.9, 3.9], FY = 4.55, YC = 0xE3BC30, GC = 0x79AE46;
+const VW = [{ u: 'Y', l: 'y', n: ['노란색', '초록색'], p: '완두', c: ['#E3BC30', '#79AE46'] }, { u: 'L', l: 'l', n: ['정상 날개', '흔적 날개'], p: '초파리', c: ['#9CC3D8', '#C9A27A'] }];
+const QZ = { pr: { t: ['모두 주름진 완두', '둥근 것과 주름진 것이 섞임', '모두 둥근 완두', '중간 모양'], a: -1, w: [] } };
+const fresh = () => ({ g: 'g1', vw: 0, sf: [0, 0], pd: [0, 0], pr: -1, cr: 0, gt: [0, 0], to: [0, 0, 0, 0, 0, 0, 0], ds: [0, 0], n: [0, 0, 0], tb: [], hs: [], ms: [0, 0], v: 0, gm: [[-1, -1, -1, -1], [-1, -1, -1, -1]], gk: [0, 0], pt: [[-1, -1, -1, -1], [-1, -1, -1, -1]], ps: [0, 0], rt: [0, 0], wr: 0, k4: [[-1, -1], [-1, -1], [-1, -1], [-1, -1]], o4: 0, ph: 0, ct: [0, 0, 0, 0], ck: 0, sp: [0, 0] });
+/* vw: ①의 화면(0 그루, 1 유전자, 2 일곱 형질), sf: 자가 수분한 세대 수, pd: 열린 꼬투리(1 자가, 2 잡종 1대), cr: 타가 수분(1 둥근→주름진, 2 반대), gt: 잡종 1대에 넣은 유전자, to: 교배해 본 형질 / n: RR·Rr·rr 수, tb: 20회 기록, hs: 비의 변화 / v: 완두·초파리, gm: 넣은 생식세포, pt: 정한 표현형, wr: 틀린 횟수 / k4: 만든 생식세포 [모양, 색깔], o4: 네 종류 완성, ph: 채운 줄, ct: 센 수, ck: 맞게 셈 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, pol: -1, po: null, pg: [0, 0], f: -1, m: -1, fp: [0, 0, 0], mp: [0, 0, 0], fu: 0, sp: 1, au: 0, bq: 0, sh: 0, lk: null, tk: -1, tt: 0, hl: -1, md: 0, pa: [0, 0, 0, 0] }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+
+
+
+const full = (q) => q.every(Boolean), upV = new V3(0, 1, 0), N = () => S.n[0] + S.n[1] + S.n[2], rnd2 = () => (Math.random() < .5 ? 0 : 1), nt = () => S.to.filter((v, i) => v && i).length, busy = () => !!A.po || A.f >= 0 || A.m >= 0 || A.au > 0 || A.bq > 0, ge = (v, k) => { const p = S.gm[v][k >> 1], q = S.gm[v][2 + (k & 1)]; return p + q; };
+/* 16칸: 줄 i = 수 생식세포, j = 암 생식세포. 모양·색깔 유전자는 0이 우성 */
+const G4 = (i, j) => { const m = S.k4[i], f = S.k4[j]; return [Math.min(m[0], f[0]) + 0 === 0 ? 0 : 1, Math.min(m[1], f[1]) === 0 ? 0 : 1, (m[0] + f[0] === 0 ? 'RR' : m[0] + f[0] === 1 ? 'Rr' : 'rr') + (m[1] + f[1] === 0 ? 'YY' : m[1] + f[1] === 1 ? 'Yy' : 'yy')]; }, T4 = (k) => [k % 4, k >> 2], K4 = (q) => (q[0] ? 'r' : 'R') + (q[1] ? 'y' : 'Y'), cnt = () => { const c = [0, 0, 0, 0]; for (let k = 0; k < 16; k++) { const q = G4(...T4(k)); c[q[0] * 2 + q[1]]++; } return c; };
+const PCS = { ds: { N: ['잡종 1대에 나타나는 형질은', '잡종 1대에 나타나지 않는 형질은'], C: ['열성', '순종', '우성', '잡종'], a: [2, 0], w: ['교배 결과에서 잡종 1대에 나타난 쪽의 이름표를 봐요', '교배 결과에서 잡종 1대에 나타나지 않은 쪽의 이름표를 봐요'] },
+  ms: { N: ['주머니에서 하나를 꺼내는 것은', '꺼낸 두 바둑알을 모으는 것은'], C: ['수정', '자가 수분', '대립유전자의 분리'], a: [2, 0], w: ['한 쌍 가운데 하나만 꺼냈어요. 생식세포가 만들어질 때와 견주어 봐요', '암 생식세포와 수 생식세포가 만나는 일을 떠올려요'] },
+  rt: { N: ['YY : Yy : yy =', '노란색 : 초록색 ='], C: ['1 : 1 : 1', '3 : 1', '1 : 2 : 1', '1 : 1'], a: [2, 1], w: ['네 칸에서 유전자형마다 몇 칸인지 세어 봐요', '네 칸에서 색깔마다 몇 칸인지 세어 봐요'] },
+  sp: { N: ['둥근 완두 : 주름진 완두 =', '노란색 완두 : 초록색 완두 ='], C: ['9 : 1', '1 : 1', '3 : 1', '4 : 1'], a: [2, 2], w: ['[모양만 보기]를 누르고 두 무리의 칸 수를 세어 간단한 비로 나타내요', '[색깔만 보기]를 누르고 두 무리의 칸 수를 세어 간단한 비로 나타내요'] } };
+const PCk = () => (S.g === 'g1' ? (S.vw === 2 && nt() >= 3 && !A.tt && !full(S.ds) ? 'ds' : '') : S.g === 'g2' ? (S.tb.length > 19 && !busy() && !full(S.ms) ? 'ms' : '') : S.g === 'g3' ? (S.ps[0] && !full(S.rt) ? 'rt' : '') : S.ck && !full(S.sp) ? 'sp' : ''), PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c' && kit.d.n[0] !== 'n') return null; return S.g === 'g1' && !S.vw && full(S.sf) && S.pr < 0 && !A.po ? ['pr', 'pr'] : null; }, done = { g1: () => full(S.ds), g2: () => full(S.ms) && N() >= 200, g3: () => !!S.ps[1], g4: () => full(S.sp) };
+const qH = (i) => { const w = tall() ? 480 : 316; return tall() ? { x: W.W / 2, y: W.H - 250 + i * 64, w, h: 54 } : { x: W.W / 2 + (i - 1.5) * (w + 16), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 74 } : { ...qH(0), x: W.W / 2, y: W.H - 110 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 270, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 188 : 236) : n > 3 ? 280 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - (tall() && n > 3 ? 10 : 26), h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
+const bxm = (w, h, d, m, x = 0, y = 0, z = 0) => sh(mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z));
+
+/* ───────── 완두·꽃·꼬투리 ───────── */
+const GA = GP(), GB = GP(), BAG = GP(), BD2 = GP(), BD4 = GP(); lab.add(GA, GB, BAG, BD2, BD4);
+const RG = new THREE.SphereGeometry(1, 48, 36), WG = (() => { const g = new THREE.SphereGeometry(1, 84, 64), p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); const c = (a, b, d, e) => 1 - Math.abs(Math.sin(a * v.x + b * v.y + d * v.z + e)), n = .5 * c(3.1, 1.7, -2.2, .4) ** 3 + .42 * c(-1.6, 3.4, 2.1, 1.7) ** 3 + .34 * c(2.4, -2.9, 3.3, 2.6) ** 3 + .2 * c(6.1, 4.2, -5, 1) ** 3; v.multiplyScalar(1.03 - .23 * n); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); g.rotateY(1.2); return g; })();
+const pea = (r, w = 0, c = YC) => { const m = sh(mesh(w ? WG : RG, new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .35, clearcoatRoughness: .35 }))); m.scale.setScalar(r); m.R = r; m.set = (w, c) => { m.geometry = w ? WG : RG; m.material.color.setHex(c); m.material.roughness = w ? .6 : .42; }; return m; };
+const LEAF = fl(0x5BA048, { roughness: .6 }), STEM = fl(0x4E9440, { roughness: .6 });
+const leaf = (x, y, z, s, rz, ry = 0) => { const q = new THREE.Shape(); q.moveTo(0, 0); q.quadraticCurveTo(.5, .5, 1.15, 0); q.quadraticCurveTo(.5, -.5, 0, 0); const g = new THREE.ShapeGeometry(q, 14), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, .18 * Math.sin(x * 2.7) - y * y * .8 + Math.abs(y) * .3); } g.computeVertexNormals(); const m = sh(mesh(g, LEAF, x, y, z)); m.scale.setScalar(s); m.rotation.set(-.5, ry, rz); return m; };
+const petal = (P, c, z, bend) => { const q = new THREE.Shape(); q.moveTo(P[0][0], P[0][1]); for (let i = 1; i < P.length; i += 3) q.bezierCurveTo(...P[i], ...P[i + 1], ...P[i + 2]); const g = new THREE.ShapeGeometry(q, 26), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, bend * (x * x + (y - .1) * (y - .1) * .6) + .02 * Math.sin(x * 16)); } g.computeVertexNormals(); return sh(mesh(g, fl(c, { roughness: .7, clearcoat: .1 }), 0, 0, z)); };
+const plant = (X) => { const g = GP(); g.add(sh(pipeG([[0, 0, 0], [.12, 1.2, 0], [-.1, 2.4, 0], [0, FY - 1.1, -.1]], .085, STEM, 40)));
+  for (const [y, s, k] of [[.7, 1.1, 1], [1.05, 1.1, -1], [2.05, 1, 1], [2.45, 1, -1]]) for (const u of [0, 1]) g.add(leaf(k * .1, y + u * .12, u * .2 - .1, s * (u ? .8 : 1), k > 0 ? .35 + u * .5 : Math.PI - .35 - u * .5));
+  for (const k of [-1, 1]) { const T = []; for (let i = 0; i < 26; i++) { const t = i / 25; T.push([k * (.1 + t * 1.2 + Math.sin(t * 15) * .09 * t), 3 + t * .5 + Math.cos(t * 15) * .1 * t, .1]); } g.add(pipeG(T, .02, STEM, 60)); }
+  const F = GP(); F.position.set(0, FY, 0); F.add(petal([[0, -1.1], [-1.5, -1], [-1.9, .9], [-.75, 1.25], [-.4, 1.36], [-.12, 1.2], [0, 1.02], [.12, 1.2], [.4, 1.36], [.75, 1.25], [1.9, .9], [1.5, -1], [0, -1.1]], 0xC9A9E0, -.45, .1)); for (const k of [-1, 1]) F.add(petal([[0, -1.05], [k * .5, -1.35], [k * 1.35, -.75], [k * 1.22, -.2], [k * .95, .05], [k * .3, -.5], [0, -1.05]], 0xA77BCB, -.16, .16)); F.add(petal([[0, -1.3], [-.5, -1.25], [-.62, -.72], [-.36, -.62], [-.15, -.8], [.15, -.8], [.36, -.62], [.62, -.72], [.5, -1.25], [0, -1.3]], 0xEFE4F6, .05, .3));
+  const an = fl(0xE9A92C, { roughness: .8 }); [-.78, -.52, -.26, .26, .52, .78].forEach((x, i) => { const y = -.02 - Math.abs(x) * .22, z = .32 + (i % 2) * .12; F.add(pipeG([[0, -.98, .1], [x * .6, -.6, z], [x, y - .1, z]], .025, fl(0xF6F3DC), 14)); const m = sh(mesh(new THREE.SphereGeometry(.1, 14, 12), an, x, y, z)); m.scale.set(.85, 1.35, .8); F.add(m); });
+  F.add(sh(pipeG([[0, -1, .15], [.02, -.3, .5], [0, .62, .5]], .06, fl(0x8CC26B), 20))); { const m = sh(mesh(new THREE.SphereGeometry(.15, 20, 14), fl(0x6FAE4E, { roughness: .3 }), 0, .7, .5)); m.scale.y = .72; F.add(m); } F.po = new THREE.Group(); for (let i = 0; i < 9; i++) F.po.add(mesh(new THREE.SphereGeometry(.035, 8, 6), fl(0xF0B93A), Math.cos(i * 2.4) * .11 * Math.sqrt(i / 9 + .1), .8 + (i % 3) * .02, .5 + Math.sin(i * 2.4) * .1)); F.add(F.po); g.F = F; g.add(F); g.position.x = X; GA.add(g); return g; };
+const pod = () => { const g = GP(), s = new THREE.SphereGeometry(1, 48, 24, Math.PI, Math.PI); const b = sh(mesh(s, fl(0x86BE58, { roughness: .55 }))); b.scale.set(1.95, .56, .5); g.add(b); const r = sh(mesh(new THREE.TorusGeometry(1, .05, 10, 64), fl(0x5E9A3A))); r.scale.set(1.95, .56, 1); g.add(r); g.P = [0, 1, 2, 3, 4, 5].map((i) => { const p = pea(.27); p.position.set(-1.3 + i * .52, 0, -.02); g.add(p); return p; }); g.add(sh(pipeG([[-1.9, 0, 0], [-2.2, .12, 0], [-2.42, .42, -.3]], .06, STEM, 12))); return g; };
+const PL = PX.map(plant), PD = PX.map((x) => { const g = pod(); g.position.set(x, 1.22, 1.25); GA.add(g); return g; });
+{ const s = tex(512, 256, (c, w, h) => { const r = rnd(5); c.fillStyle = '#7C5636'; c.fillRect(0, 0, w, h); for (let i = 0; i < 1500; i++) { c.fillStyle = `rgba(${r() > .5 ? '160,118,80' : '58,36,18'},${.2 + r() * .4})`; c.beginPath(); c.arc(r() * w, r() * h, 1 + r() * 3.4, 0, 7); c.fill(); } }), b = mesh(rbox(13.6, .5, 3.6, .5, fl(0xffffff, { map: s, roughness: 1, clearcoat: 0 })).geometry, fl(0x86603E, { roughness: 1, clearcoat: 0 }), 0, 0, 0); s.wrapS = s.wrapT = THREE.RepeatWrapping; s.repeat.set(.12, .24); b.material = fl(0xffffff, { map: s, roughness: 1, clearcoat: 0 }); b.position.y = -.5; b.receiveShadow = true; GA.add(b); }
+const BRU = GP(); { const h = sh(mesh(lathe([[0, 0], [.07, .02], [.1, .3], [.085, 1.2], [.05, 1.75], [0, 1.8]], 24), fl(0xB5713A), 0, .62, 0)), f = sh(mesh(new THREE.CylinderGeometry(.11, .1, .26, 24), steelMat, 0, .52, 0)), b = sh(mesh(lathe([[0, 0], [.05, .06], [.115, .2], [.1, .4]], 24), fl(0xE8D9BE, { roughness: 1 }))); BRU.t = mesh(new THREE.SphereGeometry(.12, 16, 12), fl(0xF0B93A, { roughness: 1 }), 0, .08, 0); BRU.y = ring(.42, .05); BRU.y.position.y = 1.15; BRU.add(h, f, b, BRU.t, BRU.y); BRU.rotation.z = -.55; } GA.add(BRU);
+
+/* ───────── 유전자 보기 ───────── */
+const ST = (k) => { const m = sh(mesh(new THREE.SphereGeometry(1, 40, 24), fl(k ? 0x24262B : 0xF6F5F0, { roughness: .22, clearcoat: 1 }))); m.scale.set(.4, .4, .17); return m; }, BP = [pea(1.25, 0), pea(1.25, 1), pea(1.25, 0)], GBP = [[-3.9, 3], [3.9, 3], [0, 1.35]]; BP.forEach((p, i) => { p.position.set(GBP[i][0], GBP[i][1], 0); GB.add(p); });
+const GS = [0, 1].map((i) => [0, 1].map(() => { const m = ST(i); GB.add(m); return m; })), GH = [0, 1].map((i) => { const g = GP(), r = ring(.56, .045), h = mesh(new THREE.CircleGeometry(.56, 40), MM(0xBFE6F8, { transparent: true, opacity: .7, depthWrite: false }), 0, 0, -.12); h.renderOrder = 4; g.add(r, h); GB.add(g); g.r = r; g.h = h; return g; });
+
+/* ───────── 주머니와 바둑알 ───────── */
+const SX = [-3.5, 3.5], bagG = () => { const P = [[0, 0], [.8, .02], [1.35, .28], [1.62, .8], [1.55, 1.35], [1.1, 1.85], [.72, 2.12], [.68, 2.26], [.92, 2.52], [1.06, 2.72]], C = new THREE.SplineCurve(P.map((p) => new THREE.Vector2(...p))), g = lathe(C.getPoints(46).map((p) => [p.x, p.y]), 120), q = g.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), t = Math.atan2(z, x), k = 1 + (.075 * clamp((y - .7) / 1.4, 0, 1) * Math.cos(t * 15) + .02 * Math.sin(t * 4 + y * 3)); q.setXYZ(i, x * k, y, z * k); } g.computeVertexNormals(); return g; };
+const BGS = SX.map((x, i) => { const g = GP(), c = i ? 0xE79AB4 : 0x7DB07A; g.add(sh(mesh(bagG(), fl(c, { roughness: .85, clearcoat: 0 })))); const r = sh(mesh(new THREE.TorusGeometry(.74, .055, 10, 48), fl(0xF2E3C2, { roughness: .9 }), 0, 2.2, 0)); r.rotation.x = Math.PI / 2; g.add(r, mesh(new THREE.CircleGeometry(.68, 32), MM(0x2B2320), 0, 2.32, 0)); g.children[2].rotation.x = -Math.PI / 2; for (const k of [-1, 1]) g.add(sh(pipeG([[0, 2.2, .74], [k * .22, 1.95, .98], [k * .3, 1.55, 1.42]], .045, fl(0xF2E3C2), 14))); g.position.x = x; BAG.add(g); return g; });
+const BST = [0, 1].map(() => [0, 1].map((k) => { const m = ST(k); m.scale.multiplyScalar(1.15); BAG.add(m); return m; })), BRI = SX.map((x) => { const r = ring(.6, .05); r.position.set(x, 2.95, .2); BAG.add(r); return r; }), KID = pea(.62); BAG.add(KID); { const t = mesh(new THREE.CylinderGeometry(6.4, 6.4, .16, 80), fl(0xD9B98A, { roughness: .7 }), 0, -.09, 0); t.scale.z = .52; t.receiveShadow = true; const p = sh(mesh(lathe([[0, 0], [1.1, 0], [1.4, .1], [1.44, .16], [1.36, .15], [1.05, .06], [0, .06]], 64), fl(0xFFFFFF, { roughness: .3 }), 0, 0, .3)); p.scale.x = 1.12; BAG.add(t, p); }
+
+/* ───────── 유전자형 표(나무판) ───────── */
+const TS2 = 2.15, TS4 = 1.36, tc = (n, i, j) => { const s = (n === 2 ? TS2 : TS4) * Math.SQRT1_2; return [(i - j) * s, (i + j - (n - 1)) * s]; }, TL = {}, flyM = () => { const g = GP(), b = fl(0xC98E4E, { roughness: .5 }), dk = fl(0x5A3A1C), th = sh(mesh(RG, b, 0, .32, -.08)), ab = sh(mesh(RG, b, 0, .3, .52)), hd = sh(mesh(RG, b, 0, .33, -.5)); th.scale.set(.27, .25, .33); ab.scale.set(.26, .24, .44); hd.scale.set(.2, .18, .16); g.add(th, ab, hd); for (const k of [-1, 1]) { const e = sh(mesh(RG, fl(0xB3261E, { roughness: .3 }), k * .15, .37, -.54)); e.scale.set(.09, .11, .11); g.add(e); for (let i = 0; i < 3; i++) g.add(pipeG([[k * .15, .25, -.25 + i * .2], [k * .5, .32, -.42 + i * .42], [k * .66, .03, -.56 + i * .56]], .022, dk, 10)); } for (let i = 0; i < 3; i++) { const r = mesh(new THREE.TorusGeometry(.235 - i * .035, .018, 8, 32), dk, 0, .3, .5 + i * .14); g.add(r); }
+  const wing = (l, w) => { const q = new THREE.Shape(); q.moveTo(0, 0); q.bezierCurveTo(w, l * .2, w * 1.1, l * .95, w * .3, l); q.bezierCurveTo(-w * .25, l * .9, -w * .2, l * .3, 0, 0); return new THREE.ShapeGeometry(q, 18); }; g.W = [[1.25, .5], [.34, .16]].map(([l, w], j) => { const h = GP(); for (const k of [-1, 1]) { const m = mesh(wing(l, w), new THREE.MeshPhysicalMaterial({ color: j ? 0x9A7A4E : 0xCFE6F2, transparent: true, opacity: j ? .95 : .72, roughness: .2, side: THREE.DoubleSide, depthWrite: false }), k * .1, .57, -.1); m.scale.x = k; m.rotation.x = Math.PI / 2 + .06; m.rotation.z = -k * .32; m.renderOrder = 6; h.add(m); } g.add(h); return h; }); g.scale.setScalar(.92); return g; };
+for (const [n, G_] of [[2, BD2], [4, BD4]]) { const s = n === 2 ? TS2 : TS4, b = rbox(n * s + .5, .3, n * s + .5, .3, fl(0xB98A57, { roughness: .6 })), w = GP(); w.add(b); const bb = new THREE.Box3().setFromObject(b); b.position.y -= bb.max.y; w.rotation.y = Math.PI / 4; b.castShadow = b.receiveShadow = true; G_.add(w); TL[n] = []; for (let k = 0; k < n * n; k++) { const i = k % n, j = Math.floor(k / n), [x, z] = tc(n, i, j), t = mesh(new THREE.BoxGeometry(s - .08, .1, s - .08), fl(0xFBF7EC, { roughness: .8 }), x, .03, z); t.rotation.y = Math.PI / 4; t.receiveShadow = true; const p = pea(n === 2 ? .52 : .36); p.position.set(x, n === 2 ? .6 : .44, z - (n === 2 ? .35 : .24)); G_.add(t, p); const o = { t, p, x, z }; if (n === 2) { o.f = flyM(); o.f.position.set(x, .1, z - .3); G_.add(o.f); } TL[n].push(o); } G_.D = Array.from({ length: 2 * n }, (_, k) => { const [x, z] = gmC(n, k), d = sh(mesh(new THREE.CylinderGeometry(n === 2 ? .56 : .5, n === 2 ? .56 : .5, .16, 40), fl(0xBFE6F8, { roughness: .35 }), x, .05, z)); G_.add(d); return d; }); }
+function gmC(n, k) { const o = n === 2 ? .92 : .95, q = k < n ? tc(n, 0, k) : tc(n, k - n, 0), s = (n === 2 ? TS2 : TS4) * o * Math.SQRT1_2; return k < n ? [q[0] - s, q[1] - s] : [q[0] + s, q[1] - s]; }
+
+/* ───────── 자리 ───────── */
+const cm_ = () => !!(Q() || PC()), cb = () => (PC() ? (tall() ? 262 : 206) : Q() ? (tall() ? 366 : 142) : 14), HH = () => W.H - W.top - cb(), lo = () => !tall() && W.H < 700, bh = () => (BT().length ? 62 : 0), th_ = () => (S.g === 'g2' && !PC() ? (tall() ? 236 : lo() ? 118 : 134) : 0);
+const SR = () => { const T = tall(), h = HH(); if (S.g === 'g1') return S.vw === 2 ? { x: 0, y: W.top, w: W.W, h: h - bh() } : { x: T ? 0 : 60, y: W.top, w: T ? W.W : W.W - 120, h: T ? Math.min(h - 70, 560) : h - bh() }; if (S.g === 'g2') return T ? { x: 0, y: W.top, w: W.W, h: (h - bh() - th_()) * .56 } : { x: 0, y: W.top, w: W.W * .55, h: h - bh() - th_() }; if (S.g === 'g3') return T ? { x: 0, y: W.top, w: W.W, h: PC() ? h - 74 : h * .62 } : { x: 0, y: W.top - 4, w: W.W * .64, h }; return T ? { x: 0, y: W.top, w: W.W, h: h * (PC() ? .86 : .58) } : { x: 0, y: W.top - 4, w: W.W * .62, h }; };
+const RR = () => { const T = tall(), s = SR(), h = HH(); return T ? { x: 12, y: s.y + s.h + 4, w: W.W - 24, h: W.top + h - s.y - s.h - 4 - (S.g === 'g2' ? bh() + th_() : 0) } : { x: s.x + s.w + 8, y: W.top + 2, w: W.W - s.x - s.w - 22, h: h - 2 - (S.g === 'g2' ? bh() + th_() : 0) }; };
+const anP = (i) => at(PX[i], FY - .06, .4), sgP = (i) => at(PX[i], FY + .72, .5), brW = [-.35, 3.1, 1], brP = () => at(...brW), brH = () => at(brW[0] + .6, brW[1] + .98, brW[2]);
+const gsP = (i) => at(GBP[i][0] + (i ? -.5 : .5), GBP[i][1], 1.35), gtP = (i) => at((i ? .5 : -.5), GBP[2][1], 1.35);
+const tR = (i) => { const T = tall(), s = SR(), c = T ? 2 : 4, r = T ? 4 : 2, g = 10, w = (s.w - 28 - g * (c - 1)) / c, h = Math.min((s.h - g * r) / r, T ? 196 : 250); return { x: 14 + (i % c) * (w + g), y: s.y + 4 + Math.floor(i / c) * (h + g), w, h }; }, tI = (i, k) => { const r = tR(i); return { x: r.x + r.w * (k ? .76 : .24), y: r.y + r.h * .44, s: Math.min(r.h * .42, r.w * .3) }; };
+const rgP = (i) => at(SX[i], 2.95, .2), plP = (i) => at(i ? .68 : -.68, .5, .7);
+const gmP = (k, n = S.g === 'g4' ? 4 : 2) => at(gmC(n, k)[0], .16, gmC(n, k)[1]), tlP = (k, n = S.g === 'g4' ? 4 : 2) => { const o = TL[n][k]; return at(o.x, .1, o.z); };
+const PIE = () => (S.g === 'g4' ? ['R', 'y', 'r', 'Y'] : (([u, l]) => [l, u + u, u, l + l, u + l])([VW[S.v].u, VW[S.v].l])), trP = (i) => { const r = RR(), T = tall(), n = S.g === 'g4' ? 4 : S.gk[S.v] ? 2 : 5; if (n === 5) return T ? { x: r.x + r.w * (i + .5) / 5, y: r.y + r.h - 60, w: 126, h: 54 } : { x: r.x + r.w * (i < 3 ? (i + .5) / 3 : (i - 2) / 3), y: r.y + r.h - 136 + (i > 2 ? 66 : 0), w: 118, h: 54 }; if (n === 2) return { x: r.x + r.w * (i + .5) / 2, y: r.y + r.h - (T ? 60 : 90), w: Math.min(210, r.w / 2 - 12), h: 56 }; return { x: r.x + r.w * (i + .5) / 4, y: r.y + r.h - 44, w: Math.min(110, r.w / 4 - 12), h: 54 }; };
+const c4P = (i) => { const r = RR(), T = tall(), y = r.y + (T ? 40 : lo() ? 118 : 136), h = r.h - (y - r.y) - 84; return T ? { x: r.x + r.w * (i + .5) / 4, y: y + h / 2 + 6, R: Math.min(56, h / 2 - 14) } : { x: r.x + r.w * (i % 2 ? .73 : .27), y: y + h * (i < 2 ? .25 : .75), R: Math.min(62, h / 4 - 8) }; };
+const rlP = (n = S.ph) => at(-4.9, .2, -4.1 + n * 1.17), gR = () => { const r = RR(); return { x: r.x + 44, y: r.y + 44, w: r.w - 56, h: r.h - 44 - 116 }; }, bX = (i) => { const g = gR(); return g.x + g.w * (i + .5) / 4; }, bT = (i, v = S.ct[i]) => { const g = gR(); return { x: bX(i), y: g.y + g.h * (1 - v / 12) }; };
+const BT = () => { if (shell.locked) return []; if (S.g === 'g1') { if (cm_() || A.po) return []; return [...(S.vw === 0 && S.sf.some(Boolean) && Math.max(...S.sf) < 4 && !S.cr ? [['n3', '3세대 더 자가 수분']] : []), ...(S.cr && S.vw < 2 || S.cr && S.vw === 2 ? [['n0', '꽃과 꼬투리', S.vw === 0], ['n1', '유전자', S.vw === 1], ...(full(S.gt) ? [['n2', '일곱 가지 형질', S.vw === 2]] : [])] : [])]; } if (S.g === 'g2') { if (PC() || A.bq || A.au) return []; const t = S.tb.length; return t > 19 ? [['n6', '100회 더'], ...(N() >= 200 ? [['n7', '1000회 더']] : []), ['n8', '기록 지우기']] : t > 1 ? [['n4', '한 번 꺼내기'], ...(t > 3 ? [['n5', '20회까지 이어 꺼내기']] : [])] : []; } if (S.g === 'g3') return full(S.rt) && !cm_() ? [['n0', '완두', S.v === 0], ['n1', '초파리', S.v === 1]] : []; return S.ck ? [['n0', '모두 보기', A.md === 0], ['n1', '모양만 보기', A.md === 1], ['n2', '색깔만 보기', A.md === 2]] : S.ph > 6 ? [['n5', '개수 확인하기']] : []; };
+const bP = (n) => { const l = BT(), i = Math.max(0, l.findIndex((b) => b[0] === n)), k = l.length; if (S.g === 'g3') { const r = RR(); return { x: r.x + r.w / 2 + (i - .5) * 130, y: r.y + 24, w: 120, h: 44 }; } if (S.g === 'g4') { const r = RR(); if (S.ck) return PC() || !tall() ? (tall() ? { x: W.W / 2 + (i - 1) * 170, y: r.y + 26, w: 160, h: 44 } : { x: r.x + r.w / 2 + (i - 1) * 158, y: r.y + 26, w: 150, h: 44 }) : { x: W.W / 2 + (i - 1) * 170, y: r.y + 26, w: 160, h: 44 }; return { x: r.x + r.w / 2, y: r.y + r.h - 26, w: 190, h: 46 }; } const w = tall() ? 176 : 200; return { x: W.W / 2 + (i - (k - 1) / 2) * (w + 14), y: W.H - 38, w, h: 46 }; };
+function frame(snap) {
+  const T = tall(), F = (f, pi = .1) => lab.frame(f, SR(), { snap, pitch: pi });
+  if (S.g === 'g1') F(S.vw === 1 ? { x: 0, y: T ? 2.35 : 1.95, z: 0, w: T ? 11.4 : 12.4, h: T ? 6 : 6.9 } : { x: 0, y: 2.65, z: 0, w: T ? 12.6 : 14, h: 7.6 }); else if (S.g === 'g2') F({ x: 0, y: 1.55, z: 0, w: 11, h: 4.9 }, .24); else if (S.g === 'g3') F({ x: 0, y: 0, z: -.45, w: T ? 9 : 9.4, h: 7.4 }, .95); else F({ x: T ? 0 : -.3, y: 0, z: -.5, w: T ? 11 : 11.4, h: 8.5 }, .95);
 }
-const wait = (ms, owner) => tween(ms, () => {}, owner, t => t);
-function cancelTweens(owner) { for (const tw of [...tweens]) if (tw.owner === owner) { tweens.delete(tw); tw.res(); } }
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(100, now - last); last = now;
-  if (!app.paused && !app.locked) clock += dt;
-  for (const tw of [...tweens]) {
-    const k = Math.min(1, Math.max(0, (clock - tw.t0) / tw.ms));
-    try { tw.fn(tw.ease(k)); } catch (e) { console.warn(e); }
-    if (k >= 1) { tweens.delete(tw); tw.res(); }
-  }
-  seg.frame && seg.frame();
-  requestAnimationFrame(frame);
-}
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  tok() { sound.soft(); },
-  ding() { sound.ding(); },
-  wrong() { tone({ freq: 230, freq2: 190, type: 'triangle', dur: 0.3, vol: 0.16 }); },
-  swish() { noise({ dur: 0.45, from: 2600, to: 5200, vol: 0.05 }); tone({ freq: 1800, freq2: 2400, type: 'sine', dur: 0.2, vol: 0.025 }); },
-  pop(i = 0) { const f = 520 * Math.pow(2, (i * 1.5) / 12); tone({ freq: f, freq2: f * 1.6, type: 'sine', dur: 0.09, vol: 0.14 }); },
-  badge() { sound.record(); },
-  clack(d = 0) { tone({ freq: 2600, freq2: 1700, type: 'triangle', dur: 0.04, vol: 0.18, delay: d }); noise({ dur: 0.03, from: 4200, to: 2600, vol: 0.1 }); },
-  rustle() { tone({ freq: 900, freq2: 700, type: 'triangle', dur: 0.05, vol: 0.04 }); noise({ dur: 0.16, from: 1800, to: 3600, vol: 0.06 }); setTimeout(() => noise({ dur: 0.16, from: 2000, to: 3800, vol: 0.05 }), 150); },
-  tick() { tone({ freq: 1900, type: 'sine', dur: 0.025, vol: 0.035 }); },
-  chord() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.11, delay: i * 0.07 })); },
-  snap() { sound.record(); },
-  boing() { tone({ freq: 360, freq2: 150, type: 'sine', dur: 0.22, vol: 0.16 }); },
-  brush() { noise({ dur: 0.14, from: 900, to: 2600, vol: 0.08 }); tone({ freq: 600, freq2: 900, type: 'sine', dur: 0.08, vol: 0.05 }); },
-  pass() { [784, 988, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.12, delay: i * 0.08 })); },
-  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
-  whoosh() { sound.whoosh(); tone({ freq: 700, freq2: 1100, type: 'sine', dur: 0.08, vol: 0.04 }); },
-};
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' });
 
-/* ═════════════ 공통 도우미 ═════════════ */
-let dirty = true;
-const mark = () => { dirty = true; };
-const bubbleTimers = new Map();
-function bubble(el, txt, cls = '', ms = 4200) {
-  if (!el) return;
-  el.innerHTML = txt; el.className = 'bubble ' + cls; el.hidden = false;
-  clearTimeout(bubbleTimers.get(el)); bubbleTimers.set(el, setTimeout(() => { el.hidden = true; }, ms));
-}
-function shake(el) { if (!el) return; el.classList.remove('shake'); void el.getBoundingClientRect(); el.classList.add('shake'); }
-/** 화면 좌표 → SVG viewBox 좌표 */
-function svgPt(svg, e) {
-  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-  const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 };
-}
-const ctx = { app, sfx, sound, toast, tween, wait, cancelTweens, mark, bubble, shake, svgPt, isLow: () => app.quality === 'low' };
-
-const dom = createDom(ctx);
-const seg = createSeg(ctx);
-const pun = createPunnett(ctx);
-const ind = createIndep(ctx);
-const MODS = { dom, seg, punnett: pun, indep: ind };
-
-/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
-const GROUPS = [
-  { tab: 'dom', name: '① 우열의 원리' },
-  { tab: 'seg', name: '② 분리의 법칙' },
-  { tab: 'punnett', name: '③ 퍼넷 사각형' },
-  { tab: 'indep', name: '④ 독립의 법칙' },
-];
+const dragH = (p, t) => ({ ...look(p, t), action: 'drag' }), slH = (i, t) => dragH(() => b2G(i), t);
+const selfH = () => { const i = S.sf.indexOf(0); return H(brP, () => anP(i), '붓을 꽃밥에 대어 꽃가루를 묻히고, 그대로 같은 꽃의 암술머리까지 끌어요'); };
+const vwH = (v, h) => (S.vw === v ? h() : btH('n' + v, '단추를 눌러 화면을 바꿔요'));
+const drawH = () => (busy() ? look(() => at(0, 1, 0), '두 바둑알이 만나 어떤 자손이 생기는지 봐요') : S.tb.length > 3 ? btH('n5', '이어 꺼내거나, 한 번씩 꺼내며 표를 채워요') : S.tb.length > 1 ? btH('n4', '눌러서 한 번 더 꺼내요') : H(() => rgP(A.f < 0 ? 0 : 1), () => plP(A.f < 0 ? 0 : 1), '주머니 입구의 노란 고리를 접시로 끌어 바둑알을 꺼내요'));
+const gmH = (v) => () => (S.v !== v ? btH('n' + v, '단추를 눌러 바꿔요') : S.gk[v] ? dragH(() => trP(0), '유전자형을 보고 알맞은 카드를 칸으로 끌어요') : dragH(() => trP(2), '유전자 카드를 하늘색 원으로 끌어요. 한 원에는 하나만 들어가요'));
 const MISSIONS = [
-  { id: 'selfPure', label: '순종확인', tab: 'dom', step: '순종 확인하기(자가 수분)', text: '어버이 완두를 자가 수분해 순종인지 확인하기', ok: () => dom.S.selfTested.length > 0 },
-  { id: 'predict', label: '예측', tab: 'dom', step: '결과 예측하기', text: '잡종 1대 완두가 어떤 모양일지 예측하기', ok: () => !!dom.S.prediction },
-  { id: 'cross', label: '타가수분', tab: 'dom', step: '타가 수분하기', text: '순종 둥근 완두와 주름진 완두를 타가 수분하기', ok: () => dom.S.crossed },
-  { id: 'traits', label: '7형질', tab: 'dom', step: '다른 형질도 교배하기', text: '씨 모양 말고 다른 형질 카드 3장 이상 교배하기', ok: () => dom.S.traitsOpened.filter(t => t !== 'seedShape').length >= 3 },
-  { id: 'draw1', label: '첫꺼내기', tab: 'seg', step: '바둑알 꺼내기', text: '두 주머니에서 바둑알을 하나씩 꺼내기', ok: () => seg.S.table20.length >= 1 },
-  { id: 'rec20', label: '20회', tab: 'seg', step: '20회 기록하기', text: '20회 꺼내 기록표 채우기', ok: () => seg.S.table20.length >= 20 },
-  { id: 'meaning', label: '뜻고르기', tab: 'seg', step: '꺼내는 행동의 뜻 고르기', text: '바둑알을 꺼내고 모으는 행동의 뜻 고르기', ok: () => seg.meaningOk() },
-  { id: 'many', label: '200회', tab: 'seg', step: '많이 반복하기(200회 이상)', text: '모두 200회 이상 꺼내 비율 살펴보기', ok: () => seg.total() >= 200 },
-  { id: 'gametes', label: '생식세포', tab: 'punnett', step: '생식세포 넣기', text: '잡종 1대 Yy의 생식세포를 빈 원에 넣기', ok: () => pun.S.pea.gamOk },
-  { id: 'paint', label: '색칠', tab: 'punnett', step: '잡종 2대 색칠하기', text: '잡종 2대 완두 4칸을 알맞게 색칠하기', ok: () => pun.S.pea.passed },
-  { id: 'fly', label: '초파리', tab: 'punnett', step: '초파리 날개에 적용하기', text: '초파리 날개 사각형도 채우기', ok: () => pun.S.fly.passed },
-  { id: 'gametes4', label: '4생식세포', tab: 'indep', step: '잡종 1대의 생식세포 만들기', text: '잡종 1대 RrYy의 생식세포 4종류를 양쪽 변에 넣기', ok: () => ind.S.gamOk },
-  { id: 'fill16', label: '16칸', tab: 'indep', step: '16칸 채우기', text: '4×4 사각형 16칸 채우기', ok: () => ind.S.filled },
-  { id: 'count', label: '표현형세기', tab: 'indep', step: '표현형 세기', text: '네 가지 표현형의 칸 수 세기', ok: () => ind.S.countOk },
-  { id: 'split', label: '따로세기', tab: 'indep', step: '모양·색깔 따로 세기', text: '모양만, 색깔만 따로 세어 비 구하기', ok: () => ind.S.splitOk },
+  { id: 'selfPure', tab: 'g1', label: '순종확인', text: '붓으로 꽃밥의 꽃가루를 같은 꽃의 암술머리에 묻혀, 두 완두가 순종인지 확인하세요', ok: () => full(S.sf), hint: selfH },
+  { id: 'predict', tab: 'g1', label: '예측', text: '순종의 둥근 완두와 주름진 완두를 교배하면 잡종 1대는 어떤 모양일까요?', ok: () => S.pr >= 0, hint: () => look(qS, '내 생각과 같은 카드를 칸에 놓아요') },
+  { id: 'cross', tab: 'g1', label: '타가수분', text: '붓으로 한 꽃의 꽃가루를 다른 꽃의 암술머리에 옮겨, 잡종 1대 완두를 얻으세요', ok: () => !!S.cr, hint: () => vwH(0, () => H(brP, () => anP(0), '붓을 한쪽 꽃밥에 댄 뒤 다른 꽃의 암술머리까지 끌어요')) },
+  { id: 'gene', tab: 'g1', label: '유전자형', text: '어버이의 유전자를 하나씩 끌어 잡종 1대의 유전자형을 완성하세요', ok: () => full(S.gt), hint: () => vwH(1, () => { const i = Math.max(0, S.gt.indexOf(0)); return H(() => gsP(i), () => gtP(i), '노란 고리의 유전자를 잡종 1대로 끌어요'); }) },
+  { id: 'traits', tab: 'g1', label: '7형질', text: '한 형질을 짝이 되는 형질로 끌어 순종끼리 교배하세요. 세 가지 이상 해 봐요', ok: () => nt() >= 3, hint: () => vwH(2, () => { const i = Math.max(1, S.to.findIndex((v, j) => !v && j)); return H(() => tI(i, 0), () => tI(i, 1), '왼쪽 그림을 오른쪽 그림으로 끌어 교배해요'); }) },
+  { id: 'domSum', tab: 'g1', label: '우열정리', text: '순종끼리 교배한 결과를 정리해 보세요', ok: () => full(S.ds), hint: () => vwH(2, () => slH(0, '교배 결과의 이름표를 보고 카드를 점선 칸으로 끌어요')) },
+  { id: 'draw1', tab: 'g2', label: '첫꺼내기', text: '두 주머니에서 바둑알을 하나씩 꺼내 접시에 모으세요', ok: () => S.tb.length > 0, hint: drawH },
+  { id: 'rec20', tab: 'g2', label: '20회', text: '바둑알을 다시 넣고 꺼내기를 되풀이해 20회 기록표를 채우세요', ok: () => S.tb.length > 19, hint: drawH },
+  { id: 'meaning', tab: 'g2', label: '뜻고르기', text: '바둑알을 꺼내고 모으는 행동은 완두에서 무엇을 뜻하나요?', ok: () => full(S.ms), hint: () => slH(0, '바둑알이 유전자라고 생각하며 카드를 점선 칸으로 끌어요') },
+  { id: 'many', tab: 'g2', label: '200회', text: '200회 넘게 꺼내며 둥근 완두와 주름진 완두의 비가 어떻게 변하는지 보세요', ok: () => N() >= 200, hint: () => (S.tb.length > 19 ? btH('n6', '100회씩 더 꺼내며 그래프를 봐요') : drawH()) },
+  { id: 'gametes', tab: 'g3', label: '생식세포', text: '잡종 1대(Yy)가 만드는 생식세포의 유전자를 하늘색 원에 넣으세요', ok: () => !!S.gk[0], hint: gmH(0) },
+  { id: 'paint', tab: 'g3', label: '색칠', text: '네 칸의 유전자형을 보고, 완두의 색깔 카드를 끌어 칠하세요', ok: () => !!S.ps[0], hint: gmH(0) },
+  { id: 'ratio', tab: 'g3', label: '비구하기', text: '잡종 2대의 유전자형과 표현형의 비를 구해 보세요', ok: () => full(S.rt), hint: () => slH(0, '네 칸을 종류별로 세어 카드를 점선 칸으로 끌어요') },
+  { id: 'fly', tab: 'g3', label: '초파리', text: '초파리(Ll끼리 교배)의 생식세포를 넣고, 자손의 날개 모양을 정하세요', ok: () => !!S.ps[1], hint: gmH(1) },
+  { id: 'gametes4', tab: 'g4', label: '4생식세포', text: '잡종 1대(RrYy)가 만드는 서로 다른 생식세포 4종류를 만들어 보세요', ok: () => !!S.o4, hint: () => dragH(() => trP(0), '유전자 카드를 원으로 끌어요. 한 원에 모양 유전자와 색깔 유전자가 하나씩 들어가요') },
+  { id: 'fill16', tab: 'g4', label: '16칸', text: '왼쪽의 노란 점을 아래로 끌어 잡종 2대의 16칸을 채우세요', ok: () => S.ph > 6, hint: () => H(rlP, () => rlP(7), '노란 점을 아래로 천천히 끌어요') },
+  { id: 'count', tab: 'g4', label: '표현형세기', text: '완두를 표현형별로 세어 막대그래프를 완성하고 [개수 확인하기]를 누르세요', ok: () => !!S.ck, hint: () => { const i = Math.max(0, S.ct.indexOf(0)); return S.ct.every(Boolean) ? btH('n5', '센 수가 맞는지 확인해요') : dragH(() => bT(i), '노란 점을 위로 끌어요. 끄는 동안 그 완두가 있는 칸이 밝게 보여요'); } },
+  { id: 'split', tab: 'g4', label: '따로세기', text: '모양과 색깔을 따로 나누어 비를 구해 보세요', ok: () => full(S.sp), hint: () => (A.md ? slH(S.sp[0] ? 1 : 0, '두 무리의 칸 수를 세어 카드를 점선 칸으로 끌어요') : btH(S.sp[0] ? 'n2' : 'n1', '눌러서 한 가지 형질만 봐요')) },
 ];
-/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js) */
-const openSlot = sel => () => [...document.querySelectorAll(`${sel} [data-slot]`)].find(e => !e.classList.contains('full'));
-const HINTS = {
-  selfPure: { target: '#dSelfR', text: '아래 <b>🌼 둥근 자가 수분</b> 단추를 눌러 어버이가 순종인지 확인해요.' },
-  predict: { target: '#domPred', action: 'look', text: '오른쪽 보기 중에서 잡종 1대 완두의 모양을 <b>예측</b>해 하나 골라요.' },
-  cross: { target: '#domSvg .brush', action: 'drag', to: '#domSvg [data-flower="RR"]', text: '붓을 끌어 한 그루의 꽃에 대어 꽃가루를 묻히고, <b>다른 그루의 암술</b>로 옮겨요. (아래 [타가 수분] 단추로도 돼요)' },
-  traits: () => ({ target: [...document.querySelectorAll('#traits .trait')].find(b => b.dataset.id !== 'seedShape' && !b.classList.contains('open')), text: `씨 모양 말고 다른 형질 카드를 눌러 교배해요. (${dom.S.traitsOpened.filter(t => t !== 'seedShape').length}/3)` }),
-  draw1: { target: '#sDraw', text: '<b>꺼내기</b>를 눌러 두 주머니에서 바둑알을 하나씩 꺼내요.' },
-  rec20: () => ({ target: '#sDraw', text: `<b>꺼내기</b>를 계속 눌러 기록표 20칸을 채워요. (지금 ${seg.S.table20.length}/20)` }),
-  meaning: () => ({ target: seg.S.meaning && seg.S.meaning.draw ? '#qJoin' : '#qDraw', action: 'look', text: '바둑알을 <b>꺼내는</b> 행동과 <b>모으는</b> 행동이 무엇을 뜻하는지 골라요.' }),
-  many: { target: '#s100', text: '<b>+100회</b>를 눌러 모두 200회 넘게 꺼내 보고 비율이 어디로 가까워지는지 봐요.' },
-  gametes: () => pun.S.pea.slots && pun.S.pea.slots.every(Boolean)
-    ? { target: '#pGamCheck', text: '다 넣었으면 <b>확인</b>을 눌러요.' }
-    : { target: '#punTray .piece', action: 'drag', to: openSlot('#punSvg'), text: '아래 생식세포 조각을 끌어 사각형 바깥의 <b>빈 원</b>에 넣어요.' },
-  paint: { target: '#punSvg [data-cell]', text: '붓 색을 고르고 잡종 2대 칸을 눌러 색칠한 뒤 <b>확인</b>을 눌러요.' },
-  fly: () => pun.S.view !== 'fly'
-    ? { target: '#pFly', text: '<b>초파리 날개</b> 단추를 눌러 같은 방법으로 해 봐요.' }
-    : pun.S.fly.gamOk
-      ? { target: '#punSvg [data-cell]', text: '칸을 눌러 색칠하고 <b>확인</b>을 눌러요.' }
-      : { target: '#punTray .piece', action: 'drag', to: openSlot('#punSvg'), text: '생식세포 조각을 끌어 <b>빈 원</b>에 넣어요.' },
-  gametes4: () => !ind.S.made
-    ? { target: '#iMake', text: '<b>생식세포 만들기</b>를 눌러 RrYy가 만드는 생식세포를 꺼내요.' }
-    : [...ind.S.slotsF, ...ind.S.slotsM].every(Boolean)
-      ? { target: '#iGamCheck', text: '다 넣었으면 <b>확인</b>을 눌러요.' }
-      : { target: '#indTray .piece', action: 'drag', to: openSlot('#indSvg'), text: '생식세포 4종류를 끌어 양쪽 변의 <b>빈 원</b>에 넣어요.' },
-  fill16: { target: '#iFill', text: '<b>16칸 채우기</b>를 눌러 잡종 2대를 모두 만들어요.' },
-  count: { target: '#iCounts input', action: 'type', text: '표현형마다 칸 수를 세어 적고 <b>확인</b>을 눌러요. (왼쪽 단추를 누르면 그 칸만 빛나요)' },
-  split: () => ({ target: ind.S.viewMode === 'none' ? '#iViewShape' : '#iSplitCheck', text: '<b>모양만 보기</b>·<b>색깔만 보기</b>로 두 무리 칸 수를 세어 비를 적고 확인해요.' }),
-};
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const TABNUM = { dom: '①', seg: '②', punnett: '③', indep: '④' };
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!app.locked) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 4개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
+const GROUPS = [{ id: 'g1', tab: '1 우열의 원리', name: '우열의 원리' }, { id: 'g2', tab: '2 분리의 법칙', name: '분리의 법칙 모의 실험' }, { id: 'g3', tab: '3 자손의 비', name: '유전자형 표로 자손의 비 구하기' }, { id: 'g4', tab: '4 독립의 법칙', name: '독립의 법칙' }];
+const rat = () => (S.n[2] ? +((S.n[0] + S.n[1]) / S.n[2]).toFixed(2) : null), sum20 = () => { const c = [0, 0, 0]; S.tb.forEach((q) => { c[(q >> 1) + (q & 1)]++; }); return c; };
+const shell = new StageShell({
+  unit: '15-3-5-2-01', title: '멘델의 유전 원리', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ drawsTotal: N(), roundRatio: rat() ?? '', rec20: S.tb.length > 19 ? sum20().map((v, i) => GN[i] + ' ' + v).join('·') : '' }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+function push() {
+  const c = sum20(), key4 = ['roundYellow', 'roundGreen', 'wrinkledYellow', 'wrinkledGreen']; if (!shell.locked) window.SimBridge.setState({ tab: { g1: 'dom', g2: 'seg', g3: 'punnett', g4: 'indep' }[S.g], selfTested: ['RR', 'rr'].filter((_, i) => S.sf[i]), domPrediction: ['allWrinkled', 'half', 'allRound', 'middle'][S.pr] ?? null, f1Shown: !!S.cr, f1Phenotype: S.cr ? '둥근 완두' : null, predictCorrect: S.cr && S.pr >= 0 ? S.pr === 2 : null, traitsOpened: TR.filter((_, i) => S.to[i]).map((t) => t[3]), table20: S.tb.map((q) => GN[(q >> 1) + (q & 1)]), rec20Summary: S.tb.length ? { RR: c[0], Rr: c[1], rr: c[2], round: c[0] + c[1], wrinkled: c[2] } : null, drawsTotal: N(), countRR: S.n[0], countRr: S.n[1], countrr: S.n[2], countRound: S.n[0] + S.n[1], countWrinkled: S.n[2], roundRatio: rat(), meaningAnswers: { draw: !!S.ms[0], join: !!S.ms[1] }, punnettPeaDone: !!S.ps[0], punnettFlyDone: !!S.ps[1], punnettTries: S.wr, indepGametesOk: !!S.o4, indepFilled: S.ph > 6, phenoCountsInput: Object.fromEntries(key4.map((k, i) => [k, S.ct[i] || null])), splitInput: { shape: S.sp[0] ? [3, 1] : null, color: S.sp[1] ? [3, 1] : null } });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); A.pg = S.pd.map((v) => (v ? 1 : 0)); if (S.g === 'g1' && !S.cr) S.vw = 0; yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const r = rat(), nx = { g1: ['순종의 대립 형질끼리 교배했을 때 잡종 1대에는 <b>우성</b>만 나타나요. 이것을 <b>우열의 원리</b>라고 해요', 'g2'], g2: [`${N()}회에서 둥근 : 주름진 = ${r ?? '—'} : 1. 되풀이할수록 약 3 : 1에 가까워져요. 한 쌍의 대립유전자는 나뉘어 서로 다른 생식세포로 들어가요(<b>분리의 법칙</b>)`, 'g3'], g3: ['초파리의 자손도 정상 날개 : 흔적 날개 = 3 : 1로 예상돼요. 분리의 법칙은 다른 생물에도 적용돼요', 'g4'], g4: ['모양을 정하는 유전자와 색깔을 정하는 유전자는 서로 영향을 주지 않고 따로 유전돼요. 이것을 <b>독립의 법칙</b>이라고 해요', 'g1'] }[S.g];
+  if (done[S.g]() && !busy()) return say(S.g + (S.g === 'g2' ? N() : ''), nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
+
+/* ───────── 사건 ───────── */
+function quiz(i) { const [, s] = Q(); S[s] = i; shell.clearBubbles(); sound.ding(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { if (P.k === 'rt') setTimeout(() => { if (S.g === 'g3' && !S.v && !kit.d) { S.v = 1; live = 1; talk(); push(); } }, 1600); sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function bt(n) {
+  live = 1.2; const i = +n[1]; shell.clearBubbles(); sound.tock();
+  if (S.g === 'g1') { if (n === 'n3') { S.sf = S.sf.map((v) => (v ? Math.min(4, v + 3) : 0)); A.pg = S.sf.map((v, k) => (v ? .05 : A.pg[k])); sound.ding(); } else S.vw = i; }
+  else if (S.g === 'g2') { if (busy()) return; if (i === 4) { A.au = 1; A.sp = 1.6; } if (i === 5) { A.au = 20 - S.tb.length; A.sp = 5; } if (i === 6) A.bq = 100; if (i === 7) A.bq = 1000; if (i === 8 && !(A.er && A.u - A.er < 4)) { A.er = A.u; hi({ x: bP('n8').x, y: bP('n8').y - 90 }, '한 번 더 누르면 기록이 모두 지워져요', 3800); } else if (i === 8) { A.er = 0; S.n = [0, 0, 0]; S.tb = []; S.hs = []; } }
+  else if (S.g === 'g3') S.v = i;
+  else if (n === 'n5') { const c = cnt(), b = S.ct.findIndex((v, k) => v !== c[k]); if (b < 0) { S.ck = 1; A.hl = -1; sound.chime(); } else { wrong(); A.hl = b; hi({ x: bX(b), y: gR().y + 60 }, `${P4[b]} 완두의 수를 다시 세어 봐요. 밝게 보이는 칸이에요`, 3600); } } else A.md = i;
+  talk(); push();
+}
+function pollen(i, j) { A.po = { i, j, t: 0 }; A.pol = -1; sound.sparkle ? sound.sparkle() : sound.ding(); }
+function polEnd() { const { i, j } = A.po; A.po = null; if (i === j) { S.sf[i] = Math.max(1, S.sf[i]); S.pd[i] = 1; } else { S.cr |= i ? 2 : 1; S.pd[j] = 2; S.to[0] = 1; if (S.pr >= 0) hi(at(0, 5.6, 0), `예상: ${QZ.pr.t[S.pr]} → 결과: <b>모두 둥근 완두</b>`, 4200); } A.pg[j] = .02; sound.chime(); talk(); push(); }
+function trait(i) { A.tk = i; A.tt = .01; sound.tock(); }
+const add = (q, rec) => { S.n[(q >> 1) + (q & 1)]++; if (rec && S.tb.length < 20) S.tb.push(q); }, hist = () => { const r = rat(); if (r !== null) S.hs.push([N(), Math.min(6, r)]); if (S.hs.length > 240) S.hs = S.hs.filter((_, i) => i % 2 || i > 200); };
+function setG(k, t) {   // ③ 하늘색 원에 유전자 넣기
+  shell.clearBubbles(); const v = S.v, V = VW[v]; if (t.length > 1) { wrong(); S.wr++; hi(gmP(k), '생식세포에는 한 쌍의 대립유전자 가운데 하나만 들어가요', 3000); return; } S.gm[v][k] = t === V.u ? 0 : 1; sound.tap(); const m = S.gm[v]; if (m.some((q) => q < 0)) return;
+  for (const s of [0, 2]) if (m[s] === m[s + 1]) { wrong(); S.wr++; hi(gmP(s), `${V.u}${V.l}의 대립유전자가 나뉘면 어떤 두 생식세포가 만들어질까요?`, 3600); m[s] = m[s + 1] = -1; return; } S.gk[v] = 1; sound.chime();
+}
+function paint(k, q) { const v = S.v, V = VW[v]; shell.clearBubbles(); S.pt[v][k] = q; sound.tap(); if (S.pt[v].some((x) => x < 0)) return; const bad = [0, 1, 2, 3].filter((j) => S.pt[v][j] !== (ge(v, j) === 2 ? 1 : 0)); if (!bad.length) { S.ps[v] = 1; sound.chime(); return; } wrong(); S.wr++; hi({ x: RR().x + RR().w / 2, y: tall() ? RR().y + 30 : trP(0).y - 150 }, `${V.u}가 우성이에요. ${V.u}가 하나라도 있으면 어떤 형질이 나타날까요?`, 3800); bad.forEach((j) => { S.pt[v][j] = -1; }); }
+function gam4(k, t) { shell.clearBubbles(); const s = 'Rr'.includes(t) ? 0 : 1, q = S.k4[k], c = c4P(k), y = { x: c.x, y: c.y - c.R - 30 }; if (q[s] >= 0) { wrong(); hi(y, `${s ? '색깔' : '모양'} 유전자는 이미 하나 들어 있어요. 원을 누르면 비울 수 있어요`, 3000); return; } q[s] = t === t.toUpperCase() ? 0 : 1; sound.tap(); if (q[1 - s] < 0) return; if (S.k4.some((e, i) => i !== k && e[0] === q[0] && e[1] === q[1])) { wrong(); hi(y, `${K4(q)}는 이미 만들었어요. 다른 조합을 찾아봐요`, 2800); S.k4[k] = [-1, -1]; return; } sound.ding(); if (S.k4.every((e) => e[0] >= 0 && e[1] >= 0)) { S.o4 = 1; sound.chime(); } }
+function tick(dt) {
+  if (A.po) { run = .1; A.po.t += dt; if (A.po.t > 1) polEnd(); } A.pg.forEach((v, i) => { if (v > 0 && v < 1) { A.pg[i] = Math.min(1, v + dt * .9); run = .1; } });
+  if (A.tt) { run = .1; A.tt += dt; if (A.tt > 1) { A.tt = 0; const i = A.tk; S.to[i] = 1; sound.ding(); talk(); push(); } }
+  if (S.g === 'g2') {
+    const hold = kit.d && kit.d.n[0] === 'r'; if (A.au > 0 && A.f < 0) { A.f = rnd2(); A.m = rnd2(); A.fp = [SX[0], 2.6, .2]; A.mp = [SX[1], 2.6, .2]; A.fu = 0; }
+    for (const [k, p, i] of [[A.f, A.fp, 0], [A.m, A.mp, 1]]) if (k >= 0 && !(hold && +kit.d.n[1] === i)) { const back = A.fu > 1.5, t = back ? [SX[i], 2.6, .2] : [i ? .68 : -.68, .58, .7]; p.forEach((v, j) => { p[j] = damp(v, t[j], 7 * A.sp, dt); }); run = .1; }
+    if (A.f >= 0 && A.m >= 0 && !hold) { const o = A.fu; A.fu += dt * A.sp; run = .1; if (o < .5 && A.fu >= .5) { add(A.f * 2 + A.m, true); hist(); A.lk = [A.f, A.m]; sound.tock(); push(); } if (A.fu > 2.1) { A.f = A.m = -1; A.fu = 0; A.sh = .4; if (A.au) A.au--; if (!A.au) A.sp = 1; talk(); push(); } }
+    if (A.bq > 0) { run = .1; const n = Math.min(A.bq, Math.max(1, Math.round((A.bq > 100 ? 600 : 60) * dt))); for (let i = 0; i < n; i++) { const f = rnd2(), m = rnd2(); add(f * 2 + m); A.lk = [f, m]; if (N() % (N() > 1000 ? 25 : 5) === 0) hist(); } A.bq -= n; A.sh = .2; if (Math.random() < .3) sound.tap(); if (A.bq <= 0) { A.bq = 0; hist(); sound.chime(); talk(); push(); } } if (A.sh > 0) { A.sh -= dt; run = .1; }
   }
 }
-function progressExtra() {
-  const r = seg.ratio();
-  return {
-    drawsTotal: seg.total(),
-    roundRatio: r == null ? '' : r.toFixed(2),
-    rec20: seg.rec20Text(),
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-  };
-}
-function renderSteps() {
-  const ms = MISSIONS.filter(m => m.tab === app.tab);
-  const next = ms.find(m => !MDONE.has(m.id));
-  $('#steps').innerHTML = ms.map((m, i) => `<li class="${MDONE.has(m.id) ? 'done' : ''}${next === m ? ' now' : ''}"><i>${MDONE.has(m.id) ? '✓' : i + 1}</i><span>${m.step}</span></li>`).join('');
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  document.querySelectorAll('.tab').forEach(b => {
-    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
-  });
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-  guide && guide.refresh();
-}
-let guide = null;
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b) return;
-  closeMissions(); setTab(b.dataset.tab);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
 
-/* ═════════════ SimBridge 상태 ═════════════ */
-function bridgeState() {
-  return { tab: app.tab, ...dom.bridge(), ...seg.bridge(), ...pun.bridge(), ...ind.bridge() };
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const near = (n, p, r = 30) => { const e = Math.hypot(x - p.x, y - p.y); return e < r ? { n, x: p.x, y: p.y, e } : null; };
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o([0, 1, 2, 3].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (S.g === 'g1') { if (A.po || A.tt) return null; if (S.vw === 0) { const p = brP(), h = brH(); return Math.min(Math.hypot(x - p.x, y - p.y), Math.hypot(x - h.x, y - h.y)) < 44 ? { n: 'b0', x: p.x, y: p.y } : null; } if (S.vw === 1) return best([0, 1].map((i) => (S.gt[i] ? null : near('e' + i, gsP(i), Math.max(34, L * .6))))); return best(TR.map((_, i) => (S.to[i] ? null : near('t' + i, tI(i, 0), Math.max(36, tI(i, 0).s * .7))))); }
+  if (S.g === 'g2') return A.au || A.bq || A.fu > 0 ? null : best([0, 1].map((i) => ((i ? A.m : A.f) < 0 ? near('r' + i, rgP(i), Math.max(40, L * 1.1)) : null)));
+  if (S.g === 'g3') { const k = S.gk[S.v]; if (!S.ps[S.v]) { const q = o((k ? [0, 1] : [0, 1, 2, 3, 4]).map((i) => bx('g' + i, trP(i)))); if (q) return q; } if (!k) return best([0, 1, 2, 3].map((i) => (S.gm[S.v][i] >= 0 ? near('x' + i, gmP(i), L * .6) : null))); return null; }
+  if (!S.o4) return o([0, 1, 2, 3].map((i) => bx('g' + i, trP(i)))) || best([0, 1, 2, 3].map((i) => near('x' + i, c4P(i), c4P(i).R))); if (S.ph < 7) return near('q0', rlP(), 40); if (!S.ck) { const q = best([0, 1, 2, 3].map((i) => (Math.abs(x - bX(i)) < 34 && Math.abs(y - bT(i).y) < 40 ? { n: 'h' + i, ...bT(i), e: Math.abs(y - bT(i).y) } : null))); if (q) return q; }
+  return best(Array.from({ length: 16 }, (_, k) => near('u' + k, tlP(k), L * .6)));
 }
-function flush() {
-  dirty = false;
-  if (!app.locked) SimBridge.setState(bridgeState());
-  checkMissions();
-  if (!app.locked) save.saveSoon(snapshot);
+function grab(d) { live = .3; if (!d) return; const i = +d.n[1]; if (d.n === 'b0') A.pol = -1; if (d.n[0] === 'r') { const k = rnd2(); if (i) A.m = k; else A.f = k; A.fu = 0; A.sp = 1; } if (d.n[0] === 'h') A.hl = i; }
+function move(d) {
+  live = .3; const n = d.n, i = +n[1];
+  if (n === 'b0' && !A.po) { const r = Math.max(24, lab.u * .42); if (A.pol < 0) { for (const k of [0, 1]) { const p = anP(k); if (Math.abs(d.x - p.x) < lab.u * .85 + 8 && Math.abs(d.y - p.y) < r) { A.pol = k; sound.tap(); } } } else for (const k of [0, 1]) { const p = sgP(k); if (Math.hypot(d.x - p.x, d.y - p.y) < r) { if (k !== A.pol && !full(S.sf)) { hi(p, '먼저 각 꽃의 꽃가루를 같은 꽃의 암술머리에 묻혀 순종인지 확인해요', 3000); A.pol = -2; } else pollen(A.pol, k); return; } } }
+  else if (n[0] === 'r') { const q = lab.pick(d.x, d.y, .8), p = i ? A.mp : A.fp; p[0] = q.x; p[1] = Math.max(.4, q.y); p[2] = .8; }
+  else if (n === 'q0') { const a_ = rlP(0), b = rlP(7), v = clamp(Math.floor((d.y - a_.y) / (b.y - a_.y) * 7 + .25), 0, 7); if (v > S.ph) { S.ph = v; sound.tap(); } }
+  else if (n[0] === 'h') { const g = gR(), v = clamp(Math.round((1 - (d.y - g.y) / g.h) * 12), 0, 12); if (v !== S.ct[i]) { S.ct[i] = v; sound.tap(); } }
 }
-setInterval(() => { if (dirty) flush(); }, 200);
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.slice(1); live = .8; if (cancel) { if (n[0] === 'r') { if (i) A.m = -1; else A.f = -1; } A.pol = -1; A.hl = -1; talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n === 'b0') { if (!A.po) { if (A.pol >= 0) hi({ x: d.x, y: d.y - 90 }, '꽃가루가 묻었어요. 놓지 말고 암술머리까지 끌어요', 2600); else if (A.pol === -1) hi({ x: d.x, y: d.y - 90 }, '먼저 붓을 꽃밥에 대어 꽃가루를 묻혀요', 2400); } A.pol = -1; }
+  else if (n[0] === 'e') { const p = at(GBP[2][0], GBP[2][1], 0); if (Math.hypot(d.x - p.x, d.y - p.y) < lab.u * 1.7) { S.gt[i] = 1; sound.ding(); if (full(S.gt)) sound.chime(); } else hi({ x: d.x, y: d.y - 90 }, '가운데 잡종 1대로 끌어요', 1800); }
+  else if (n[0] === 't') { const p = tI(i, 1); if (Math.hypot(d.x - p.x, d.y - p.y) < p.s * .9) trait(i); else hi({ x: d.x, y: d.y - 80 }, '짝이 되는 오른쪽 형질로 끌어요', 1800); }
+  else if (n[0] === 'r') { const p = rgP(i); if (Math.hypot(d.x - p.x, d.y - p.y) < 34 && d.y > p.y - 24) { if (i) A.m = -1; else A.f = -1; hi({ x: p.x, y: p.y - 60 }, '바둑알을 주머니 밖으로 끌어내요', 1800); } else { sound.tock(); if (A.f < 0 || A.m < 0) hi(at(i ? SX[0] : SX[1], 3.4, 0), '다른 주머니에서도 하나 꺼내요', 1800); } }
+  else if (n[0] === 'g') { const t = PIE()[i]; if (S.g === 'g4') { const k = [0, 1, 2, 3].find((j) => Math.hypot(d.x - c4P(j).x, d.y - c4P(j).y) < c4P(j).R + 26); if (k !== undefined) gam4(k, t); else hi({ x: d.x, y: d.y - 80 }, '빈 원 안에 놓아요', 1600); } else if (S.gk[S.v]) { let k = -1, m = lab.u * 1.25; for (let j = 0; j < 4; j++) { const p = tlP(j), e = Math.hypot(d.x - p.x, d.y - p.y); if (e < m) { m = e; k = j; } } if (k >= 0) paint(k, i); else hi({ x: d.x, y: d.y - 80 }, '표의 칸 위에 놓아요', 1600); } else { let k = -1, m = Math.max(50, lab.u); for (let j = 0; j < 4; j++) { const p = gmP(j), e = Math.hypot(d.x - p.x, d.y - p.y); if (e < m) { m = e; k = j; } } if (k >= 0) setG(k, t); else hi({ x: d.x, y: d.y - 80 }, '하늘색 원 위에 놓아요', 1600); } }
+  else if (n[0] === 'x') { if (S.g === 'g4') S.k4[i] = [-1, -1]; else S.gm[S.v][i] = -1; sound.tock(); }
+  else if (n === 'q0') { if (S.ph > 6) sound.chime(); else sound.tock(); }
+  else if (n[0] === 'h') { sound.tock(); A.hl = -1; }
+  else if (n[0] === 'u') { const [m, f] = T4(i); if (S.ph > 6) { sound.tap(); hi({ x: tlP(i).x, y: tlP(i).y - 60 }, `암 ${K4(S.k4[f])} + 수 ${K4(S.k4[m])} → <b>${G4(m, f)[2]}</b>`, 2200); } }
+  talk(); push();
+}
+function key() {
+  const P = PC(); if (Q()) { key.q = ((key.q ?? -1) + 1) % 4; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { if (A.po || A.tt) return; if (!full(S.sf)) { S.vw = 0; const i = S.sf.indexOf(0); pollen(i, i); } else if (!S.cr) { S.vw = 0; pollen(0, 1); } else if (!full(S.gt)) { S.vw = 1; S.gt[S.gt.indexOf(0)] = 1; sound.ding(); } else { S.vw = 2; const i = S.to.findIndex((v, j) => !v && j); if (i > 0) trait(i); } }
+  else if (S.g === 'g2') { if (busy()) return; if (S.tb.length < 20) { A.au = S.tb.length > 3 ? 20 - S.tb.length : 1; A.sp = S.tb.length > 3 ? 5 : 1.6; } else A.bq = 100; }
+  else if (S.g === 'g3') { const v = S.v; if (!S.gk[v]) { const k = S.gm[v].indexOf(-1); setG(k, k & 1 ? VW[v].l : VW[v].u); } else if (!S.ps[v]) { const k = S.pt[v].indexOf(-1); paint(k, ge(v, k) === 2 ? 1 : 0); } else S.v = 1 - v; }
+  else if (!S.o4) { const k = S.k4.findIndex((q) => q[0] < 0 || q[1] < 0); S.k4[k] = [-1, -1]; const f = [[0, 0], [0, 1], [1, 0], [1, 1]].find((q) => !S.k4.some((e) => e[0] === q[0] && e[1] === q[1])); gam4(k, f[0] ? 'r' : 'R'); gam4(k, f[1] ? 'y' : 'Y'); }
+  else if (S.ph < 7) { S.ph++; sound.tap(); } else if (!S.ck) { const c = cnt(), i = S.ct.findIndex((v, k) => v !== c[k]); if (i >= 0) { S.ct[i] = c[i]; sound.tap(); } else bt('n5'); } else A.md = (A.md + 1) % 3;
+  live = 1.2; talk(); push();
+}
 
-/* ═════════════ 탭·공통 조작 ═════════════ */
-const guard = fn => (...a) => { if (!app.locked) fn(...a); };
-function setTab(t, quiet = false) {
-  if (!MODS[t]) return;
-  if (t === app.tab) { if (!quiet) { sfx.tok(); const st = $('#steps'); st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash'); } return; }
-  app.tab = t;
-  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
-  MODS[t].onShow && MODS[t].onShow();
-  renderSteps();
-  if (!quiet) sfx.whoosh();
-  mark();
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const dot = (c, p, r = 14) => { c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+const over = (V_, f) => { const b = V_.front; V_.front = (c) => { f(c); if (b) b(c); }; }, tx = (c, t, p, s, col = '#20312A', al = 'center') => { c.fillStyle = col; c.font = FN(s, 800); c.textAlign = al; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); }, box = (c, x, y, w, h, r = 14, f = '#fff') => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }, arr = (c, p, q, col = '#54655D', w = 4) => { const a_ = Math.atan2(q.y - p.y, q.x - p.x); c.strokeStyle = c.fillStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x - Math.cos(a_) * 10, q.y - Math.sin(a_) * 10); c.stroke(); c.beginPath(); c.moveTo(q.x, q.y); for (const s of [2.6, -2.6]) c.lineTo(q.x + Math.cos(a_ + s) * 15, q.y + Math.sin(a_ + s) * 15); c.fill(); };
+const peaS = (w, c = '#E3BC30', s = 17) => (w ? `<svg width="${s}" height="${s}" viewBox="0 0 20 20" style="vertical-align:-3px"><path d="M10 1.5l2.6 1.7 3.2-.2.6 3 2.4 2.2-1.4 2.7.4 3.2-3 .9-1.8 2.6-3-1-3 1-1.8-2.6-3-.9.4-3.2L1.200 8.200 3.600 6l.6-3 3.200.2z" fill="${c}" stroke="#7A5E10" stroke-width="1.300"/><path d="M6 8q3-3 6 0M8 13q3-2 5 0" fill="none" stroke="#7A5E10"/></svg>` : `<svg width="${s}" height="${s}" viewBox="0 0 20 20" style="vertical-align:-3px"><circle cx="10" cy="10" r="8.200" fill="${c}" stroke="#7A5E10" stroke-width="1.300"/></svg>`);
+const hide = () => { GA.visible = GB.visible = BAG.visible = BD2.visible = BD4.visible = false; };
+function s1(V_, d, dt) {
+  hide(); const T = tall(), fre = !shell.locked && !cm_(); if (S.vw === 2) return s1c(V_, d); if (S.vw === 1) return s1b(V_, d);
+  GA.visible = true; const po = A.po, b = d && d.n === 'b0'; PL.forEach((p, i) => { p.F.po.visible = !!(S.pd[i] || (po && po.j === i)); p.F.position.y = FY + (po && po.j === i ? Math.sin(po.t * 9) * .02 : 0); });
+  PD.forEach((g, i) => { const k = A.pg[i]; g.visible = k > 0; g.scale.setScalar(Math.max(.02, 1 - (1 - k) ** 3)); if (S.pd[i]) g.P.forEach((p) => { p.set(S.pd[i] === 1 && i === 1 ? 1 : 0, YC); }); });
+  if (po) { const q = sgW(po.j); BRU.position.set(q[0] + Math.sin(po.t * 16) * .06, q[1] + .1, q[2] + .15); } else if (b) { const q = lab.pick(d.x, d.y, .75); BRU.position.set(q.x, q.y, .75); } else BRU.position.set(...brW); BRU.t.visible = A.pol >= 0 || !!po; BRU.y.visible = !!fre && !po; BRU.y.rotation.x = Math.PI / 2;
+  [0, 1].forEach((i) => { nm('pl' + i, at(PX[i], FY + 1.5, 0), `<b>${S.sf[i] ? '순종의 ' : ''}${PN[i]}</b>`, -34); if (S.pd[i] && A.pg[i] > .6) nm('pd' + i, at(PX[i], .5, 1.3), S.pd[i] === 1 ? `자가 수분 ${S.sf[i]}세대: <b>모두 ${PN[i]}</b>` : `잡종 1대: <b>모두 둥근 완두</b>`, 0); });
+  if (!po && !cm_()) { const n = b && A.pol >= 0 ? '' : 1; if (n && !(T && b)) { nm('an', at(PX[0] - 1.05, FY - .1, .5), '꽃밥', -12); nm('sg', at(PX[0] - .95, FY + .75, .5), '암술머리', -14); } if (b && A.pol >= 0) nm('ph', { x: d.x, y: d.y + 34 }, `${PN[A.pol]}의 꽃가루`, 0); if (!b) nm('br', at(brW[0] - .1, brW[1] - .15, 1), '붓', 8); if (S.cr && !b) nm('cr', at(0, 1.3, 1), S.cr === 3 ? '<b>꽃가루를 어느 쪽에서<br>옮겨도 결과가 같아요</b>' : '반대쪽 꽃가루를<br>옮겨도 같을까요?', 0); }
+  if (!po && !b && !S.cr && full(S.sf)) nm('sj', at(0, 2.2, 1), '자가 수분을 거듭해도<br>같은 형질만 나오면 <b>순종</b>', 0);
+  if (po) nm('po', at(0, FY + .2, 0), po.i === po.j ? '<b>자가 수분</b>' : '<b>타가 수분</b>', 0); btns(V_);
 }
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸';
-  $('#btnPlay').title = p ? '애니메이션 재생' : '애니메이션 일시정지';
-  document.body.classList.toggle('paused', p);
-  mark();
+const sgW = (i) => [PX[i], FY + .74, .5];
+function s1b(V_, d) {
+  GB.visible = true; const f = full(S.gt), fre = !shell.locked, h = d && d.n[0] === 'e' ? +d.n[1] : -1; BP[2].visible = f; const D = [];
+  [0, 1].forEach((i) => { GS[i].forEach((m, k) => { const x = GBP[i][0] + (k ? .5 : -.5) * (i ? -1 : 1); if (k && (S.gt[i] || h === i)) { if (h === i) { const q = lab.pick(d.x, d.y, 1.6); m.position.set(q.x, q.y, 1.6); } else m.position.set(i ? .5 : -.5, GBP[2][1], 1.35); } else m.position.set(x, GBP[i][1], 1.35); D.push([m, i]); }); const g = GH[i]; g.position.copy(GS[i][1].position); g.visible = !S.gt[i]; g.r.visible = !!fre; g.h.visible = h === i; });
+  over(V_, (c) => D.forEach(([m, i]) => tx(c, i ? 'r' : 'R', at(m.position.x, m.position.y, m.position.z + .2), lab.u * .42, i ? '#fff' : '#20312A'))); under(V_, (c) => { if (!f) { const p = at(...GBP[2], 0), R_ = lab.u * 1.25; c.setLineDash([9, 7]); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.arc(p.x, p.y, R_, 0, 7); c.fill(); c.stroke(); c.setLineDash([]); } [0, 1].forEach((i) => arr(c, at(GBP[i][0] + (i ? -1.45 : 1.45), GBP[i][1] - .5), at(i ? 1.75 : -1.75, GBP[2][1] + .45), S.gt[i] ? '#1F6F5C' : '#A9B6B0', 5)); });
+  [0, 1].forEach((i) => { nm('pl' + i, at(GBP[i][0], GBP[i][1] + 1.4), `순종의 ${PN[i]}`, -34); nm('gt' + i, at(GBP[i][0], GBP[i][1] - 1.35), `유전자형 <b>${i ? 'rr' : 'RR'}</b>`, 0); nm('gg' + i, at(i ? 2.7 : -2.7, 2.95), `생식세포 <b>${i ? 'r' : 'R'}</b>`, -44); });
+  nm('f1', at(0, GBP[2][1] + 1.3), f ? '잡종 1대 유전자형(유전자 구성) <b>Rr</b>' : '잡종 1대', -36); if (f) nm('f2', at(0, GBP[2][1] - 1.35), `표현형(겉으로 나타나는 형질) <b>둥근 완두</b><br><small>R과 r처럼 서로 다른 대립유전자를 가지면 <b>잡종</b>이에요<br>r은 나타나지 않을 뿐, 사라지지 않았어요</small>`, 0); btns(V_);
 }
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); if (app.paused) toast('애니메이션을 멈췄어요 (▶로 다시 재생)', 2000); }));
-function setQuality(q) {
-  app.quality = q;
-  document.body.classList.toggle('lowq', q === 'low');
-  $('#btnQuality').title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  $('#btnQuality').setAttribute('aria-pressed', q === 'low');
-  $('#btnQuality').textContent = q === 'high' ? '✨' : '⚡';
-  Object.values(MODS).forEach(m => m.setQuality && m.setQuality(q));
-  mark();
+function s1c(V_, d) {
+  const h = d && d.n[0] === 't' ? +d.n[1] : -1, fre = !shell.locked; under(V_, (c) => { TR.forEach((t, i) => { const r = tR(i), on = S.to[i], w = TW[i], g = A.tt && A.tk === i ? A.tt : 0, s = Math.min(18, r.h * .1); box(c, r.x, r.y, r.w, r.h); tx(c, t[0], { x: r.x + r.w / 2, y: r.y + r.h * .1 + 4 }, s); [0, 1].forEach((k) => { const v = k ? 1 - w : w, p = { ...tI(i, k) }; if (g && !k) p.x += (tI(i, 1).x - p.x) * Math.sin(Math.min(1, g) * Math.PI); if (h !== i || k) c.drawImage(ICON[i][v], p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); if (!k && !on && fre && h !== i && !cm_()) { c.strokeStyle = '#F2B138'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, p.s * .62, 0, 7); c.stroke(); } const q = tI(i, k); tx(c, t[1 + v], { x: q.x, y: r.y + r.h * .74 }, s * .92, '#20312A'); if (on) { const bw = s * 3, y = r.y + r.h * .895; box(c, q.x - bw / 2, y - s * .72, bw, s * 1.44, s, v ? '#E3E8E6' : '#1F6F5C'); tx(c, v ? '열성' : '우성', { x: q.x, y }, s * .88, v ? '#54655D' : '#fff'); } }); const m = { x: r.x + r.w / 2, y: tI(i, 0).y }; tx(c, '×', m, s * 1.3, '#54655D'); if (on) { tx(c, '잡종 1대', { x: m.x, y: r.y + r.h * .66 }, s * .72, '#54655D'); const z = r.h * .24; c.drawImage(ICON[i][0], m.x - z / 2, r.y + r.h * .74, z, z); } }); const r = tR(7); box(c, r.x, r.y, r.w, r.h, 14, 'rgba(255,255,255,.55)'); (nt() && !full(S.ds) ? ['', '우성은 우수하다는', '뜻이 아니에요'] : nt() ? ['우성은 잡종 1대에', '나타나는 형질이라는 뜻이에요.', '우수하다는 뜻이 아니에요'] : ['', '순종끼리 교배해요', '']).forEach((t, k) => tx(c, t, { x: r.x + r.w / 2, y: r.y + r.h * (.2 + k * .15) }, Math.min(17, r.w / 17), '#54655D')); tx(c, `교배해 본 형질 ${S.to.filter(Boolean).length} / 7`, { x: r.x + r.w / 2, y: r.y + r.h * .76 }, 18); });
+  if (h >= 0) over(V_, (c) => { const s = tI(h, 0).s; c.drawImage(ICON[h][TW[h]], d.x - s / 2, d.y - s / 2, s, s); }); if (!tall() || !cm_()) btns(V_);
 }
-$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (그림자·효과를 줄여요)', 1800); }));
-const btnMute = $('#btnMute');
-const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', sound.muted); };
-btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
-showMute();
-$('#btnReset').addEventListener('click', guard(() => {
-  MODS[app.tab].reset();
-  sfx.whoosh(); sound.reset();
-  toast('이 탭의 조작을 처음으로 돌렸어요 · 미션 기록은 그대로예요', 2600);
-  mark();
-}));
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeMissions(); closeRestart(); closePop('#clearPop'); }
-  if (app.locked) return;
-  MODS[app.tab].onKey && MODS[app.tab].onKey(e);
-});
-
-/* ② 기록 지우기 고르기 창 */
-function closePop(sel) { const p = $(sel); if (p && !p.hidden) p.hidden = true; }
-seg.onAskClear = (btn) => {
-  const pop = $('#clearPop'), r = btn.getBoundingClientRect();
-  pop.style.top = `${Math.max(60, Math.round(r.top - 180))}px`; pop.hidden = false; sound.soft();
+function s2(V_, d) {
+  hide(); BAG.visible = true; const T = tall(), r = RR(), fre = !shell.locked && !cm_(), sk = A.sh > 0 ? Math.sin(A.u * 40) * .06 : 0, D = []; BGS.forEach((g, i) => { g.rotation.z = sk * (i ? -1 : 1); }); [A.f, A.m].forEach((k, i) => { BST[i].forEach((m, j) => { m.visible = k === j && !A.bq; if (m.visible) { m.position.set(...(i ? A.mp : A.fp)); D.push([m, j]); } }); BRI[i].visible = !!(fre && !A.au && !A.bq && k < 0 && A.fu === 0); face(BRI[i]); });
+  const kid = A.bq ? A.lk : A.fu > .5 && A.fu < 1.7 ? A.lk : null; KID.visible = !!kid; if (kid) { KID.set(kid[0] && kid[1] ? 1 : 0, YC); KID.position.set(0, 1.75, .3); KID.scale.setScalar(.62 * (A.bq ? 1 : Math.min(1, (A.fu - .5) * 4))); }
+  over(V_, (c) => D.forEach(([m, j]) => tx(c, j ? 'r' : 'R', at(m.position.x, m.position.y, m.position.z + .2), lab.u * .46, j ? '#fff' : '#20312A')));
+  nm('b0', at(SX[0], 1.05, 1.6), '<b>암술</b> 주머니<br><small>R 1개, r 1개</small>', 0); nm('b1', at(SX[1], 1.05, 1.6), '<b>수술</b> 주머니<br><small>R 1개, r 1개</small>', 0); if (kid && !A.bq) { const g = kid[0] + kid[1]; nm('kd', at(0, 2.45, .3), `<b>${GN[g]}</b> ${PN[g > 1 ? 1 : 0]}`, -36); } if (S.tb.length < 1 && A.f < 0 && A.m < 0) nm('f1', at(0, 3.5, 0), '잡종 1대 <b>Rr × Rr</b>', -16);
+  /* 기록표 */
+  if (th_()) { const c2 = (t, s = '') => `<td style="padding:0;border:1px solid #D5DEDA;text-align:center;width:${T ? 60 : Math.min(54, (W.W - 210) / 20)}px;${s}">${t}</td>`, hd = (t) => `<td style="padding:0 10px;color:#54655D;white-space:nowrap">${t}</td>`, blk = (f, n) => { const I_ = Array.from({ length: n }, (_, i) => f + i), g = (q) => (S.tb[q] === undefined ? null : S.tb[q]); return `<tr>${hd('횟수')}${I_.map((i) => c2(i + 1, 'color:#54655D;background:#EEF4F1')).join('')}</tr><tr>${hd('암 생식세포')}${I_.map((i) => c2(g(i) === null ? '' : g(i) >> 1 ? 'r' : 'R')).join('')}</tr><tr>${hd('수 생식세포')}${I_.map((i) => c2(g(i) === null ? '' : g(i) & 1 ? 'r' : 'R')).join('')}</tr><tr>${hd('자손')}${I_.map((i) => c2(g(i) === null ? '&nbsp;' : `${GN[(g(i) >> 1) + (g(i) & 1)]} ${T || W.W > 1300 ? peaS(g(i) === 3, undefined, 15) : ''}`)).join('')}</tr>`; }; tag('rec', { x: W.W / 2, y: W.H - bh() - th_() + 6 }, 'name', `<table style="border-collapse:collapse;font-size:${T ? 14 : 15}px;font-weight:600;line-height:${T ? 1.6 : lo() ? 1.5 : 1.7}">${T ? blk(0, 10) + blk(10, 10) : blk(0, 20)}</table>`); }
+  /* 누적 결과와 그래프 */
+  under(V_, (c) => { const t = N(), w1 = T ? r.w * .46 : r.w, h1 = T ? r.h - 4 : Math.min(170, r.h * .44), rw = [['RR', S.n[0], '#C99A1C'], ['Rr', S.n[1], '#C99A1C'], ['rr', S.n[2], '#7A5E10'], ['둥근', S.n[0] + S.n[1], '#1F6F5C'], ['주름진', S.n[2], '#8A5A83']]; box(c, r.x, r.y, w1, h1); tx(c, `모두 ${t}회`, { x: r.x + 14, y: r.y + 17 }, 16, '#54655D', 'left'); const y0 = r.y + 32, st = (h1 - 38) / 5, bx = r.x + 74, bw = w1 - 74 - (T ? 100 : 126); rw.forEach(([n, v, col], i) => { const y = y0 + st * (i + .5); tx(c, n, { x: r.x + 14, y }, 16, '#20312A', 'left'); box(c, bx, y - 7, bw, 14, 7, '#E9EEEB'); if (t && v) box(c, bx, y - 7, Math.max(8, bw * v / t), 14, 7, col); tx(c, t ? `${v} (${(v / t * 100).toFixed(t > 99 ? 1 : 0)} %)` : '0', { x: r.x + w1 - 10, y }, 15, '#20312A', 'right'); });
+    const x = T ? r.x + w1 + 8 : r.x, y = T ? r.y : r.y + h1 + 8, w = T ? r.w - w1 - 8 : r.w, h = T ? h1 : r.h - h1 - 10; if (h < 90) return; box(c, x, y, w, h); const gx = x + 40, gy = y + 34, gw = w - 58, gh = h - 60, X = Math.max(20, t), px = (n) => gx + gw * n / X, py = (v) => gy + gh * (1 - v / 6); tx(c, '둥근 완두 수 ÷ 주름진 완두 수', { x: x + 12, y: y + 16 }, 15, '#54655D', 'left'); c.strokeStyle = '#D5DEDA'; c.lineWidth = 1; for (let v = 0; v <= 6; v += 2) { c.beginPath(); c.moveTo(gx, py(v)); c.lineTo(gx + gw, py(v)); c.stroke(); tx(c, v, { x: gx - 12, y: py(v) }, 14, '#54655D'); } for (const n of [0, X / 2, X]) tx(c, Math.round(n), { x: px(n), y: gy + gh + 13 }, 14, '#54655D'); tx(c, '회', { x: px(X * .75), y: gy + gh + 13 }, 14, '#54655D');
+    if (full(S.ms)) { c.strokeStyle = '#C93A2E'; c.lineWidth = 2; c.setLineDash([7, 6]); c.beginPath(); c.moveTo(gx, py(3)); c.lineTo(gx + gw, py(3)); c.stroke(); c.setLineDash([]); tx(c, '멘델의 실험 5474 : 1850 = 약 3 : 1', { x: gx + gw, y: gy + 6 }, T ? 13 : 15, '#C93A2E', 'right'); } if (S.hs.length) { c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); S.hs.forEach(([n, v], i) => (i ? c.lineTo(px(n), py(v)) : c.moveTo(px(n), py(v)))); c.stroke(); const [n, v] = S.hs.at(-1); c.fillStyle = '#1F6F5C'; c.beginPath(); c.arc(px(n), py(v), 5, 0, 7); c.fill(); const q = rat(); if (q !== null) tx(c, `${q.toFixed(2)} : 1`, { x: Math.max(gx + 40, px(n) - 40), y: py(v) + (v > 3 ? -14 : 16) }, 15, '#1F6F5C'); } });
+  btns(V_);
+}
+function s3(V_, d) {
+  hide(); BD2.visible = true; const T = tall(), v = S.v, V = VW[v], r = RR(), m = S.gm[v], ok = S.gk[v], h = d && d.n[0] === 'g' ? +d.n[1] : -1, fre = !shell.locked; TL[2].forEach((o, k) => { const q = S.pt[v][k]; o.p.visible = !!ok && !v; o.f.visible = !!ok && !!v; if (!v) o.p.set(0, q < 0 ? 0xF4F2EC : q ? GC : YC); else { o.f.W[0].visible = q === 0; o.f.W[1].visible = q === 1; } });
+  over(V_, (c) => { const u = lab.u; m.forEach((q, k) => { if (q >= 0) tx(c, q ? V.l : V.u, gmP(k), u * .62, '#17506B'); }); if (ok) TL[2].forEach((o, k) => tx(c, [V.u + V.u, V.u + V.l, V.l + V.l][ge(v, k)], at(o.x, .1, o.z + .72), u * .36)); if (h >= 0) { const t = ok ? V.n[h] : PIE()[h]; card(W, c, { ...trP(h), x: d.x, y: d.y }, t); } });
+  nm('ff', at(-2.9, .1, -3.1), `암 생식세포`, -14); nm('mm', at(2.9, .1, -3.1), `수 생식세포`, -14);
+  const top = r.y + (BT().length ? 56 : 4), par = v ? ['정상 날개', '흔적 날개', 'L', 'l'] : ['노란색 완두', '초록색 완두', 'Y', 'y']; if (!(T && PC())) tag('pa', { x: r.x + r.w / 2, y: top }, 'name', tb([['어버이', `순종 ${par[0]} <b>${par[2] + par[2]}</b> × 순종 ${par[1]} <b>${par[3] + par[3]}</b>`], ['잡종 1대', `모두 ${par[0]} <b>${par[2] + par[3]}</b>`], ['잡종 2대', `${par[2] + par[3]} × ${par[2] + par[3]}${S.ps[v] && (v || full(S.rt)) ? `<br>유전자형 ${par[2] + par[2]} : ${par[2] + par[3]} : ${par[3] + par[3]} = <b>1 : 2 : 1</b><br>표현형 ${v ? '정상 날개 : 흔적 날개' : '노란색 : 초록색'} = <b>3 : 1</b>` : ''}`]].map((q) => `<tr>${td(q[0], 'color:#54655D;white-space:nowrap;vertical-align:top')}${td(q[1])}</tr>`).join(''), T ? 15 : 17));
+  if (!S.ps[v] && fre) { under(V_, (c) => (ok ? V.n : PIE()).forEach((t, i) => { if (i === h) return; card(W, c, trP(i), t); if (ok && !v) { const p = trP(i); c.fillStyle = V.c[i]; c.beginPath(); c.arc(p.x - p.w / 2 + 28, p.y, 13, 0, 7); c.fill(); } })); if (!T && !PC()) nm('tl', { x: r.x + r.w / 2, y: trP(0).y - 66 }, ok ? '유전자형에 알맞은 표현형' : '넣을 유전자', 0); } btns(V_);
+}
+function s4(V_, d) {
+  hide(); BD4.visible = true; const T = tall(), r = RR(), ok = S.o4, h = d && d.n[0] === 'g' ? +d.n[1] : -1, hl = A.hl, md = S.ck ? A.md : 0, fre = !shell.locked; TL[4].forEach((o, k) => { const [i, j] = T4(k), on = ok && i + j < S.ph; o.p.visible = !!on; if (on) { const q = G4(i, j), f = q[0] * 2 + q[1], a_ = hl < 0 || hl === f; o.p.set(md === 2 ? 0 : q[0], md === 1 ? 0xCFC7B4 : q[1] ? GC : YC); o.p.scale.setScalar(a_ ? .36 : .22); o.t.material.color.setHex(hl === f ? 0xFFE9B0 : md === 1 ? (q[0] ? 0xD9CDE6 : 0xFBF7EC) : md === 2 ? (q[1] ? 0xDCEBCB : 0xFFF3C9) : 0xFBF7EC); } else o.t.material.color.setHex(0xFBF7EC); });
+  over(V_, (c) => { const u = lab.u; if (ok) for (let k = 0; k < 8; k++) tx(c, K4(S.k4[k % 4]), gmP(k), u * .44, '#17506B'); TL[4].forEach((o, k) => { const [i, j] = T4(k); if (ok && i + j < S.ph) tx(c, md ? G4(i, j)[2].slice(md === 1 ? 0 : 2, md === 1 ? 2 : 4) : G4(i, j)[2], at(o.x, .1, o.z + .45), Math.max(12, u * .29)); }); if (ok && S.ph < 7 && fre) dot(c, d && d.n === 'q0' ? { x: rlP().x, y: clamp(d.y, rlP(0).y, rlP(7).y) } : rlP(), 15); if (h >= 0) card(W, c, { ...trP(h), x: d.x, y: d.y }, PIE()[h]); });
+  if (ok && S.ph < 7) under(V_, (c) => arr(c, rlP(0), { x: rlP(7).x, y: rlP(7).y + 12 }, '#54655D', 4)); nm('ff', at(-3.3, .1, -3.2), '암 생식세포', T ? -30 : -14); nm('mm', at(3.3, .1, -3.2), '수 생식세포', T ? -30 : -14);
+  if (!ok) { tag('pa', { x: r.x + r.w / 2, y: T ? r.y - 6 : r.y + 2 }, 'name', T ? `<span style="font-size:15px">어버이 <b>RRYY × rryy</b> → 생식세포 <b>RY</b>, <b>ry</b> → 잡종 1대 <b>RrYy</b>(둥글고 노란색)</span>` : tb(`<tr>${td('어버이', 'color:#54655D')}${td(`둥글고 노란색 <b>RRYY</b> × 주름지고 초록색 <b>rryy</b>`)}</tr><tr>${td('생식세포', 'color:#54655D')}${td('<b>RY</b>, <b>ry</b>')}</tr><tr>${td('잡종 1대', 'color:#54655D')}${td('둥글고 노란색 <b>RrYy</b>')}</tr>`, 16)); under(V_, (c) => { S.k4.forEach((q, i) => { const p = c4P(i); c.fillStyle = q[0] >= 0 && q[1] >= 0 ? '#BFE6F8' : '#fff'; c.strokeStyle = '#3F97CF'; c.lineWidth = 3; if (q[0] < 0 || q[1] < 0) c.setLineDash([8, 6]); c.beginPath(); c.arc(p.x, p.y, p.R, 0, 7); c.fill(); c.stroke(); c.setLineDash([]); [0, 1].forEach((s) => { const e = { x: p.x + (s ? 1 : -1) * p.R * .4, y: p.y }; if (q[s] >= 0) tx(c, 'RrYy'[s * 2 + q[s]], e, p.R * .72, '#17506B'); else tx(c, s ? '색깔' : '모양', e, Math.max(13, p.R * .28), '#7A8B83'); }); }); if (fre) PIE().forEach((t, i) => { if (i !== h) card(W, c, trP(i), t); }); }); }
+  else if (S.ph > 6 && !S.ck) { const g = gR(), col = ['#E3BC30', '#79AE46', '#C08F16', '#4F7E26']; under(V_, (c) => { box(c, r.x, r.y, r.w, r.h - 54); tx(c, '표현형별 칸 수(칸)', { x: r.x + 14, y: r.y + 18 }, 16, '#54655D', 'left'); c.strokeStyle = '#D5DEDA'; c.lineWidth = 1; for (let v = 0; v <= 12; v++) { const y = g.y + g.h * (1 - v / 12); c.globalAlpha = v % 3 ? .5 : 1; c.beginPath(); c.moveTo(g.x, y); c.lineTo(g.x + g.w, y); c.stroke(); if (v % 3 === 0) tx(c, v, { x: g.x - 14, y }, 14, '#54655D'); } c.globalAlpha = 1; S.ct.forEach((v, i) => { const p = bT(i); c.fillStyle = col[i]; c.fillRect(p.x - 26, p.y, 52, g.y + g.h - p.y); if (v) tx(c, v, { x: p.x, y: Math.min(g.y + g.h - 12, p.y + 30) }, 19, '#20312A'); if (fre) dot(c, p, 13); const w = P4[i].split(' '); tx(c, w[0], { x: p.x, y: g.y + g.h + 20 }, 15, i === hl ? '#1F6F5C' : '#20312A'); tx(c, w[1], { x: p.x, y: g.y + g.h + 39 }, 15, i === hl ? '#1F6F5C' : '#20312A'); }); }); }
+  else if (S.ck && !(T && PC())) { const c_ = S.ct, R4 = md === 1 ? [['둥근 완두', c_[0] + c_[1]], ['주름진 완두', c_[2] + c_[3]]] : md === 2 ? [['노란색 완두', c_[0] + c_[2]], ['초록색 완두', c_[1] + c_[3]]] : P4.map((t, i) => [t, c_[i]]); if (!md || full(S.sp)) tag('ct', { x: r.x + r.w / 2, y: r.y + 60 }, 'name', tb((T ? `<tr>${R4.map((q) => td(q[0], 'text-align:center')).join('')}</tr><tr>${R4.map((q) => td(B_(q[1] + '칸'), 'text-align:center')).join('')}</tr>` : R4.map((q) => `<tr>${td(q[0])}${td(B_(q[1] + '칸'), 'text-align:right;min-width:80px')}</tr>`).join('')) + (md ? '' : `<tr>${td('<b>9 : 3 : 3 : 1</b>', 'text-align:center;color:#1F6F5C').replace('<td', `<td colspan="${T ? 4 : 2}"`)}</tr>`), T ? 16 : 18)); else nm('mv', { x: r.x + r.w / 2, y: r.y + 66 }, md === 1 ? '색깔은 생각하지 않고<br>모양만 나눈 모습이에요' : '모양은 생각하지 않고<br>색깔만 나눈 모습이에요', 0); }
+  if (T && PC() && !A.md) nm('nn', { x: 96, y: at(0, 0, 3.6).y - 20 }, '칸 수의 비<br><b>9 : 3 : 3 : 1</b>', 0);
+  btns(V_);
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; if (!shell.locked) tick(Math.min(.05, dt) * TS);
+  const md = S.g + (Q() || '') + (PC()?.k || '') + S.vw + S.v + S.o4 + S.ph + S.ck + A.hl + A.md + S.gk + S.pt + S.gt; if (md !== mdk) { mdk = md; live = 1; lab.R.shadowMap.needsUpdate = true; }
+  frame(); ({ g1: s1, g2: s2, g3: s3, g4: s4 })[S.g](V_, d, Math.min(.1, dt * TS));
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-$('#clrNo').addEventListener('click', () => { closePop('#clearPop'); sound.softLow(); });
-$('#clrYes').addEventListener('click', guard(() => { closePop('#clearPop'); seg.reset(); sound.reset(); toast('바둑알 기록을 지웠어요 · 미션 기록은 그대로예요', 2600); mark(); }));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#clearPop, #sClear')) closePop('#clearPop'); });
 
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  if (on) { flush(); save.saveNow(snapshot); }
-  app.locked = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) { closeMissions(); closeRestart(); closePop('#clearPop'); Object.values(MODS).forEach(m => m.cancelDrag && m.cancelDrag()); }
-  document.querySelectorAll('.pane input').forEach(i => { i.disabled = on || i.dataset.off === '1'; });
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-5-2-01, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  const base = { tab: app.tab, quality: app.quality, missions: [...MDONE], dom: dom.snapshot(), punnett: pun.snapshot(), indep: ind.snapshot() };
-  return [{ ...base, seg: seg.snapshot(true) }, { ...base, seg: seg.snapshot(false) }];
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    if (!d.keepMissions) {
-      dom.restore(d.dom); seg.restore(d.seg); pun.restore(d.punnett); ind.restore(d.indep);
-    }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  // 실험 조작·기록만 지우고 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, tab: app.tab, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-const restored = restoreSaved();
-Object.values(MODS).forEach(m => m.init());
-if (restored && MODS[restored.tab] && restored.tab !== 'dom') setTab(restored.tab, true);
-else MODS.dom.onShow();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-checkMissions(true); flush(); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 확인용 (모형 상태만)
-window.__sim = { app, dom, seg, pun, ind, missions: MDONE, bridgeState, guide };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, bP, anP, sgP, brP, gsP, gtP, tI, rgP, plP, gmP, tlP, trP, c4P, rlP, bT, dx: (q, x, y = 0) => ({ x: q.x + x, y: q.y + y }) } };   // 자동 점검용
