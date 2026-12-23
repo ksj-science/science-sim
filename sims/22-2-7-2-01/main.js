@@ -1,959 +1,238 @@
-// 22-2-7-2-01 옴의 법칙 — 니크롬선 측정 실험대 + 전자 충돌 돋보기 + 물질 분류
-import { sound } from '../../lib/sound.js';
-import { clamp, paintRange, toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import { VW, VH, L1, L3, drawLab, drawZoom, drawMat, drawGraph, makeZoom, zoomGeo } from './draw.js';
+// 옴의 법칙 — ① 전압과 전류 재기 ② 저항이 생기는 까닭 ③ 물질과 저항 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat } from '../../lib/lab3d.js';
 
-const UNIT = '22-2-7-2-01';
-SimBridge.init(UNIT);
-
-/* ═════════════ 모형 (설계서 '화면에 나오는 모든 수치' 그대로) ═════════════ */
-const STEP = 1.5, VMAX = 6;                                   // 전원 전압 0~6.0 V, 1.5 V 단계
-const VOLTS = [1.5, 3.0, 4.5, 6.0];                           // 기록표 행
-const R_WIRE = { long: { thin: 50, thick: 25 }, short: { thin: 25, thick: 12.5 } };   // 니크롬선 모형 저항 (Ω)
-const r2 = v => Math.round(v * 100) / 100;
-const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
-const f2 = v => r2(v).toFixed(2);
-/** 옴의 법칙: 전류의 세기 = 전압 ÷ 저항 (A, 소수 둘째 자리 반올림 표시) */
-const current = (V, R) => (R > 0 && isFinite(R) ? V / R : 0);
-const fmtR = R => (Number.isInteger(R) ? String(R) : R.toFixed(1));
-// ③ 시료 — 전지 3.0 V + 보호 저항 10 Ω + 시료 (시료 저항은 모형값, 화면에는 숫자로 안 보임)
-const BAT = 3.0, R_PROTECT = 10;
-const SAMPLES = [   // 선반 순서(무리 짓지 않음)
-  { n: '은', R: 0 }, { n: '고무', R: Infinity }, { n: '구리', R: 0 }, { n: '나무', R: Infinity }, { n: '규소', R: 20 },
-  { n: '철', R: 0 }, { n: '플라스틱', R: Infinity }, { n: '알루미늄', R: 0 }, { n: '유리', R: Infinity },
-];
-const SNAMES = SAMPLES.map(s => s.n);
-const sampleI = n => { const s = SAMPLES.find(x => x.n === n); return s ? current(BAT, R_PROTECT + s.R) : 0; };
-/** '흐름' 막대 단계: I ≥ 0.25 잘 흐름, 0.05 ≤ I < 0.25 조금 흐름, I < 0.05 거의 흐르지 않음 */
-const flowLevel = I => (I >= 0.25 ? '잘 흐름' : I >= 0.05 ? '조금 흐름' : '거의 흐르지 않음');
-const BOX_OF_LEVEL = { '잘 흐름': '도체', '조금 흐름': '반도체', '거의 흐르지 않음': '부도체' };   // 교과서 정의(전류가 잘/거의/중간)
-const boxOf = n => BOX_OF_LEVEL[flowLevel(r2(sampleI(n)))];
-
-/* ═════════════ 상태 ═════════════ */
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const app = { tab: '1', paused: false, quality: 'high', locked: false, wasPaused: false };
-const freshS = () => ({
-  sensA: false, sensV: false, wire: 'long', V1: 0, sw1: false, onSeen: false,
-  table: { long: [null, null, null, null], short: [null, null, null, null] },
-  sum: ['', '', ''], sumOk: [false, false, false], sumDone: false, sumTries: 0,
-  ohmInput: '', ohmOk: false, ohmTries: 0,
-  zLen: 'long', zThick: 'thin', V2: 0, zSeen: {}, lenOk: false, thickOk: false, zoomT: 0, zoomSeen: false, eIn: 0,
-  sw3: false, sample: '', tested: [], sortBox: {}, sortOk: false, sortTries: 0, retry: [],
-  cable: { core: '', skin: '' }, cableOk: false,
-  introClosed: false, glowTold: false,
-});
-let S = freshS();
-const V = {   // 화면 움직임(저장 안 함)
-  drag: null, knob: null, tag: null, hotSlot: null, phase: 0, glow: 0, sw1Ang: 0.7, sw3Ang: 0.7,
-  Z: makeZoom(), hover3: false, zoomSnd: false,
+const G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+const QZ = {
+  rq: { t: ['변하지 않아요', '2배가 돼요', '절반이 돼요'], a: 1, w: ['표에서 1.5 V와 3.0 V일 때를 견주어 봐요', '', '전압이 커질 때 전류가 줄었나요?'] },
+  lq: { t: ['긴 니크롬선', '짧은 니크롬선', '둘이 같아요'], a: 1, w: ['그래프에서 같은 전압일 때 더 위에 있는 점을 찾아봐요', '', '표에서 같은 줄의 두 값을 견주어 봐요'] },
+  oq: { t: ['0.72 Ω', '6.12 Ω', '50 Ω'], a: 2, w: ['전압과 전류를 곱하지 말고 나누어 봐요', '더하지 말고 전압을 전류로 나누어 봐요', ''] },
+  cq: { t: ['변하지 않아요', '커져요', '작아져요'], a: 0, w: ['', '표에서 전압 ÷ 전류의 값을 위에서 아래로 살펴봐요', '표에서 전압 ÷ 전류의 값을 위에서 아래로 살펴봐요'] },
+  zq: { t: ['전자가 원자와 부딪혀서', '전자가 사라져서', '원자가 함께 이동해서'], a: 0, w: ['', '왼쪽으로 들어간 전자와 오른쪽으로 나온 전자의 수를 견주어 봐요', '빨간 원자가 자리를 옮겼나요?'] },
+  nq: { t: ['작아져요', '변하지 않아요', '커져요'], a: 2, w: ['표에서 긴 것과 짧은 것의 저항을 견주어 봐요', '표에서 긴 것과 짧은 것의 저항을 견주어 봐요', ''] },
+  tq: { t: ['작아져요', '커져요', '변하지 않아요'], a: 0, w: ['', '표에서 가는 것과 굵은 것의 저항을 견주어 봐요', '표에서 가는 것과 굵은 것의 저항을 견주어 봐요'] },
+  kq: { t: ['2 A', '0.5 A', '50 A'], a: 1, w: ['저항을 전압으로 나누었어요. 나누는 차례를 다시 봐요', '', '곱하지 말고 나누어 봐요'] },
 };
-const R1 = () => R_WIRE[S.wire].thin;
-const I1 = () => r2(current(S.V1, R1()));                       // ① 전류 센서 값(스위치 닫힘일 때)
-const circuit1 = () => S.sw1 && S.sensA && S.sensV;
-const R2 = () => R_WIRE[S.zLen][S.zThick];
-const I2 = () => r2(current(S.V2, R2()));
-const I3 = () => (S.sw3 && S.sample ? r2(sampleI(S.sample)) : 0);
-const colFull = w => S.table[w].every(v => v != null);
+const fresh = () => ({ g: 'g1', as: 0, vs: 0, sw: 0, v: 0, w: 0, rc: [[0, 0, 0, 0], [0, 0, 0, 0]], rq: -1, lq: -1, oq: -1, cq: -1, v2: 0, w2: 0, zs: 0, zq: -1, sn: [1, 0, 0], nq: -1, tq: -1, kq: -1, cl: -1, ms: Array(9).fill(0), bx: Array(9).fill(0), cb: [0, 0] });
+/* as·vs: 전류·전압 센서를 이음, sw: 스위치, v: 전원 전압(1.5 V씩 0~4), w: 끼운 니크롬선(0 긴, 1 짧은), rc: 기록, v2·w2: ②의 전압·니크롬선(0 긴, 1 짧은, 2 굵은), zs: 충돌을 봄, sn: 본 니크롬선, cl: 집게에 끼운 시료, ms·bx: 시료를 재어 봄·나누어 담음, cb: 도선 카드 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ t: 0, sa: 1, u: 0, h: -1, hp: null, n: 0, mt: 0, br: 0, gl: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  grab() { tone({ freq: 700, freq2: 820, type: 'sine', dur: 0.06, vol: 0.1 }); },
-  snap() { tone({ freq: 2100, freq2: 1300, type: 'square', dur: 0.03, vol: 0.07 }); [880, 1320].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.1, vol: 0.12, delay: 0.03 + i * 0.06 })); },
-  bad() { tone({ freq: 220, type: 'sine', dur: 0.2, vol: 0.16 }); },
-  sw(on) { tone({ freq: on ? 1900 : 1300, freq2: on ? 800 : 600, type: 'square', dur: 0.03, vol: 0.09 }); noise({ dur: 0.05, from: 3500, to: 1500, vol: 0.12 }); },
-  dial(v) { tone({ freq: 1200 + v * 120, type: 'square', dur: 0.015, vol: 0.05 }); tone({ freq: 900 + v * 80, type: 'triangle', dur: 0.04, vol: 0.08 }); },
-  rec() { sound.shutter(); tone({ freq: 1400, type: 'sine', dur: 0.06, vol: 0.12, delay: 0.12 }); },
-  line() { noise({ dur: 0.45, from: 500, to: 2600, vol: 0.08 }); },
-  swap() { tone({ freq: 1700, freq2: 1100, type: 'triangle', dur: 0.05, vol: 0.16 }); noise({ dur: 0.05, from: 2600, to: 1200, vol: 0.08 }); },
-  sizzle() { noise({ dur: 0.5, from: 5000, to: 2500, vol: 0.05 }); },
-  taps() { for (let i = 0; i < 4; i++) tone({ freq: 1500 + i * 120, type: 'triangle', dur: 0.03, vol: 0.06, delay: i * 0.11 }); },
-  clack() { tone({ freq: 1800, freq2: 900, type: 'square', dur: 0.025, vol: 0.07 }); tone({ freq: 700, type: 'triangle', dur: 0.08, vol: 0.12, delay: 0.02 }); },
-  drop() { tone({ freq: 360, freq2: 260, type: 'sine', dur: 0.1, vol: 0.18 }); },
-  right() { [784, 1175].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.28, vol: 0.13, delay: i * 0.1 })); },
-  wrong() { tone({ freq: 240, freq2: 200, type: 'triangle', dur: 0.32, vol: 0.16 }); },
-  mission() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.32, vol: 0.12, delay: i * 0.08 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.42, vol: 0.13, delay: i * 0.09 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.45 }); },
-  tab() { sound.whoosh(); tone({ freq: 740, freq2: 980, type: 'sine', dur: 0.08, vol: 0.06 }); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-};
-// 전류가 흐르는 동안 아주 작은 웅웅거림(음량 ∝ 전류)
-let hum = null;
-function humSet(level) {
-  const ctx = sound.ctx;
-  if (level > 0 && sound.ready && !app.paused && !app.locked) {
-    if (!hum) {
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 100;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 320;
-      const gg = ctx.createGain(); gg.gain.value = 0.0001;
-      o.connect(lp).connect(gg).connect(sound.master); o.start(); hum = { o, gg };
-    }
-    hum.gg.gain.setTargetAtTime(0.004 + 0.028 * Math.min(1, level), ctx.currentTime, 0.1);
-  } else if (hum) {
-    const n = ctx.currentTime; hum.gg.gain.setTargetAtTime(0.0001, n, 0.05); hum.o.stop(n + 0.35); hum = null;
-  }
+
+function gut(pts, rf, m, n = 80, k = 26) { const c = new THREE.CatmullRomCurve3(pts.map((p) => new V3(...p))), F = c.computeFrenetFrames(n), P = [], I = []; for (let i = 0; i <= n; i++) { const p = c.getPointAt(i / n), r = rf(i / n); for (let j = 0; j <= k; j++) { const a = j / k * 6.2832, s = Math.sin(a) * r, q = -Math.cos(a) * r; P.push(p.x + q * F.normals[i].x + s * F.binormals[i].x, p.y + q * F.normals[i].y + s * F.binormals[i].y, p.z + q * F.normals[i].z + s * F.binormals[i].z); } } for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const a = i * (k + 1) + j, b = a + k + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const e = new THREE.Mesh(g, m); e.c = c; return e; }
+const noisy = (g, k, sd) => { const p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + k * (Math.sin(v.x * 5 + sd) * Math.cos(v.y * 6 + sd * 2) + Math.sin(v.z * 7 + sd)); p.setXYZ(i, v.x * f, v.y * f, v.z * f); } g.computeVertexNormals(); return g; };
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+/** 전하 알갱이: (+)는 빨간 원, 전자 (−)는 파란 원. 물체 속에 있어도 보이게 맨 앞에 그림 */
+const CT = [1, -1].map((s) => { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.arc(48, 48, 46, 0, 7); x.fill(); x.fillStyle = s > 0 ? '#D9372C' : '#2465C8'; x.beginPath(); x.arc(48, 48, 41, 0, 7); x.fill(); x.fillStyle = '#fff'; x.fillRect(24, 42, 48, 12); if (s > 0) x.fillRect(42, 24, 12, 48); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; });
+const CH = (s, r = .15) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: CT[s > 0 ? 0 : 1], depthTest: false, transparent: true })); m.scale.set(r * 2, r * 2, 1); m.renderOrder = 30 + (s < 0 ? 1 : 0); return m; };
+const strawM = (c, L) => { const g = GP(), m = fl(c, { transparent: true, opacity: .62 }), t = mesh(new THREE.CylinderGeometry(.27, .27, L, 40, 1, true), m); t.rotation.z = Math.PI / 2; g.add(t); [-1, 1].forEach((s) => { const e = mesh(new THREE.TorusGeometry(.27, .025, 10, 40), fl(c), s * L / 2); e.rotation.y = Math.PI / 2; g.add(e); }); return g; };
+/** 털 뭉치: 바탕 + 짧은 털 */
+const furM = (w, h, d, c1, c2, n = 420) => { const g = GP(), b = mesh(noisy(new THREE.SphereGeometry(1, 40, 28), .05, 3), fl(c1, { roughness: .9, clearcoat: 0 })); b.scale.set(w, h, d); g.add(b); const m = new THREE.InstancedMesh(new THREE.ConeGeometry(.032, .34, 6), fl(c2, { roughness: .9, clearcoat: 0 }), n), o = new THREE.Object3D(), r = rnd(7), up = new V3(0, 1, 0); for (let i = 0; i < n; i++) { const a = r() * 6.283, z = r() * 2 - 1, q = Math.sqrt(1 - z * z), v = new V3(Math.cos(a) * q, z, Math.sin(a) * q); o.position.set(v.x * w, v.y * h, v.z * d); v.set(v.x / w + (r() - .5) * .5, v.y / h + (r() - .5) * .5, v.z / d).normalize(); o.quaternion.setFromUnitVectors(up, v); o.updateMatrix(); m.setMatrixAt(i, o.matrix); } g.add(m); return g; };
+
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const HALO = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,226,120,.95)'); g.addColorStop(.35, 'rgba(255,214,90,.45)'); g.addColorStop(1, 'rgba(255,210,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+
+const LX = 3, LZ = 1.9, SP = [[0, -LZ], [LX, 0], [0, LZ], [-LX, 0]], SR = [0, -Math.PI / 2, Math.PI, Math.PI / 2], CP = [[-1.95, -LZ], [1.95, -LZ], [1.95, LZ], [-1.95, LZ]], PER = 4 * (LX + LZ);
+/** 고리 위의 점: u 0~1, 왼쪽 위 모서리에서 시계 방향 */
+const uP = (u) => { let s = ((u % 1) + 1) % 1 * PER; if (s < 2 * LX) return [-LX + s, -LZ]; s -= 2 * LX; if (s < 2 * LZ) return [LX, -LZ + s]; s -= 2 * LZ; if (s < 2 * LX) return [LX - s, LZ]; return [-LX, LZ - (s - 2 * LX)]; };
+function mkCir(board) {
+  const g = GP(), c = { g, p: [], e: [] }; if (board) { const b = rbox(8, .24, 5.6, .12, fl(0xEAF1E6)); b.position.y = -.16; g.add(sh(b)); }
+  [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, z]) => g.add(sh(pipeG([[x * 1, .12, z * LZ], [x * 2.6, .12, z * LZ], [x * LX, .12, z * LZ * .8], [x * LX, .12, z * .95]], .065, CU, 40)))); SP.forEach(([x, z], k) => [-1, 1].forEach((s) => { const h = k % 2 ? [x, z + s * .95] : [x + s, z]; g.add(mesh(new THREE.SphereGeometry(.12, 16, 12), steel, h[0], .12, h[1])); }));
+  /* 전지 */ let q = GP(); { const b = mesh(new THREE.CylinderGeometry(.34, .34, 1.35, 40), BLK, -.08, .38), o = mesh(new THREE.CylinderGeometry(.345, .345, .45, 40), fl(0xD98A3A), .37, .38), n = mesh(new THREE.CylinderGeometry(.12, .12, .14, 24), steel, .68, .38), e = mesh(new THREE.CylinderGeometry(.3, .3, .05, 32), steel, -.77, .38); [b, o, n, e].forEach((m) => { m.rotation.z = Math.PI / 2; q.add(m); }); [-1, 1].forEach((s) => { const w = rbox(.12, .5, .5, .03, steel); w.position.set(s * .86, .26, 0); q.add(w); }); } c.p.push(q);
+  /* 전구 */ q = GP(); { const b = mesh(new THREE.CylinderGeometry(.42, .48, .2, 36), BLK, 0, .12), s = mesh(new THREE.CylinderGeometry(.2, .2, .34, 28), steel, 0, .36), gl = mesh(new THREE.SphereGeometry(.42, 40, 30), new THREE.MeshPhysicalMaterial({ color: 0xFFF6DC, transparent: true, opacity: .42, roughness: .05, emissive: 0xFFC93A, emissiveIntensity: 0, depthWrite: false }), 0, .88), f = mesh(new THREE.TorusGeometry(.13, .02, 8, 24, Math.PI), mat(0x7A6A50, { emissive: 0xFFB020, emissiveIntensity: 0 }), 0, .82), w = [-1, 1].map((k) => mesh(new THREE.CylinderGeometry(.014, .014, .32, 8), steel, k * .13, .66)), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, transparent: true, depthWrite: false, opacity: 0 })); h.position.y = .9; h.scale.set(2.7, 2.7, 1); q.add(b, s, f, ...w, gl, h); [-1, 1].forEach((k) => { const t = mesh(new THREE.CylinderGeometry(.05, .05, .55, 12), steel, k * .7, .12); t.rotation.z = Math.PI / 2; q.add(t); }); c.lit = (v) => { gl.material.emissiveIntensity = v * .9; gl.material.opacity = .42 + v * .3; f.material.emissiveIntensity = v * 3; h.material.opacity = v * .85; }; } c.p.push(q);
+  /* 스위치 */ q = GP(); { const b = rbox(1.7, .16, .6, .05, fl(0x4C86B8)); b.position.y = .1; q.add(b); [-1, 1].forEach((s) => { const w = rbox(.12, .4, .3, .03, steel); w.position.set(s * .6, .3, 0); q.add(w); }); const L = GP(); L.position.set(-.6, .42, 0); const m = rbox(1.3, .07, .16, .03, steel); m.position.x = .62; L.add(m); const k = mesh(new THREE.CapsuleGeometry(.1, .3, 10, 20), fl(0xD9372C), 1.4); k.rotation.z = Math.PI / 2; L.add(k); L.y = ring(.32, .035); L.y.position.x = 1.4; L.add(L.y); q.add(L); c.L = L; } c.p.push(q);
+  /* 전선 */ q = GP(); q.add(pipeG([[-.95, .12, 0], [-.5, .2, 0], [0, .24, 0], [.5, .2, 0], [.95, .12, 0]], .065, CU, 30)); [-1, 1].forEach((s) => { const w = rbox(.34, .2, .2, .05, fl(0xD9372C)); w.position.set(s * .86, .16, 0); q.add(w); }); c.p.push(q);
+  c.p.forEach((m) => { m.y = ring(1.02, .035); m.y.rotation.x = -Math.PI / 2; m.y.position.y = .06; m.add(m.y); g.add(sh(m)); }); for (let i = 0; i < 40; i++) { const m = CH(-1, .1); m.visible = false; g.add(m); c.e.push(m); } return c;
 }
 
-/* ═════════════ 캔버스 (가상 좌표 800×520 → 화면) ═════════════ */
-const cv = $('#stage'), g = cv.getContext('2d');
-let CW = 0, CH = 0, dpr = 1, K = 1, OX = 0, OY = 0, needDraw = true;
-function resize() {
-  const r = $('#stageWrap').getBoundingClientRect();
-  dpr = app.quality === 'high' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  CW = Math.max(10, r.width); CH = Math.max(10, r.height);
-  cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr);
-  K = Math.min(CW / VW, CH / VH); OX = (CW - VW * K) / 2; OY = (CH - VH * K) / 2;
-  needDraw = true;
-}
-new ResizeObserver(() => { resize(); draw(performance.now()); }).observe($('#stageWrap'));
-const toVirt = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left - OX) / K, y: (e.clientY - r.top - OY) / K }; };
-const toView = (x, y) => { const r = cv.getBoundingClientRect(); return { x: r.left + OX + x * K, y: r.top + OY + y * K }; };
+const VS = [0, 1.5, 3, 4.5, 6], RW = [50, 25], R2 = [50, 25, 25], iOf = (v, r) => VS[v] / r, n1 = (v) => v.toFixed(1), n2 = (v) => v.toFixed(2);
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const pip = (P, c, r = .06) => sh(pipeG(P, r, fl(c), 60)), RED = 0xC8453A, DRK = 0x37444C, K0 = mkCir(false), K9 = mkCir(false), NIC = () => new THREE.MeshPhysicalMaterial({ color: 0xA9A39A, metalness: .75, roughness: .3, emissive: 0xFF3A10, emissiveIntensity: 0 });
+/** 센서 상자 */
+const sens = (t, c) => { const g = GP(), m = rbc(1.6, .5, 1, .1, fl(c)); m.position.y = .27; g.add(m); const p = mesh(new THREE.PlaneGeometry(.56, .56), new THREE.MeshBasicMaterial({ map: DG(t, c === 0x2F78B8 ? '#235F95' : '#6A48A8') }), 0, .53); p.rotation.x = -Math.PI / 2; g.add(p); [-1, 1].forEach((s) => { const e = mesh(new THREE.CylinderGeometry(.1, .1, .3, 16), fl(s > 0 ? 0xD9372C : 0x2B3338), s * .82, .27); e.rotation.z = Math.PI / 2; g.add(e); }); g.y = ring(1.0, .035); g.y.rotation.x = -Math.PI / 2; g.y.scale.set(1, .72, 1); g.y.position.y = .06; g.add(g.y); return sh(g); };
 
-function draw(now) {
-  if (CW < 20) return;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.fillStyle = '#e6ecf3'; g.fillRect(0, 0, CW, CH);
-  g.setTransform(dpr * K, 0, 0, dpr * K, dpr * OX, dpr * OY);
-  const hq = app.quality === 'high';
-  if (app.tab === '1') {
-    drawLab(g, { wire: S.wire, V: S.V1, on: circuit1(), sensA: S.sensA, sensV: S.sensV, drag: V.drag, I: I1(), hq, now,
-      swAng: V.sw1Ang, phase: V.phase, glow: V.glow, hotSlot: V.hotSlot, paused: app.paused, tag: V.tag });
-  } else if (app.tab === '2') {
-    const geo = zoomGeo(S.zLen, S.zThick);
-    V.Z.setup(geo, zoomCount());
-    drawZoom(g, { len: S.zLen, thick: S.zThick, V: S.V2, I: I2(), Z: V.Z, geo, inN: S.eIn, outN: S.eIn, hq, now,
-      paused: app.paused, tag: V.tag, Rtxt: S.ohmOk ? `${fmtR(R2())} Ω` : '? Ω' });
-  } else {
-    drawMat(g, { on: S.sw3, sample: S.sample, I: I3(), hq, now, swAng: V.sw3Ang, phase: V.phase, paused: app.paused,
-      hover: V.hover3, level: S.sw3 && S.sample ? flowLevel(I3()) : '—', tag: V.tag });
-  }
-  needDraw = false;
-}
-const zoomCount = () => { const geo = zoomGeo(S.zLen, S.zThick); const n = Math.round(geo.cols * geo.rows * 0.6); return app.quality === 'high' ? n : Math.ceil(n / 2); };
-function tagAt(text, x, y, ms = 1600, warn = false) { V.tag = { text, x, y, until: performance.now() + ms, warn }; needDraw = true; }
+/* ───────── ① 측정 장치 ───────── */
+const PT1 = .88, T1 = GP(); lab.add(T1); { const t = rbc(14, .3, 9.4, .14, WOOD); t.position.set(.2, -.16, .7); T1.add(sh(t)); }
+const PSU = GP(), DP = [-4.1, 1.34, -1.35]; { const m = rbc(2.7, 1.3, 1.9, .1, fl(0x55636B)); m.position.set(-4.1, .65, -1.7); PSU.add(m); const p = rbc(2.3, .04, .46, .03, fl(0x1E2A30)); p.position.set(-4.1, 1.32, -2.3); PSU.add(p); const d = mesh(new THREE.CylinderGeometry(.4, .44, .2, 40), fl(0xE9EEF0), DP[0], DP[1] + .06, DP[2]); PSU.add(d); [[-2.75, .4, -2.1, 0xD9372C], [-5, .35, -.72, 0x2B3338]].forEach(([x, y, z, c]) => PSU.add(mesh(new THREE.SphereGeometry(.15, 20, 16), fl(c), x, y, z))); T1.add(sh(PSU)); }
+const dA = (v) => (-125 + v * 62.5) * Math.PI / 180, dPt = (v, r = .62) => [DP[0] + Math.sin(dA(v)) * r, DP[1] + .1, DP[2] - Math.cos(dA(v)) * r], PTR = GP(); { const m = rbc(.1, .08, .52, .03, fl(0xD9372C)); m.position.z = -.24; PTR.add(m); PTR.y = ring(.26, .035); PTR.y.rotation.x = -Math.PI / 2; PTR.y.position.z = -.6; PTR.add(PTR.y); PTR.position.set(DP[0], DP[1] + .2, DP[2]); T1.add(PTR); VS.forEach((_, i) => { const p = dPt(i, .56), q = mesh(new THREE.SphereGeometry(.04, 10, 8), fl(0xFFFFFF), p[0], DP[1], p[2]); T1.add(q); }); }
+const SW1 = K0.p[2], SX = .2, SZ = -2.1; SW1.position.set(SX, 0, SZ); T1.add(SW1); SW1.y.visible = false; const NZ = 1.5, NX = -1.7, NL = [4.6, 2.2], AS = [-3.2, 0, NZ], VP = [.6, 0, 3.6];
+T1.add(pip([[-2.75, .4, -2.1], [-2.2, .1, -2.1], [-1.4, .1, -2.1], [-.75, .12, -2.1]], RED), pip([[1.15, .12, SZ], [2.6, .1, SZ], [3.6, .1, SZ + .2], [3.6, .1, 0], [3.6, .1, NZ - .2], [3.2, .12, NZ]], RED), pip([[-5, .35, -.72], [-5, .1, -.2], [-5, .1, .9], [-4.8, .12, NZ], [-4, .27, NZ]], DRK), pip([[-2.4, .27, NZ], [-2, .2, NZ], [NX, .3, NZ]], DRK));
+const LSH = pip([[NX + NL[1], .3, NZ], [1.6, .12, NZ + .1], [2.6, .1, NZ], [3.25, .12, NZ]], RED), LLO = pip([[NX + NL[0], .3, NZ], [3.1, .2, NZ], [3.25, .12, NZ]], RED); T1.add(LSH, LLO);
+const VLD = [pip([[VP[0] - .8, .27, VP[2]], [-1.2, .1, 3.5], [NX, .1, 2.8], [NX, .3, NZ]], DRK, .045), pip([[VP[0] + .8, .27, VP[2]], [2.4, .1, 3.5], [2.9, .1, 2.8], [2.9, .3, NZ]], RED, .045), pip([[VP[0] + .8, .27, VP[2]], [1.9, .1, 3.2], [1.2, .1, 2.4], [.5, .3, NZ]], RED, .045)]; VLD.forEach((m) => T1.add(m));
+class HX extends THREE.Curve { constructor(L, n, r) { super(); Object.assign(this, { L, n, r }); } getPoint(t, o = new V3()) { const a = t * this.n * 6.2832; return o.set(t * this.L, Math.cos(a) * this.r, Math.sin(a) * this.r); } }
+const NW = NL.map((L, k) => { const g = GP(), m = NIC(), c = mesh(new THREE.CylinderGeometry(.15, .15, L, 28), fl(0xF1EDE4), L / 2, .4); c.rotation.z = Math.PI / 2; const h = mesh(new THREE.TubeGeometry(new HX(L - .3, k ? 12 : 25, .21), k ? 240 : 480, .035, 8), m, .15, .4); g.add(c, h); [0, 1].forEach((s) => { const e = rbc(.16, .56, .5, .04, steel); e.position.set(s * L, .28, 0); g.add(e); }); g.m = m; g.L = L; g.y = ring(L / 2 + .3, .035); g.y.rotation.x = -Math.PI / 2; g.y.scale.set(1, k ? .5 : .28, 1); g.y.position.set(L / 2, .06, 0); g.add(g.y); T1.add(sh(g)); return g; });
+const SN = [sens('A', 0x2F78B8), sens('V', 0x7A55C0)], SH0 = [[5.1, 0, -.6], [5.1, 0, 1.6]], SPT = [AS, VP], SLR = SPT.map((p) => { const m = mesh(new THREE.RingGeometry(.9, .97, 48), new THREE.MeshBasicMaterial({ color: 0x4F5F58, transparent: true, opacity: .6, side: THREE.DoubleSide }), p[0], .03, p[2]); m.rotation.x = -Math.PI / 2; m.scale.set(1.05, .75, 1); T1.add(m); return m; }); SN.forEach((g) => T1.add(g));
+const PH = [[-5, -.7], [-5, NZ], [3.6, NZ], [3.6, SZ], [-2.75, SZ]], PHL = PH.slice(1).map((p, i) => Math.hypot(p[0] - PH[i][0], p[1] - PH[i][1])), PHT = PHL.reduce((p, q) => p + q, 0), phP = (u) => { let s = (((u % 1) + 1) % 1) * PHT; for (let i = 0; i < PHL.length; i++) { if (s <= PHL[i]) { const k = s / PHL[i]; return [PH[i][0] + (PH[i + 1][0] - PH[i][0]) * k, PH[i][1] + (PH[i + 1][1] - PH[i][1]) * k]; } s -= PHL[i]; } return PH.at(-1); }, EL1 = Array.from({ length: 34 }, () => { const m = CH(-1, .09); m.visible = false; T1.add(m); return m; });
 
-/* ═════════════ 그래프 캔버스 ═════════════ */
-const gcv = $('#graph'), gg2 = gcv.getContext('2d');
-let GW = 0, GH = 0, gdpr = 1;
-function resizeGraph() {
-  const r = gcv.parentElement.getBoundingClientRect();
-  gdpr = Math.min(2, window.devicePixelRatio || 1);
-  GW = Math.max(10, r.width); GH = Math.max(10, r.height);
-  gcv.width = Math.round(GW * gdpr); gcv.height = Math.round(GH * gdpr);
-  drawG();
-}
-new ResizeObserver(resizeGraph).observe(gcv.parentElement);
-function drawG() {
-  if (GW < 30 || GH < 30) return;
-  gg2.setTransform(gdpr, 0, 0, gdpr, 0, 0);
-  drawGraph(gg2, GW, GH, { long: S.table.long, short: S.table.short, live: circuit1() && S.V1 > 0 ? [S.V1, I1()] : null, liveWire: S.wire });
-}
+/* ───────── ② 니크롬선 속 ───────── */
+const T2 = GP(); lab.add(T2); const TY = 3.1, TW = [[6.6, .72, 12], [3.3, .72, 6], [6.6, 1.05, 12]]; const TBS = TW.map(([L, r, n], k) => { const g = GP(); g.position.y = TY; const m = mesh(new THREE.CylinderGeometry(r, r, L, 60, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xC9C2B6, transparent: true, opacity: .32, roughness: .2, depthWrite: false, side: THREE.DoubleSide })); m.rotation.z = Math.PI / 2; g.add(m); [-1, 1].forEach((s) => { const e = mesh(new THREE.TorusGeometry(r, .045, 12, 60), fl(0x8D867B), s * L / 2); e.rotation.y = Math.PI / 2; g.add(e); const w = mesh(new THREE.CylinderGeometry(.07, .07, 5 - L / 2, 14), fl(s < 0 ? DRK : RED), s * (L / 2 + (5 - L / 2) / 2)); w.rotation.z = Math.PI / 2; g.add(w); }); const Y = k === 2 ? [-.72, -.24, .24, .72] : [-.42, 0, .42]; g.at_ = []; for (let i = 0; i < n; i++) Y.forEach((y, j) => { const a = CH(1, .15); a.position.set(-L / 2 + (i + .5) * L / n, y + (i % 2 ? .1 : -.1) * (j % 2 ? 1 : -1), 0); g.add(a); g.at_.push(a); }); const N = k === 1 ? 9 : k === 2 ? 36 : 18, R_ = rnd(k + 5); g.el = Array.from({ length: N }, (_, i) => { const e = CH(-1, .1); g.add(e); return { m: e, x: (i + R_() * .8) / N, y: (R_() - .5) * 1.7 * (r - .16), a: R_() * 6.3, f: 1.5 + R_() * 1.4 }; }); T2.add(g); return g; });
+{ const t = rbc(9.4, .28, 1.8, .1, WOOD); t.position.set(0, -.14, 0); T2.add(sh(t)); } const SMX = [-3, 0, 3], SMP = [[1.9, .07], [.95, .07], [1.9, .14]].map(([L, r], k) => { const g = GP(), m = mesh(new THREE.CylinderGeometry(r, r, L, 20), NIC(), 0, 0); m.rotation.z = Math.PI / 2; g.add(m); [-1, 1].forEach((s) => { const e = rbc(.12, .3, .3, .04, steel); e.position.set(s * L / 2, 0, 0); g.add(e); }); g.y = ring(L / 2 + .22, .035); g.y.scale.y = k === 1 ? .6 : .38; g.add(g.y); T2.add(sh(g)); return g; });
 
-/* ═════════════ ① 조작 ═════════════ */
-const inBox = (p, b, pad = 0) => Math.abs(p.x - b.x) <= b.w / 2 + pad && Math.abs(p.y - b.y) <= b.h / 2 + pad;
-const sensorPos = k => (k === 'A' && S.sensA ? L1.slotA : k === 'V' && S.sensV ? L1.slotV(S.wire) : { ...L1.home[k], w: 78, h: 58 });
-function setV1(v, user = true) {
-  v = clamp(Math.round(v / STEP) * STEP, 0, VMAX);
-  if (v === S.V1) { if (user) sound.softLow(); return; }
-  S.V1 = v; sfx.dial(v); changed();
-}
-function setSw1(on) {
-  if (on && !(S.sensA && S.sensV)) {
-    toast('센서를 먼저 연결해요'); sfx.bad();
-    tagAt('센서를 먼저 연결해요', (L1.sw.x1 + L1.sw.x2) / 2, L1.topY - 40, 1600, true); return;
-  }
-  if (S.sw1 === on) return;
-  S.sw1 = on; sfx.sw(on); changed();
-}
-function chooseWire(w) {
-  if (w === S.wire) return;
-  const was = S.sw1 || S.V1 > 0;
-  S.wire = w; S.sw1 = false; S.V1 = 0;
-  sfx.swap();
-  toast(was ? '니크롬선을 바꿀 때는 스위치를 열어요 — 스위치를 열고 전압을 0 V로 돌렸어요' : `${w === 'long' ? '긴' : '짧은'} 니크롬선으로 바꿨어요`, 3000);
-  changed();
-}
-function record() {
-  if (!circuit1() || S.V1 < STEP) { sound.softLow(); return; }
-  const k = VOLTS.indexOf(S.V1); if (k < 0) return;
-  const was = colFull(S.wire);
-  S.table[S.wire][k] = I1();
-  sfx.rec();
-  flashCell = `${S.wire}-${k}`;
-  if (!was && colFull(S.wire)) { setTimeout(() => sfx.line(), 250); toast(`${S.wire === 'long' ? '긴' : '짧은'} 니크롬선 4점 완료 — 그래프에 직선이 그려졌어요`, 2800); }
-  changed(); save.saveNow(snapshot);
-}
-let flashCell = '';
-$$('.wchip').forEach(b => b.addEventListener('click', guard(() => chooseWire(b.dataset.wire))));
-$('#btnSw1').addEventListener('click', guard(() => setSw1(!S.sw1)));
-$('#vDown').addEventListener('click', guard(() => setV1(S.V1 - STEP)));
-$('#vUp').addEventListener('click', guard(() => setV1(S.V1 + STEP)));
-$('#volt1').addEventListener('input', guard(e => setV1(+e.target.value)));
-$('#btnRec').addEventListener('click', guard(record));
+/* ───────── ③ 여러 물질 ───────── */
+const PT3 = .95, T3 = GP(); lab.add(T3); { const t = rbc(12.6, .3, 10.2, .14, WOOD); t.position.set(0, -.16, .3); T3.add(sh(t)); } const BT3 = K0.p[0], BB3 = K0.p[1], MT3 = sens('A', 0x2F78B8), CX = 3.75, CZ = -2.7; BT3.position.set(-3.7, 0, CZ); BT3.rotation.y = 0; BB3.position.set(-1.3, 0, CZ); MT3.position.set(1.2, 0, CZ); [BT3, BB3, MT3].forEach((m) => { m.y.visible = false; T3.add(m); });
+T3.add(pip([[-2.75, .14, CZ], [-2.5, .12, CZ], [-2.25, .14, CZ]], RED), pip([[-.35, .14, CZ], [0, .12, CZ], [.4, .27, CZ]], RED), pip([[2, .27, CZ], [2.4, .15, CZ], [CX - .85, .3, CZ]], RED), pip([[CX + .85, .3, CZ], [5.3, .12, CZ], [5.4, .1, CZ - .8], [5, .1, CZ - 1.4], [0, .1, CZ - 1.45], [-5, .1, CZ - 1.4], [-5.4, .1, CZ - .8], [-5.2, .12, CZ], [-4.65, .14, CZ]], DRK)); [-1, 1].forEach((s) => { const c = rbc(.3, .5, .4, .06, fl(s < 0 ? 0xD9372C : 0x2B3338)); c.position.set(CX + s * .72, .32, CZ); T3.add(sh(c)); });
+const TRX = [-3.8, 0, 3.8], TRZ = .3, TRC = [0xBFE0EE, 0xCFE8C4, 0xD9DBDD], TRN = ['도체', '부도체', '반도체']; TRX.forEach((x, i) => { const b = rbc(3.4, .12, 2.3, .1, fl(TRC[i])); b.position.set(x, .06, TRZ); T3.add(sh(b)); });
+const MN = ['은', '구리', '철', '알루미늄', '고무', '플라스틱', '나무', '유리', '규소'], MTY = [0, 0, 0, 0, 1, 1, 1, 1, 2], I3 = [.3, 0, .1], SMZ = (i) => (i < 5 ? [(i - 2) * 2.15, .3, 2.55] : [(i - 6.5) * 2.4, .3, 4.0]), trP = (i) => { const k = MTY[i], j = i - (k === 1 ? 4 : k === 2 ? 8 : 0); return k === 2 ? [TRX[2], .35, TRZ] : [TRX[k] + (j % 2 ? .75 : -.75), .35, TRZ + (j > 1 ? .6 : -.55)]; };
+const met = (c, r = .22) => new THREE.MeshPhysicalMaterial({ color: c, metalness: .85, roughness: r }), SMG = MN.map((t, i) => { const g = GP(), ad = (m, x = 0, y = 0, z = 0, rx = 0, rz = 0) => { m.position.set(x, y, z); m.rotation.x = rx; m.rotation.z = rz; g.add(m); return m; }, M_ = (q, m) => new THREE.Mesh(q, m), H_ = Math.PI / 2;
+  if (i === 0) { ad(M_(new THREE.TorusGeometry(.3, .075, 16, 50), met(0xE8ECEF, .12)), 0, 0, 0, H_); ad(M_(new THREE.OctahedronGeometry(.12), met(0xF7FAFC, .05)), 0, .1, .3); } else if (i === 1) [0, 1, 2].forEach((k) => ad(M_(new THREE.TorusGeometry(.3 + k * .03, .05, 12, 50), met(0xC9713A)), 0, -.1 + k * .09, 0, H_)); else if (i === 2) { ad(M_(new THREE.CylinderGeometry(.06, .06, .95, 18), met(0x8C949A, .35)), 0, 0, 0, 0, H_); ad(M_(new THREE.CylinderGeometry(.17, .17, .06, 24), met(0x8C949A, .35)), -.48, 0, 0, 0, H_); ad(M_(new THREE.ConeGeometry(.06, .16, 18), met(0x8C949A, .35)), .55, 0, 0, 0, -H_); } else if (i === 3) { ad(M_(new THREE.CylinderGeometry(.24, .24, .8, 36), met(0xD4DADF, .28)), 0, 0, 0, 0, H_); ad(M_(new THREE.CylinderGeometry(.245, .245, .46, 36), fl(0x3C8FC4)), 0, 0, 0, 0, H_); } else if (i === 4) { ad(M_(new THREE.CylinderGeometry(.32, .24, .5, 36), fl(0xB8402F, { roughness: .85, clearcoat: 0 }))); } else if (i === 5) { const b = rbc(.86, .3, .5, .04, fl(0x3FA45A)); ad(b); [-.27, 0, .27].forEach((x) => [-.12, .12].forEach((z) => ad(M_(new THREE.CylinderGeometry(.075, .075, .1, 18), fl(0x3FA45A)), x, .2, z))); } else if (i === 6) { ad(rbc(.95, .32, .42, .03, fl(0xB98148, { roughness: .8, clearcoat: 0 }))); [-.12, 0, .12].forEach((z) => ad(M_(new THREE.BoxGeometry(.93, .005, .02), fl(0x8A5A2C)), 0, .162, z)); } else if (i === 7) { ad(M_(new THREE.CapsuleGeometry(.11, .85, 12, 24), new THREE.MeshPhysicalMaterial({ color: 0xCFE6EC, transparent: true, opacity: .6, roughness: .04 })), 0, 0, 0, 0, H_); } else { ad(M_(new THREE.CylinderGeometry(.42, .42, .05, 48), met(0x6F7F92, .12))); [-.24, -.08, .08, .24].forEach((k) => { ad(M_(new THREE.BoxGeometry(.66, .004, .012), fl(0xAEBBCB)), 0, .028, k); ad(M_(new THREE.BoxGeometry(.012, .004, .66), fl(0xAEBBCB)), k, .028, 0); }); }
+  g.y = ring(.62, .03); g.y.rotation.x = -H_; g.y.position.y = -.2; g.add(g.y); T3.add(sh(g)); return g; });
+const CBL = GP(); { const o = mesh(new THREE.CylinderGeometry(.5, .5, 3.4, 48), fl(0x3D6FB0), -.6); o.rotation.z = Math.PI / 2; CBL.add(o); for (let i = 0; i < 7; i++) { const a = i * 1.047, r = i ? .22 : 0, w = mesh(new THREE.CylinderGeometry(.1, .1, 5, 16), met(0xD07A3E), .5, Math.cos(a) * r, Math.sin(a) * r); w.rotation.z = Math.PI / 2; CBL.add(w); } CBL.position.set(0, .7, 2.9); T3.add(sh(CBL)); }
 
-// 캔버스: 센서 끌기, 스위치, 손잡이, 돋보기 누르기, ③ 스위치
-cv.addEventListener('pointerdown', e => {
-  if (app.locked) return;
-  cv.focus({ preventScroll: true });
-  const p = toVirt(e);
-  if (app.tab === '1') {
-    for (const k of ['A', 'V']) {
-      const b = sensorPos(k);
-      if (inBox(p, b, 6)) {
-        const att = k === 'A' ? S.sensA : S.sensV;
-        if (att) {
-          tagAt(k === 'A' ? '전류 센서: 니크롬선 앞뒤 어디에 달아도 같은 값이에요' : '전압 센서: 니크롬선 양 끝 사이의 전압을 재요', b.x, b.y - 46, 2200);
-          sound.soft(); return;
-        }
-        V.drag = { kind: k, x: b.x, y: b.y, dx: p.x - b.x, dy: p.y - b.y };
-        cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); sfx.grab(); needDraw = true; return;
-      }
-    }
-    if (inBox(p, { x: L1.swHit.x + L1.swHit.w / 2, y: L1.swHit.y + L1.swHit.h / 2, w: L1.swHit.w, h: L1.swHit.h }, 4)) { setSw1(!S.sw1); return; }
-    const k = L1.knob;
-    if (Math.hypot(p.x - k.x, p.y - k.y) < k.r + 10) {
-      V.knob = { x0: p.x, y0: p.y, v0: S.V1 }; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); return;
-    }
-  } else if (app.tab === '2') {
-    const hit = V.Z.pick(p.x, p.y);
-    if (hit) {
-      tagAt(hit === 'a' ? '원자는 제자리에서 떨기만 해요' : '전자는 원자와 부딪히며 (+)쪽으로 나아가요', p.x, p.y - 26, 1600);
-      sound.soft(); S.zoomPicked = true; changed();
-    }
-  } else {
-    if (inBox(p, { x: L3.swHit.x + L3.swHit.w / 2, y: L3.swHit.y + L3.swHit.h / 2, w: L3.swHit.w, h: L3.swHit.h }, 4)) { setSw3(!S.sw3); return; }
-    const D = L3.drop;
-    if (selCard && p.x > D.x && p.x < D.x + D.w && p.y > D.y && p.y < D.y + D.h) { placeSample(selCard); selCard = null; renderShelf(); }
-  }
-});
-cv.addEventListener('pointermove', e => {
-  const p = toVirt(e);
-  if (V.drag) {
-    V.drag.x = clamp(p.x - V.drag.dx, 30, VW - 30); V.drag.y = clamp(p.y - V.drag.dy, 30, VH - 30);
-    const sA = L1.slotA, sV = L1.slotV(S.wire);
-    V.hotSlot = !S.sensA && inBox(V.drag, sA, 40) ? 'A' : !S.sensV && inBox(V.drag, sV, 40) ? 'V' : null;
-    needDraw = true; return;
-  }
-  if (V.knob) {
-    const d = (p.x - V.knob.x0) - (p.y - V.knob.y0);
-    setV1(V.knob.v0 + Math.round(d / 26) * STEP, false); return;
-  }
-  if (app.tab === '1') {
-    const over = ['A', 'V'].some(k => inBox(p, sensorPos(k), 6) && !(k === 'A' ? S.sensA : S.sensV));
-    const pt = inBox(p, { x: L1.swHit.x + L1.swHit.w / 2, y: L1.swHit.y + L1.swHit.h / 2, w: L1.swHit.w, h: L1.swHit.h }) || Math.hypot(p.x - L1.knob.x, p.y - L1.knob.y) < L1.knob.r + 10;
-    cv.classList.toggle('grab', over && !app.locked); cv.classList.toggle('point', pt && !over && !app.locked);
-  } else if (app.tab === '3') {
-    cv.classList.toggle('point', inBox(p, { x: L3.swHit.x + L3.swHit.w / 2, y: L3.swHit.y + L3.swHit.h / 2, w: L3.swHit.w, h: L3.swHit.h }) && !app.locked);
-  } else cv.classList.remove('grab', 'point');
-});
-function endDrag() {
-  if (V.knob) { V.knob = null; cv.classList.remove('grabbing'); }
-  if (!V.drag) return;
-  const d = V.drag; V.drag = null; V.hotSlot = null; cv.classList.remove('grabbing');
-  const sA = L1.slotA, sV = L1.slotV(S.wire);
-  const nearA = !S.sensA && inBox(d, sA, 40), nearV = !S.sensV && inBox(d, sV, 40);
-  if (d.kind === 'A' && nearA) { S.sensA = true; sfx.snap(); toast('전류 센서를 니크롬선과 한 줄로(직렬) 연결했어요'); }
-  else if (d.kind === 'V' && nearV) { S.sensV = true; sfx.snap(); toast('전압 센서를 니크롬선 양 끝에(병렬) 연결했어요'); }
-  else if (d.kind === 'A' && nearV) { sfx.bad(); tagAt('전류 센서는 니크롬선과 한 줄로(직렬) 연결해요', sV.x, sV.y - 50, 2400, true); }
-  else if (d.kind === 'V' && nearA) { sfx.bad(); tagAt('전압 센서는 니크롬선 양 끝에(병렬) 연결해요', sA.x + 80, sA.y - 50, 2400, true); }
-  else { sound.softLow(); }
-  changed();
+/* ───────── 상태 ───────── */
+const full = (a) => a.every(Boolean), rdy = () => S.as && S.vs, on1 = () => rdy() && S.sw && S.v > 0, cur = () => (S.sw && rdy() ? iOf(S.v, RW[S.w]) : 0), PC = () => (S.g === 'g3' && full(S.bx) && !full(S.cb) ? { k: 'cb', N: ['전류가 흐르는 안쪽', '감싸는 바깥쪽'], C: ['도체', '부도체', '반도체'], a: [0, 1], w: ['안쪽으로는 전류가 잘 흘러야 해요', '바깥쪽은 전류가 밖으로 흐르는 것을 막아야 해요'] } : null);
+const ZQ = () => (S.oq !== 2 ? 'oq' : S.cq !== 0 ? 'cq' : S.zs && S.zq !== 0 ? 'zq' : S.zq === 0 && S.sn[1] && S.nq !== 2 ? 'nq' : S.nq === 2 && S.sn[2] && S.tq !== 0 ? 'tq' : S.tq === 0 && S.kq !== 1 ? 'kq' : null), Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const q = S.g === 'g1' ? (full(S.rc[0]) && full(S.rc[1]) ? (S.rq !== 1 ? 'rq' : S.lq !== 1 ? 'lq' : null) : null) : S.g === 'g2' ? ZQ() : null; return q && [q, q]; }, done = { g1: () => S.lq === 1, g2: () => S.kq === 1, g3: () => full(S.cb) };
+const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 2) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
+/** 화면 점 → 높이 h의 가로 면 위 (x, z) */
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; }, snP = (k) => at(SH0[k][0], .3, SH0[k][2]), stP = (k) => at(SPT[k][0], .2, SPT[k][2]), lvP = (o = A.sa) => { const a = o * .95; return at(SX - .6 + Math.cos(a) * 1.4, .42 + Math.sin(a) * 1.4, SZ); }, dlP = (v = S.v) => at(...dPt(v)), SPR = () => [NX + .3 + (S.w ? 0 : 1), 0, .05], spP = () => { const p = SPR(), k = 1 - S.w; return at(p[0] + NL[k] / 2, .4, p[2]); }, hdP = () => at(NX + NL[S.w] / 2, .4, NZ), smP = (k) => at(SMX[k], .35, .3), tbP = () => at(0, TY, 0), slG = () => { const T = tall(), w = T ? 460 : 420, x = T ? W.W / 2 : W.W * .38; return { x0: x - w / 2, x1: x + w / 2, y: W.H - (T ? 90 : 62) }; }, vsP = (v = S.v2) => { const g = slG(); return { x: g.x0 + (g.x1 - g.x0) * v / 4, y: g.y }; }, mP = (i) => { const p = S.cl === i ? [CX, .45, CZ] : S.bx[i] ? trP(i) : SMZ(i); return at(...p); }, clP = () => at(CX, .45, CZ), trC = (k) => at(TRX[k], .2, TRZ);
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), F = (f, b, p, r = 0, tp = T ? 60 : 10) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - r, h: h - t - b - tp }, { snap, pitch: p }), b0 = q ? (T ? 330 : 145) : PC() ? (T ? 270 : 210) : 0;
+  if (S.g === 'g1') return F({ x: rdy() ? -.8 : .3, y: .2, z: .75, w: rdy() ? 9.6 : 12, h: 7.2 }, T ? (q ? 640 : 330) : b0 || 12, PT1, T ? 0 : w * .25);
+  if (S.g === 'g2') return F({ x: 0, y: 1.95, z: 0, w: T ? 9.8 : 10.2, h: 4.8 }, b0 ? b0 + (T ? 200 : 0) : T ? 400 : 100, .08, T ? 0 : w * .25);
+  F({ x: 0, y: .2, z: .15, w: T ? 11.6 : 12, h: 8.4 }, b0 || (T ? 60 : 12), PT3);
 }
-cv.addEventListener('pointerup', endDrag);
-cv.addEventListener('pointercancel', endDrag);
-cv.addEventListener('keydown', e => {
-  if (app.locked) return;
-  const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 0;
-  if (!d) return;
-  e.preventDefault();
-  if (app.tab === '1') setV1(S.V1 + d * STEP);
-  else if (app.tab === '2') setV2(S.V2 + d * STEP);
-});
+W.onSize = () => { frame(true); lab.touch(600); };
 
-/* ═════════════ ① 정리하기 ═════════════ */
-const SUM_OPTS = [['긴 니크롬선', '짧은 니크롬선', '같다'], ['그대로', '2배', '4배', '절반'], ['커진다', '작아진다', '같다']];
-/** 기록표 값으로 판정(화면에 보이는 측정값과 같은 근거) */
-function sumJudge() {
-  const L = S.table.long, Sh = S.table.short, k = 1;    // 3.0 V 행으로 비교, 비율은 1.5 V → 3.0 V
-  const cmp = (a, b) => (a > b ? 1 : a < b ? -1 : 0);
-  const c = cmp(Sh[k], L[k]);
-  const ratio = L[1] / L[0];
-  const near = [['그대로', 1], ['2배', 2], ['4배', 4], ['절반', 0.5]].sort((a, b) => Math.abs(Math.log(a[1] / ratio)) - Math.abs(Math.log(b[1] / ratio)))[0][0];
-  return [
-    S.sum[0] === (c > 0 ? SUM_OPTS[0][1] : c < 0 ? SUM_OPTS[0][0] : SUM_OPTS[0][2]),
-    S.sum[1] === near,
-    S.sum[2] === (c > 0 ? SUM_OPTS[2][1] : c < 0 ? SUM_OPTS[2][0] : SUM_OPTS[2][2]),
-  ];
-}
-let sumMsg = { text: '', ok: false };
-$$('.sumrow').forEach(row => row.querySelectorAll('.chip').forEach(c => c.addEventListener('click', guard(() => {
-  const q = +row.dataset.q;
-  if (!(colFull('long') && colFull('short'))) { toast('두 니크롬선을 4번씩 기록하면 고를 수 있어요'); sound.softLow(); return; }
-  if (S.sumDone) return;
-  S.sum[q] = S.sum[q] === c.dataset.v ? '' : c.dataset.v; S.sumOk[q] = false; sumMsg = { text: '', ok: false };
-  sound.record(); changed();
-}))));
-$('#btnSum').addEventListener('click', guard(() => {
-  if (!(colFull('long') && colFull('short'))) { sumMsg = { text: '먼저 두 니크롬선을 4번씩 기록해요.', ok: false }; sound.softLow(); changed(); return; }
-  if (S.sumDone) return;
-  if (S.sum.some(v => !v)) { sumMsg = { text: '세 줄을 모두 골라요.', ok: false }; sound.softLow(); changed(); return; }
-  S.sumTries++;
-  const res = sumJudge(); S.sumOk = res;
-  if (res.every(Boolean)) { S.sumDone = true; sumMsg = { text: '✓ 그래프와 기록표에 맞게 정리했어요!', ok: true }; sfx.right(); }
-  else {
-    sumMsg = { text: '그래프에서 두 선을 다시 비교해 봐요.', ok: false }; sfx.wrong();
-    $$('.sumrow').forEach((r, i) => { if (!res[i]) { r.classList.remove('shake'); void r.offsetWidth; r.classList.add('shake'); } });
-  }
-  changed(); save.saveNow(snapshot);
-}));
-
-/* ═════════════ ② 조작 ═════════════ */
-function setV2(v) {
-  v = clamp(Math.round(v / STEP) * STEP, 0, VMAX);
-  if (v === S.V2) return;
-  S.V2 = v; sfx.dial(v); changed();
-}
-$('#volt2').addEventListener('input', guard(e => setV2(+e.target.value)));
-$$('.zl').forEach(b => b.addEventListener('click', guard(() => { if (S.zLen !== b.dataset.len) { S.zLen = b.dataset.len; sfx.swap(); changed(); } })));
-$$('.zt').forEach(b => b.addEventListener('click', guard(() => { if (S.zThick !== b.dataset.thick) { S.zThick = b.dataset.thick; sfx.swap(); changed(); } })));
-let ohmMsg = { text: '', ok: false };
-$('#ohmInput').addEventListener('input', guard(e => { S.ohmInput = e.target.value.trim(); ohmMsg = { text: '', ok: false }; changed(); }));
-$('#ohmInput').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#btnOhm').click(); } });
-/** 기록표(긴 니크롬선)의 전압 ÷ 전류 — 측정값에서 바로 계산 */
-const ohmRows = () => S.table.long.map((I, k) => (I ? VOLTS[k] / I : null));
-$('#btnOhm').addEventListener('click', guard(() => {
-  if (!colFull('long')) { ohmMsg = { text: '① 탭에서 긴 니크롬선을 먼저 4번 기록해요.', ok: false }; sound.softLow(); changed(); return; }
-  if (S.ohmOk) return;
-  const x = parseFloat(String(S.ohmInput).replace(',', '.'));
-  if (!isFinite(x)) { ohmMsg = { text: '계산한 값을 숫자로 넣어요.', ok: false }; sound.softLow(); changed(); return; }
-  S.ohmTries++;
-  const rows = ohmRows(), e = rows.reduce((a, b) => a + b, 0) / rows.length;
-  if (Math.abs(x - e) <= 1) { S.ohmOk = true; ohmMsg = { text: '✓ 맞아요! 네 줄 모두 같은 값이에요 — 전압을 바꿔도 저항은 그대로예요.', ok: true }; sfx.right(); }
-  else { ohmMsg = { text: '다시 계산해 봐요. 전압(V)을 전류(A)로 나누어요. 단위는 Ω', ok: false }; sfx.wrong(); }
-  changed(); save.saveNow(snapshot);
-}));
-
-/* ═════════════ ③ 시료 선반·분류·도선 ═════════════ */
-const ICONS = {
-  은: '<circle cx="17" cy="15" r="9" fill="none" stroke="#a7afb9" stroke-width="4"/><circle cx="17" cy="6" r="3" fill="#e8f4ff" stroke="#9aa1ab"/>',
-  구리: '<g fill="none" stroke="#c46a32" stroke-width="2.4"><ellipse cx="17" cy="15" rx="12" ry="9"/><ellipse cx="17" cy="15" rx="8" ry="6"/><ellipse cx="17" cy="15" rx="4" ry="3"/></g>',
-  철: '<g fill="#7d848d"><rect x="6" y="13" width="20" height="4" rx="1"/><rect x="25" y="10" width="4" height="10" rx="1"/><path d="M6 13 L1 15 L6 17Z"/></g>',
-  알루미늄: '<rect x="8" y="3" width="18" height="24" rx="4" fill="#c9ced6" stroke="#8f98a6" stroke-width="1.5"/><rect x="8" y="10" width="18" height="8" fill="#e05050" opacity=".7"/>',
-  고무: '<path d="M9 27 V12 a3 3 0 0 1 6 0 V8 a3 3 0 0 1 6 0 V12 a3 3 0 0 1 6 0 V22 q0 5 -6 5Z" fill="#d6453a"/>',
-  플라스틱: '<rect x="4" y="10" width="26" height="15" rx="2" fill="#3f7fd6"/><g fill="#6ea0e6"><rect x="7" y="5" width="6" height="6" rx="1"/><rect x="21" y="5" width="6" height="6" rx="1"/></g>',
-  나무: '<rect x="3" y="8" width="28" height="16" rx="2" fill="#c99a62"/><g fill="none" stroke="#8a6333" stroke-width="1.2"><path d="M3 13 q14 -4 28 1"/><path d="M3 19 q14 3 28 -1"/></g>',
-  유리: '<path d="M9 4 H25 L23 27 H11Z" fill="rgba(190,225,245,.8)" stroke="#7fb2cf" stroke-width="1.5"/><rect x="12" y="7" width="3" height="16" fill="#fff" opacity=".7"/>',
-  규소: '<circle cx="17" cy="15" r="12" fill="#4b566a"/><g stroke="#8ea0bf" stroke-width=".8"><path d="M9 9 H25 M7 13 H27 M7 17 H27 M9 21 H25 M11 5 V25 M15 3 V27 M19 3 V27 M23 5 V25"/></g>',
-};
-const cardEl = {};
-SAMPLES.forEach(s => {
-  const b = document.createElement('button');
-  b.className = 'scard'; b.dataset.s = s.n; b.setAttribute('aria-label', `시료 ${s.n} 카드`);
-  b.innerHTML = `<svg viewBox="0 0 34 30" aria-hidden="true">${ICONS[s.n]}</svg><span>${s.n}</span>`;
-  cardEl[s.n] = b;
-});
-let selCard = null, cardDrag = null;
-function placeSample(n) {
-  if (S.sample === n) return;
-  S.sample = n; sfx.clack();
-  if (!S.sw3) toast('스위치를 닫으면 전류계에 값이 나와요');
-  changed();
-}
-function setSw3(on) { if (S.sw3 === on) return; S.sw3 = on; sfx.sw(on); changed(); }
-function putInBox(n, box) {
-  if (!S.tested.includes(n)) { toast('먼저 집게에 끼워 전류를 재어 봐요'); sfx.bad(); return false; }
-  if (S.sortOk) return false;
-  if (box) S.sortBox[n] = box; else delete S.sortBox[n];
-  S.retry = S.retry.filter(x => x !== n); sortMsg = { text: '', ok: false };
-  sfx.drop(); changed(); return true;
-}
-const overEl = (sel, x, y) => $$(sel).find(el => { const r = el.getBoundingClientRect(); return r.width && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }) || null;
-function overDrop(x, y) {
-  const r = cv.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
-  const p = toVirt({ clientX: x, clientY: y }), D = L3.drop;
-  return p.x > D.x - 40 && p.x < D.x + D.w + 40 && p.y > D.y - 60 && p.y < D.y + D.h + 30;
-}
-Object.values(cardEl).forEach(b => {
-  b.addEventListener('pointerdown', e => {
-    if (app.locked) return;
-    cardDrag = { n: b.dataset.s, x0: e.clientX, y0: e.clientY, moved: false, ghost: null };
-    b.setPointerCapture(e.pointerId);
-  });
-  b.addEventListener('pointermove', e => {
-    if (!cardDrag) return;
-    if (!cardDrag.moved && Math.hypot(e.clientX - cardDrag.x0, e.clientY - cardDrag.y0) > 6) {
-      cardDrag.moved = true;
-      const gh = b.cloneNode(true); gh.classList.add('ghost'); gh.classList.remove('sel', 'inclip', 'retry'); document.body.appendChild(gh); cardDrag.ghost = gh;
-      sfx.grab();
-    }
-    if (cardDrag.ghost) {
-      Object.assign(cardDrag.ghost.style, { left: e.clientX + 'px', top: e.clientY + 'px' });
-      $$('.sbox').forEach(s => s.classList.remove('over'));
-      const bx = overEl('.sbox', e.clientX, e.clientY); if (bx) bx.classList.add('over');
-      const h = overDrop(e.clientX, e.clientY); if (h !== V.hover3) { V.hover3 = h; needDraw = true; }
-    }
-  });
-  const up = e => {
-    if (!cardDrag) return;
-    const d = cardDrag; cardDrag = null;
-    $$('.sbox').forEach(s => s.classList.remove('over'));
-    if (V.hover3) { V.hover3 = false; needDraw = true; }
-    if (!d.moved) return;
-    d.ghost.remove(); b.dataset.noclick = '1'; setTimeout(() => { delete b.dataset.noclick; }, 0);
-    const bx = overEl('.sbox', e.clientX, e.clientY);
-    if (bx) putInBox(d.n, bx.dataset.box);
-    else if (overDrop(e.clientX, e.clientY)) placeSample(d.n);
-    else if (overEl('#shelf', e.clientX, e.clientY) && S.sortBox[d.n]) putInBox(d.n, null);
-    else sound.softLow();
-    selCard = null; renderShelf();
-  };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  b.addEventListener('click', guard(() => {
-    if (b.dataset.noclick) return;
-    selCard = selCard === b.dataset.s ? null : b.dataset.s; sound.soft();
-    if (selCard) toast(`${selCard} — 집게 사이(점선)나 분류 상자를 눌러 놓아요`);
-    renderShelf();
-  }));
-});
-$$('.sbox').forEach(bx => bx.addEventListener('click', guard(e => {
-  if (e.target.closest('.scard')) return;
-  if (!selCard) { toast('선반의 잰 시료 카드를 끌어 와요'); sound.softLow(); return; }
-  putInBox(selCard, bx.dataset.box); selCard = null; renderShelf();
-})));
-$('#shelf').addEventListener('click', guard(e => {
-  if (e.target.closest('.scard') || !selCard || !S.sortBox[selCard]) return;
-  putInBox(selCard, null); selCard = null; renderShelf();
-}));
-$('#btnSw3').addEventListener('click', guard(() => setSw3(!S.sw3)));
-$('#btnUnclip').addEventListener('click', guard(() => { if (!S.sample) { sound.softLow(); toast('집게에 끼운 시료가 없어요'); return; } S.sample = ''; sfx.drop(); changed(); }));
-let sortMsg = { text: '', ok: false };
-$('#btnSort').addEventListener('click', guard(() => {
-  if (S.sortOk) return;
-  const inBoxN = SNAMES.filter(n => S.sortBox[n]).length;
-  if (inBoxN < SNAMES.length) { sortMsg = { text: `9가지를 모두 상자에 넣고 확인해요 (지금 ${inBoxN}/9)`, ok: false }; sound.softLow(); changed(); return; }
-  S.sortTries++;
-  const bad = SNAMES.filter(n => S.sortBox[n] !== boxOf(n));
-  if (!bad.length) { S.sortOk = true; S.retry = []; sortMsg = { text: '✓ 모두 맞아요! 전류가 흐르는 정도로 물질을 나눴어요.', ok: true }; sfx.right(); }
-  else {
-    bad.forEach(n => { delete S.sortBox[n]; }); S.retry = bad;
-    sortMsg = { text: `다시 생각해 봐요 — 선반으로 돌아간 ${bad.length}장의 전류를 다시 보세요.`, ok: false }; sfx.wrong();
-  }
-  changed(); save.saveNow(snapshot);
-}));
-// 도선 단면 이름표
-let selTok = null, tokDrag = null;
-function placeTok(part, name) {
-  if (S.cableOk) return;
-  S.cable[part] = name; sfx.clack();
-  if (S.cable.core && S.cable.skin) {
-    const ok = S.cable.core === boxOf('구리') && S.cable.skin === boxOf('플라스틱');
-    if (ok) { S.cableOk = true; useMsg = { text: '✓ 도선은 전류가 잘 흐르는 구리로, 겉은 전류가 밖으로 흐르지 않게 플라스틱으로 감싸요.', ok: true }; sfx.right(); }
-    else { useMsg = { text: '전류가 흐르는 곳과 감싸는 곳은 어떤 물질일까요? 다시 붙여 봐요.', ok: false }; sfx.wrong(); }
-  } else useMsg = { text: '', ok: false };
-  changed();
-}
-let useMsg = { text: '', ok: false };
-$$('.token').forEach(t => {
-  t.addEventListener('pointerdown', e => { if (app.locked) return; tokDrag = { name: t.dataset.name, x0: e.clientX, y0: e.clientY, moved: false, ghost: null }; t.setPointerCapture(e.pointerId); });
-  t.addEventListener('pointermove', e => {
-    if (!tokDrag) return;
-    if (!tokDrag.moved && Math.hypot(e.clientX - tokDrag.x0, e.clientY - tokDrag.y0) > 6) {
-      tokDrag.moved = true; const gh = t.cloneNode(true); gh.classList.add('ghost'); document.body.appendChild(gh); tokDrag.ghost = gh;
-    }
-    if (tokDrag.ghost) {
-      Object.assign(tokDrag.ghost.style, { left: e.clientX + 'px', top: e.clientY + 'px' });
-      $$('.slot2').forEach(s => s.classList.remove('over'));
-      const s = overEl('.slot2', e.clientX, e.clientY); if (s) s.classList.add('over');
-    }
-  });
-  const up = e => {
-    if (!tokDrag) return;
-    const d = tokDrag; tokDrag = null; $$('.slot2').forEach(s => s.classList.remove('over'));
-    if (!d.moved) return;
-    d.ghost.remove(); t.dataset.noclick = '1'; setTimeout(() => { delete t.dataset.noclick; }, 0);
-    const s = overEl('.slot2', e.clientX, e.clientY);
-    if (s) placeTok(s.dataset.part, d.name); else sound.softLow();
-    selTok = null; renderUse();
-  };
-  t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);
-  t.addEventListener('click', guard(() => { if (t.dataset.noclick) return; selTok = selTok === t.dataset.name ? null : t.dataset.name; sound.soft(); renderUse(); }));
-});
-$$('.slot2').forEach(s => s.addEventListener('click', guard(() => {
-  const part = s.dataset.part;
-  if (selTok) { placeTok(part, selTok); selTok = null; }
-  else if (S.cable[part] && !S.cableOk) { S.cable[part] = ''; useMsg = { text: '', ok: false }; sound.softLow(); changed(); }
-  else { toast('위의 [도체]·[부도체] 이름표를 끌어 오거나, 이름표 → 칸 차례로 눌러요'); sound.softLow(); }
-  renderUse();
-})));
-
-/* ═════════════ 탭·위 띠 단추 ═════════════ */
-function setTab(t, quiet = false) {
-  if (!['1', '2', '3'].includes(t)) return;
-  app.tab = t;
-  $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-  $$('.tabcard').forEach(c => { c.hidden = !c.classList.contains('t' + t); });
-  $('#bar1').hidden = t !== '1'; $('#bar3').hidden = t !== '3';
-  V.drag = null; V.knob = null; V.tag = null; selCard = null;
-  if (!quiet) sfx.tab();
-  if (t === '2' && !V.zoomSnd && !quiet) { V.zoomSnd = true; setTimeout(() => sfx.taps(), 250); }
-  changed();
-  requestAnimationFrame(() => { resize(); resizeGraph(); draw(performance.now()); });
-}
-$$('.tab').forEach(b => b.addEventListener('click', guard(() => {
-  if (b.dataset.tab !== app.tab) { setTab(b.dataset.tab); return; }
-  const left = MISSIONS.filter(m => m.tab === app.tab && !MDONE.has(m.id));   // 지금 탭을 또 누르면 남은 할 일 알림
-  toast(left.length ? `지금 ${GROUPS.find(x => x.tab === app.tab).name} 탭이에요 · 남은 할 일 ${left.length}개` : `${GROUPS.find(x => x.tab === app.tab).name} 🏅 완료한 탭이에요`);
-  sound.soft(); const st = $('#steps'); st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake');
-})));
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸';
-  $('#btnPlay').title = p ? '재생 (스페이스바)' : '일시정지 (스페이스바)';
-  $('#btnPlay').setAttribute('aria-pressed', String(p));
-  needDraw = true;
-}
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); changed(); }));
-function setQuality(q) {
-  app.quality = q;
-  const b = $('#btnQuality');
-  b.setAttribute('aria-pressed', String(q === 'low'));
-  b.title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  b.textContent = q === 'high' ? '✨' : '🔅';
-  resize();
-}
-$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (더 가볍게)'); changed(); }));
-function syncMute() { $('#btnMute').textContent = sound.muted ? '🔇' : '🔊'; $('#btnMute').setAttribute('aria-pressed', String(sound.muted)); }
-$('#btnMute').addEventListener('click', () => { sound.toggleMute(); syncMute(); if (!sound.muted) sound.click(); changed(); });
-$('#btnReset').addEventListener('click', guard(() => {
-  const t = app.tab;
-  if (t === '1') { S.sw1 = false; S.V1 = 0; S.wire = 'long'; }
-  if (t === '2') { S.zLen = 'long'; S.zThick = 'thin'; S.V2 = 0; }
-  if (t === '3') { S.sw3 = false; S.sample = ''; }
-  V.tag = null; V.drag = null;
-  sound.reset(); toast('지금 탭의 장치를 처음으로 돌렸어요 (기록은 그대로)'); changed();
-}));
-$('#introClose').addEventListener('click', () => { S.introClosed = true; $('#intro').hidden = true; sound.softLow(); changed(); });
-window.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || app.locked) return;
-  const t = e.target; if (t && /^(BUTTON|INPUT|SELECT|TEXTAREA|A|CANVAS)$/.test(t.tagName)) return;
-  e.preventDefault(); setPaused(!app.paused); sound.click();
-});
-function guard(fn) { return (...a) => { if (app.locked) return; return fn(...a); }; }
-
-/* ═════════════ 화면 글자 갱신 ═════════════ */
-function renderShelf() {
-  const shelf = $('#shelf'), bins = {}; $$('.sbox').forEach(b => { bins[b.dataset.box] = b.querySelector('.bin'); });
-  SAMPLES.forEach(s => {
-    const el = cardEl[s.n], box = S.sortBox[s.n], parent = box ? bins[box] : shelf;
-    if (el.parentElement !== parent) parent.appendChild(el);
-    el.classList.toggle('tested', S.tested.includes(s.n));
-    el.classList.toggle('inclip', S.sample === s.n && !box);
-    el.classList.toggle('sel', selCard === s.n);
-    el.classList.toggle('retry', S.retry.includes(s.n));
-    el.title = S.tested.includes(s.n) ? `${s.n}: 잰 시료 — 분류 상자로 끌어요` : `${s.n}: 집게 사이로 끌어 전류를 재요`;
-  });
-  // 선반 순서 유지
-  SAMPLES.forEach(s => { if (cardEl[s.n].parentElement === shelf) shelf.appendChild(cardEl[s.n]); });
-  shelf.classList.toggle('empty', !SAMPLES.some(s => cardEl[s.n].parentElement === shelf));
-}
-function renderUse() {
-  $$('.token').forEach(t => t.classList.toggle('sel', selTok === t.dataset.name));
-  $$('.slot2').forEach(s => {
-    const v = S.cable[s.dataset.part];
-    s.querySelector('b').textContent = v || '';
-    s.classList.toggle('filled', !!v); s.classList.toggle('good', S.cableOk);
-  });
-  const m = $('#useMsg');
-  m.textContent = useMsg.text || (S.cableOk ? '✓ 도선의 두 부분에 이름표를 붙였어요.' : selTok ? `[${selTok}] 이름표를 골랐어요. 붙일 칸을 눌러요.` : '');
-  m.className = 'soft' + (useMsg.text || S.cableOk ? (useMsg.ok || S.cableOk ? ' ok' : ' no') : '');
-}
-function renderPanel() {
-  // ①
-  $$('.wchip').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.wire === S.wire)));
-  const sw = $('#btnSw1'); sw.setAttribute('aria-pressed', String(S.sw1)); sw.textContent = S.sw1 ? '⏻ 스위치 열기' : '⏻ 스위치 닫기';
-  const v1 = $('#volt1'); v1.value = S.V1; paintRange(v1); $('#volt1Out').textContent = `${f1(S.V1)} V`;
-  const canRec = circuit1() && S.V1 >= STEP;
-  $('#btnRec').disabled = !canRec;
-  $('#appNote').textContent = !(S.sensA && S.sensV) ? '먼저 센서를 연결해요' : !S.sw1 ? '스위치를 닫아요' : S.V1 < STEP ? '전압을 1.5 V 이상으로' : `지금: ${S.wire === 'long' ? '긴' : '짧은'} 니크롬선 ${f1(S.V1)} V → [기록]`;
-  $('#measRows').innerHTML = VOLTS.map((v, k) => {
-    const cell = w => {
-      const x = S.table[w][k], now = canRec && S.wire === w && S.V1 === v;
-      const cls = (w === 'long' ? 'cl' : 'cs') + (x == null ? ' empty' : '') + (now ? ' now' : '') + (flashCell === `${w}-${k}` ? ' flash' : '');
-      return `<td class="${cls}">${x == null ? '—' : f2(x) + ' A'}</td>`;
-    };
-    return `<tr><td>${f1(v)} V</td>${cell('long')}${cell('short')}</tr>`;
-  }).join('');
-  flashCell = '';
-  const open = colFull('long') && colFull('short');
-  $('#sumCard').classList.toggle('collapsed', !open);
-  $('#sumNote').textContent = S.sumDone ? '완료! 🎉' : open ? '그래프를 보고 골라요' : '두 니크롬선을 4번씩 기록하면 열려요';
-  $$('.sumrow').forEach((row, q) => {
-    row.classList.toggle('ok', S.sumOk[q]);
-    row.querySelectorAll('.chip').forEach(c => { c.disabled = !open || S.sumDone; c.setAttribute('aria-pressed', String(S.sum[q] === c.dataset.v)); c.classList.toggle('ok', S.sumOk[q] && S.sum[q] === c.dataset.v); });
-  });
-  const bs = $('#btnSum'); bs.disabled = !open || S.sumDone; bs.textContent = S.sumDone ? '✓ 완료' : '확인'; bs.classList.toggle('ok', S.sumDone);
-  const sm = $('#sumMsg'); sm.textContent = sumMsg.text || (S.sumDone ? '✓ 그래프와 기록표에 맞게 정리했어요!' : ''); sm.className = 'soft' + (sumMsg.text || S.sumDone ? (sumMsg.ok || S.sumDone ? ' ok' : ' no') : '');
-  // ②
-  $$('.zl').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.len === S.zLen)));
-  $$('.zt').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.thick === S.zThick)));
-  const v2 = $('#volt2'); v2.value = S.V2; paintRange(v2); $('#volt2Out').textContent = `${f1(S.V2)} V`;
-  $('#zV').textContent = `${f1(S.V2)} V`; $('#zI').textContent = `${f2(I2())} A`;
-  $('#zR').textContent = S.ohmOk ? `${fmtR(R2())} Ω` : '? Ω';
-  const haveLong = colFull('long');
-  $('#ohmWait').hidden = haveLong; $('#ohmBody').hidden = !haveLong;
-  if (haveLong) {
-    const rows = ohmRows();
-    $('#ohmRows').innerHTML = VOLTS.map((v, k) => `<tr><td>${f1(v)} V</td><td>${f2(S.table.long[k])} A</td><td class="${S.ohmOk ? 'res' : 'empty'}">${S.ohmOk ? `${f1(v)} ÷ ${f2(S.table.long[k])} = ${fmtR(Math.round(rows[k] * 10) / 10)} Ω` : '?'}</td></tr>`).join('');
-  }
-  const oi = $('#ohmInput'); if (document.activeElement !== oi) oi.value = S.ohmInput; oi.disabled = S.ohmOk;
-  const bo = $('#btnOhm'); bo.disabled = S.ohmOk; bo.textContent = S.ohmOk ? '✓ 맞음' : '확인';
-  const om = $('#ohmMsg'); om.textContent = ohmMsg.text || (S.ohmOk ? '✓ 맞아요! 네 줄 모두 같은 값이에요.' : ''); om.className = 'soft' + (ohmMsg.text || S.ohmOk ? (ohmMsg.ok || S.ohmOk ? ' ok' : ' no') : '');
-  // ③
-  const s3 = $('#btnSw3'); s3.setAttribute('aria-pressed', String(S.sw3)); s3.textContent = S.sw3 ? '⏻ 스위치 열기' : '⏻ 스위치 닫기';
-  renderShelf(); renderUse();
-  const bsr = $('#btnSort'); bsr.disabled = S.sortOk; bsr.textContent = S.sortOk ? '✓ 완료' : '확인'; bsr.classList.toggle('ok', S.sortOk);
-  const srm = $('#sortMsg'); srm.textContent = sortMsg.text || (S.sortOk ? '✓ 모두 맞아요!' : `잰 시료 ${S.tested.length}/9 · 상자에 ${SNAMES.filter(n => S.sortBox[n]).length}/9`);
-  srm.className = 'soft' + (sortMsg.text || S.sortOk ? (sortMsg.ok || S.sortOk ? ' ok' : ' no') : '');
-  renderSteps(); drawG();
-}
-
-/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
-const GROUPS = [
-  { tab: '1', name: '① 전압·전류 측정' },
-  { tab: '2', name: '② 저항과 옴의 법칙' },
-  { tab: '3', name: '③ 물질과 저항' },
-];
-const TABNUM = { 1: '①', 2: '②', 3: '③' };
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...(p === pnP && tall() ? { bubble: 'above' } : {}) }), pnP = () => (tall() ? { x: W.W / 2, y: W.H - (S.g === 'g1' ? 650 : S.cq === 0 ? 490 : 440) } : { x: W.W * .865, y: S.g === 'g1' ? W.top + 330 : W.H * .24 + 130 }), swH = () => H(() => lvP(), () => lvP(0), '손잡이를 아래로 끌어 닫아요');
+const dlH = (k) => () => { if (S.w !== k) return H(spP, hdP, '받침대로 끌어 바꾸어 끼워요'); if (!S.sw) return swH(); const v = S.rc[k].indexOf(0) + 1; return H(() => dlP(), () => dlP(v || 1), '손잡이를 돌려 전압을 한 칸씩 높여요'); }, slH = () => H(() => vsP(), () => vsP(2), '오른쪽으로 끌어 전압을 높여요');
 const MISSIONS = [
-  { id: 'wire', label: '센서연결', step: '센서 연결', tab: '1', text: '전류 센서와 전압 센서를 알맞은 자리에 연결하기', ok: () => S.sensA && S.sensV },
-  { id: 'on', label: '스위치', step: '스위치·전압', tab: '1', text: '스위치를 닫고 전원 전압을 1.5 V로 맞추기', ok: () => S.onSeen },
-  { id: 'long4', label: '긴선기록', step: '긴 선 4번', tab: '1', text: '전압을 1.5 V씩 높이며 긴 니크롬선 4번 기록하기', ok: () => colFull('long') },
-  { id: 'short4', label: '짧은선기록', step: '짧은 선 4번', tab: '1', text: '짧은 니크롬선으로 바꾸어 4번 기록하기', ok: () => colFull('short') },
-  { id: 'sum1', label: '정리하기', step: '정리하기', tab: '1', text: '그래프를 보고 정리하기 세 줄 고르고 확인하기', ok: () => S.sumDone },
-  { id: 'ohm', label: '저항구하기', step: '저항 구하기', tab: '2', text: '긴 니크롬선의 전압 ÷ 전류를 계산해 저항 구하기', ok: () => S.ohmOk },
-  { id: 'zoom', label: '충돌보기', step: '충돌 보기', tab: '2', text: '전압을 높이고 돋보기 속 전자와 원자의 충돌 보기', ok: () => S.zoomSeen },
-  { id: 'len', label: '길이비교', step: '길이 비교', tab: '2', text: '같은 전압에서 긴 니크롬선과 짧은 니크롬선의 전류 비교하기', ok: () => S.lenOk },
-  { id: 'thick', label: '굵기비교', step: '굵기 비교', tab: '2', text: '같은 전압에서 가는 니크롬선과 굵은 니크롬선의 전류 비교하기', ok: () => S.thickOk },
-  { id: 'test', label: '시료측정', step: '시료 9가지', tab: '3', text: '시료 9가지를 차례로 집게에 끼워 전류 재기', ok: () => S.tested.length >= SNAMES.length },
-  { id: 'sort', label: '분류하기', step: '분류하기', tab: '3', text: '측정한 시료를 도체·부도체·반도체 상자에 나누어 넣고 확인하기', ok: () => S.sortOk },
-  { id: 'cable', label: '도선쓰임', step: '도선 이름표', tab: '3', text: '전기 도선의 두 부분에 도체·부도체 이름표 붙이기', ok: () => S.cableOk },
+  { id: 'wire', tab: 'g1', label: '센서연결', text: '전류 센서(A)는 니크롬선과 한 줄로, 전압 센서(V)는 니크롬선의 양 끝에 연결해 보세요', ok: () => !!rdy(), hint: () => { const k = S.as ? 1 : 0; return H(() => snP(k), () => stP(k), k ? '니크롬선의 양 끝을 잇는 자리로 끌어요' : '회로가 끊어진 자리로 끌어요'); } },
+  { id: 'on', tab: 'g1', label: '전압걸기', text: '스위치를 닫고, 전원 장치의 손잡이를 돌려 1.5 V로 맞추세요', ok: () => S.rc[0].some(Boolean), hint: () => (S.sw ? H(() => dlP(), () => dlP(1), '손잡이를 돌려요') : swH()) },
+  { id: 'long4', tab: 'g1', label: '긴선', text: '전압을 1.5 V씩 높이며 긴 니크롬선에 흐르는 전류를 재어 보세요', ok: () => full(S.rc[0]), hint: dlH(0) },
+  { id: 'short4', tab: 'g1', label: '짧은선', text: '짧은 니크롬선으로 바꾸어 끼우고 같은 방법으로 재어 보세요', ok: () => full(S.rc[1]), hint: dlH(1) },
+  { id: 'ratio', tab: 'g1', label: '전압과전류', text: '니크롬선에 걸리는 전압이 2배가 되면 전류의 세기는 어떻게 될까요?', ok: () => S.rq === 1, hint: () => look(pnP, '표에서 전압이 2배인 두 줄을 골라 견주어 봐요') },
+  { id: 'len1', tab: 'g1', label: '같은전압', text: '같은 전압을 걸었을 때 전류가 더 세게 흐르는 것은 어느 것일까요?', ok: () => S.lq === 1, hint: () => look(pnP, '그래프에서 같은 전압일 때를 견주어 봐요') },
+  { id: 'ohm', tab: 'g2', label: '저항계산', text: '저항은 전압을 전류로 나눈 값이에요. 긴 니크롬선에 6.0 V를 걸 때 0.12 A가 흘렀다면 저항은?', ok: () => S.oq === 2, hint: () => look(pnP, '표의 맨 아랫줄에서 전압을 전류로 나누어 봐요') },
+  { id: 'const', tab: 'g2', label: '저항일정', text: '긴 니크롬선에 걸리는 전압을 높이면 저항은 어떻게 될까요?', ok: () => S.cq === 0, hint: () => look(pnP, '표의 마지막 칸을 위에서 아래로 살펴봐요') },
+  { id: 'zoom', tab: 'g2', label: '충돌', text: '손잡이를 끌어 전압을 높이고, 니크롬선 속에서 전자가 무엇에 부딪히는지 보세요', ok: () => !!S.zs, hint: slH },
+  { id: 'why', tab: 'g2', label: '저항까닭', text: '니크롬선에서 전류의 흐름이 방해를 받는 까닭은 무엇일까요?', ok: () => S.zq === 0, hint: () => look(tbP, '전자가 지나가는 길에 무엇이 있나요?') },
+  { id: 'len', tab: 'g2', label: '길이', text: '짧은 니크롬선을 끌어 바꾸어 보세요. 니크롬선이 길수록 저항은 어떻게 될까요?', ok: () => S.nq === 2, hint: () => (S.sn[1] ? look(pnP, '긴 것과 짧은 것의 저항을 견주어 봐요') : S.w2 === 1 ? slH() : H(() => smP(1), tbP, '위로 끌어 바꾸어요')) },
+  { id: 'thick', tab: 'g2', label: '굵기', text: '굵은 니크롬선을 끌어 바꾸어 보세요. 니크롬선이 굵을수록 저항은 어떻게 될까요?', ok: () => S.tq === 0, hint: () => (S.sn[2] ? look(pnP, '가는 것과 굵은 것의 저항을 견주어 봐요') : S.w2 === 2 ? slH() : H(() => smP(2), tbP, '위로 끌어 바꾸어요')) },
+  { id: 'calc', tab: 'g2', label: '옴의법칙', text: '저항이 10 Ω인 니크롬선에 5 V의 전압을 걸면 전류의 세기는 얼마일까요?', ok: () => S.kq === 1, hint: () => look(tbP, '전류의 세기 = 전압 ÷ 저항이에요') },
+  { id: 'test', tab: 'g3', label: '물질재기', text: '여러 물질을 끌어 두 집게 사이에 끼우고, 재어 본 물질은 알맞은 상자에 나누어 담으세요', ok: () => full(S.ms), hint: () => { const i = S.ms.indexOf(0); return H(() => mP(i), clP, '두 집게 사이로 끌어요'); } },
+  { id: 'sort', tab: 'g3', label: '나누기', text: '재어 본 물질을 알맞은 상자에 모두 나누어 담으세요', ok: () => full(S.bx), hint: () => look(() => mP(Math.max(0, S.bx.indexOf(0))), '이름표의 전류 값을 보고 알맞은 상자로 끌어요') },
+  { id: 'cable', tab: 'g3', label: '전기도선', text: '전기 도선의 안쪽과 바깥쪽은 어떤 물질로 만들까요? 카드를 놓아 보세요', ok: () => full(S.cb), hint: () => look(() => at(0, 1, 2.9), '안쪽과 바깥쪽이 각각 어떤 일을 하는지 생각해 봐요') },
 ];
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = gr => MISSIONS.filter(m => m.tab === gr.tab).every(m => MDONE.has(m.id));
-
-/* 화면 상태 → 관찰 기록(한 번 보면 남음). 미션 판정은 화면에 보이는 값과 같은 조건 */
-function observe() {
-  if (circuit1() && S.V1 >= STEP) S.onSeen = true;
-  if (app.tab === '2' && S.V2 >= STEP) {
-    S.zSeen[`${S.zThick}|${f1(S.V2)}|${S.zLen}`] = 1;
-    const ks = Object.keys(S.zSeen);
-    S.lenOk = S.lenOk || ks.some(k => { const [t, v] = k.split('|'); return ks.includes(`${t}|${v}|long`) && ks.includes(`${t}|${v}|short`); });
-    S.thickOk = S.thickOk || ks.some(k => { const [, v, l] = k.split('|'); return ks.includes(`thin|${v}|${l}`) && ks.includes(`thick|${v}|${l}`); });
-  }
-  if (S.zoomPicked) { S.zoomSeen = true; delete S.zoomPicked; }
-  if (app.tab === '3' && S.sw3 && S.sample && !S.tested.includes(S.sample)) S.tested.push(S.sample);
-}
-
-let missionKey = '';
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(x => x.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const n = MDONE.size, key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    const steps = {}, labels = {};
-    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-    SimBridge.progress(steps, labels, progressExtra());
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(x => groupDone(x) && !before.includes(x.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3600); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
-  }
-}
-function progressExtra() {
-  return {
-    대미션: GROUPS.map(x => TABNUM[x.tab] + (groupDone(x) ? '✓' : '○')).join(' '),
-    긴선6V: S.table.long[3] == null ? '-' : `${f2(S.table.long[3])} A`,
-    저항입력: S.ohmInput || '-',
-    분류시도: S.sortTries,
-  };
-}
-let guide = null;
-function renderSteps() {
-  const nx = guide ? guide.next() : null;
-  $('#steps').innerHTML = MISSIONS.filter(m => m.tab === app.tab).map((m, i) => {
-    const d = MDONE.has(m.id), now = !d && nx && nx.id === m.id;
-    return `<li class="${d ? 'done' : ''}${now ? ' now' : ''}" title="${m.text}"><i>${d ? '✓' : i + 1}</i>${m.step}</li>`;
-  }).join('');
-}
-function renderMissions() {
-  guide && guide.refresh();
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  $$('.tab').forEach(b => {
-    const gr = GROUPS.find(x => x.tab === b.dataset.tab), d = gr && groupDone(gr);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
-  });
-  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(gr => {
-    const ms = MISSIONS.filter(m => m.tab === gr.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${gr.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-}
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b || app.locked) return;
-  closeMissions(); if (b.dataset.tab !== app.tab) setTab(b.dataset.tab);
+const GROUPS = [{ id: 'g1', tab: '1 전압과 전류', name: '전압과 전류 재기' }, { id: 'g2', tab: '2 저항', name: '저항이 생기는 까닭 알아보기' }, { id: 'g3', tab: '3 물질과 저항', name: '물질을 저항에 따라 나누기' }];
+const shell = new StageShell({
+  unit: '22-2-7-2-01', title: '옴의 법칙', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ records: `긴 ${S.rc[0].filter(Boolean).length}/4 · 짧은 ${S.rc[1].filter(Boolean).length}/4`, sorted: `${S.bx.filter(Boolean).length}/9` }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeMissions(); });
-
-/* ═════════════ 힌트 (교사가 웹앱에서 켬) — 강조할 곳·손가락 동작. 정답·결과는 말하지 않음 ═════════════ */
-const ST = '#stage';
-const ptV = (x, y) => () => toView(x, y);
-const ptSensor = k => () => { const b = sensorPos(k); return toView(b.x, b.y); };
-const ptSlot = k => () => { const b = k === 'A' ? L1.slotA : L1.slotV(S.wire); return toView(b.x, b.y); };
-const ptZoom = () => { const geo = zoomGeo(S.zLen, S.zThick); return toView(400, geo.cy); };
-const ptClip = () => toView(400, L3.lowY);
-/** ①: 지금 니크롬선(w)의 빈 행을 채우는 단계 */
-function recordHint(w, text) {
-  if (!(S.sensA && S.sensV)) return HINTS.wire();
-  if (S.wire !== w) return { target: `.wchip[data-wire="${w}"]`, action: 'click', text: `<b>${w === 'long' ? '긴' : '짧은'} 니크롬선</b>을 골라요.` };
-  if (!S.sw1) return { target: '#btnSw1', action: 'click', text: '<b>스위치</b>를 닫아요.' };
-  const k = S.table[w].findIndex(v => v == null), want = VOLTS[k];
-  if (S.V1 !== want) return { target: S.V1 < want ? '#vUp' : '#vDown', action: 'click', text: `전원 전압을 <b>${f1(want)} V</b>로 맞춰요. ${text}` };
-  return { target: '#btnRec', action: 'click', text: `<b>📸 기록</b>을 눌러요. ${text}` };
+shell.onLock = () => kit.end_(true);
+function push() {
+  if (!shell.locked) window.SimBridge.setState({ tab: String(G.indexOf(S.g) + 1), sensorA: !!S.as, sensorV: !!S.vs, switchOn: !!S.sw, wire: S.w ? 'short' : 'long', voltage: VS[S.v], currentA: +n2(cur()), tableLong: S.rc[0].map((v, i) => (v ? n2(iOf(i + 1, 50)) : '')).join(','), tableShort: S.rc[1].map((v, i) => (v ? n2(iOf(i + 1, 25)) : '')).join(','), zWire: ['long', 'short', 'thick'][S.w2], zVoltage: VS[S.v2], zCurrentA: +n2(iOf(S.v2, R2[S.w2])), zResistance: R2[S.w2], sample: S.cl < 0 ? '' : MN[S.cl], tested: S.ms.filter(Boolean).length, sorted: S.bx.filter(Boolean).length });
+  lab.touch(800); shell.check();
 }
-const HINTS = {
-  wire: () => {
-    const k = !S.sensA ? 'A' : 'V';
-    return { target: ST, point: ptSensor(k), action: 'drag', toPoint: ptSlot(k), text: '전류 센서는 니크롬선과 <b>한 줄로</b>, 전압 센서는 니크롬선 <b>양 끝에</b> 달아요. 센서를 끌어 점선 자리에 놓아요.' };
-  },
-  on: () => {
-    if (!(S.sensA && S.sensV)) return HINTS.wire();
-    if (!S.sw1) return { target: '#btnSw1', action: 'click', text: '<b>스위치</b>를 닫고 전원 손잡이를 한 칸 올려요.' };
-    return { target: '#vUp', action: 'click', text: '전원 전압을 <b>한 칸(1.5 V)</b> 올려요.' };
-  },
-  long4: () => recordHint('long', '전압을 한 칸씩 올리며 그때마다 기록해요.'),
-  short4: () => recordHint('short', '니크롬선을 바꾸고 같은 방법으로 재어요.'),
-  sum1: () => {
-    if (!colFull('long')) return HINTS.long4();
-    if (!colFull('short')) return HINTS.short4();
-    const q = S.sum.findIndex(v => !v);
-    if (q >= 0) return { target: `.sumrow[data-q="${q}"] .chips`, action: 'click', text: '그래프의 두 직선을 비교해 골라요.' };
-    return { target: '#btnSum', action: 'click', text: '세 줄을 다 골랐으면 <b>확인</b>을 눌러요.' };
-  },
-  ohm: () => {
-    if (!colFull('long')) return { target: '.tab[data-tab="1"]', action: 'click', text: '① 탭에서 긴 니크롬선을 먼저 4번 기록해요.' };
-    if (!S.ohmInput) return { target: '#ohmInput', action: 'type', text: '표의 한 줄을 골라 <b>전압을 전류로 나누어</b> 봐요. 단위는 Ω' };
-    return { target: '#btnOhm', action: 'click', text: '계산한 값을 넣었으면 <b>확인</b>을 눌러요.' };
-  },
-  zoom: () => (S.V2 < 3 ? { target: '#volt2', action: 'slide', text: '전압 슬라이더를 <b>오른쪽</b>으로 밀어 3.0 V 이상으로 올려요.' }
-    : { target: ST, point: ptZoom, action: 'look', text: '돋보기 속 <b>전자</b>가 무엇에 부딪히는지 지켜봐요. (전자나 원자를 눌러 봐도 돼요)' }),
-  len: () => (S.V2 < STEP ? { target: '#volt2', action: 'slide', text: '먼저 전압을 1.5 V 이상으로 올려요.' }
-    : { target: `.zl[data-len="${S.zLen === 'long' ? 'short' : 'long'}"]`, action: 'click', text: '전압은 그대로 두고 <b>길이</b>만 바꿔 전류를 봐요.' }),
-  thick: () => (S.V2 < STEP ? { target: '#volt2', action: 'slide', text: '먼저 전압을 1.5 V 이상으로 올려요.' }
-    : { target: `.zt[data-thick="${S.zThick === 'thin' ? 'thick' : 'thin'}"]`, action: 'click', text: '이번에는 <b>굵기</b>만 바꿔 봐요. 돋보기 속 전자 길도 봐요.' }),
-  test: () => {
-    if (!S.sw3) return { target: '#btnSw3', action: 'click', text: '<b>스위치</b>를 닫아요.' };
-    const n = SNAMES.find(x => !S.tested.includes(x) && x !== S.sample) || SNAMES.find(x => !S.tested.includes(x));
-    return { target: () => cardEl[n], action: 'drag', toPoint: ptClip, text: '시료를 <b>집게 사이</b>에 끼우고 전류계를 봐요.' };
-  },
-  sort: () => {
-    if (S.tested.length < SNAMES.length) return HINTS.test();
-    const n = SNAMES.find(x => !S.sortBox[x]);
-    if (n) return { target: () => cardEl[n], action: 'drag', to: '.boxes', text: '전류가 잘 흐른 것, 거의 안 흐른 것, 중간인 것으로 나눠요.' };
-    return { target: '#btnSort', action: 'click', text: '9장을 다 넣었으면 <b>확인</b>을 눌러요.' };
-  },
-  cable: () => {
-    const part = !S.cable.core ? 'core' : !S.cable.skin ? 'skin' : 'core';
-    return { target: '#tokens', action: 'drag', to: `.slot2[data-part="${part}"]`, text: '전류가 흐르는 곳과 감싸는 곳은 어떤 물질일까요? <b>이름표</b>를 끌어 붙여요.' };
-  },
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); lab.home(); A = fr(); [...SN, ...NW, ...SMP, ...SMG].forEach((g) => { g.p = null; }); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  if (S.g === 'g1' && done.g1()) return say('g1', '전류의 세기는 <b>전압에 비례</b>해요. 같은 전압에서도 전류가 다른 것은 전류의 흐름을 방해하는 정도, 곧 <b>저항</b>이 다르기 때문이에요', '다음', () => go('g2'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '<b>전류의 세기 = 전압 ÷ 저항</b>이에요. 전류의 세기는 전압에 비례하고 저항에 반비례해요. 이것을 <b>옴의 법칙</b>이라고 해요', '다음', () => go('g3'));
+  if (S.g === 'g3' && done.g3()) return say('g3', '저항이 작은 <b>도체</b>, 매우 큰 <b>부도체</b>, 중간 정도인 <b>반도체</b>로 나누어요. 반도체는 휴대 전화나 컴퓨터의 부품에 쓰여요', '처음 장면으로', () => go('g1'));
+  if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
+
+/* ───────── 사건 ───────── */
+const topP = () => ({ x: W.W * (tall() || S.g === 'g3' ? .5 : .4), y: S.g === 'g2' ? at(0, tall() ? 1.25 : 1.75, 0).y : W.top + 96 });
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); const m = { oq: '저항의 단위는 Ω(옴)이에요. 1 V를 걸 때 1 A가 흐르면 1 Ω이에요', cq: '저항은 전압이 아니라 니크롬선에 따라 정해져요', zq: '원자는 제자리에 있고, 전자가 원자와 부딪혀 운동을 방해받아요', nq: '길수록 전자가 원자와 더 많이 부딪혀요' }[q]; if (m) hi(topP(), m, 4200); }
+function rec() { if (!on1() || S.v < 1) return; const a = S.rc[S.w]; if (!a[S.v - 1]) { a[S.v - 1] = 1; if (full(a)) sound.chime(); else sound.ding(); if (S.v === 3) hi(topP(), '니크롬선이 뜨거워져요. 실제 실험에서는 맨손으로 만지지 않아요', 3200); } push(); }
+function setSw(v) { if (S.sw === v) return; if (v && !rdy()) { hi(topP(), '센서를 먼저 연결해요', 2000); return; } S.sw = v; sound.click?.(); live = 1; if (v) rec(); push(); }
+function setV(v) { if (S.v === v) return; S.v = v; A.vt = 0; sound.click?.(); live = 1; if (v && !S.sw) hi(topP(), '스위치를 닫아야 전류가 흘러요', 2200); push(); }
+function swap() { S.w = 1 - S.w; S.sw = 0; S.v = 0; NW.forEach((g) => { g.p = 1; }); sound.ding(); hi(topP(), '니크롬선을 바꾸는 동안 스위치를 열고 전압을 0으로 했어요', 3000); push(); }
+function setW2(k) { if (S.w2 === k) return; S.w2 = k; A.n = 0; A.mt = 0; sound.ding(); live = 1; push(); }
+function put(c, i) { const P = PC(), a = P && S[P.k]; if (!P || a[i]) return; if (P.a[i] !== c) { wrong(); hi({ x: b2G(i).x, y: b2G(i).y - 66 }, P.w[i], 3400); return; } a[i] = 1; shell.clearBubbles(); if (full(a)) sound.chime(); else sound.ding(); }
+function clip(i) { S.cl = i; A.mt = 0; sound.click?.(); live = 1; push(); }
+function box(i, k) { if (S.bx[i]) { S.cl = -1; push(); return; } if (!S.ms[i]) { hi(topP(), '먼저 두 집게 사이에 끼워 전류를 재어 봐요', 2400); return; } if (MTY[i] !== k) { wrong(); hi(topP(), `${MN[i]}을 끼웠을 때 전류가 얼마나 흘렀는지 다시 재어 봐요`.replace('나무을', '나무를').replace('유리을', '유리를').replace('구리을', '구리를').replace('고무을', '고무를').replace('규소을', '규소를'), 3000); return; } S.bx[i] = 1; if (S.cl === i) S.cl = -1; if (full(S.bx)) sound.chime(); else sound.ding(); push(); }
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(30, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y } : null), P = PC(); if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (S.g === 'g1') { if (!rdy()) return o([!S.as && nr('s0', snP(0), .9, .6), !S.vs && nr('s1', snP(1), .9, .6)]); return o([nr('d0', dlP(), .4), nr('l0', lvP(), .5), nr('w0', spP(), NL[1 - S.w] / 2, .45)]); }
+  if (S.g === 'g2') { const p = vsP(); if (Math.hypot(x - p.x, y - p.y) < 40) return { n: 'v0', x: p.x, y: p.y }; return S.zq === 0 ? o([0, 1, 2].map((k) => k !== S.w2 && nr('w' + k, smP(k), 1.1, .5))) : null; }
+  const c = MN.map((_, i) => [i, mP(i)]).filter(([i]) => !S.bx[i] || done.g3()).map(([i, p]) => [i, p, Math.hypot(x - p.x, y - p.y)]).sort((p, q) => p[2] - q[2])[0]; return c && c[2] < Math.max(34, L * .75) ? { n: 'm' + c[0], x: c[1].x, y: c[1].y } : null;
+}
+function grab(d) { live = .3; A.v0 = S.v; A.vt = 0; }
+const seg = (d, a, b) => { const vx = b.x - a.x, vy = b.y - a.y; return clamp(((d.x - a.x) * vx + (d.y - a.y) * vy) / (vx * vx + vy * vy || 1), 0, 1); };
+const nearV = (d) => [0, 1, 2, 3, 4].reduce((b, v) => { const p = dlP(v), r = Math.hypot(d.x - p.x, d.y - p.y); return r < b[1] ? [v, r] : b; }, [0, 1e9])[0], slV = (d) => { const g = slG(); return Math.round(clamp((d.x - g.x0) / (g.x1 - g.x0), 0, 1) * 4); };
+function move(d) { live = .3; if (d.n === 'l0') A.sd = 1 - seg(d, lvP(1), lvP(0)); if (d.n === 'd0') setV(nearV(d)); if (d.n === 'v0') { const v = slV(d); if (v !== S.v2) { S.v2 = v; sound.click?.(); push(); } } }
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.replace(/\D+/, ''), nr = (p, r) => Math.hypot(d.x - p.x, d.y - p.y) < lab.u * r; live = .6; const sd = A.sd; A.sd = null; if (cancel) { talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 's') { if (still) hi({ x: d.x, y: d.y - 66 }, '점선 자리로 끌어요', 2000); else if (nr(stP(i), 1.2)) { S[i ? 'vs' : 'as'] = 1; sound.ding(); if (rdy()) hi(topP(), '전류 센서는 직렬로, 전압 센서는 병렬로 연결했어요', 3200); } else if (nr(stP(1 - i), 1.2)) { wrong(); hi(topP(), i ? '전압 센서는 니크롬선의 양 끝에 연결해요' : '전류 센서는 니크롬선과 한 줄로 연결해요', 2800); } }
+  else if (n === 'l0') setSw(still ? 1 - S.sw : (sd ?? 1) < .5 ? 1 : 0);
+  else if (n === 'd0') { if (still && A.v0 === S.v) hi({ x: d.x + 60, y: d.y - 70 }, '다음 눈금까지 끌어 돌려요', 1800); rec(); const e = S.rc[S.w].indexOf(0); if (e >= 0 && e < S.v - 1 && on1()) hi(topP(), `표의 ${n1(VS[e + 1])} V 칸이 비었어요. 1.5 V씩 천천히 돌려요`, 3000); }
+  else if (n === 'w0' && S.g === 'g1') { if (nr(hdP(), 1.4) && !still) { if (!full(S.rc[0]) && !S.rc[1].some(Boolean) && !S.w) hi(topP(), '긴 니크롬선부터 네 번 모두 재어 봐요', 2400); else swap(); } else hi(topP(), '받침대에 끼운 니크롬선 위로 끌어요', 2000); }
+  else if (n[0] === 'w') { if (!still && d.y < at(0, 1.6, 0).y) setW2(i); else hi({ x: d.x, y: d.y - 60 }, '위의 니크롬선 자리로 끌어요', 2000); }
+  else if (n[0] === 'm') { if (still) hi({ x: d.x, y: d.y - 60 }, S.ms[i] ? '알맞은 상자로 끌어요' : '두 집게 사이로 끌어요', 2000); else if (nr(clP(), 1.3)) clip(i); else { const k = [0, 1, 2].find((j) => { const p = trC(j); return Math.abs(d.x - p.x) < lab.u * 1.75 && Math.abs(d.y - p.y) < lab.u * 1.1; }); if (k !== undefined) box(i, k); else if (S.cl === i) S.cl = -1; } }
+  talk(); push();
+}
+function key() {
+  if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); } else if (PC()) { const P = PC(), i = S[P.k].indexOf(0); put(P.a[i], i); }
+  else if (S.g === 'g1') { if (!rdy()) { S[S.as ? 'vs' : 'as'] = 1; sound.ding(); } else if (full(S.rc[S.w])) swap(); else if (!S.sw) setSw(1); else { setV(S.rc[S.w].indexOf(0) + 1); rec(); } }
+  else if (S.g === 'g2') { if (S.v2 < 2) S.v2++; else if (S.zq === 0 && !S.sn[1]) setW2(1); else if (S.nq === 2 && !S.sn[2]) setW2(2); else S.v2 = (S.v2 + 1) % 5; sound.click?.(); }
+  else { const i = S.bx.indexOf(0); if (i >= 0) { if (S.ms[i]) box(i, MTY[i]); else clip(i); } }
+  live = .6; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+function go3(g, to, dt, k = 9) { if (!g.p) { g.p = 1; g.position.set(...to); } const mv = Math.abs(g.position.x - to[0]) + Math.abs(g.position.y - to[1]); if (mv > .02) live = Math.max(live, .1); g.position.set(...g.position.toArray().map((v, j) => damp(v, to[j], k, dt))); return mv; }
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, CB = ['#2465C8', '#C2321F'];
+/** 전압-전류 그래프 */
+function graph(w, h) { const x = (v) => 44 + v / 7.5 * (w - 58), y = (i) => h - 34 - i / .3 * (h - 64); let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" style="display:block;font:600 12px 'IBM Plex Sans KR',sans-serif">`; for (let k = 0; k <= 5; k++) s += `<line x1="${x(k * 1.5)}" y1="${y(0)}" x2="${x(k * 1.5)}" y2="${y(.3)}" stroke="#E1E7E3"/>${k < 5 ? `<text x="${x(k * 1.5)}" y="${h - 18}" text-anchor="middle" fill="#54655D">${(k * 1.5).toFixed(1)}</text>` : ''}`; for (let k = 0; k <= 5; k++) s += `<line x1="${x(0)}" y1="${y(k * .06)}" x2="${x(7.5)}" y2="${y(k * .06)}" stroke="${k ? '#E1E7E3' : '#8A9A92'}"/><text x="38" y="${y(k * .06) + 4}" text-anchor="end" fill="#54655D">${(k * .06).toFixed(2)}</text>`; s += `<text x="${x(3.75)}" y="${h - 3}" text-anchor="middle" fill="#20312A">전압(V)</text><text x="6" y="11" fill="#20312A">전류(A)</text>`; [0, 1].forEach((k) => { if (full(S.rc[k])) s += `<line x1="${x(0)}" y1="${y(0)}" x2="${x(6)}" y2="${y(6 / RW[k])}" stroke="${CB[k]}" stroke-width="2.5"/><text x="${x(6) + 5}" y="${y(6 / RW[k]) + (k ? -7 : 16)}" text-anchor="middle" fill="${CB[k]}">${k ? '짧은' : '긴'}</text>`; S.rc[k].forEach((v, i) => { if (v) s += `<circle cx="${x(VS[i + 1])}" cy="${y(iOf(i + 1, RW[k]))}" r="5" fill="${CB[k]}" stroke="#fff" stroke-width="1.5"/>`; }); }); return s + '</svg>'; }
+const thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`;
+function sMeas(V_, d, dt, idle) {
+  const q = Q(), T = tall(), tg = A.sd ?? (S.sw ? 0 : 1), I = cur(), R = rdy(); A.sa = damp(A.sa, tg, 14, dt); if (Math.abs(A.sa - tg) > .003) live = Math.max(live, .1); K0.L.rotation.z = A.sa * .95; face(K0.L.y); K0.L.y.visible = !!R && !q && !shell.locked && (!d || d.n === 'l0');
+  const da = -dA(S.v); A.da = damp(A.da ?? da, da, 14, dt); if (Math.abs(A.da - da) > .003) live = Math.max(live, .1); PTR.rotation.y = A.da; if (d && d.n === 'd0' && on1() && !S.rc[S.w][S.v - 1]) { A.vt = (A.vt || 0) + dt; if (A.vt > .3) rec(); } PTR.y.visible = !!R && !q && !shell.locked && (!d || d.n === 'd0');
+  SN.forEach((g, k) => { const pl = k ? S.vs : S.as, h = d && d.n === 's' + k, c = h && pk(d.x, d.y, .5); go3(g, h ? [c[0], .5, c[1]] : pl ? SPT[k] : SH0[k], dt, h ? 40 : 10); g.y.visible = !pl && !shell.locked && (!d || !!h); SLR[k].visible = !pl; if (!h && !(q && T)) { const p = pl ? SPT[k] : SH0[k]; nm('s' + k, at(p[0], 0, p[2] + .7), pl ? `${k ? '전압' : '전류'} 센서 <b>${k ? n1(S.sw && R ? VS[S.v] : 0) + ' V' : n2(I) + ' A'}</b>` : `${k ? '전압' : '전류'} 센서`, 6); } });
+  NW.forEach((g, k) => { const h = d && d.n === 'w0' && k !== S.w, c = h && pk(d.x, d.y, .8), P = k === S.w ? [NX, 0, NZ] : SPR(); g.visible = !!R || k === S.w; go3(g, h ? [c[0] - NL[k] / 2, .5, c[1]] : P, dt, h ? 40 : 9); g.y.visible = k !== S.w && !!R && !q && !shell.locked && (S.rc[0].every(Boolean) || S.w === 1) && (!d || !!h); const gl = k === S.w && S.sw && R && VS[S.v] >= 4.5 ? (S.v - 2) * .3 : 0; if (Math.abs(g.m.emissiveIntensity - gl) > .01) { live = Math.max(live, .1); g.m.emissiveIntensity = damp(g.m.emissiveIntensity, gl, 4, dt); } if (g.visible && !h && !(q && T)) nm('w' + k, at(P[0] + NL[k] / 2, 0, P[2] + (k === S.w ? .35 : .3)), (k ? '짧은 니크롬선' : '긴 니크롬선') + (gl ? ' <small>뜨거워요</small>' : ''), k === S.w ? 6 : -66); });
+  LSH.visible = S.w === 1; LLO.visible = S.w === 0; VLD[0].visible = !!S.vs; VLD[1].visible = !!S.vs && !S.w; VLD[2].visible = !!S.vs && !!S.w; if (I > 0) { A.u += dt * I * .55; run = .1; } EL1.forEach((m, i) => { m.visible = I > 0; if (I > 0) { const p = phP(i / 34 + A.u); m.position.set(p[0], .5, p[1]); } });
+  if (!(q && T)) { nm('ps', at(-4.1, 1.4, -2.3), `전원 장치 <b>${n1(VS[S.v])} V</b>`, -16); nm('s9', at(SX + .5, 0, SZ + .35), '스위치', 2); } 
+  if (R) { const tr = (k) => S.rc[k].map((v, i) => (v ? `<b style="color:${CB[k]}">${n2(iOf(i + 1, RW[k]))}</b>` : '')), a = tr(0), b = tr(1), t = tb(T ? thd(['전압(V)', ...VS.slice(1).map(n1)]) + `<tr>${td('긴 것(A)')}${a.map((v) => td(v, 'min-width:44px')).join('')}</tr><tr>${td('짧은 것(A)')}${b.map((v) => td(v)).join('')}</tr>` : thd(['전압(V)', '긴 것(A)', '짧은 것(A)']) + [0, 1, 2, 3].map((i) => `<tr>${td(n1(VS[i + 1]))}${td(a[i])}${td(b[i])}</tr>`).join(''), 15); tag('gr', T ? { x: W.W / 2, y: W.H - (q ? 640 : 322) } : { x: W.W * .865, y: W.top + 18 }, 'name', `<div style="display:flex;flex-direction:column;align-items:center;gap:6px">${t}${graph(T ? 400 : 300, T ? 190 : 210)}</div>`); }
+}
+function sTube(V_, d, dt, idle) {
+  const q = Q(), T = tall(), k = S.w2, V = VS[S.v2], I = V / R2[k], sp = I / (k === 2 ? 2 : 1), [L, r, n] = TW[k]; TBS.forEach((g, j) => { g.visible = j === k; }); const g = TBS[k]; if (I > 0) run = .1; A.fl ??= []; const cw = L / n;
+  g.el.forEach((e, i) => { if (I > 0) { e.x += dt * sp * 1.55 / L * (1 + .8 * Math.cos(e.x * n * 6.2832 + e.a)); if (e.x > 1) { e.x -= 1; e.y = (rnd(i + Math.floor(A.t * 60))() - .5) * 1.7 * (r - .16); } } const X = -L / 2 + e.x * L, z = Math.sin(e.x * n * Math.PI + e.a) * .15; let y = e.y + (I > 0 ? z : 0); for (const a of g.at_) { const dx = X - a.position.x, dy = y - a.position.y, R = Math.hypot(dx, dy); if (R < .25) { y = a.position.y + (dy < 0 ? -1 : 1) * Math.sqrt(Math.max(0, .0625 - dx * dx)); if (I > 0) a.ft = .22; } } e.m.position.set(X, clamp(y, -r + .1, r - .1), .1); });
+  g.at_.forEach((a) => { a.ft = Math.max(0, (a.ft || 0) - dt); const s = .3 * (1 + a.ft * 1.3); a.scale.set(s, s, 1); }); A.n += dt * I * 60; A.t += dt;
+  if (S.cq === 0 && V > 0 && !S.zs && !d) { A.mt += dt; if (A.mt > 2.4) { A.mt = 0; S.zs = 1; sound.ding(); push(); } } else if (S.zq === 0 && V > 0 && !S.sn[k] && !d && (k === 1 || S.nq === 2)) { A.mt += dt; if (A.mt > 1.4) { A.mt = 0; S.sn[k] = 1; sound.ding(); push(); } } if (S.zq === 0 && !V && !S.sn[k] && !q && !d) nm('v?', tbP(), '전압을 높여 전류를 흐르게 해 봐요', lab.u * 1.2);
+  SMP.forEach((m, j) => { const h = d && d.n === 'w' + j, c = h && lab.pick(d.x, d.y, .8), on = j === k; m.visible = !on; go3(m, h ? [c.x, c.y, .8] : [SMX[j], .35, .3], dt, h ? 40 : 9); m.y.visible = S.zq === 0 && !q && !shell.locked && (!d || !!h); if (!h && !q) nm('w' + j, at(SMX[j], -.2, .9), ['긴 니크롬선', '짧은 니크롬선', '굵은 니크롬선'][j] + (on ? ' <small>보는 중</small>' : ''), 4); });
+  if (!(q && T)) { nm('tn', at(0, TY + r, 0), ['긴 니크롬선 속', '짧은 니크롬선 속', '굵은 니크롬선 속'][k], -40); const N = Math.round(A.n / 3); nm('ti', at(-L / 2 - .1, TY - r, 0), `(−)극 쪽 <small>들어간 전자</small> <b>${N}</b>`, 10); nm('to', at(L / 2 + .1, TY - r, 0), `(+)극 쪽 <small>나온 전자</small> <b>${N}</b>`, 10); nm('tl', at(0, TY - r, 0), '<b style="color:#D9372C">●</b> 원자 <small>원자핵과 움직이지 않는 전자</small> &nbsp;<b style="color:#2465C8">●</b> 자유롭게 움직이는 전자', 46); }
+  if (S.cq === 0 && !q) { const s = slG(), p = vsP(); V_.back = (c) => { c.lineCap = 'round'; c.strokeStyle = '#9DAAA4'; c.lineWidth = 6; c.beginPath(); c.moveTo(s.x0, s.y); c.lineTo(s.x1, s.y); c.stroke(); VS.forEach((_, i) => { c.fillStyle = '#5E6F67'; c.beginPath(); c.arc(vsP(i).x, s.y, 6, 0, 7); c.fill(); }); c.fillStyle = '#F2B138'; c.beginPath(); c.arc(d && d.n === 'v0' ? clamp(d.x, s.x0, s.x1) : p.x, s.y, 17, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); }; VS.forEach((v, i) => nm('vs' + i, vsP(i), n1(v) + ' V', 26)); }
+  const PX = T ? { x: W.W / 2, y: W.H - (q ? 535 : S.cq === 0 ? 330 : 380) } : { x: W.W * .865, y: W.H * .24 }; if (S.cq !== 0) tag('gr', PX, 'name', '<div style="margin-bottom:4px">긴 니크롬선</div>' + tb(thd(['전압', '전류', '전압 ÷ 전류']) + [1, 2, 3, 4].map((i) => `<tr>${td(n1(VS[i]) + ' V')}${td(n2(iOf(i, 50)) + ' A')}${td(S.oq === 2 ? '<b>50 Ω</b>' : '?')}</tr>`).join(''), 15));
+  else tag('gr', PX, 'name', `<div style="margin-bottom:4px">전압 <b>${n1(V)} V</b>를 걸 때</div>` + tb(thd(['니크롬선', '전류', '저항']) + ['긴 것', '짧은 것', '굵은 것'].map((t, j) => (S.sn[j] ? `<tr${j === k ? ' style="background:#E4F1EC"' : ''}>${td(t)}${td(`<b>${n2(V / R2[j])} A</b>`)}${td(`<b>${R2[j]} Ω</b>`)}</tr>` : '')).join(''), 15) + '<small style="margin:0">알갱이 수는 모형이에요</small>');
+}
+function sMat(V_, d, dt, idle) {
+  const q = Q(), P = PC(), T = tall(), c = S.cl, I = c >= 0 ? I3[MTY[c]] : 0, br = I / .3; CBL.visible = full(S.bx); if (c >= 0 && !S.ms[c]) { A.mt += dt; live = Math.max(live, .1); if (A.mt > .5) { S.ms[c] = 1; sound.ding(); push(); } } A.br = damp(A.br, br ** 1.3, 8, dt); if (Math.abs(A.br - br ** 1.3) > .01) live = Math.max(live, .1); K0.lit(A.br);
+  SMG.forEach((g, i) => { const h = d && d.n === 'm' + i, k = h && pk(d.x, d.y, .9); go3(g, h ? [k[0], .9, k[1]] : c === i ? [CX, .45, CZ] : S.bx[i] ? trP(i) : SMZ(i), dt, h ? 40 : 10); g.y.visible = (!S.bx[i] || done.g3()) && !shell.locked && (!d || !!h); if (!h) { const p = c === i ? [CX, .45, CZ] : S.bx[i] ? trP(i) : SMZ(i); if (!(P && T)) nm('m' + i, at(p[0], 0, p[2] + .4), MN[i] + (S.ms[i] && !S.bx[i] && c !== i ? ` <small>${n2(I3[MTY[i]])} A</small>` : ''), S.bx[i] && c !== i ? -6 : 0); } });
+  TRX.forEach((x, i) => nm('t' + i, at(x, .1, TRZ - 1.15), `<b>${TRN[i]}</b>`, -20)); if (!(P && T)) { nm('b0', at(-3.7, 0, CZ + .5), '전지 3.0 V', 2); nm('b1', at(-1.3, 0, CZ + .5), '전구', 2); nm('b2', at(1.2, 0, CZ + .5), `전류 센서 <b>${n2(I)} A</b>`, 2); if (c < 0) { if (!full(S.bx) || done.g3()) nm('b3', at(CX, .3, CZ), '여기에 끼워요', -10); } else nm('b3', at(CX, .9, CZ), I > .2 ? '전류가 잘 흘러요' : I > .05 ? '전류가 조금 흘러요' : '전류가 거의 흐르지 않아요', -34); }
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh), BGC = { g1: new THREE.Color(0xE9EEF3), g2: new THREE.Color(0xF1EEE8), g3: new THREE.Color(0xE8F0EA) }; ROOM.forEach((m) => { m.visible = false; }); let bgk = '', mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; live = Math.max(0, live - dt); run = 0;
+  if (bgk !== S.g) { bgk = S.g; lab.scene.background = BGC[S.g]; } const md = S.g + (Q() || '') + !!PC() + !!rdy(); if (md !== mdk) { mdk = md; live = 1; }
+  frame(); T1.visible = S.g === 'g1'; T2.visible = S.g === 'g2'; T3.visible = S.g === 'g3'; (S.g === 'g1' ? sMeas : S.g === 'g2' ? sTube : sMat)(V_, d, dt, idle);
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; lab.render(dt, !!d || live > 0 || run > 0);
 };
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
 
-/* ═════════════ SimBridge ═════════════ */
-let dirty = true;
-function changed() { dirty = true; needDraw = true; }
-function bridgeState() {
-  const col = w => S.table[w].map(v => (v == null ? '' : f2(v))).join(',');
-  const boxes = ['도체', '부도체', '반도체'].map(b => `${b}:${SNAMES.filter(n => S.sortBox[n] === b).join(',')}`).join(';');
-  return {
-    tab: app.tab, sensorA: S.sensA, sensorV: S.sensV, switchOn: S.sw1, wire: S.wire, voltage: S.V1, currentA: circuit1() ? I1() : 0,
-    tableLong: col('long'), tableShort: col('short'), sumAnswers: S.sum.join(','), sumOk: S.sumDone,
-    ohmInput: S.ohmInput, ohmOk: S.ohmOk, ohmTries: S.ohmTries,
-    zLen: S.zLen, zThick: S.zThick, zVoltage: S.V2, zCurrentA: I2(), zResistance: R2(),
-    electronsIn: S.eIn, electronsOut: S.eIn,
-    switch3On: S.sw3, sample: S.sample, sampleCurrentA: I3(), tested: S.tested.length,
-    sortResult: boxes, sortOk: S.sortOk, sortTries: S.sortTries, cableOk: S.cableOk,
-    paused: app.paused, quality: app.quality, muted: sound.muted,
-  };
-}
-let lastBridge = '';
-function flush() {
-  dirty = false;
-  observe();
-  const st = bridgeState(), js = JSON.stringify(st);
-  if (js !== lastBridge) { lastBridge = js; SimBridge.setState(st); }
-  checkMissions();
-  renderPanel();
-  guide && guide.refresh();
-  if (!app.locked) save.saveSoon(snapshot);
-}
-setInterval(() => { if (dirty) flush(); }, 150);
-
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  if (on) { flush(); save.saveNow(snapshot); }
-  app.locked = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) {
-    app.wasPaused = app.paused; setPaused(true); V.drag = null; V.knob = null; cardDrag = null; tokDrag = null;
-    closeMissions(); closeRestart(); $$('#pane input').forEach(i => { i.disabled = true; });
-    humSet(0);
-  } else { $$('#pane input').forEach(i => { i.disabled = false; }); setPaused(app.wasPaused); changed(); }
-  needDraw = true;
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 움직임 ═════════════ */
-let last = performance.now(), lastSlow = 0;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const run = !app.paused && !app.locked;
-  if (CW < 20) resize();
-  let anim = false;
-  // 스위치 손잡이
-  const a1 = S.sw1 ? 0 : 0.7, a3 = S.sw3 ? 0 : 0.7;
-  if (Math.abs(V.sw1Ang - a1) > 0.002) { V.sw1Ang += (a1 - V.sw1Ang) * Math.min(1, dt * 14); anim = true; } else V.sw1Ang = a1;
-  if (Math.abs(V.sw3Ang - a3) > 0.002) { V.sw3Ang += (a3 - V.sw3Ang) * Math.min(1, dt * 14); anim = true; } else V.sw3Ang = a3;
-  // 니크롬선 빛남 (4.5 V 이상, 안전 안내용 연출)
-  const gT = app.tab === '1' && circuit1() && S.V1 >= 4.5 ? (S.V1 >= 6 ? 1 : 0.6) : 0;
-  if (Math.abs(V.glow - gT) > 0.01) { V.glow += (gT - V.glow) * Math.min(1, dt * 3); anim = true; } else V.glow = gT;
-  if (gT > 0 && !S.glowTold && app.tab === '1') {
-    S.glowTold = true; sfx.sizzle();
-    tagAt('🔥 뜨거워진 니크롬선은 맨손으로 만지지 않아요', 450, L1.wireY - 120, 3200, true); changed();
-  }
-  let Inow = 0;
-  if (app.tab === '1') Inow = circuit1() ? I1() : 0;
-  else if (app.tab === '2') Inow = I2();
-  else Inow = I3();
-  if (run) {
-    if (app.tab !== '2' && Inow > 0) { V.phase += 1000 * Inow * dt; anim = true; }
-    if (app.tab === '2') {
-      const geo = zoomGeo(S.zLen, S.zThick); V.Z.setup(geo, zoomCount());
-      const vd = Math.min(480, 1000 * I2() / (S.zThick === 'thick' ? 2 : 1));   // 전자 이동 속도 ∝ 전류 ÷ 전자 길 수(굵은 선은 단면 2배) → 나온 전자 수 ∝ 전류
-      const out = V.Z.update(geo, vd, dt);
-      if (out) { S.eIn += out; changed(); }
-      if (S.V2 >= 3) { S.zoomT += dt; if (S.zoomT >= 2 && !S.zoomSeen) { S.zoomSeen = true; changed(); } }
-      anim = true;
-    }
-  }
-  humSet(run ? Inow / 0.3 : 0);
-  const tagLive = V.tag && V.tag.until > now;
-  if (V.tag && !tagLive) { V.tag = null; needDraw = true; }
-  if (needDraw || V.drag || (anim && (app.quality === 'high' || now - lastSlow > 33))) { lastSlow = now; draw(now); }
-  requestAnimationFrame(frame);
-}
-
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-2-01, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  const { zoomPicked, ...rest } = S; void zoomPicked;
-  return { tab: app.tab, quality: app.quality, missions: [...MDONE], s: { ...rest, sw1: false, sw3: false } };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    if (d.s && !d.keepMissions) {
-      const b = freshS(), s = d.s;
-      ['sensA', 'sensV', 'onSeen', 'sumDone', 'ohmOk', 'lenOk', 'thickOk', 'zoomSeen', 'sortOk', 'cableOk', 'introClosed', 'glowTold'].forEach(k => { b[k] = !!s[k]; });
-      if (s.wire === 'short') b.wire = 'short';
-      b.V1 = clamp(Math.round((+s.V1 || 0) / STEP) * STEP, 0, VMAX);
-      b.V2 = clamp(Math.round((+s.V2 || 0) / STEP) * STEP, 0, VMAX);
-      const num = v => (v == null || !isFinite(+v) ? null : r2(+v));
-      if (s.table) ['long', 'short'].forEach(w => { if (Array.isArray(s.table[w])) b.table[w] = [0, 1, 2, 3].map(k => num(s.table[w][k])); });
-      if (Array.isArray(s.sum)) b.sum = [0, 1, 2].map(k => (SUM_OPTS[k].includes(s.sum[k]) ? s.sum[k] : ''));
-      if (Array.isArray(s.sumOk)) b.sumOk = [0, 1, 2].map(k => !!s.sumOk[k]);
-      b.sumTries = +s.sumTries || 0; b.ohmTries = +s.ohmTries || 0; b.sortTries = +s.sortTries || 0;
-      b.ohmInput = String(s.ohmInput || '').slice(0, 12);
-      if (s.zLen === 'short') b.zLen = 'short';
-      if (s.zThick === 'thick') b.zThick = 'thick';
-      if (s.zSeen && typeof s.zSeen === 'object') b.zSeen = { ...s.zSeen };
-      b.zoomT = +s.zoomT || 0; b.eIn = Math.max(0, Math.floor(+s.eIn || 0));
-      if (SNAMES.includes(s.sample)) b.sample = s.sample;
-      if (Array.isArray(s.tested)) b.tested = s.tested.filter(n => SNAMES.includes(n));
-      if (s.sortBox) SNAMES.forEach(n => { if (['도체', '부도체', '반도체'].includes(s.sortBox[n]) && b.tested.includes(n)) b.sortBox[n] = s.sortBox[n]; });
-      if (Array.isArray(s.retry)) b.retry = s.retry.filter(n => SNAMES.includes(n));
-      if (s.cable) ['core', 'skin'].forEach(p => { if (['도체', '부도체'].includes(s.cable[p])) b.cable[p] = s.cable[p]; });
-      S = b;
-    }
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-// [처음부터]: 고르기 — 실험만 처음으로(미션 기록 유지) / 미션 기록까지 모두 지우기 / 취소
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-const restored = restoreSaved();
-$('#intro').hidden = S.introClosed;
-syncMute();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(x => x.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-setTab(restored && ['1', '2', '3'].includes(restored.tab) ? restored.tab : '1', true);
-resize(); observe(); checkMissions(true); flush(); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 점검용 (모형 함수와 현재 상태만 — 정답 아님)
-window.__sim = { get guide() { return guide; }, app, get S() { return S; }, V, MDONE, MISSIONS, current, R_WIRE, sampleI, flowLevel, bridgeState, setTab, L1, L3, toView, sensorPos };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, snP, stP, lvP, dlP, spP, hdP, smP, tbP, vsP, mP, clP, trC } };   // 자동 점검용

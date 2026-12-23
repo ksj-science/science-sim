@@ -2215,7 +2215,7 @@
     "summary": "센서로 전압과 전류를 재어 옴의 법칙을 찾고, 저항이 생기는 까닭과 도체·부도체·반도체 알아보기",
     "path": "sims/22-2-7-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
