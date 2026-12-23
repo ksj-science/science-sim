@@ -1520,7 +1520,25 @@
     "summary": "거리에 따른 빛의 밝기",
     "web": [
       "star_brightness"
-    ]
+    ],
+    "group": "22-2-8-1-02"
+  },
+  {
+    "id": "22-2-8-1-02",
+    "grade": 2,
+    "chapter": "Ⅷ. 별과 우주 · 1. 별",
+    "title": "2-8-1. 별의 밝기와 색_v3",
+    "page": 274,
+    "path": "sims/22-2-8-1-02/",
+    "source": "chat",
+    "dashboard": false,
+    "gas": null,
+    "lesson": "02차시",
+    "summary": "조도 센서로 거리에 따른 밝기를 재고, 별을 10 pc로 옮겨 절대 등급을 알아보고, 별의 색으로 표면 온도 견주기",
+    "web": [
+      "22-2-8-1-02"
+    ],
+    "group": "22-2-8-1-02"
   },
   {
     "id": "chat-expansion",
