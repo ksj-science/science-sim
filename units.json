@@ -1149,7 +1149,7 @@
     "summary": "혈액이 되어 영양소와 산소를 나르고, 기관계가 함께 일해야 에너지를 얻는 까닭 알아보기",
     "path": "sims/22-2-6-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
