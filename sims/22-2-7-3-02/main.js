@@ -1,995 +1,303 @@
-// 22-2-7-3-02 자기장 속에서 코일이 받는 힘 — ① 전기 그네 · ② 전동기 · ③ 스피커·장치 찾기
-import { sound } from '../../lib/sound.js';
-import { clamp, paintRange, toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import { geoSwing, magnetGeom, coilPos, drawSwing, geoMotor, drawMotor, geoSpk, drawSpeaker, DEVICE_SVG } from './draw.js';
+// 자기장 속에서 코일이 받는 힘 — ① 전기 그네 ② 힘의 크기 ③ 전동기 ④ 스피커 ⑤ 쓰이는 곳 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat } from '../../lib/lab3d.js';
 
-const UNIT = '22-2-7-3-02';
-SimBridge.init(UNIT);
-const DEG = Math.PI / 180, TAU = Math.PI * 2;
-
-/* ═════════════ 모형 (설계서 '화면에 나오는 모든 수치' 그대로, 모두 비교용 모형값) ═════════════ */
-const D_MIN = 2, D_MAX = 10, NEAR = 4;          // ① 간격 d (cm), 0.5 cm 단위 / '가까이' = 4.0 cm 이하
-const r1 = v => Math.sign(v) * Math.round(Math.abs(v) * 10 + 1e-9) / 10;   // 소수 첫째 자리(0.05는 올림)
-const f1 = v => (Math.abs(v) < 1e-9 ? 0 : v).toFixed(1);
-const snapHalf = v => Math.round(v * 2) / 2;
-/** ① 코일이 움직인 거리 x (cm) = 0.4 × I × M × (3 ÷ (d + 1))² */
-const swingX = (I, M, d) => 0.4 * I * M * (3 / (d + 1)) ** 2;
-/** ② 각가속도 α = K × I × M × p × sin θ − ω ÷ τ (K: 평균 회전 속도 ≈ 50 × I × M 회/분이 되도록 고른 값) */
-const K_MOTOR = 13.85, TAU_M = 0.6, START_TH = 50 * DEG;
-/** ③ 진동판 변위 크기 A (mm), 소리 신호 진동수 (Hz) — 화면은 100배 느리게 */
-const SPK_A = { weak: 0.5, strong: 1.0 }, SPK_VOL = { weak: 0.04, strong: 0.10 };
-
-/* ═════════════ 상태 ═════════════ */
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const app = { tab: '1', paused: false, quality: 'high', locked: false, wasPaused: false };
-const freshSwing = () => ({ on: false, I: 1.0, M: 1, pole: 'N', swapped: false, d: 8.0, arrows: false, poleView: false });
-const freshMotor = () => ({ on: false, I: 1, M: 1, swapped: false, comm: true, slow: false, theta: START_TH, omega: 0, cum: 0, flips: 0, maxRpm: 0 });
-const freshSpk = () => ({ level: 'weak', signal: false, freq: 200, poleView: false, pushedA: false, pushedB: false, sigTime: 0, freqChanged: false });
-const freshS = () => ({
-  swing: freshSwing(),
-  rec: ['', '', '', '', ''],
-  log: [],
-  seen: { off: false, pN: false, pS: false, swap: false, both: false, pole: false },
-  sub: 'rec',
-  motor: freshMotor(),
-  mf: { mOn: false, slow: false, rev: false, noC: false, fast: false },
-  spk: freshSpk(),
-  sort: { placed: {}, tries: 0, ok: false, result: {} },
-  introClosed: false,
-});
-let S = freshS();
-/* 화면 움직임(저장 안 함) */
-const V = {
-  X: 0, Xv: 0, settled: true, lastDir: 0, swayAt: 0,
-  flip: null, swapK: 0,
-  magDrag: null, hoverMag: false, tag: null, warnAt: 0, logFresh: false,
-  // 전동기
-  mt: 0, buf: [], rpm: 0, lastPA: 0, flashUntil: 0, accOn: 0, accSlow: 0, accRev: 0, noCMoved: false, noCStill: 0, fastT: 0, coilDrag: false, hoverCoil: false,
-  // 스피커
-  hold: 0, holdT: 0, y: 0, yv: 0, phase: 0, st: 0, hist: [],
+const G = ['g1', 'g2', 'g3', 'g4', 'g5'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+const QZ = {
+  po: { t: ['서로 다른 극이에요', '서로 같은 극이에요', '코일에는 극이 생기지 않아요'], a: 1, w: ['표에서 밀려난 칸의 두 극을 견주어 봐요', '', '전류가 흐를 때 코일 양 끝에 무엇이 나타났나요?'] },
+  sz: { t: ['전류도 자석도 약할 때', '전류만 세고 자석은 약할 때', '전류도 자석도 셀 때'], a: 2, w: ['표에서 코일이 움직인 거리를 견주어 봐요', '표의 오른쪽 아래 칸도 살펴봐요', ''] },
+  hf: { t: ['반 바퀴 돌 때마다', '한 바퀴 돌 때마다', '두 바퀴 돌 때마다'], a: 0, w: ['', '한 바퀴 도는 동안 전류의 방향이 몇 번 바뀌었나요?', '한 바퀴 도는 동안 전류의 방향이 몇 번 바뀌었나요?'] },
+  sp: { t: ['자석이 코일 둘레를 돌기 때문이에요', '코일이 뜨거워져 공기가 부풀기 때문이에요', '전류의 방향이 계속 바뀌어 코일이 앞뒤로 떨리기 때문이에요'], a: 2, w: ['스피커의 자석은 움직였나요?', '손잡이를 양쪽으로 끌었을 때 코일이 어떻게 움직였나요?', ''] },
+};
+const fresh = () => ({ g: 'g1', sw: 0, s: 1, mp: 1, d: 8, of: 0, ob: [0, 0, 0, 0], rc: [0, 0], pv: 0, pp: [0, 0], po: -1, I: 1, M: 1, rx: [0, 0, 0, 0], sz: -1, mi: 1, mm: 1, cm: 1, sl: 0, th: 2.3, m1: 0, m2: 0, hf: -1, nc: 0, rv: 0, fa: 0, cv: 0, pu: [0, 0], sg: 0, va: 1, hz: 0, s2: 0, hc: 0, sp: -1, so: [0, 0, 0, 0, 0, 0, 0, 0] });
+/* sw: 스위치, s: 전선 연결(1 처음, -1 바꿈), mp: 코일을 향한 자석의 극(1 N, -1 S), d: 자석과 코일 사이(cm) / of: 전류 없이 봄, ob: 본 경우(처음N 처음S 바꿈N 바꿈S), pv: 극 보기, pp: 극을 보며 밀림·끌림을 봄 / I: 전류(A), M: 자석 수, rx: 움직인 거리 / mi: 전동기 전류, mm: 자석 수, cm: 정류자(1)·이어진 고리(0), sl: 느리게, th: 코일의 각도 / cv: 스피커 전류, sg: 소리 신호, va: 신호의 세기, hz: 높은 소리 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, u2: 0, x: 0, v: 0, ok: 0, w: 0, rp: 0, tn: 0, fl: 0, rt2: 0, st: 0, mv: 0, ft: 0, ph: 0, sy: 0, tm: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const RED = 0xC8453A, BLU = 0x2F6FB8, DRK = 0x37444C, WH = fl(0xF4F6F4), full = (a) => a.every(Boolean), f1 = (v) => v.toFixed(1), GRN = 0x2F9A72, PUR = 0x7B5BC4, wood = (w, d, z = 0, x = 0) => { const t = rbc(w, .3, d, .14, WOOD); t.position.set(x, -.16, z); return sh(t); };
+const upV = new V3(0, 1, 0), N_ = '<b style="color:#C8453A">N극</b>', S_ = '<b style="color:#2F6FB8">S극</b>', PN = (p) => (p > 0 ? N_ : S_);
+const AP = { iron: ['전기다리미'], fan: ['선풍기'], spk: ['스피커'], led: ['LED 전구'], drone: ['드론'], kettle: ['전기 주전자'], heater: ['전기난로'], wash: ['세탁기'] }, scr = () => new THREE.MeshPhysicalMaterial({ color: 0x26333A, roughness: .2, emissive: 0x000000 }), sprM = (c, s) => { const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, color: c, transparent: true, depthWrite: false, opacity: 0 })); h.scale.set(s, s, 1); return h; };
+const TXT = (t, w, h, bg, f = 40, col = '#20312A') => { const k = document.createElement('canvas'); k.width = w; k.height = h; const x = k.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, w, h); x.fillStyle = col; x.font = FN(f, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, h / 2 + 2); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; q.anisotropy = 8; return q; };
+const bulbM = () => { const g = GP(), s = mesh(new THREE.CylinderGeometry(.19, .17, .36, 28), steel, 0, .18), gl = mesh(new THREE.SphereGeometry(.4, 40, 30), new THREE.MeshPhysicalMaterial({ color: 0xFFF6DC, transparent: true, opacity: .42, roughness: .05, emissive: 0xFFC93A, emissiveIntensity: 0, depthWrite: false }), 0, .68), f = mesh(new THREE.TorusGeometry(.12, .02, 8, 24, Math.PI), mat(0x7A6A50, { emissive: 0xFFB020, emissiveIntensity: 0 }), 0, .62), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, transparent: true, depthWrite: false, opacity: 0 })); h.position.y = .7; h.scale.set(2.6, 2.6, 1); g.add(s, f, gl, h); [-1, 1].forEach((k) => g.add(mesh(new THREE.CylinderGeometry(.013, .013, .28, 8), steel, k * .12, .48))); g.b = 0; g.lit = (v, dt) => { if (Math.abs(g.b - v) > .004) live = Math.max(live, .1); g.b = damp(g.b, v, 10, dt); const q = g.b; gl.material.emissiveIntensity = q * .9; gl.material.opacity = .42 + q * .3; f.material.emissiveIntensity = q * 3; h.material.opacity = q * .85; h.visible = q > .01; }; g.y = ring(.58, .035); g.y.rotation.x = -Math.PI / 2; g.y.position.y = .06; g.add(g.y); return sh(g); };
+const HALO = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 4, 64, 64, 64); g.addColorStop(0, 'rgba(255,226,120,.95)'); g.addColorStop(.35, 'rgba(255,214,90,.45)'); g.addColorStop(1, 'rgba(255,210,80,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const mkA = (k, o = {}) => {
+  const g = GP(), ad = (m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); g.add(m); return m; }, cy = (r, h, m, q = r) => new THREE.Mesh(new THREE.CylinderGeometry(r, q, h, 44), m), pl = (w, h, m) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), m), M = scr(); let em = 0, sp = null, ax = 'z', w = 14, st = [], rg = [], halo = null, ex = null;
+  if (k === 'heater') { ad(rbc(1.4, 1.15, .4, .08, fl(0x8D99A0)), 0, .66); [.38, .66, .94].forEach((y) => { const r = cy(.06, 1.1, M); r.rotation.z = Math.PI / 2; ad(r, 0, y, .22); }); em = 0xFF3A10; [-.5, .5].forEach((x) => ad(rbc(.2, .1, .6, .03, BLK), x, .05)); st = [[-.3, 1.3], [.3, 1.3]]; }
+  if (k === 'iron') { const sH = new THREE.Shape(); sH.moveTo(-.6, -.36); sH.lineTo(.25, -.36); sH.quadraticCurveTo(.72, -.12, .82, 0); sH.quadraticCurveTo(.72, .12, .25, .36); sH.lineTo(-.6, .36); const e = (d, m, s) => { const q = new THREE.Mesh(new THREE.ExtrudeGeometry(sH, { depth: d, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 3, curveSegments: 20 }), m); q.rotation.x = -Math.PI / 2; q.scale.set(s, s, 1); return q; }; M.color.set(0xB9C2C7); ad(e(.08, M, 1), 0, .06); ad(e(.32, fl(0x3F7FB8), .9), 0, .2); ad(pipeG([[-.45, .5, 0], [-.4, .92, 0], [.15, .92, 0], [.38, .5, 0]], .09, fl(0x2F5F8C), 30)); em = 0xFF4A18; ad(rbc(2, .08, 1.1, .04, fl(0xE9EEF0)), .05, .01); st = [[-.5, .4], [.6, .4]]; }
+  if (k === 'rice') { ad(cy(.58, .62, fl(0xF4F1EA)), 0, .36); const d = new THREE.Mesh(new THREE.SphereGeometry(.58, 40, 20, 0, 6.3, 0, 1.571), fl(0xD8D2C6)); d.scale.y = .42; ad(d, 0, .67); ad(cy(.1, .08, BLK), 0, .94); ad(pl(.42, .22, M), 0, .36, .6); em = 0xFF8A2A; st = [[0, 1.05], [.12, 1.05]]; }
+  if (k === 'mat') { const c = fl(0xC98B6A); ad(rbc(1.7, .16, 1.1, .08, c), 0, .1); M.color.set(0xD9A184); [-.36, -.12, .12, .36].forEach((z) => { const p = cy(.035, 1.5, M); p.rotation.z = Math.PI / 2; ad(p, 0, .19, z); }); ad(rbc(.36, .3, .3, .05, WH), .95, .17, -.35); ad(rbc(.5, .16, .8, .08, WH), -.52, .26); em = 0xFF5A20; st = [[-.2, .35], [.4, .35]]; }
+  if (k === 'led' || k === 'bulb') { const b = bulbM(); b.y.visible = false; ad(b, 0, .3); ad(cy(.36, .16, BLK, .44), 0, .1); ad(cy(.22, .2, steel), 0, .26); if (k === 'led') ad(cy(.3, .34, WH, .2), 0, .66); ex = b; }
+  if (k === 'fan') { ad(cy(.4, .1, WH), 0, .05); ad(cy(.05, .7, WH), 0, .4); ad(new THREE.Mesh(new THREE.TorusGeometry(.46, .035, 12, 48), fl(0x9FB4BD)), 0, 1.05, .12); sp = GP(); [0, 1, 2].forEach((q) => { const b = rbc(.36, .17, .03, .06, fl(q ? 0x5AA7D6 : 0x2F78B8)), a = q * 2.094; b.position.set(Math.cos(a) * .22, Math.sin(a) * .22, 0); b.rotation.z = a; sp.add(b); }); ad(sp, 0, 1.05, .12); const c = cy(.12, .3, WH); c.rotation.x = Math.PI / 2; ad(c, 0, 1.05, -.08); }
+  if (k === 'wash') { ad(rbc(1.15, 1.25, 1, .07, WH), 0, .63); const r = new THREE.Mesh(new THREE.TorusGeometry(.38, .06, 14, 48), fl(0x9FB0B8)); ad(r, 0, .58, .51); ad(new THREE.Mesh(new THREE.CircleGeometry(.36, 40), fl(0x33505E)), 0, .58, .515); sp = GP(); [[0xE05A5A, 0], [0xF0B23A, 1], [0x4C9BD6, 2], [0xF4F4F4, 3]].forEach(([c, q]) => { const m = mesh(new THREE.SphereGeometry(.12, 20, 14), fl(c), Math.cos(q * 1.57) * .19, Math.sin(q * 1.57) * .19, .02); m.scale.z = .3; sp.add(m); }); ad(sp, 0, .58, .52); ad(rbc(.4, .1, .03, .02, BLK), .28, 1.12, .51); w = 5; }
+  if (k === 'spk') { ad(rbc(.8, 1.2, .6, .07, fl(0x4A3B33)), 0, .62); [[.42, .27], [.95, .15]].forEach(([y, r]) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, .14, 40, 1, true), fl(0x2A2F33)); c.rotation.x = -Math.PI / 2; ad(c, 0, y, .27); const q = ad(new THREE.Mesh(new THREE.SphereGeometry(r * .35, 20, 14), steel), 0, y, .3); st.k = (st.k || []).concat(q); ad(new THREE.Mesh(new THREE.TorusGeometry(r, .025, 10, 40), steel), 0, y, .31); }); rg = [.45]; }
+  if (k === 'tv') { ad(rbc(1.6, 1.0, .12, .04, BLK), 0, .72); ad(pl(1.46, .84, M), 0, .74, .065); em = 0x3C8FE0; ad(rbc(.7, .08, .5, .03, BLK), 0, .04); ad(cy(.06, .3, BLK), 0, .16); halo = ad(sprM(0x8FC4FF, 2.6), 0, .8, .3); rg = [.12, .5]; rg.x = .92; }
+  if (k === 'phone') { const p = rbc(.62, 1.1, .08, .08, BLK), t = GP(); t.add(p); const c = pl(.52, .96, new THREE.MeshBasicMaterial({ color: 0xDFEAF2 })); c.position.z = .045; t.add(c); const f = pl(.28, 1, new THREE.MeshBasicMaterial({ color: 0x2F9A72 })), b = pl(.32, .56, new THREE.MeshBasicMaterial({ color: 0x9FB0B8 })), b2 = pl(.12, .05, new THREE.MeshBasicMaterial({ color: 0x9FB0B8 })); b.position.z = .05; b2.position.set(0, .3, .05); f.position.z = .055; t.add(b, b2, f); t.position.set(0, .62, 0); t.rotation.x = -.2; g.add(t); ad(rbc(.7, .12, .5, .05, WH), 0, .06, .02); ex = { f }; }
+  if (k === 'dryer') { const b = cy(.24, .9, fl(0xC9527A), .2); b.rotation.z = Math.PI / 2; ad(b, 0, .85); ad(rbc(.2, .75, .24, .06, fl(0xC9527A)), .25, .42); const n = new THREE.Mesh(new THREE.CircleGeometry(.2, 32), M); n.rotation.y = -Math.PI / 2; ad(n, -.46, .85); em = 0xFF5A20; ad(new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 10, 32), M), -.45, .85).rotation.y = Math.PI / 2; ad(cy(.26, .06, BLK), .25, .03); }
+  if (k === 'micro') { ad(rbc(1.5, .85, .8, .06, fl(0xE3E6E4)), 0, .43); ad(pl(.95, .58, M), -.18, .44, .45); em = 0xFFC04A; ad(rbc(.24, .55, .03, .02, BLK), .54, .44, .41); }
+  if (k === 'fridge') { const c = fl(o.c || 0xDDE4E6); ad(rbc(1.2, 2.3, 1, .07, c), 0, 1.17); ad(rbc(1.12, .03, .03, .01, BLK), 0, 1.55, .5); [1.85, 1.2].forEach((y) => ad(rbc(.06, .42, .06, .02, steel), -.45, y, .54)); const s = pl(.62, .5, new THREE.MeshBasicMaterial({ map: TXT(o.t || '', 248, 200, o.b || '#fff', 74, '#fff') })); ad(s, .15, 1.95, .56); }
+  if (k === 'settop') { ad(rbc(1.2, .26, .8, .05, BLK), 0, .15); ad(pl(.36, .12, M), .1, .16, .41); em = 0; }
+  if (k === 'pc') { ad(rbc(.5, 1.1, .9, .05, fl(0x59656C)), .55, .56); ad(rbc(1, .72, .08, .03, BLK), -.35, .72); ad(pl(.9, .6, M), -.35, .73, .045); ad(cy(.05, .34, BLK), -.35, .22); ad(rbc(.5, .06, .36, .02, BLK), -.35, .04); em = 0x4FA0E8; }
+  if (k === 'kettle') { ad(cy(.42, .85, fl(0xDCE3E6), .56), 0, .55); ad(cy(.6, .12, BLK), 0, .06); ad(cy(.4, .06, BLK), 0, 1); ad(cy(.07, .1, BLK), 0, 1.08); ad(pipeG([[.42, .9, 0], [.85, .85, 0], [.85, .35, 0], [.52, .28, 0]], .07, BLK, 30)); ad(pipeG([[-.4, .75, 0], [-.62, .95, 0]], .1, fl(0xDCE3E6), 10)); st = [[-.6, 1.05], [-.5, 1.05]]; }
+  if (k === 'drone') { ad(rbc(.7, .22, .5, .08, WH), 0, .55); ad(new THREE.Mesh(new THREE.SphereGeometry(.12, 20, 14), BLK), 0, .42, .24); sp = []; [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, z]) => { ad(pipeG([[x * .25, .56, z * .15], [x * .72, .62, z * .45]], .045, BLK, 8)); ad(cy(.09, .2, steel), x * .72, .64, z * .45); const b = rbc(.72, .02, .08, .01, fl(0x3E7CB0)); ad(b, x * .72, .77, z * .45); sp.push(b); ad(pipeG([[x * .28, .45, z * .1], [x * .4, .04, z * .2]], .03, BLK, 6)); }); const L = sp; sp = null; ex = { d: (q, dt) => L.forEach((b, i) => { b.rotation.y += dt * 22 * q * (i % 3 ? 1 : -1); }) }; }
+  const stm = st.map(([x, y]) => { const s = sprM(0xFFB59A, .5); s.p0 = [x, y]; g.add(s); return s; }), rgs = rg.flatMap((q) => [0, .5].map((f) => { const m = mesh(new THREE.TorusGeometry(.3, .02, 8, 40), new THREE.MeshBasicMaterial({ color: 0x7B5BC4, transparent: true, opacity: 0, depthWrite: false })); m.f = f; m.b = q; g.add(m); return m; }));
+  const lt = ad(new THREE.Mesh(new THREE.SphereGeometry(.05, 14, 10), new THREE.MeshBasicMaterial({ color: 0xFF3B2A })), ...({ tv: [.7, .28, .1], settop: [.48, .16, .42], pc: [.55, .95, .47], micro: [.54, .78, .44], phone: [.3, .1, .28] }[k] || [0, 0, 0])); lt.visible = false; g.lt = lt;
+  g.k = k; g.v = 0; g.set = (v, dt, t) => { if (Math.abs(g.v - v) > .01) live = Math.max(live, .1); g.v = damp(g.v, v, 9, dt); const q = g.v; if (em) M.emissive.set(em).multiplyScalar(q * (k === 'tv' ? .75 + .25 * Math.sin(t * 5) : 1)); if (sp && q > .02) { sp.rotation[ax] -= dt * w * q; run = .1; } if (halo) { halo.material.opacity = q * .5; halo.visible = q > .02; } stm.forEach((s, i) => { const f = (t * .5 + i * .5) % 1; s.position.set(s.p0[0] + Math.sin(t * 2 + i) * .06, s.p0[1] + f * .7, .1); s.material.opacity = q * .55 * Math.sin(f * 3.14); s.visible = q > .02; if (q > .02) run = .1; }); rgs.forEach((m) => { const f = (t * .8 + m.f) % 1; if (rg.x) { m.position.set((m.b < .3 ? -1 : 1) * (rg.x + f * .3), .72, .1); m.rotation.y = 1.25 * (m.b < .3 ? 1 : -1); m.scale.setScalar(.5 + f * .7); } else { m.position.set(0, m.b, .35 + f * .7); m.scale.setScalar(.7 + f * 1.1); } m.material.opacity = q * (1 - f) * .8; m.visible = q > .02; if (q > .02) run = .1; }); if (st.k && q > .02) st.k.forEach((m, i) => { m.position.z = .3 + Math.sin(t * 40 + i) * .03 * q; }); if (k === 'led' || k === 'bulb') ex.lit(v * .8, dt); if (k === 'drone' && q > .02) { ex.d(q, dt); run = .1; } if (k === 'phone') { const f = q > .02 ? .2 + (t * .16 % .8) : .25; ex.f.scale.y = .52 * f; ex.f.position.y = -.26 + .26 * f; if (q > .02) run = .1; } };
+  g.y = ring(1, .03); g.y.rotation.x = -Math.PI / 2; g.y.position.y = .06; g.y.scale.y = .66; g.add(g.y); g.y.visible = false; sh(g); g.traverse((m) => { if (m.isSprite) m.castShadow = false; }); return g;
 };
 
-function swingNow() {
-  const w = S.swing, P = w.swapped ? 'S' : 'N';           // 처음 연결이면 코일의 자석 쪽 끝이 N극(감은 방향을 정해 둠)
-  const sign = P !== w.pole ? 1 : -1;                     // 다르면 끌림(+), 같으면 밀림(−)
-  const xMag = w.on ? r1(swingX(w.I, w.M, w.d)) : 0;
-  const xt = xMag === 0 ? 0 : sign * xMag;
-  return { on: w.on, I: w.on ? w.I : 0, M: w.M, d: w.d, P, Q: w.pole, sign, xMag, xt, dir: xt > 0 ? '끌림' : xt < 0 ? '밀림' : '없음' };
-}
-/** ② 끝 A의 극: +1 = S극(회전력 +sinθ), −1 = N극 */
-function motorPA() {
-  const m = S.motor;
-  if (m.comm) return (Math.sin(m.theta) >= 0 ? 1 : -1) * (m.swapped ? -1 : 1);
-  return m.swapped ? 1 : -1;
-}
-const motorDrive = () => { const m = S.motor; return m.on ? K_MOTOR * m.I * m.M * motorPA() * Math.sin(m.theta) : 0; };
-const spkCur = () => (S.spk.signal ? (Math.sin(V.phase) >= 0 ? 1 : -1) : V.hold);
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  power(on) { tone({ freq: 2200, freq2: 1400, type: 'square', dur: 0.03, vol: 0.07 }); if (on) tone({ freq: 100, type: 'sawtooth', dur: 0.2, vol: 0.035, delay: 0.03 }); },
-  clip() { [0, 0.12].forEach(d => { noise({ dur: 0.03, from: 4200, to: 2600, vol: 0.12 }); tone({ freq: 1700, freq2: 1100, type: 'square', dur: 0.025, vol: 0.05, delay: d }); }); },
-  grab() { tone({ freq: 700, freq2: 820, type: 'sine', dur: 0.06, vol: 0.1 }); },
-  release() { tone({ freq: 820, freq2: 640, type: 'sine', dur: 0.07, vol: 0.1 }); },
-  flip() { noise({ dur: 0.22, from: 500, to: 2400, vol: 0.1 }); },
-  limit() { tone({ freq: 200, type: 'sine', dur: 0.22, vol: 0.14 }); },
-  attract() { [520, 780].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.11, delay: i * 0.09 })); },
-  repel() { [780, 520].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.14, vol: 0.11, delay: i * 0.09 })); },
-  jingle() { noise({ dur: 0.18, from: 5000, to: 7000, vol: 0.025 }); },
-  ring() { tone({ freq: 1500, freq2: 1100, type: 'triangle', dur: 0.05, vol: 0.14 }); },
-  thump(d) { tone({ freq: d > 0 ? 150 : 105, freq2: d > 0 ? 80 : 60, type: 'sine', dur: 0.16, vol: 0.3 }); },
-  place() { tone({ freq: 1500, freq2: 900, type: 'triangle', dur: 0.05, vol: 0.16 }); noise({ dur: 0.04, from: 3000, to: 1800, vol: 0.06 }); },
-  right() { [784, 1175].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.28, vol: 0.13, delay: i * 0.1 })); },
-  wrong() { tone({ freq: 240, freq2: 200, type: 'triangle', dur: 0.32, vol: 0.16 }); },
-  mission() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.32, vol: 0.12, delay: i * 0.08 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.42, vol: 0.13, delay: i * 0.09 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.45 }); },
-  tab() { sound.whoosh(); tone({ freq: 740, freq2: 980, type: 'sine', dur: 0.08, vol: 0.06 }); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-};
-/* 모터 '윙' (속도 0이면 꺼짐) */
-let motorSnd = null;
-function motorSound(level) {
-  const on = level > 0.01 && app.tab === '2' && !app.paused && !app.locked;
-  if (on && !motorSnd && sound.ready) motorSnd = sound.engine(level);
-  if (motorSnd) { if (on) motorSnd.set(clamp(level, 0, 1)); else { motorSnd.stop(); motorSnd = null; } }
-}
-/* 스피커 소리 신호: 실제 사인파 200/400 Hz */
-let sig = null;
-function signalSound() {
-  const want = S.spk.signal && app.tab === '3' && !app.paused && !app.locked && sound.ready;
-  if (want && !sig) {
-    const ctx = sound.ctx, o = ctx.createOscillator(), gn = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = S.spk.freq; gn.gain.value = 0.0001;
-    o.connect(gn).connect(sound.master); o.start();
-    sig = { o, gn };
-  }
-  if (sig) {
-    const t = sound.ctx.currentTime;
-    if (want) {
-      sig.o.frequency.setTargetAtTime(S.spk.freq, t, 0.02);
-      sig.gn.gain.setTargetAtTime(SPK_VOL[S.spk.level], t, 0.03);
-    } else {
-      sig.gn.gain.setTargetAtTime(0.0001, t, 0.03); const o = sig.o; setTimeout(() => { try { o.stop(); } catch { /* 이미 멈춤 */ } }, 200); sig = null;
-    }
-  }
+const PCS = { rc: { N: ['하나만 바꾸면', '둘 다 바꾸면'], C: ['처음과 같은 방향', '처음과 반대 방향', '힘을 받지 않음'], a: [1, 0], w: ['표의 첫 칸과 바로 옆 칸, 첫 칸과 바로 아래 칸을 견주어 봐요', '표의 왼쪽 위 칸과 오른쪽 아래 칸을 견주어 봐요'] } };
+const PCk = () => (S.g === 'g1' && full(S.ob) && !full(S.rc) ? 'rc' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g1' ? (full(S.rc) && full(S.pp) && S.po !== 1 ? 'po' : '') : S.g === 'g2' ? (full(S.rx) && S.sz !== 2 ? 'sz' : '') : S.g === 'g3' ? (S.m1 && S.m2 && S.hf ? 'hf' : '') : S.g === 'g4' ? (full(S.pu) && S.s2 && S.hc && S.sp !== 2 ? 'sp' : '') : ''; return k ? [k, k] : null; }, done = { g1: () => S.po === 1, g2: () => S.sz === 2, g3: () => S.hf === 0 && S.nc && S.rv && S.fa, g4: () => S.sp === 2, g5: () => full(S.so) };
+const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 2) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+
+/* ───────── 힘 ───────── 코일이 움직인 거리(cm) = 전류 × 자석 수 × (4 ÷ (거리 + 1))². 오른쪽(자석 쪽)이 + */
+const CM_ = .6, cur = () => (S.sw ? (S.g === 'g3' ? S.mi : S.g === 'g2' ? S.I : 1) : 0), xT = () => -S.s * S.mp * cur() * (S.g === 'g2' ? S.M : 1) * (4 / (S.d + 1)) ** 2, near = () => S.d <= 4.01, obK = () => (S.s < 0 ? 2 : 0) + (S.mp < 0 ? 1 : 0);
+
+/* ───────── 전원·전선 ───────── */
+const mkSup = () => { const g = GP(), b = rbc(3.3, 1.9, 2, .12, fl(0x4A565E)); b.position.y = .95; g.add(b); const p = rbc(3, 1.6, .06, .05, fl(0x2F383E)); p.position.set(0, .95, 1); g.add(p); const s = mesh(new THREE.PlaneGeometry(1.5, .6), new THREE.MeshBasicMaterial({ color: 0x9FE0B0 }), -.55, 1.32, 1.04); g.add(s); g.k = GP(); g.k.position.set(.95, 1.3, 1.05); const k = mesh(new THREE.CylinderGeometry(.33, .36, .24, 36), fl(0xD5DADC)); k.rotation.x = Math.PI / 2; const t = rbc(.06, .26, .04, .01, fl(RED)); t.position.set(0, .16, .13); g.k.add(k, t); g.add(g.k); [[-.8, 0x2B3338], [.8, RED]].forEach(([x, c]) => { const m = mesh(new THREE.CylinderGeometry(.17, .17, .22, 24), fl(c), x, .42, 1.08); m.rotation.x = Math.PI / 2; g.add(m); const l = mesh(new THREE.PlaneGeometry(.3, .3), new THREE.MeshBasicMaterial({ map: DG(x < 0 ? '−' : '+', x < 0 ? '#2F383E' : '#C8453A') }), x + (x < 0 ? .4 : -.4), .42, 1.04); g.add(l); }); return sh(g); };
+const mkSw = () => { const g = GP(), b = rbc(2.2, .18, .8, .06, fl(0x4C86B8)); b.position.y = .1; g.add(b); [-1, 1].forEach((s) => { const w = rbc(.14, .46, .36, .03, steel); w.position.set(s * .78, .38, 0); g.add(w); }); const L = GP(); L.position.set(-.78, .52, 0); const m = rbc(1.7, .08, .18, .03, steel); m.position.x = .82; L.add(m); const k = mesh(new THREE.CapsuleGeometry(.13, .36, 10, 20), fl(0xD9372C), 1.85); k.rotation.z = Math.PI / 2; L.add(k); L.y = ring(.4, .035); L.y.position.x = 1.85; L.add(L.y); g.add(L); g.L = L; g.a = .8; g.tk = (dt) => { const t = S.sw ? 0 : .8; if (Math.abs(g.a - t) > .004) live = Math.max(live, .1); g.a = damp(g.a, t, 16, dt); L.rotation.z = g.a; }; return sh(g); };
+const COP = new THREE.MeshPhysicalMaterial({ color: 0xC9793F, metalness: .7, roughness: .28 }), hel = (n, hx, r, k = 26) => { const P = []; for (let i = 0; i <= n * k; i++) { const t = i / (n * k), a = Math.PI / 2 - t * n * 6.28319; P.push([hx - 2 * hx * t, r * Math.cos(a), r * Math.sin(a)]); } return P; };
+const pipD = (c) => { const m = mesh(new THREE.BufferGeometry(), fl(c)); m.castShadow = true; m.set = (P) => { m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .3), 70, .085, 12); }; return m; }; const plg = (c) => { const g = GP(), m = mesh(new THREE.CylinderGeometry(.2, .16, .62, 24), fl(c), 0, 0, .36); m.rotation.x = Math.PI / 2; g.add(m); g.y = ring(.36, .035); g.y.position.z = .4; g.add(g.y); sh(g); return g; };
+const PTH = { P: [], L: [], T: 1, set(P) { this.P = P; this.L = [0]; for (let i = 1; i < P.length; i++) this.L.push(this.L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2])); this.T = this.L[P.length - 1]; }, at(s) { let a = 0, b = this.L.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (this.L[m] <= s) a = m; else b = m; } const k = (s - this.L[a]) / (this.L[b] - this.L[a] || 1), p = this.P[a], q = this.P[b]; return [[0, 1, 2].map((i) => p[i] + (q[i] - p[i]) * k), [0, 1, 2].map((i) => q[i] - p[i])]; } }, crv = (P) => new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .3).getPoints(40).map((v) => [v.x, v.y, v.z]);
+const T0 = GP(), SU = mkSup(), SW = mkSw(), W1 = pipD(RED), W2 = pipD(DRK), W3 = pipD(DRK), PG = [plg(RED), plg(0x2B3338)]; lab.add(T0); T0.add(SU, SW, W1, W2, W3, ...PG);
+const SUP = () => (tall() ? (S.g === 'g3' ? [-4.4, 0, 4.6] : [-3, 0, 5.6]) : [-7, 0, -1.4]), SWP = () => (tall() ? (S.g === 'g3' ? [-.1, 0, 6.1] : [2.6, 0, 6.8]) : S.g === 'g3' ? [-6.6, 0, 3] : [-5.6, 0, 3]), TMP = (k) => { const s = SUP(), i = k === 0 ? (S.s > 0 ? 1 : -1) : S.s > 0 ? -1 : 1; return [s[0] + i * .8, .42, s[2] + 1.15]; };
+const AR = Array.from({ length: 64 }, () => { const m = new THREE.Mesh(new THREE.ConeGeometry(.16, .4, 14), new THREE.MeshStandardMaterial({ color: 0xE8402F, emissive: 0xE8402F, emissiveIntensity: .45, roughness: .5 })); m.visible = false; T0.add(m); return m; }), arw = (m, p, v, s) => { m.visible = true; m.position.set(...p); const l = Math.hypot(...v) || 1; m.quaternion.setFromUnitVectors(upV, new V3(v[0] / l * s, v[1] / l * s, v[2] / l * s)); };
+
+/* ───────── ①② 전기 그네 ───────── */
+const mkH = (d) => { const o = GP(), g = GP(), K = fl(0xE7B38B, { roughness: .6, clearcoat: .1 }), R = 1.55, c = (x, a, r = R) => [x, r * Math.cos(a), r * Math.sin(a)], arc = (x, a, b, r) => Array.from({ length: 14 }, (_, i) => c(x, a + (b - a) * i / 13, r)); [-.8, -.27, .26, .78].forEach((x, i) => { const b = [2.2, 2.45, 2.4, 2.15][i]; g.add(pipeG(arc(x, -.5, b), .235, K, 40), mesh(new THREE.SphereGeometry(.235, 20, 14), K, ...c(x, b)), mesh(new THREE.SphereGeometry(.25, 20, 14), K, ...c(x, -.5))); }); const p = rbc(2.15, .5, 1.5, .22, K); p.position.set(...c(0, -.95)); p.rotation.x = -.95; g.add(p); g.add(pipeG([[-.1, .75, -1.6], [-.15, .7, -2.2], [-.2, .7, -2.9]], .55, K, 20), pipeG([[-.2, .7, -2.7], [-.22, .7, -3.7]], .72, fl(0x3E7CB0), 12)); g.add(pipeG([[.5, 1.15, -1.25], [1.1, 1.45, -1], [1.7, 1.5, -.75], [2.35, 1.45, -.6]], .27, K, 30), mesh(new THREE.SphereGeometry(.27, 20, 14), K, 2.35, 1.45, -.6)); const RM = new THREE.MeshStandardMaterial({ color: 0xE8402F, emissive: 0xE8402F, emissiveIntensity: .4 }), GM = new THREE.MeshStandardMaterial({ color: GRN, emissive: GRN, emissiveIntensity: .3 }); g.add(pipeG(arc(0, -.35, 1, 1.98), .07, RM, 24)); const h = mesh(new THREE.ConeGeometry(.2, .44, 18), RM, ...c(0, 1.1, 1.98)); h.quaternion.setFromUnitVectors(upV, new V3(0, -Math.sin(1.1), Math.cos(1.1))); g.add(h); g.add(pipeG([[2.75, 1.45, -.6], [3.5, 1.45, -.6]], .08, GM, 6)); const k = mesh(new THREE.ConeGeometry(.22, .46, 18), GM, 3.7, 1.45, -.6); k.rotation.z = -Math.PI / 2; g.add(k); if (d < 0) g.rotation.y = Math.PI; o.add(g); o.y = ring(1.9, .045); o.y.rotation.x = -Math.PI / 2; o.y.position.y = 0; o.add(o.y); o.y.visible = false; return sh(o); };
+const T1 = GP(), T1h = wood(19.6, 9.4, .4, .4), T1v = wood(15.4, 13.4, 2.7, 2.2), HB = 7, YC = 2.2, CHX = .8, CR = 1.1, LW = HB - YC; lab.add(T1); T1.add(T1h, T1v);
+{ const m = fl(0x6A7880); [-2.6, 2.6].forEach((x) => { const p = rbc(.26, HB + .2, .26, .05, m); p.position.set(x, HB / 2, -2.6); const b = rbc(1.2, .2, 1.4, .06, m); b.position.set(x, .1, -2.6); T1.add(sh(p), sh(b)); }); const r = rbc(5.6, .24, .24, .05, m), q = rbc(.22, .22, 3.8, .05, m); r.position.set(0, HB + .1, -2.6); q.position.set(0, HB + .14, -.9); T1.add(sh(r), sh(q)); }
+const SG = GP(); SG.position.set(0, HB, 0); T1.add(SG); const CP_ = hel(9, CHX, CR).reverse().map(([x, y, z]) => [x, y - LW, z]), WLf = [[0, 0, -.55], [-.5, -1.6, -.3], [-CHX, -LW + CR + .2, .5], [-CHX, -LW + .5, CR], CP_[0]], WRt = [CP_[CP_.length - 1], [CHX, -LW + .5, CR], [CHX, -LW + CR + .2, .8], [.5, -1.6, .6], [0, 0, .55]]; SG.add(sh(pipeG(CP_, .08, COP, 460)), sh(pipeG(WLf, .035, COP, 40)), sh(pipeG(WRt, .035, COP, 40)));
+{ const p = mesh(new THREE.ConeGeometry(.09, .5, 12), fl(PUR), 0, -LW - CR - .3, 1.15); p.rotation.x = Math.PI; SG.add(p); const k = mesh(new THREE.CylinderGeometry(.025, .025, .3, 8), fl(PUR), 0, -LW - CR, 1.15); SG.add(k); } const HN = [-1, 1].map((d) => { const h = mkH(d); h.scale.setScalar(.8); h.position.y = -LW; h.visible = false; SG.add(h); return h; });
+
+const RUL = (() => { const w = 4.5 * CM_ + 2.5 * CM_, c = document.createElement('canvas'); c.width = 1400; c.height = 160; const x = c.getContext('2d'); x.fillStyle = '#FFFDF4'; x.fillRect(0, 0, 1400, 160); x.fillStyle = '#20312A'; x.font = FN(64, 700); x.textAlign = 'center'; for (let i = -45; i <= 25; i++) { const u = (i + 45) * 20, b = i % 10 === 0; x.fillRect(u - (b ? 3 : 1.5), 0, b ? 6 : 3, b ? 62 : i % 5 ? 28 : 44); if (b && i > -45 && i < 25) x.fillText(Math.abs(i / 10), clamp(u, 24, 1376), 128); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = mesh(new THREE.PlaneGeometry(w, .8), new THREE.MeshBasicMaterial({ map: t })); m.rotation.x = -.6; m.position.set(-1 * CM_, .42, 1.55); T1.add(m); const b = rbc(w + .1, .3, .7, .04, WOOD); b.position.set(-1 * CM_, .15, 1.45); T1.add(sh(b)); return m; })();
+/** 막대자석: N극이 -x 쪽(코일 쪽). 두 겹이면 센 자석 */
+const mkMg = (l = 3.4) => { const g = GP(); [[-1, RED, 'N'], [1, BLU, 'S']].forEach(([s, c, t]) => { const m = rbc(l / 2, .8, 1.1, .05, fl(c)); m.position.x = s * l / 4; const p = mesh(new THREE.PlaneGeometry(.6, .6), new THREE.MeshBasicMaterial({ map: DG(t, s < 0 ? '#C8453A' : '#2F6FB8') }), s * l * .36, 0, .6), q = p.clone(); q.position.set(s * l * .36, .405, 0); q.rotation.x = -Math.PI / 2; const r = p.clone(); r.position.z = -.6; r.rotation.y = Math.PI; g.add(m, p, q, r); }); return sh(g); };
+const CAR = GP(), MG = mkMg(), MG2 = mkMg(); { const b = rbc(2.6, 1.7, 1.5, .08, fl(0xB98552, { roughness: .8, clearcoat: 0 })); b.position.y = .87; CAR.add(sh(b)); CAR.y = ring(1.5, .045); CAR.y.rotation.x = -Math.PI / 2; CAR.y.position.y = .07; CAR.y.scale.x = 1.25; CAR.add(CAR.y); MG.position.y = 2.15; CAR.add(MG); CAR.r = 0; MG2.y = ring(1.3, .045); MG2.y.rotation.x = -Math.PI / 2; MG2.y.position.y = -.36; MG2.y.scale.x = 1.5; MG2.add(MG2.y); T1.add(CAR, MG2); }
+const FA = (() => { const g = GP(), M = new THREE.MeshStandardMaterial({ color: PUR, emissive: PUR, emissiveIntensity: .35 }); g.b = mesh(new THREE.CylinderGeometry(.1, .1, 1, 16), M); g.b.rotation.z = Math.PI / 2; g.c = mesh(new THREE.ConeGeometry(.27, .55, 20), M); g.add(g.b, g.c); T1.add(g); g.set = (x, y, z, l) => { g.visible = Math.abs(l) > .1; if (!g.visible) return; g.b.scale.y = Math.abs(l); g.position.set(x, y, z); g.b.position.x = l / 2; g.c.position.x = l + Math.sign(l) * .25; g.c.rotation.z = l > 0 ? -Math.PI / 2 : Math.PI / 2; }; return g; })();
+const carX = (d = S.d) => CHX + d * CM_ + 1.7, M2H = () => (tall() ? [6.6, .42, 6.4] : [6.6, .42, 3.6]);
+
+/* ───────── ③ 전동기 ───────── */
+const T3 = GP(), T3h = wood(18.6, 10, .8, -.6), T3v = wood(15, 13.4, 2.4), MY = 2.75; lab.add(T3); T3.add(T3h, T3v); const magS = (s, c, t) => { const g = GP(), q = new THREE.Shape(), R = 2.2; q.moveTo(1.2, -1.75); q.lineTo(3.6, -1.75); q.lineTo(3.6, 1.75); q.lineTo(1.2, 1.75); q.absarc(0, 0, R, .93, -.93, true); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(q, { depth: 2, bevelEnabled: true, bevelSize: .05, bevelThickness: .05, bevelSegments: 3, curveSegments: 40 }), fl(c)); m.position.z = -1; g.add(m); const p = mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: DG(t, c === RED ? '#C8453A' : '#2F6FB8') }), 2.95, 0, 1.07); g.add(p); if (s < 0) { m.rotation.y = Math.PI; m.position.z = 1; p.position.x = -2.95; } g.position.y = MY; const b = rbc(2.5, .95, 1.9, .06, fl(0x4A565E)); b.position.set(s * 2.5, .48, 0); T3.add(sh(b)); const x2 = rbc(.7, 3.4, 2, .06, fl(c)); x2.position.set(s * 4.05, 0, 0); g.add(x2); g.x2 = x2; T3.add(sh(g)); return g; }, MGL = magS(-1, RED, 'N'), MGR = magS(1, BLU, 'S');
+const RT = GP(); RT.position.y = MY; T3.add(RT); { const cr = mesh(new THREE.CylinderGeometry(.42, .42, 3, 32), new THREE.MeshPhysicalMaterial({ color: 0x8D979C, metalness: .85, roughness: .35 })); cr.rotation.z = Math.PI / 2; RT.add(sh(cr)); const HL = hel(8, 1.1, .56); RT.add(sh(pipeG(HL, .075, COP, 380))); RT.h = HL; RT.e = [1, -1].map((s) => { const m = mesh(new THREE.CylinderGeometry(.62, .62, .34, 36), fl(0x9AA4A8), s * 1.6); m.rotation.z = Math.PI / 2; RT.add(sh(m)); return m; }); const ax = mesh(new THREE.CylinderGeometry(.09, .09, 5, 20), steel); ax.rotation.x = Math.PI / 2; ax.position.z = .1; RT.add(sh(ax)); [-2.2, 2.45].forEach((z) => { const p = rbc(.2, MY + .2, .16, .03, fl(0x6A7880)); p.position.set(0, MY / 2, z); const b = rbc(1.1, .16, .5, .04, fl(0x6A7880)); b.position.set(0, .08, z); T3.add(sh(p), sh(b)); }); [[-1.1, .5], [1.1, -.5]].forEach(([x, y]) => RT.add(sh(pipeG([[x, 0, .56], [x * .8, y * .5, 1.05], [0, y * .8, 1.3]], .05, COP, 20)))); RT.a = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(AR[0].geometry, AR[0].material); RT.add(m); return m; }); }
+const CMT = GP(), RNG = GP(); { [0, 1].forEach((i) => { const m = mesh(new THREE.CylinderGeometry(.46, .46, .62, 30, 1, true, 0, Math.PI - .34), fl(i ? 0xD98C3F : 0xC27A32, { metalness: .6, roughness: .3 })); m.rotation.y = i * Math.PI + .17; const h = GP(); h.add(m); h.rotation.x = Math.PI / 2; h.rotation.y = 0; const o = GP(); o.add(h); o.rotation.z = Math.PI / 2; CMT.add(o); }); const c = mesh(new THREE.CylinderGeometry(.4, .4, .6, 30), BLK); c.rotation.x = Math.PI / 2; CMT.add(c); const r = mesh(new THREE.CylinderGeometry(.46, .46, .62, 40), fl(0xD98C3F, { metalness: .6, roughness: .3 })); r.rotation.x = Math.PI / 2; RNG.add(r); [CMT, RNG].forEach((g) => { g.y = ring(.8, .04); g.add(g.y); T3.add(sh(g)); }); }
+[-1, 1].forEach((s) => { T3.add(sh(pipeG([[s * 1.15, .1, 1.5], [s * 1.1, MY - .9, 1.5], [s * .72, MY - .1, 1.5], [s * .52, MY + .12, 1.5]], .07, steel, 24))); const b = rbc(.16, .5, .4, .03, fl(0x4F575C)); b.position.set(s * .57, MY, 1.5); T3.add(sh(b)); const t = rbc(.5, .3, .5, .04, fl(s < 0 ? RED : DRK)); t.position.set(s * 1.15, .15, 1.5); T3.add(sh(t)); });
+const XM = GP(); { [[-1, RED], [1, BLU]].forEach(([s, c]) => { const m = rbc(.5, 1.5, 1, .05, fl(c)); m.position.set(s * .3, .8, 0); XM.add(sh(m)); }); XM.y = ring(1, .04); XM.y.rotation.x = -Math.PI / 2; XM.y.position.y = .06; XM.add(XM.y); T3.add(XM); }
+const PH = () => (tall() ? [3.2, .5, 5.2] : [5.6, .5, 3.9]), XH = () => (tall() ? [5.7, 0, 5.2] : [7.2, 0, 1.6]), CC = [0, MY, 1.5];
+
+/* ───────── ④ 스피커 ───────── */
+const T4 = GP(), SY = 3.1; lab.add(T4); T4.add(wood(16, 7.4, .3, 1)); { const mg = GP(); [[1, RED, 'N'], [-1, BLU, 'S']].forEach(([s, c, t]) => { const m = mesh(new THREE.CylinderGeometry(.85, .85, 1.7, 44), fl(c)); m.rotation.z = Math.PI / 2; m.position.x = s * .85; mg.add(m); }); const p = mesh(new THREE.PlaneGeometry(.8, .8), new THREE.MeshBasicMaterial({ map: DG('S', '#2F6FB8') }), -.8, 0, .87); mg.add(p); mg.position.set(-3.4, SY, 0); T4.add(sh(mg)); const b = rbc(.5, 4.4, 2.6, .08, fl(0x59656C)); b.position.set(-5.3, 2.2, 0); T4.add(sh(b)); const f = mesh(new THREE.TorusGeometry(2.55, .13, 16, 80), fl(0x3B464C), 2.35, SY, 0); f.rotation.y = Math.PI / 2; T4.add(sh(f)); const k = rbc(.5, .7, 3, .06, fl(0x3B464C)); k.position.set(2.35, .3, 0); T4.add(sh(k)); [.9, 2.24].forEach((a) => T4.add(sh(pipeG([[-5.1, SY + Math.sin(a) * 1.4, -Math.abs(Math.cos(a)) * 1.4 - .6], [2.35, SY + Math.sin(a) * 2.4, -Math.abs(Math.cos(a)) * 1.9]], .08, fl(0x59656C), 10)))); }
+const SPM = GP(); T4.add(SPM); { const P = [[1.12, -1.2], [1.14, 0], [1.5, .9], [2, 1.9], [2.42, 3]].map(([r, y]) => new THREE.Vector2(r, y)), cn = new THREE.Mesh(new THREE.LatheGeometry(P, 60, Math.PI / 2, Math.PI), fl(0x4F6470, { roughness: .8, clearcoat: .1 })); cn.rotation.z = -Math.PI / 2; cn.position.set(-.75, SY, 0); SPM.add(sh(cn)); const co = pipeG(hel(7, .7, 1.18), .08, COP, 380); co.position.set(-1.9, SY, 0); SPM.add(sh(co)); SPM.h = hel(7, .7, 1.18); SPM.a = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(AR[0].geometry, AR[0].material); SPM.add(m); return m; }); }
+const AIR = new THREE.InstancedMesh(new THREE.SphereGeometry(.075, 12, 8), new THREE.MeshStandardMaterial({ color: 0x5A9FC8 }), 24 * 9); T4.add(AIR); AIR.frustumCulled = false; const O3 = new THREE.Object3D(), RN = (() => { const r = rnd(5); return Array.from({ length: 216 }, () => [r() - .5, r() - .5, r() - .5]); })(), air = (ph, a) => { for (let i = 0; i < 24; i++) for (let j = 0; j < 9; j++) { const n = i * 9 + j, q = RN[n], x = 2.9 + i * .25 + q[0] * .1; O3.position.set(x + a * Math.sin(ph - (x - 2.9) * 2.6) * Math.exp(-(x - 2.9) * .08), SY - 2.1 + j * .52 + q[1] * .3, q[2] * 1.2); O3.updateMatrix(); AIR.setMatrixAt(n, O3.matrix); } AIR.instanceMatrix.needsUpdate = true; }; air(0, 0);
+
+/* ───────── ⑤ 쓰이는 곳 ───────── */
+const T5 = GP(); lab.add(T5); T5.add(wood(15.4, 10.4, .35)); const K5 = ['iron', 'fan', 'spk', 'led', 'drone', 'kettle', 'heater', 'wash'], E5 = [1, 0, 0, 1, 0, 1, 1, 0], W5 = ['전기다리미는 전류로 열을 내요', '선풍기 안에는 날개를 돌리는 전동기가 들어 있어요', '스피커 안에서는 코일이 자석과 힘을 주고받으며 떨려요', 'LED 전구는 전류로 빛을 내요', '드론의 날개는 전동기가 돌려요', '전기 주전자는 전류로 열을 내서 물을 끓여요', '전기난로는 전류로 열을 내요', '세탁기의 통은 전동기가 돌려요'], MX = (i) => [i ? 3.75 : -3.75, .06, -2.75], HM = (i) => [(i % 4 - 1.5) * 3.4, 0, i < 4 ? 1.1 : 3.85]; [0xCFE3F4, 0xF3E1C4].forEach((c, i) => { const p = rbc(7.2, .1, 3.2, .14, fl(c)); p.position.set(MX(i)[0], .02, -2.75); T5.add(sh(p)); }); const A5 = K5.map((k) => { const m = mkA(k); T5.add(m); m.sc = 1; return m; }), s5 = (i) => { const z = E5[i], n = K5.map((_, j) => j).filter((j) => E5[j] === z).indexOf(i), m = MX(z); return [m[0] + (n - 1.5) * 1.7, .08, m[2] + (n % 2 ? .5 : -.5)]; };
+
+/* ───────── 전선 잇기 ───────── */
+function wires(dr) {
+  const s = SUP(), w = SWP(), T = tall(), e = (k) => (dr && dr.k === k ? dr.p : TMP(k)), a = e(0), b = e(1), g3 = S.g === 'g3', fz = s[2] + 2.1; let P1, P3, P2 = [[b[0], b[1], b[2] + .7], [b[0], .12, b[2] + (T ? 1.6 : 1.7)], T ? [w[0] - 2.2, .12, w[2] + .5] : [w[0] - 1.7, .12, w[2] - .9], [w[0] - 1.4, .2, w[2]], [w[0] - .85, .3, w[2]]];
+  if (g3) { P1 = [[a[0], a[1], a[2] + .7], [a[0] + .3, .12, a[2] + 1.3], ...(T ? [[a[0] + 1.6, .12, a[2] + .3], [-2.6, .12, 3], [-1.9, .15, 1.9]] : [[-4.6, .12, 1.5], [-2.6, .12, 2]]), [-1.4, .25, 1.55]]; P3 = [[w[0] + .85, .3, w[2]], [w[0] + 1.6, .12, w[2] - .1], ...(T ? [[2, .12, 4.4]] : [[-2.6, .12, 3.7], [.6, .12, 3.6]]), [1.9, .12, 2.4], [1.4, .25, 1.6]]; }
+  else { const U = [[-2.72, .3, -2.42], [-2.72, HB - .3, -2.42], [-2.4, HB + .32, -2.5], [-.3, HB + .32, -2.55], [-.12, HB + .3, -2.1], [-.12, HB + .3, -.9], [0, HB + .02, -.55]], V = [[-2.45, .3, -2.42], [-2.45, HB - .3, -2.42], [-2.1, HB + .32, -2.36], [.2, HB + .32, -2.4], [.14, HB + .3, -1.9], [.14, HB + .3, .3], [0, HB + .02, .55]]; P1 = [[a[0], a[1], a[2] + .7], [a[0] + .4, .12, a[2] + 1.2], ...(T ? [[-4.2, .12, 3.4], [-3.9, .12, 0]] : [[-4.4, .12, .4]]), [-3, .12, -2], ...U]; P3 = [[w[0] + .85, .3, w[2]], ...(T ? [[w[0] + 1.7, .12, w[2] - .4], [2.6, .12, 4], [-1.6, .12, 3], [-2.9, .12, 0]] : [[w[0] + 1.6, .12, w[2] - .3], [-3.4, .12, .8]]), [-2.5, .12, -1.9], ...V]; }
+  W1.set(P1); W2.set(P2); W3.set(P3); PG[0].position.set(...a); PG[1].position.set(...b); if (dr) return; const c1 = crv(P1), c3 = crv(P3).reverse(), c2 = crv(P2).reverse(), w3 = (p) => [p[0], p[1] + HB, p[2]]; const mid = g3 ? [] : [...crv(WLf).map(w3), ...CP_.map(w3), ...crv(WRt).map(w3)]; PTH.set([...c1, ...mid, ...c3, ...c2]); PTH.m = [PTH.L[c1.length - 1], PTH.L[c1.length + mid.length - (g3 ? 0 : 1)]]; live = Math.max(live, .1);
 }
 
-/* ═════════════ 캔버스 ═════════════ */
-const cv = $('#stage'), g = cv.getContext('2d');
-let CW = 0, CH = 0, dpr = 1, needDraw = true;
-function resize() {
-  const r = $('#stageWrap').getBoundingClientRect();
-  dpr = app.quality === 'high' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  CW = Math.max(10, r.width); CH = Math.max(10, r.height);
-  cv.width = Math.round(CW * dpr); cv.height = Math.round(CH * dpr);
-  needDraw = true;
+/* ───────── 자리 ───────── */
+const crP = (d = S.d) => at(carX(d), 1.9, .5), coP = () => at(0, YC, .8), swP = () => { const p = SWP(); return S.sw ? at(p[0] + 1.07, p[1] + .52, p[2]) : at(p[0] + .5, p[1] + 1.8, p[2]); }, pgP = (k) => { const p = TMP(k); return at(p[0], p[1], p[2] + .4); }, tmP = (i) => { const s = SUP(); return at(s[0] + i * .8, .42, s[2] + 1.5); }, m2P = () => { const p = S.M > 1 ? [carX(), 3, .4] : M2H(); return at(...p); }, phP = () => at(...PH()), ccP = () => at(...CC), xmP = () => { const p = XH(); return at(p[0], .8, p[2]); }, mlP = () => at(3.2, MY, 1), rtP = () => at(0, MY, .5), scP = () => at(-1.9, SY, 1), a5P = (i) => { const h = HM(i); return at(h[0], .5, h[2]); }, mxP = (z) => { const m = MX(z); return at(m[0], .1, m[2]); }, topP = () => ({ x: W.W / 2, y: W.top + 96 });
+const SL = () => (Q() || PC() ? null : S.g === 'g2' ? { k: 'I', a: .5, b: 2, s: .5, l: '전류' } : S.g === 'g3' && S.rv ? { k: 'mi', a: 1, b: 3, s: .5, l: '전류' } : S.g === 'g4' ? (S.sg ? { k: 'va', a: .5, b: 2, s: .5, l: '전류의 세기' } : { k: 'cv', a: -2, b: 2, s: .5, l: '전류' }) : null), slG = () => { const T = tall(), w = T ? 420 : 360; return { x0: W.W / 2 - w / 2, x1: W.W / 2 + w / 2, y: W.H - (T ? 130 : S.g === 'g4' || S.g === 'g3' ? 96 : 40) }; }, vP = (v) => { const g = slG(), L = SL() || { k: 'I', a: .5, b: 2 }; return { x: g.x0 + (g.x1 - g.x0) * ((v ?? S[L.k]) - L.a) / (L.b - L.a), y: g.y }; };
+const BT = () => (Q() || PC() ? [] : S.g === 'g1' ? [['n0', '자석 뒤집기', 0], ...(full(S.rc) ? [['n1', S.pv ? '코일의 극 숨기기' : '코일의 극 보기', S.pv]] : [])] : S.g === 'g3' && S.m1 ? [['n2', S.sl ? '원래 빠르기로' : '느리게 보기', S.sl]] : S.g === 'g4' && full(S.pu) ? [['n3', S.sg ? '소리 신호 끄기' : '소리 신호 켜기', S.sg], ...(S.s2 ? [['n4', S.hz ? '낮은 소리로' : '높은 소리로', S.hz]] : [])] : []), bP = (n) => { const L = BT(), i = Math.max(0, L.findIndex((b) => b[0] === n)); return { x: row(i, L.length || 1, 220), y: W.H - (tall() ? 60 : 36), w: 200, h: 46 }; };
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), F = (f, b, pi, tp = T ? 80 : 10) => lab.frame(f, { x: 8, y: t + tp, w: w - 16, h: h - t - b - tp }, { snap, pitch: pi }), b0 = q ? (T ? 300 : 145) : p ? (T ? 260 : 210) : 0;
+  if (S.g === 'g3') return F(T ? { x: 0, y: 1.6, z: 2, w: 14.6, h: 11.6 } : { x: -.6, y: 2, z: .8, w: 18, h: 7.6 }, b0 || (T ? 190 : 124), T ? .72 : .42, T ? 210 : 10);
+  if (S.g === 'g4') return F({ x: 1.4, y: 2.8, z: 0, w: T ? 15.8 : 14.6, h: 6.4 }, b0 || (T ? 220 : 160), .24);
+  if (S.g === 'g5') return F({ x: 0, y: .3, z: .35, w: 14.8, h: 9.2 }, T ? 120 : 10, T ? 1.05 : .84);
+  F(T ? { x: 2.2, y: 3.5, z: 2.6, w: 14.8, h: 13.4 } : { x: .4, y: 3.4, z: .4, w: 19, h: 8.8 }, b0 || (T ? 190 : 74), T ? .62 : .34, T ? 205 : 10);
 }
-new ResizeObserver(() => { resize(); draw(performance.now()); }).observe($('#stageWrap'));
-const GW = () => geoSwing(CW, CH), GM = () => geoMotor(CW, CH), GP = () => geoSpk(CW, CH);
-const toView = p => { const r = cv.getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; };
+W.onSize = () => { frame(true); A.wk = ''; lab.touch(600); };
 
-function flipState(now) {
-  const w = S.swing;
-  if (!V.flip) return { shownPole: w.pole, flipK: 1 };
-  const p = clamp((now - V.flip.t0) / 450, 0, 1);
-  if (p >= 1) { V.flip = null; return { shownPole: w.pole, flipK: 1 }; }
-  return { shownPole: p < 0.5 ? V.flip.from : w.pole, flipK: Math.abs(Math.cos(Math.PI * p)) };
-}
-function draw(now) {
-  if (CW < 20) return;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const hi = app.quality === 'high';
-  if (app.tab === '1') {
-    const sw = swingNow(), w = S.swing, fs = flipState(now);
-    drawSwing(g, GW(), {
-      hi, on: w.on, I: w.I, M: w.M, d: w.d, dVis: w.d, pole: w.pole, ...fs, swapped: w.swapped, swapK: V.swapK,
-      X: V.X, xt: sw.xt, arrows: w.arrows, poleView: w.poleView, coilPole: sw.P,
-      hoverMag: V.hoverMag, dragMag: !!V.magDrag, tag: V.tag && V.tag.until > now ? V.tag : null,
-    });
-  } else if (app.tab === '2') {
-    const m = S.motor;
-    drawMotor(g, GM(), {
-      hi, on: m.on, I: m.I, M: m.M, swapped: m.swapped, comm: m.comm, slow: m.slow, theta: m.theta, omega: m.omega,
-      pA: motorPA(), animT: now / 1000 * (m.slow ? 0.25 : 1), flash: now < V.flashUntil, flashTag: now < V.flashUntil + 500 && m.slow,
-      dead: m.on && m.comm && m.omega === 0 && Math.abs(motorDrive()) < 0.3, hoverCoil: V.hoverCoil,
-    });
-  } else {
-    const sp = S.spk;
-    drawSpeaker(g, GP(), { hi, y: V.y, cur: spkCur(), signal: sp.signal, poleView: sp.poleView, hist: histAt });
-  }
-  needDraw = false;
-}
-function histAt(lag) {
-  const h = V.hist; if (!h.length) return V.y;
-  const t = V.st - lag * 1.1;
-  for (let i = h.length - 1; i >= 0; i--) if (h[i][0] <= t) return h[i][1];
-  return 0;
-}
-
-/* ═════════════ ① 자석 끌기 (Pointer Events)·② 코일 돌려 놓기 ═════════════ */
-const ptr = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-function hitMagnet(p) {
-  const G = GW(), mg = magnetGeom(G, S.swing.d), padY = Math.max(24, mg.h / 2 + 2.6 * G.s);
-  return p.x > mg.tip - 10 && p.x < mg.end + 3 * G.s && Math.abs(p.y - mg.y + 0.6 * G.s) < padY;
-}
-function hitCoilM(p) { const G = GM(); return Math.hypot(p.x - G.cx, p.y - G.cy) < G.R * 1.05; }
-function warnTouch() {
-  const now = performance.now(), G = GW(), mg = magnetGeom(G, S.swing.d);
-  V.tag = { text: '코일에 닿지 않게!', x: mg.tip, y: mg.y - mg.h / 2 - 2.6 * G.s - 18, until: now + 1500, warn: true };
-  if (now - V.warnAt > 600) { sfx.limit(); V.warnAt = now; }
-  needDraw = true;
-}
-function setGap(v, fromUser = true) {
-  const w = S.swing;
-  if (v < D_MIN - 0.01 && fromUser) warnTouch();
-  v = clamp(snapHalf(v), D_MIN, D_MAX);
-  if (v === w.d) return;
-  w.d = v;
-  sound.tick(1 - (v - D_MIN) / (D_MAX - D_MIN));
-  syncSliders(); changed();
-}
-cv.addEventListener('pointerdown', e => {
-  if (app.locked) return;
-  const p = ptr(e);
-  if (app.tab === '1' && hitMagnet(p)) {
-    const G = GW(), mg = magnetGeom(G, S.swing.d);
-    V.magDrag = { dx: p.x - mg.tip };
-    cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); sfx.grab(); needDraw = true;
-  } else if (app.tab === '2' && hitCoilM(p)) {
-    if (S.motor.on) { toast('전원을 끈 뒤에 코일을 돌려 놓을 수 있어요'); sound.softLow(); return; }
-    V.coilDrag = true; cv.setPointerCapture(e.pointerId); cv.classList.add('grabbing'); sfx.grab(); rotateTo(p);
-  }
-});
-function rotateTo(p) {
-  const G = GM(), m = S.motor;
-  let a = Math.atan2(p.y - G.cy, p.x - G.cx); if (a < 0) a += TAU;
-  m.theta = a; m.omega = 0; V.lastPA = motorPA(); changed();
-}
-cv.addEventListener('pointermove', e => {
-  const p = ptr(e);
-  if (V.magDrag) {
-    const G = GW(), tip = p.x - V.magDrag.dx;
-    setGap((tip - G.coilFace0) / G.s); return;
-  }
-  if (V.coilDrag) { rotateTo(p); return; }
-  const hm = app.tab === '1' && hitMagnet(p), hc = app.tab === '2' && hitCoilM(p) && !S.motor.on;
-  if (hm !== V.hoverMag || hc !== V.hoverCoil) { V.hoverMag = hm; V.hoverCoil = hc; needDraw = true; }
-  cv.classList.toggle('grab', (hm || hc) && !app.locked);
-});
-function endDrag() {
-  if (V.magDrag) { V.magDrag = null; cv.classList.remove('grabbing'); sfx.release(); needDraw = true; }
-  if (V.coilDrag) { V.coilDrag = false; cv.classList.remove('grabbing'); sfx.release(); needDraw = true; }
-}
-cv.addEventListener('pointerup', endDrag);
-cv.addEventListener('pointercancel', endDrag);
-cv.addEventListener('pointerleave', () => { if (V.hoverMag || V.hoverCoil) { V.hoverMag = V.hoverCoil = false; needDraw = true; } });
-cv.addEventListener('keydown', e => {
-  if (app.locked) return;
-  if (app.tab === '1') {
-    if (e.key === 'ArrowLeft') { e.preventDefault(); setGap(S.swing.d - 0.5); }
-    if (e.key === 'ArrowRight') { e.preventDefault(); setGap(S.swing.d + 0.5); }
-  } else if (app.tab === '2' && !S.motor.on && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-    e.preventDefault(); const m = S.motor; m.theta = ((m.theta + (e.key === 'ArrowRight' ? 15 : -15) * DEG) % TAU + TAU) % TAU; m.omega = 0; sound.tick(0.5); changed();
-  }
-});
-
-/* ═════════════ ① 패널 ═════════════ */
-const elCur = $('#swCur'), elGap = $('#gap'), elMCur = $('#mCur');
-function syncSliders() {
-  elCur.value = S.swing.I; elGap.value = S.swing.d; elMCur.value = S.motor.I;
-  $('#swCurOut').textContent = `${S.swing.I.toFixed(1)} A`;
-  $('#gapOut').textContent = `${f1(S.swing.d)} cm`;
-  $('#mCurOut').textContent = `${S.motor.I.toFixed(1)} A`;
-  [elCur, elGap, elMCur].forEach(paintRange);
-}
-elCur.addEventListener('input', guard(() => { S.swing.I = clamp(+elCur.value, 0.5, 2); sound.tick((S.swing.I - 0.5) / 1.5); syncSliders(); changed(); }));
-elGap.addEventListener('input', guard(() => setGap(+elGap.value)));
-$('#btnPower').addEventListener('click', guard(() => { S.swing.on = !S.swing.on; sfx.power(S.swing.on); changed(); }));
-$('#btnSwap').addEventListener('click', guard(() => { S.swing.swapped = !S.swing.swapped; sfx.clip(); changed(); }));
-function setPole(P) {
-  const w = S.swing; if (w.pole === P) return;
-  V.flip = { t0: performance.now(), from: w.pole }; w.pole = P; sfx.flip(); changed();
-}
-$('#btnPoleN').addEventListener('click', guard(() => setPole('N')));
-$('#btnPoleS').addEventListener('click', guard(() => setPole('S')));
-$('#btnMag1').addEventListener('click', guard(() => { if (S.swing.M !== 1) { S.swing.M = 1; sound.soft(); changed(); } }));
-$('#btnMag2').addEventListener('click', guard(() => { if (S.swing.M !== 2) { S.swing.M = 2; sound.soft(); changed(); } }));
-$('#btnArrows').addEventListener('click', guard(() => { S.swing.arrows = !S.swing.arrows; S.swing.arrows ? sound.rise() : sound.softLow(); changed(); }));
-$('#btnPoleView').addEventListener('click', guard(() => { S.swing.poleView = !S.swing.poleView; S.swing.poleView ? sound.zing() : sound.softLow(); changed(); }));
-function setSub(t) { S.sub = t; if (t === 'cmp') V.logFresh = false; sound.soft(); changed(); }
-$('#subRec').addEventListener('click', guard(() => setSub('rec')));
-$('#subCmp').addEventListener('click', guard(() => setSub('cmp')));
-$('#btnClearLog').addEventListener('click', guard(() => { S.log = []; sound.softLow(); changed(); }));
-
-const REC = [
-  { id: 'off', t: '⓪ 전원 끔 · N극', sub: '전류 없음 · 자기장 방향 처음' },
-  { id: 'pN', t: '① 처음 연결 · N극 (과정 2)', sub: '전류 방향 처음 · 자기장 방향 처음' },
-  { id: 'pS', t: '② 처음 연결 · S극 (과정 3)', sub: '전류 방향 처음 · 자기장 방향 바뀜' },
-  { id: 'swap', t: '③ 바꿔 꽂음 · N극 (과정 4)', sub: '전류 방향 바뀜 · 자기장 방향 처음' },
-  { id: 'both', t: '④ 바꿔 꽂음 · S극 (둘 다 바뀜)', sub: '전류 방향 바뀜 · 자기장 방향 바뀜' },
-];
-const CHOICES = ['끌려온다', '밀려난다', '움직이지 않는다'];
-$('#recBox').innerHTML = REC.map((r, i) => `<div class="recrow" data-i="${i}" id="rec${i}"><div class="rl">${r.t}<small>${r.sub}</small></div>
-  <div class="chips">${CHOICES.map(c => `<button class="chip" data-v="${c}">${c}</button>`).join('')}</div></div>`).join('');
-$$('.recrow').forEach(row => row.querySelectorAll('.chip').forEach(c => c.addEventListener('click', guard(() => {
-  const i = +row.dataset.i;
-  S.rec[i] = S.rec[i] === c.dataset.v ? '' : c.dataset.v;
-  sound.record(); changed();
-}))));
-
-/** 세기 비교표: 코일이 멈출 때 한 줄 (같은 줄은 겹치지 않게 맨 위로) */
-function addLog() {
-  const sw = swingNow(); if (!sw.on) return;
-  const row = { I: S.swing.I, M: S.swing.M, d: S.swing.d, pole: S.swing.pole, sw: S.swing.swapped ? 1 : 0, x: sw.xt };
-  const key = r => [r.I, r.M, r.d, r.pole, r.sw].join('|');
-  S.log = [row, ...S.log.filter(r => key(r) !== key(row))].slice(0, 6);
-  if (S.sub !== 'cmp') V.logFresh = true;
-  V.freshKey = key(row);
-}
-function cmpPairs() {
-  const L = S.log; let cur = false, mag = false;
-  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
-    const a = L[i], b = L[j];
-    if (a.d !== b.d || a.pole !== b.pole || a.sw !== b.sw) continue;
-    if (a.M === b.M && a.I !== b.I) cur = true;
-    if (a.I === b.I && a.M !== b.M) mag = true;
-  }
-  return { cur, mag };
-}
-
-/* ═════════════ ② 패널 ═════════════ */
-$('#btnMPower').addEventListener('click', guard(() => { const m = S.motor; m.on = !m.on; V.lastPA = motorPA(); sfx.power(m.on); changed(); }));
-$('#btnMSwap').addEventListener('click', guard(() => { S.motor.swapped = !S.motor.swapped; V.lastPA = motorPA(); sfx.clip(); changed(); }));
-elMCur.addEventListener('input', guard(() => { S.motor.I = clamp(Math.round(+elMCur.value), 1, 3); sound.tick((S.motor.I - 1) / 2); syncSliders(); changed(); }));
-$('#btnMM1').addEventListener('click', guard(() => { if (S.motor.M !== 1) { S.motor.M = 1; sound.soft(); changed(); } }));
-$('#btnMM2').addEventListener('click', guard(() => { if (S.motor.M !== 2) { S.motor.M = 2; sound.soft(); changed(); } }));
-function setComm(c) { const m = S.motor; if (m.comm === c) return; m.comm = c; V.lastPA = motorPA(); sound.switchClick(); changed(); }
-$('#btnComm').addEventListener('click', guard(() => setComm(true)));
-$('#btnRing').addEventListener('click', guard(() => setComm(false)));
-$('#btnSlow').addEventListener('click', guard(() => { S.motor.slow = !S.motor.slow; V.accSlow = 0; S.motor.slow ? sound.rise() : sound.softLow(); changed(); }));
-$('#btnHome').addEventListener('click', guard(() => { const m = S.motor; m.theta = START_TH; m.omega = 0; V.lastPA = motorPA(); sound.arrive(); changed(); }));
-$('#btnZero').addEventListener('click', guard(() => { const m = S.motor; m.cum = 0; m.flips = 0; V.buf = []; sound.softLow(); changed(); }));
-
-/* ═════════════ ③ 패널 ═════════════ */
-function holdStart(d) {
-  if (app.locked) return;
-  if (S.spk.signal) { toast('소리 신호를 끈 뒤에 눌러요'); sound.softLow(); return; }
-  if (V.hold === d) return;
-  V.hold = d; V.holdT = 0; sfx.thump(d);
-  $('#btnPushA').classList.toggle('on', d === 1); $('#btnPushB').classList.toggle('on', d === -1);
-  changed();
-}
-function holdEnd() {
-  if (!V.hold) return;
-  V.hold = 0; V.holdT = 0; $('#btnPushA').classList.remove('on'); $('#btnPushB').classList.remove('on'); changed();
-}
-[['#btnPushA', 1], ['#btnPushB', -1]].forEach(([sel, d]) => {
-  const b = $(sel);
-  b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ } holdStart(d); });
-  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => b.addEventListener(ev, holdEnd));
-  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); holdStart(d); } });
-  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') holdEnd(); });
-  b.addEventListener('contextmenu', e => e.preventDefault());
-});
-function setLevel(l) { if (S.spk.level !== l) { S.spk.level = l; sound.soft(); changed(); } }
-$('#btnLvW').addEventListener('click', guard(() => setLevel('weak')));
-$('#btnLvS').addEventListener('click', guard(() => setLevel('strong')));
-$('#btnSignal').addEventListener('click', guard(() => { const s = S.spk; s.signal = !s.signal; holdEnd(); V.phase = 0; s.signal ? sound.rise() : sound.softLow(); changed(); }));
-function setFreq(f) { const s = S.spk; if (s.freq === f) return; s.freq = f; if (s.signal) s.freqChanged = true; sound.soft(); changed(); }
-$('#btnLow').addEventListener('click', guard(() => setFreq(200)));
-$('#btnHigh').addEventListener('click', guard(() => setFreq(400)));
-$('#btnSpkPole').addEventListener('click', guard(() => { S.spk.poleView = !S.spk.poleView; S.spk.poleView ? sound.zing() : sound.softLow(); changed(); }));
-
-/* 장치 찾기: 카드 8장 → 두 상자. 카드의 속 구조(코일·자석으로 움직이는지)로 [확인] */
-const DEVICES = [
-  { id: 'fan', name: '선풍기', cm: 1, why: '선풍기: 전동기 속 코일과 자석이 날개를 돌려요.' },
-  { id: 'kettle', name: '전기 주전자', cm: 0, why: '전기 주전자: 전류가 흐를 때 생기는 열로 물을 데워요.' },
-  { id: 'speaker', name: '스피커', cm: 1, why: '스피커: 코일과 자석이 밀고 당겨 진동판을 떨게 해요.' },
-  { id: 'drone', name: '드론', cm: 1, why: '드론: 날개마다 작은 전동기가 들어 있어요.' },
-  { id: 'led', name: 'LED 전등', cm: 0, why: 'LED 전등: 전기 에너지로 빛을 내요. 움직이는 코일이 없어요.' },
-  { id: 'headphone', name: '헤드폰', cm: 1, why: '헤드폰: 작은 스피커처럼 코일과 자석이 진동판을 떨게 해요.' },
-  { id: 'washer', name: '세탁기', cm: 1, why: '세탁기: 전동기가 세탁통을 돌려요.' },
-  { id: 'maglev', name: '자기 부상 열차', cm: 1, why: '자기 부상 열차: 전자석과 자석 사이 밀고 당기는 힘으로 떠서 나아가요.' },
-];
-const DEV = Object.fromEntries(DEVICES.map(d => [d.id, d]));
-let selCard = null, cardDrag = null, sortMsg = { text: '', cls: '' };
-function cardEl(d) {
-  const b = document.createElement('button');
-  b.className = 'dcard'; b.dataset.id = d.id; b.innerHTML = `${DEVICE_SVG[d.id]}<span>${d.name}</span>`;
-  b.setAttribute('aria-label', `${d.name} 카드`);
-  b.addEventListener('pointerdown', e => {
-    if (app.locked) return;
-    cardDrag = { id: d.id, x0: e.clientX, y0: e.clientY, moved: false, ghost: null };
-    try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
-  });
-  b.addEventListener('pointermove', e => {
-    if (!cardDrag || cardDrag.id !== d.id) return;
-    if (!cardDrag.moved && Math.hypot(e.clientX - cardDrag.x0, e.clientY - cardDrag.y0) > 6) {
-      cardDrag.moved = true;
-      const gh = b.cloneNode(true); gh.classList.add('drag-ghost'); document.body.appendChild(gh); cardDrag.ghost = gh; sfx.grab();
-    }
-    if (cardDrag.ghost) {
-      Object.assign(cardDrag.ghost.style, { left: e.clientX + 'px', top: e.clientY + 'px' });
-      $$('.sbin').forEach(s => s.classList.remove('over'));
-      const o = binAt(e.clientX, e.clientY); if (o) o.classList.add('over');
-    }
-  });
-  const up = e => {
-    if (!cardDrag || cardDrag.id !== d.id) return;
-    const cd = cardDrag; cardDrag = null;
-    $$('.sbin').forEach(s => s.classList.remove('over'));
-    if (cd.ghost) {
-      cd.ghost.remove();
-      const bin = binAt(e.clientX, e.clientY);
-      if (bin) placeCard(d.id, bin.dataset.bin); else sound.softLow();
-      selCard = null; renderSort();
-      b.dataset.dragged = '1'; setTimeout(() => { delete b.dataset.dragged; }, 50);
-    }
-  };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  b.addEventListener('click', guard(e => {
-    e.stopPropagation();
-    if (b.dataset.dragged) return;
-    const myBin = S.sort.placed[d.id] || '';
-    if (selCard && selCard !== d.id && (S.sort.placed[selCard] || '') !== myBin) { placeCard(selCard, myBin); selCard = null; renderSort(); return; }
-    if (S.sort.result[d.id] === true) { sortMsg = { text: '💡 ' + d.why, cls: 'info' }; }
-    selCard = selCard === d.id ? null : d.id; sound.soft(); renderSort();
-  }));
-  return b;
-}
-const CARD_EL = Object.fromEntries(DEVICES.map(d => [d.id, cardEl(d)]));
-function binAt(x, y) { return $$('.sbin').find(s => { const r = s.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; }) || null; }
-function placeCard(id, bin) {
-  const P = S.sort.placed;
-  if ((P[id] || '') === bin) return;
-  if (bin) P[id] = bin; else delete P[id];
-  delete S.sort.result[id];
-  sortMsg = { text: '', cls: '' };
-  sfx.place(); changed();
-}
-$$('.sbin').forEach(bx => bx.addEventListener('click', guard(() => {
-  if (!selCard) { if (bx.dataset.bin) { toast('먼저 카드를 누르거나 끌어 와요'); sound.softLow(); } return; }
-  placeCard(selCard, bx.dataset.bin); selCard = null; renderSort();
-})));
-$('#btnSortCheck').addEventListener('click', guard(e => {
-  e.stopPropagation();
-  const P = S.sort.placed, n = DEVICES.filter(d => P[d.id]).length;
-  if (n < DEVICES.length) { sortMsg = { text: `카드 ${DEVICES.length}장을 모두 상자에 넣고 확인해요 (지금 ${n}장)`, cls: 'no' }; sound.softLow(); renderSort(); return; }
-  S.sort.tries++;
-  let ok = 0;
-  DEVICES.forEach(d => { const good = P[d.id] === (d.cm ? 'use' : 'no'); S.sort.result[d.id] = good; if (good) ok++; });
-  S.sort.ok = ok === DEVICES.length;
-  sortMsg = S.sort.ok ? { text: `${DEVICES.length}개 중 ${ok}개 맞았어요! 카드를 누르면 한 줄 설명이 나와요`, cls: 'ok' }
-    : { text: `${DEVICES.length}개 중 ${ok}개 맞았어요. 흔들린 카드를 다시 생각해 봐요`, cls: 'no' };
-  S.sort.ok ? sfx.right() : sfx.wrong();
-  renderSort();
-  DEVICES.forEach(d => { if (!S.sort.result[d.id]) { const el = CARD_EL[d.id]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } });
-  changed();
-}));
-function renderSort() {
-  const P = S.sort.placed;
-  const pool = $('#sortPool'), bu = $('#boxUse .bcards'), bn = $('#boxNo .bcards');
-  DEVICES.forEach(d => {
-    const el = CARD_EL[d.id], want = P[d.id] === 'use' ? bu : P[d.id] === 'no' ? bn : pool;
-    if (el.parentElement !== want) want.appendChild(el);
-    el.classList.toggle('sel', selCard === d.id);
-    el.classList.toggle('good', S.sort.result[d.id] === true);
-  });
-  const m = $('#sortMsg');
-  m.textContent = sortMsg.cls === 'info' ? '맞은 카드를 누르면 아래에 설명이 나와요' : sortMsg.text || (selCard ? `${DEV[selCard].name} 카드를 골랐어요. 넣을 상자를 눌러요.` : '카드를 끌어 상자에 넣거나, 카드 → 상자 차례로 눌러요.');
-  m.className = sortMsg.cls === 'ok' ? 'ok' : sortMsg.cls === 'no' ? 'no' : '';
-  $('#sortInfo').textContent = sortMsg.cls === 'info' ? sortMsg.text : S.sort.ok ? '모두 맞았어요 — 카드를 눌러 어디에 코일과 자석이 있는지 봐요.' : '';
-}
-
-/* ═════════════ 탭·위 띠 단추 ═════════════ */
-function setTab(t, quiet = false) {
-  if (!['1', '2', '3'].includes(t)) return;
-  app.tab = t;
-  $$('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-  $$('.t1').forEach(el => { el.hidden = t !== '1'; });
-  $$('.t2').forEach(el => { el.hidden = t !== '2'; });
-  $$('.t3').forEach(el => { el.hidden = t !== '3'; });
-  $$('.p1only').forEach(el => { el.hidden = t !== '1'; });
-  $('#sortBoard').hidden = t !== '3';
-  holdEnd(); endDrag();
-  motorSound(0); signalSound();
-  if (!quiet) sfx.tab();
-  syncSliders(); changed();
-}
-$$('.tab').forEach(b => b.addEventListener('click', guard(() => { if (b.dataset.tab !== app.tab) setTab(b.dataset.tab); })));
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸';
-  $('#btnPlay').title = p ? '재생 (스페이스바)' : '일시정지 (스페이스바)';
-  $('#btnPlay').setAttribute('aria-pressed', String(p));
-  if (p) { motorSound(0); holdEnd(); }
-  signalSound();
-  needDraw = true;
-}
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); changed(); }));
-function setQuality(q) {
-  app.quality = q;
-  const b = $('#btnQuality');
-  b.setAttribute('aria-pressed', String(q === 'low'));
-  b.title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  b.textContent = q === 'high' ? '✨' : '🔅';
-  resize();
-}
-$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (더 가볍게)'); changed(); }));
-function syncMute() { $('#btnMute').textContent = sound.muted ? '🔇' : '🔊'; $('#btnMute').setAttribute('aria-pressed', String(sound.muted)); }
-$('#btnMute').addEventListener('click', () => { sound.toggleMute(); syncMute(); if (!sound.muted) sound.click(); motorSound(0); signalSound(); });
-$('#btnReset').addEventListener('click', guard(() => {
-  const t = app.tab;
-  if (t === '1') { S.swing = freshSwing(); V.X = 0; V.Xv = 0; V.settled = true; V.lastDir = 0; V.flip = null; V.tag = null; }
-  if (t === '2') { const m = S.motor, f = freshMotor(); S.motor = { ...f, cum: m.cum, flips: m.flips, maxRpm: m.maxRpm }; V.lastPA = motorPA(); }
-  if (t === '3') { S.spk = { ...freshSpk(), pushedA: S.spk.pushedA, pushedB: S.spk.pushedB, sigTime: S.spk.sigTime, freqChanged: S.spk.freqChanged }; holdEnd(); V.y = 0; V.yv = 0; signalSound(); }
-  sound.reset(); toast('지금 탭의 조작 상태를 처음으로 돌렸어요 (기록표·비교표·분류는 그대로)'); syncSliders(); changed();
-}));
-$('#introClose').addEventListener('click', () => { S.introClosed = true; $('#intro').hidden = true; sound.softLow(); changed(); });
-window.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || app.locked) return;
-  const t = e.target; if (t && /^(BUTTON|INPUT|SELECT|TEXTAREA|A|CANVAS|SUMMARY)$/.test(t.tagName)) return;
-  e.preventDefault(); setPaused(!app.paused); sound.click();
-});
-function guard(fn) { return (...a) => { if (app.locked) return; return fn(...a); }; }
-
-/* ═════════════ 화면 글자 갱신 ═════════════ */
-const pressed = (sel, on) => $(sel).setAttribute('aria-pressed', String(!!on));
-function renderPanel() {
-  const w = S.swing, sw = swingNow();
-  pressed('#btnPower', w.on); $('#btnPower').textContent = w.on ? '⏻ 전원 끄기' : '⏻ 전원 켜기';
-  $('#wireTag').textContent = w.swapped ? '바꿔 꽂음' : '처음 연결'; $('#wireTag').classList.toggle('sw', w.swapped);
-  pressed('#btnPoleN', w.pole === 'N'); pressed('#btnPoleS', w.pole === 'S');
-  pressed('#btnMag1', w.M === 1); pressed('#btnMag2', w.M === 2);
-  pressed('#btnArrows', w.arrows); pressed('#btnPoleView', w.poleView);
-  $('#mI').textContent = `${f1(sw.I)} A`;
-  $('#mD').textContent = `${f1(w.d)} cm`;
-  if (!V.settled) { $('#mX').textContent = '—'; $('#mXdir').textContent = '흔들리는 중…'; }
-  else {
-    $('#mX').textContent = `${f1(Math.abs(sw.xt))} cm`;
-    $('#mXdir').textContent = (sw.xt !== 0 && Math.abs(sw.xt) < 0.05) ? '아주 조금 움직임 (자석이 멀어요)' : sw.xt > 0 ? '자석 쪽으로 끌려옴' : sw.xt < 0 ? '자석에서 밀려남' : '움직이지 않음';
-  }
-  const mp = $('#mP');
-  mp.textContent = !w.poleView ? '?' : w.on ? `${sw.P}극` : '없음 (전류 없음)';
-  mp.className = w.poleView && w.on ? `p${sw.P}` : '';
-  // 기록표
-  $('#subRec').setAttribute('aria-selected', String(S.sub === 'rec')); $('#subCmp').setAttribute('aria-selected', String(S.sub === 'cmp'));
-  $('#recBox').hidden = S.sub !== 'rec'; $('#cmpBox').hidden = S.sub !== 'cmp';
-  $('#cmpNew').hidden = !V.logFresh;
-  $('#recNote').textContent = S.sub === 'rec' ? '해 본 실험만 고를 수 있어요' : '한 가지만 바꾸어 비교해요';
-  REC.forEach((r, i) => {
-    const ok = MDONE.has(r.id), row = $(`#rec${i}`);
-    row.classList.toggle('locked', !ok);
-    row.querySelectorAll('.chip').forEach(c => { c.disabled = !ok; c.setAttribute('aria-pressed', String(S.rec[i] === c.dataset.v)); c.title = ok ? '' : '먼저 이 실험을 해 봐요'; });
-  });
-  const key = r => [r.I, r.M, r.d, r.pole, r.sw].join('|');
-  $('#cmpRows').innerHTML = S.log.length ? S.log.map(r => `<tr class="${key(r) === V.freshKey ? 'fresh' : ''}"><td>${r.I.toFixed(1)} A</td><td>${r.M === 2 ? '셈' : '보통'}</td><td>${f1(r.d)} cm</td><td>${r.pole}극</td><td>${r.sw ? '바꿈' : '처음'}</td>
-    <td class="${r.x > 0 ? 'at' : r.x < 0 ? 'rp' : ''}">${f1(Math.abs(r.x))} cm ${r.x > 0 ? '끌림' : r.x < 0 ? '밀림' : '없음'}</td></tr>`).join('')
-    : '<tr><td colspan="6" class="empty">전원을 켜고 코일이 멈추면 여기에 쌓여요</td></tr>';
-  // ② 전동기
-  const m = S.motor;
-  pressed('#btnMPower', m.on); $('#btnMPower').textContent = m.on ? '⏻ 전원 끄기' : '⏻ 전원 켜기';
-  $('#mWireTag').textContent = m.swapped ? '바꿔 꽂음' : '처음 연결'; $('#mWireTag').classList.toggle('sw', m.swapped);
-  pressed('#btnMM1', m.M === 1); pressed('#btnMM2', m.M === 2);
-  pressed('#btnComm', m.comm); pressed('#btnRing', !m.comm); pressed('#btnSlow', m.slow);
-  $('#mRpm').textContent = `${V.rpm} 회/분`;
-  $('#mDir').textContent = rotDirTxt();
-  $('#mTurns').textContent = `${Math.floor(Math.abs(m.cum) / TAU)} 바퀴`;
-  $('#mFlips').textContent = `${m.flips} 번`;
-  $('#mMaxTxt').textContent = `가장 빨랐던 회전 속도: ${m.maxRpm} 회/분`;
-  // ③ 스피커
-  const sp = S.spk;
-  pressed('#btnLvW', sp.level === 'weak'); pressed('#btnLvS', sp.level === 'strong');
-  pressed('#btnSignal', sp.signal); $('#btnSignal').textContent = sp.signal ? '🔇 소리 신호 끄기' : '🔊 소리 신호 보내기';
-  pressed('#btnLow', sp.freq === 200); pressed('#btnHigh', sp.freq === 400); pressed('#btnSpkPole', sp.poleView);
-  const A = SPK_A[sp.level];
-  $('#mCone').textContent = sp.signal ? '앞뒤로 떨림' : V.y > 0.15 * A ? '앞으로' : V.y < -0.15 * A ? '뒤로' : '가운데';
-  $('#mHz').textContent = sp.signal ? `${sp.freq} Hz` : '— (소리 신호를 켜요)';
-  renderSort(); renderSteps();
-}
-function rotDirTxt() { const m = S.motor; return V.rpm === 0 ? '멈춤' : V.rdir > 0 ? '시계 방향' : '시계 반대 방향'; }
-
-/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
-const GROUPS = [
-  { tab: '1', name: '① 전기 그네' },
-  { tab: '2', name: '② 전동기' },
-  { tab: '3', name: '③ 활용 장치' },
-];
-const TABNUM = { 1: '①', 2: '②', 3: '③' };
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), swH = (t) => clkH(swP, t), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), crH = () => H(() => crP(), () => crP(3), '자석을 코일 가까이 끌어요'), wtH = () => look(coP, '코일이 멈출 때까지 지켜봐요'), plH = () => (S.sw ? swH('먼저 스위치를 눌러 열어요') : H(() => pgP(0), () => tmP(S.s > 0 ? -1 : 1), '빨간 플러그를 다른 극으로 끌어요')), obH = (s, m) => (S.s !== s ? plH() : S.mp !== m ? btH('n0', '자석을 뒤집어요') : !near() ? crH() : !S.sw ? swH('스위치를 눌러 닫아요') : wtH());
 const MISSIONS = [
-  { id: 'off', label: '전원끔', step: '전원 끔', tab: '1', text: '전원을 끈 채 N극을 코일에 가까이(4 cm 안) 해 보기', ok: () => S.seen.off },
-  { id: 'pN', label: 'N극', step: 'N극', tab: '1', text: '전원을 켜고 N극을 코일에 가까이(4 cm 안) 하기 (과정 2)', ok: () => S.seen.pN },
-  { id: 'pS', label: 'S극', step: 'S극', tab: '1', text: 'S극을 코일에 가까이 하기 (과정 3)', ok: () => S.seen.pS },
-  { id: 'swap', label: '단자바꿈', step: '바꿔 꽂기', tab: '1', text: '전선을 바꿔 꽂고 N극을 가까이 하기 (과정 4)', ok: () => S.seen.swap },
-  { id: 'both', label: '둘다', step: '둘 다', tab: '1', text: '전선을 바꿔 꽂은 채 S극을 가까이 하기 (둘 다 바뀜)', ok: () => S.seen.both },
-  { id: 'rec', label: '기록표', step: '기록표', tab: '1', text: '관찰 기록표 다섯 줄 고르기', ok: () => S.rec.every(v => !!v) },
-  { id: 'pole', label: '코일극', step: '코일의 극', tab: '1', text: '코일의 극 보기를 켜고 자석과 마주 보는 극 확인하기', ok: () => S.seen.pole },
-  { id: 'big', label: '세기비교', step: '세기 비교', tab: '1', text: '전류 세기와 자석 세기를 바꿔 움직인 거리 비교하기', ok: () => { const c = cmpPairs(); return c.cur && c.mag; } },
-  { id: 'mOn', label: '돌리기', step: '돌리기', tab: '2', text: '전원을 켜서 전동기 돌리기', ok: () => S.mf.mOn },
-  { id: 'slow', label: '느리게', step: '느리게 보기', tab: '2', text: '느리게 보기로 한 바퀴 동안 전류 방향이 바뀌는 것 보기', ok: () => S.mf.slow },
-  { id: 'rev', label: '반대로', step: '반대로', tab: '2', text: '전동기를 반대 방향으로 돌리기', ok: () => S.mf.rev },
-  { id: 'noC', label: '고리', step: '이어진 고리', tab: '2', text: '정류자를 이어진 고리로 바꾸고 전동기 켜 보기', ok: () => S.mf.noC },
-  { id: 'fast', label: '빠르게', step: '빠르게', tab: '2', text: '회전 속도를 처음(1.0 A·보통 자석)의 2배 이상으로 빠르게 하기', ok: () => S.mf.fast },
-  { id: 'push', label: '밀고당김', step: '밀고 당기기', tab: '3', text: '스피커 코일에 두 방향 전류를 흘려 진동판 움직임 보기', ok: () => S.spk.pushedA && S.spk.pushedB },
-  { id: 'sound', label: '소리', step: '소리 신호', tab: '3', text: '소리 신호를 보내 진동판 떨림과 소리 확인하기', ok: () => S.spk.sigTime >= 2 && S.spk.freqChanged },
-  { id: 'sort', label: '장치찾기', step: '장치 찾기', tab: '3', text: '장치 카드 8장을 나누고 확인하기', ok: () => S.sort.ok },
+  { id: 'off', tab: 'g1', label: '전류없이', text: '스위치를 열어 둔 채, 자석을 끌어 코일 가까이 가져가 보세요', ok: () => !!S.of, hint: () => (S.sw ? swH('스위치를 눌러 열어요') : crH()) },
+  { id: 'pN', tab: 'g1', label: 'N극', text: '스위치를 닫아 전류를 흘려 보세요. 코일은 어느 쪽으로 움직이나요?', ok: () => !!S.ob[0], hint: () => obH(1, 1) },
+  { id: 'pS', tab: 'g1', label: 'S극', text: '자석을 뒤집어 S극이 코일을 향하게 해 보세요', ok: () => !!S.ob[1], hint: () => obH(1, -1) },
+  { id: 'swap', tab: 'g1', label: '전류방향', text: '스위치를 열고, 전원 장치의 (+)극과 (−)극에 꽂은 전선을 서로 바꾼 뒤 다시 전류를 흘려 보세요', ok: () => !!(S.ob[2] || S.ob[3]), hint: () => obH(-1, S.mp) },
+  { id: 'both', tab: 'g1', label: '네칸표', text: '자석의 극과 전류의 방향을 바꾸며 표의 네 칸을 모두 채워 보세요', ok: () => full(S.ob), hint: () => { const i = Math.max(0, S.ob.indexOf(0)); return obH(i > 1 ? -1 : 1, i % 2 ? -1 : 1); } },
+  { id: 'rec', tab: 'g1', label: '정리', text: '자석의 극과 전류의 방향을 바꾸면 힘의 방향은 어떻게 되나요? 카드를 놓아 보세요', ok: () => full(S.rc), hint: () => look(tbP, '표의 칸을 서로 견주어 봐요') },
+  { id: 'view', tab: 'g1', label: '코일의극', text: '[코일의 극 보기]를 누르고, 코일이 밀려날 때와 끌려올 때의 두 극을 견주어 보세요', ok: () => full(S.pp), hint: () => (!S.pv ? btH('n1', '눌러서 코일 끝의 극을 봐요') : !near() ? crH() : !S.sw ? swH('스위치를 눌러 닫아요') : full(S.pp) ? wtH() : S.pp.some(Boolean) && S.pp[xT() < 0 ? 0 : 1] ? btH('n0', '자석을 뒤집어 견주어 봐요') : wtH()) },
+  { id: 'pole', tab: 'g1', label: '밀릴때', text: '코일이 자석에서 밀려날 때, 코일과 자석의 마주 보는 두 극은 어떤가요?', ok: () => S.po === 1, hint: () => look(tbP, '밀려난 칸의 두 극을 살펴봐요') },
+  { id: 'amp', tab: 'g2', label: '전류세기', text: '전류를 1.0 A와 2.0 A로 바꾸며 코일이 움직인 거리를 재어 보세요', ok: () => !!(S.rx[0] && S.rx[1]), hint: () => (!S.sw ? swH('스위치를 눌러 닫아요') : S.M > 1 ? H(m2P, () => at(...M2H()), '먼저 위의 자석을 내려놓아요') : rxH(0)) },
+  { id: 'big', tab: 'g2', label: '자석세기', text: '자석을 하나 더 겹쳐 놓고 다시 재어 보세요', ok: () => !!(S.rx[2] && S.rx[3]), hint: () => (S.M < 2 ? H(m2P, () => at(carX(), 3, .4), '자석을 끌어 위에 겹쳐요') : !S.sw ? swH('스위치를 눌러 닫아요') : rxH(2)) },
+  { id: 'size', tab: 'g2', label: '힘의크기', text: '코일이 받는 힘이 가장 큰 때는 언제인가요?', ok: () => S.sz === 2, hint: () => look(tbP, '표에서 움직인 거리를 견주어 봐요') },
+  { id: 'mOn', tab: 'g3', label: '돌리기', text: '스위치를 닫아 전동기를 돌려 보세요', ok: () => !!S.m1, hint: () => (S.sw ? look(rtP, '코일이 도는 모습을 지켜봐요') : swH('스위치를 눌러 닫아요')) },
+  { id: 'slow', tab: 'g3', label: '느리게', text: '[느리게 보기]를 누르고, 한 바퀴 도는 동안 전류의 방향이 몇 번 바뀌는지 세어 보세요', ok: () => !!S.m2, hint: () => (!S.sw ? swH('스위치를 눌러 닫아요') : !S.cm ? cmH() : !S.sl ? btH('n2', '눌러서 천천히 돌려요') : look(ccP, '정류자와 코일 양 끝의 색을 지켜봐요')) },
+  { id: 'half', tab: 'g3', label: '정류자', text: '정류자는 코일이 얼마나 돌 때마다 전류의 방향을 바꾸나요?', ok: () => S.hf === 0, hint: () => look(() => ({ x: W.W / 2, y: W.top + (tall() ? 120 : 60) }), '돈 바퀴 수와 바뀐 횟수를 견주어 봐요') },
+  { id: 'noC', tab: 'g3', label: '이어진고리', text: '정류자 대신 이어진 고리를 끼우고 전류를 흘려 보세요. 전동기는 어떻게 되나요?', ok: () => !!S.nc, hint: () => (S.cm ? H(phP, ccP, '고리를 끌어 정류자 자리에 끼워요') : S.sw ? look(rtP, '코일이 어떻게 되는지 끝까지 지켜봐요') : swH('스위치를 눌러 닫아요')) },
+  { id: 'rev', tab: 'g3', label: '반대로', text: '정류자를 다시 끼우고, 전동기를 처음과 반대 방향으로 돌려 보세요', ok: () => !!S.rv, hint: () => (!S.cm ? cmH() : S.s > 0 ? (S.sw ? swH('전기 그네에서는 무엇을 바꾸었나요? 먼저 스위치를 열어요') : look(() => pgP(0), '전기 그네에서 힘의 방향을 바꾼 방법을 떠올려요')) : S.sw ? look(rtP, '도는 방향을 지켜봐요') : swH('스위치를 눌러 닫아요')) },
+  { id: 'fast', tab: 'g3', label: '빠르게', text: '전동기의 회전 속도를 100회/분보다 빠르게 만들어 보세요', ok: () => !!S.fa, hint: () => (!S.cm ? cmH() : !S.sw ? swH('스위치를 눌러 닫아요') : S.mi * S.mm > 2 ? look(rtP, '빨라질 때까지 지켜봐요') : look(() => ({ x: W.W / 2, y: slG().y }), '힘을 크게 하는 두 가지 방법을 떠올려요', { bubble: 'above' })) },
+  { id: 'push', tab: 'g4', label: '밀고당김', text: '전류 손잡이를 양쪽으로 끌어 전류의 방향을 바꾸고, 코일과 진동판을 보세요', ok: () => full(S.pu), hint: () => (S.sg ? btH('n3', '소리 신호를 먼저 꺼요') : H(() => vP(), () => vP(S.pu[0] ? -2 : 2), '손잡이를 끝까지 끌어요')) },
+  { id: 'sound', tab: 'g4', label: '소리신호', text: '소리 신호를 켜서 전류의 방향을 계속 바꾸어 보세요', ok: () => !!S.s2, hint: () => (S.sg ? look(scP, '코일과 진동판이 떨리는 모습을 봐요') : btH('n3', '눌러서 신호를 보내요')) },
+  { id: 'pitch', tab: 'g4', label: '높낮이', text: '높은 소리로 바꾸어 진동판이 떨리는 빠르기를 견주어 보세요', ok: () => !!S.hc, hint: () => (!S.sg ? btH('n3', '소리 신호를 다시 켜요') : btH('n4', '눌러서 소리의 높낮이를 바꾸어요')) },
+  { id: 'why', tab: 'g4', label: '소리까닭', text: '스피커의 진동판에서 소리가 나는 까닭은 무엇인가요?', ok: () => S.sp === 2, hint: () => look(scP, '신호를 보내면 코일이 어떻게 움직였나요?') },
+  { id: 'sort', tab: 'g5', label: '쓰이는곳', text: '자석과 코일이 주고받는 힘을 이용하는 기구와 이용하지 않는 기구로 나누어 보세요', ok: () => full(S.so), hint: () => { const i = Math.max(0, S.so.indexOf(0)); return H(() => a5P(i), () => ({ x: W.W / 2, y: mxP(0).y }), '돌거나 떨리는 부분이 있는지 생각하며 두 곳 중 하나로 끌어요'); } },
 ];
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = gr => MISSIONS.filter(m => m.tab === gr.tab).every(m => MDONE.has(m.id));
-
-/* 화면 상태 → 관찰 기록(한 번 보면 남음). 판정은 화면에 보이는 값과 같은 조건 */
-function observe() {
-  const w = S.swing, near = w.d <= NEAR + 1e-9;
-  if (!w.on && w.pole === 'N' && near) S.seen.off = true;
-  if (w.on && near && V.settled) {
-    if (!w.swapped && w.pole === 'N') S.seen.pN = true;
-    if (!w.swapped && w.pole === 'S') S.seen.pS = true;
-    if (w.swapped && w.pole === 'N') S.seen.swap = true;
-    if (w.swapped && w.pole === 'S') S.seen.both = true;
-  }
-  if (w.poleView && w.on && near && app.tab === '1') S.seen.pole = true;
-}
-
-let missionKey = '';
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(x => x.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const n = MDONE.size, key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    const steps = {}, labels = {};
-    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-    SimBridge.progress(steps, labels, progressExtra());
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(x => groupDone(x) && !before.includes(x.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3600); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
-  }
-}
-const recShort = v => ({ 끌려온다: '끌림', 밀려난다: '밀림', '움직이지 않는다': '움직X' }[v] || '');
-function progressExtra() {
-  return {
-    bigMissions: GROUPS.map(x => TABNUM[x.tab] + (groupDone(x) ? '✓' : '○')).join(' '),
-    recRows: S.rec.map(recShort).join(','), maxRpm: S.motor.maxRpm, sortTries: S.sort.tries,
-  };
-}
-let guide = null;
-function renderSteps() {
-  const nx = guide ? guide.next() : null;
-  $('#steps').innerHTML = MISSIONS.filter(m => m.tab === app.tab).map((m, i) => {
-    const d = MDONE.has(m.id), now = !d && nx && nx.id === m.id;
-    return `<li class="${d ? 'done' : ''}${now ? ' now' : ''}" title="${m.text}"><i>${d ? '✓' : i + 1}</i>${m.step}</li>`;
-  }).join('');
-}
-function renderMissions() {
-  guide && guide.refresh();
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  $$('.tab').forEach(b => {
-    const gr = GROUPS.find(x => x.tab === b.dataset.tab), d = gr && groupDone(gr);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
-  });
-  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(gr => {
-    const ms = MISSIONS.filter(m => m.tab === gr.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${gr.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-}
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b || app.locked) return;
-  closeMissions(); if (b.dataset.tab !== app.tab) setTab(b.dataset.tab);
+function rxH(o) { const i = S.rx[o] ? 2 : 1; return Math.abs(S.I - i) < .01 ? wtH() : H(() => vP(), () => vP(i), `전류를 ${f1(i)} A에 맞춰요`); }
+function cmH() { return H(phP, ccP, '정류자를 끌어 다시 끼워요'); }
+const GROUPS = [{ id: 'g1', tab: '1 전기 그네', name: '코일이 받는 힘의 방향' }, { id: 'g2', tab: '2 힘의 크기', name: '코일이 받는 힘의 크기' }, { id: 'g3', tab: '3 전동기', name: '전동기 돌리기' }, { id: 'g4', tab: '4 스피커', name: '스피커로 소리 내기' }, { id: 'g5', tab: '5 쓰이는 곳', name: '코일이 받는 힘을 쓰는 곳' }];
+const shell = new StageShell({
+  unit: '22-2-7-3-02', title: '코일이 받는 힘과 전동기', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ swing: S.ob.filter(Boolean).length + '/4', move: S.rx.map((v) => v || '-').join('/'), rpm: Math.round(Math.abs(A.rp) / 5) * 5 }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeMissions(); });
-
-/* ═════════════ 힌트 (교사가 웹앱에서 켬) — 강조할 곳·손가락 동작. 결과(끌림/밀림, 빨라지는 방법)는 말하지 않음 ═════════════ */
-const ST = '#stage';
-const ptMagnet = () => { const G = GW(), mg = magnetGeom(G, S.swing.d); return toView({ x: Math.min(CW - 16, mg.end - 1.2 * G.s), y: mg.y }); };
-const ptMagnetAt = d => () => { const G = GW(), mg = magnetGeom(G, d); return toView({ x: Math.min(CW - 16, mg.end - 1.2 * G.s), y: mg.y }); };
-const ptCoil = () => { const G = GW(), c = coilPos(G, V.X); return toView({ x: c.x, y: c.y }); };
-const ptMotorCoil = () => { const G = GM(); return toView({ x: G.cx + Math.cos(S.motor.theta) * G.R * 0.7, y: G.cy + Math.sin(S.motor.theta) * G.R * 0.7 }); };
-const ptComm = () => { const G = GM(); return toView({ x: G.cx, y: G.cy }); };
-const ptCone = () => { const G = GP(); return toView({ x: (G.coil0 + G.rimX) / 2 + 10, y: G.cy }); };
-const click = (target, text) => ({ target, action: 'click', text });
-const look = (target, text, extra = {}) => ({ target, action: 'look', text, ...extra });
-const magHint = text => (S.swing.d > NEAR ? { target: ST, point: ptMagnet, action: 'drag', toPoint: ptMagnetAt(3), text } : look(ST, '코일이 흔들리다 멈출 때까지 <b>코일</b>을 지켜봐요.', { point: ptCoil }));
-function swingHint(on, swapped, pole, text) {
-  const w = S.swing;
-  if (w.on !== on) return click('#btnPower', on ? '<b>⏻ 전원 켜기</b>를 눌러요.' : '전원은 끈 채로 해요. <b>⏻ 전원 끄기</b>를 눌러요.');
-  if (w.swapped !== swapped) return click('#btnSwap', '(+)단자와 (−)단자의 <b>전선을 바꿔 꽂아</b> 봐요.');
-  if (w.pole !== pole) return click(pole === 'N' ? '#btnPoleN' : '#btnPoleS', pole === 'N' ? '<b>N극 → 코일</b> 단추로 N극을 코일 쪽으로 돌려요.' : '<b>S극 → 코일</b> 단추로 자석을 뒤집어 봐요.');
-  return magHint(text);
+shell.onLock = () => { kit.end_(true); mute(); };
+function push() {
+  if (!shell.locked) window.SimBridge.setState({ tab: String(G.indexOf(S.g) + 1), switchOn: !!S.sw, currentA: cur(), wiring: S.s > 0 ? 'normal' : 'swapped', magnetPole: S.mp > 0 ? 'N' : 'S', gapCm: S.d, seen: S.ob.filter(Boolean).length, poleView: !!S.pv, moveCm: S.rx.map((v) => v || ''), magnets: S.g === 'g3' ? S.mm : S.M, commutator: !!S.cm, slow: !!S.sl, turns: Math.floor(Math.abs(A.tn)), speakerA: S.cv, signal: S.sg ? (S.hz ? 'high' : 'low') : 'off', sorted: S.so.filter(Boolean).length });
+  lab.touch(800); shell.check();
 }
-const HINTS = {
-  off: () => swingHint(false, S.swing.swapped, 'N', '전원은 끈 채로 <b>자석</b>을 끌어 코일 가까이(4 cm 안) 옮겨 봐요.'),
-  pN: () => swingHint(true, false, 'N', '<b>N극</b>을 코일 가까이 가져가 코일을 잘 봐요.'),
-  pS: () => swingHint(true, false, 'S', '<b>S극</b>을 코일 가까이 가져가 코일을 잘 봐요.'),
-  swap: () => swingHint(true, true, 'N', '전선을 바꿔 꽂은 채 <b>N극</b>을 가까이 가져가요.'),
-  both: () => swingHint(true, true, 'S', '이번에는 자석도 뒤집어 <b>S극</b>을 가까이 가져가요.'),
-  rec: () => {
-    if (S.sub !== 'rec') return click('#subRec', '<b>관찰 기록표</b>를 열어요.');
-    const i = S.rec.findIndex(v => !v);
-    return click(`#rec${Math.max(0, i)} .chips`, '해 본 실험마다 코일이 어떻게 움직였는지 골라요.');
-  },
-  pole: () => {
-    const w = S.swing;
-    if (!w.poleView) return click('#btnPoleView', '<b>🖐 코일의 극 보기</b>를 눌러요.');
-    if (!w.on) return click('#btnPower', '<b>⏻ 전원 켜기</b>를 눌러요. 전류가 흘러야 코일에 극이 생겨요.');
-    if (w.d > NEAR) return { target: ST, point: ptMagnet, action: 'drag', toPoint: ptMagnetAt(3), text: '자석을 코일 가까이(4 cm 안) 옮겨요.' };
-    return look(ST, '오른손 그림과 코일 끝 글자를 <b>자석 끝</b>과 비교해 봐요.', { point: ptCoil });
-  },
-  big: () => {
-    const w = S.swing, c = cmpPairs();
-    if (!w.on) return click('#btnPower', '<b>⏻ 전원 켜기</b>를 눌러요.');
-    if (!c.cur) return { target: '#swCur', action: 'slide', text: '한 가지만 바꾸고 나머지는 그대로 두어 비교해요. <b>전류 세기</b>를 바꾸고 코일이 멈출 때까지 기다려요.' };
-    if (!c.mag) return click(w.M === 1 ? '#btnMag2' : '#btnMag1', '이번에는 전류는 그대로 두고 <b>자석 세기</b>만 바꿔요.');
-    return S.sub !== 'cmp' ? click('#subCmp', '<b>세기 비교표</b>를 열어 봐요.') : look('#cmpBox', '세기 비교표의 움직인 거리를 비교해요.');
-  },
-  mOn: () => {
-    const m = S.motor;
-    if (!m.comm) return click('#btnComm', '<b>정류자</b>로 바꿔요.');
-    if (!m.on) return click('#btnMPower', '스위치를 켜고 코일을 지켜봐요.');
-    if (m.omega === 0) return click('#btnHome', '<b>코일 처음 자리로</b>를 눌러 코일을 비스듬히 놓아요.');
-    return look(ST, '코일이 도는 것을 지켜봐요.', { point: ptMotorCoil });
-  },
-  slow: () => {
-    const m = S.motor;
-    if (!m.comm) return click('#btnComm', '<b>정류자</b>로 바꿔요.');
-    if (!m.on) return click('#btnMPower', '<b>⏻ 전원 켜기</b>를 눌러요.');
-    if (!m.slow) return click('#btnSlow', '<b>🐢 느리게 보기</b>를 눌러요.');
-    return look(ST, '정류자와 코일 끝 글자를 지켜보며 <b>계수기</b>를 봐요.', { point: ptComm });
-  },
-  rev: () => (S.motor.on ? look('#panel', '회전 방향을 바꾸려면 무엇을 바꿔 볼까요? 전기 그네 실험을 떠올려요.')
-    : click('#btnMPower', '<b>⏻ 전원 켜기</b>를 누르고, 회전 방향을 바꾸려면 무엇을 바꿀지 생각해요.')),
-  noC: () => {
-    const m = S.motor;
-    if (m.comm) return click('#btnRing', '정류자가 없으면 어떻게 될지 예상하고 <b>이어진 고리</b>로 바꿔요.');
-    if (!m.on) return Math.abs(Math.sin(m.theta)) < 0.25 ? click('#btnHome', '<b>코일 처음 자리로</b>를 눌러요.') : click('#btnMPower', '<b>⏻ 전원 켜기</b>를 누르고 코일을 지켜봐요.');
-    if (!V.noCMoved && m.omega === 0) return click('#btnHome', '<b>코일 처음 자리로</b>를 눌러 다시 지켜봐요.');
-    return look(ST, '코일이 어떻게 되는지 끝까지 지켜봐요.', { point: ptMotorCoil });
-  },
-  fast: () => {
-    const m = S.motor;
-    if (!m.comm) return click('#btnComm', '<b>정류자</b>로 바꿔요.');
-    if (!m.on) return click('#btnMPower', '<b>⏻ 전원 켜기</b>를 눌러요.');
-    return look('#panel', '패널에서 무엇을 바꾸면 빨라질지 하나씩 바꿔 보며 <b>회전 속도</b> 숫자를 봐요.');
-  },
-  push: () => {
-    const s = S.spk;
-    if (s.signal) return click('#btnSignal', '먼저 소리 신호를 꺼요.');
-    if (!s.pushedA) return click('#btnPushA', '<b>전류 ⇨</b> 단추를 누르고 있는 동안 코일과 진동판을 봐요.');
-    return click('#btnPushB', '이번에는 <b>전류 ⇦</b> 단추를 누르고 있어요.');
-  },
-  sound: () => {
-    const s = S.spk;
-    if (!s.signal) return click('#btnSignal', '<b>🔊 소리 신호 보내기</b>를 눌러요.');
-    if (!s.freqChanged) return click(s.freq === 200 ? '#btnHigh' : '#btnLow', '소리 높낮이를 바꿔 진동판과 <b>공기 알갱이</b>를 봐요.');
-    return look(ST, '진동판과 공기 알갱이를 지켜봐요.', { point: ptCone });
-  },
-  sort: () => {
-    const P = S.sort.placed;
-    const free = DEVICES.find(d => !P[d.id]);
-    if (free) return { target: () => CARD_EL[free.id], action: 'drag', to: '#sortBoxes', text: '자석과 코일이 들어 있어 움직이는 장치인지 생각해요. 카드를 끌어 상자에 넣어요.' };
-    const wrong = DEVICES.find(d => S.sort.result[d.id] === false);
-    if (wrong) return { target: () => CARD_EL[wrong.id], action: 'drag', to: '#sortBoxes', text: '흔들린 카드는 다시 생각해 봐요. 그 장치 안에 무엇이 들어 있을까요?' };
-    return click('#btnSortCheck', '카드를 다 넣었으면 <b>확인</b>을 눌러요.');
-  },
+function go(g) { kit.end_(true); if (g !== S.g) { S.sw = 0; if (g === 'g2') { S.s = S.mp = 1; S.d = 3; S.pv = 0; } if (g === 'g1') { S.d = 8; } if (g === 'g3') { S.s = 1; S.cm = 1; S.sl = 0; } S.sg = 0; S.cv = 0; } S.g = g; enter(); }
+function enter() { mute(); W.size(); lab.home(); A = fr(); [CAR, MG2, CMT, RNG, XM, ...A5].forEach((g) => { g.p = null; }); A.wk = ''; if (S.sw && S.g !== 'g3') A.x = xT(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['자기장 속에서 전류가 흐르는 코일은 <b>힘</b>을 받아요. 자석의 극이나 전류의 방향이 바뀌면 힘의 방향도 바뀌어요', 'g2'], g2: ['<b>전류가 셀수록, 자기장이 셀수록</b> 코일이 받는 힘이 커요', 'g3'], g3: ['<b>전동기</b>는 정류자가 반 바퀴마다 전류의 방향을 바꾸어 주어서 한 방향으로 계속 돌아요', 'g4'], g4: ['코일과 함께 <b>진동판</b>이 떨리면서 소리가 나요', 'g5'], g5: ['선풍기, 세탁기, 드론의 <b>전동기</b>와 <b>스피커</b>는 자석과 코일이 주고받는 힘을 이용해요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g5' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
+
+/* ───────── 소리 ───────── */
+let eng = null, osc = null; function mute() { if (eng) { eng.stop(); eng = null; } if (osc) { const o = osc; osc = null; try { o.g.gain.setTargetAtTime(.0001, sound.ctx.currentTime, .03); o.o.stop(sound.ctx.currentTime + .3); } catch { /* 이미 멈춤 */ } } }
+function noise() {
+  const v = Math.abs(A.rp); if (S.g === 'g3' && v > 20 && !S.sl && sound.ready && !shell.locked) { if (!eng) eng = sound.engine(clamp(v / 300, 0, 1)); else if (!A.et || A.u - A.et > .2) { A.et = A.u; eng.set(clamp(v / 300, 0, 1)); } } else if (eng) { eng.stop(); eng = null; }
+  if (S.g === 'g4' && S.sg && sound.ready && !shell.locked) { if (!osc) { const c = sound.ctx, o = c.createOscillator(), g = c.createGain(); g.gain.value = .0001; o.frequency.value = S.hz ? 400 : 200; o.connect(g).connect(sound.master); o.start(); osc = { o, g }; } const t = sound.ctx.currentTime; if (!A.ot || A.u - A.ot > .15) { A.ot = A.u; osc.o.frequency.setTargetAtTime(S.hz ? 400 : 200, t, .02); osc.g.gain.setTargetAtTime(.05 * S.va, t, .04); } } else if (osc) mute();
+}
+
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; if (q === 'hf') { S.sl = 0; cnt0(); } shell.clearBubbles(); sound.chime(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function cnt0() { A.tn = 0; A.fl = 0; A.mv = 0; A.st = 0; A.ft = 0; }
+function sw() { S.sw = 1 - S.sw; sound.click?.(); A.ok = 0; cnt0(); live = 1; }
+function flip() { S.mp = -S.mp; A.ok = 0; sound.whoosh(); live = 1; }
+function swp() { S.s = -S.s; sound.click?.(); A.wk = ''; A.ok = 0; cnt0(); live = 1; }
+function bt(n) {
+  if (n === 'n0') flip(); else if (n === 'n1') { S.pv = 1 - S.pv; A.ok = 0; sound.tap(); } else if (n === 'n2') { S.sl = 1 - S.sl; cnt0(); sound.tap(); } else if (n === 'n3') { S.sg = 1 - S.sg; A.ph = 0; A.tm = 0; sound.tap(); } else if (n === 'n4') { S.hz = 1 - S.hz; A.tm = 0; A.hc = 1; sound.tap(); } live = 1;
+}
+function comm(v) { S.cm = v; CMT.p = RNG.p = null; cnt0(); sound.click?.(); live = 1; }
+/** 코일이 멈추면 본 것을 기록 */
+function seen() {
+  if (S.g === 'g1') { if (!S.sw) { if (!S.of && near()) { S.of = 1; sound.chime(); hi(topP(), '전류가 흐르지 않으면 코일이 움직이지 않아요', 3000); return 1; } return 0; } if (!near()) return 0; const k = obK(); let r = 0; if (!S.ob[k]) { S.ob[k] = 1; r = 1; sound.ding(); if (full(S.ob)) sound.chime(); } if (S.pv) { const j = xT() < 0 ? 0 : 1; if (!S.pp[j]) { S.pp[j] = 1; r = 1; sound.ding(); } } return r; }
+  if (S.g === 'g2' && S.sw && S.s * S.mp > 0) { const i = S.I === 1 ? 0 : S.I === 2 ? 1 : -1; if (i < 0) return 0; const k = i + (S.M > 1 ? 2 : 0); if (!S.rx[k]) { S.rx[k] = +Math.abs(xT()).toFixed(1); sound.ding(); return 1; } } return 0;
+}
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(); if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  const b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (SL()) { const g = slG(), p = vP(); if (Math.hypot(x - p.x, y - p.y) < 40) return { n: 't0', x: p.x, y: p.y }; if (x > g.x0 - 10 && x < g.x1 + 10 && Math.abs(y - g.y) < 24) return { n: 't0', x, y }; }
+  if (S.g === 'g5') return best(K5.map((_, i) => !S.so[i] && nr('a' + i, a5P(i), 1.1))); if (S.g === 'g4') return null;
+  const w = [0, 1].map((k) => nr('w' + k, pgP(k), .55)); if (S.g === 'g3') return best([nr('s0', swP(), .7), ...w, nr('r0', phP(), .8), S.rv && S.mm < 2 && nr('x0', xmP(), 1)]);
+  return best([nr('s0', swP(), .7), ...(S.g === 'g1' ? [...w, nr('m0', crP(), 2, 1.4)] : [S.rx[0] && S.rx[1] && nr('m2', m2P(), 1.8, .8)])]);
+}
+function grab(d) { live = .3; d.gx = S.d; d.qx = d.x; if (kit.d && kit.d.n === 't0') move(kit.d); }
+function move(d) {
+  live = .3; if (d.n === 't0') { const g = slG(), L = SL(); if (!L) return; const v = clamp(Math.round((L.a + clamp((d.x - g.x0) / (g.x1 - g.x0), 0, 1) * (L.b - L.a)) / L.s) * L.s, L.a, L.b); if (v !== S[L.k]) { S[L.k] = v; A.ok = 0; if (L.k === 'mi') A.ft = 0; sound.tap?.(); if (L.k === 'cv') { const o = full(S.pu); if (v >= 1) S.pu[0] = 1; if (v <= -1) S.pu[1] = 1; if (full(S.pu) && !o) sound.chime(); } push(); } }
+  else if (d.n === 'm0') { const v = clamp(d.gx + (lab.pick(d.x, d.y, .5).x - lab.pick(d.qx, d.y, .5).x) / CM_, 3, 8); S.d = Math.round(v * 10) / 10; A.ok = 0; }
+}
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.replace(/\D+/, ''), nr = (p, r) => Math.hypot(d.x - p.x, d.y - p.y) < lab.u * r; live = .6; if (cancel) { talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n); else if (n === 's0') sw();
+  else if (n === 'm0') { if (still) hi({ x: d.x, y: d.y - 80 }, '코일 쪽으로 끌어요', 1800); }
+  else if (n === 'm2') { if (still) hi({ x: d.x, y: d.y - 70 }, S.M > 1 ? '끌어서 내려놓을 수 있어요' : '자석 위로 끌어 겹쳐요', 1800); else if (S.M < 2 && nr(at(carX(), 3, .4), 2.2)) { S.M = 2; A.ok = 0; sound.ding(); } else if (S.M > 1 && !nr(at(carX(), 3, .4), 1.6)) { S.M = 1; A.ok = 0; sound.tap(); } }
+  else if (n[0] === 'w') { const t = tmP((i ? -1 : 1) * S.s * -1); if (S.sw) { wrong(); hi({ x: d.x + 60, y: d.y - 60 }, '전선을 바꾸기 전에 스위치를 먼저 열어요', 2800); } else if (nr(t, .8) && !still) swp(); else hi({ x: d.x + 60, y: d.y - 60 }, '다른 극으로 끌어 꽂아요', 1800); A.wk = ''; }
+  else if (n === 'r0') { if (nr(ccP(), 1.3)) comm(1 - S.cm); else hi({ x: d.x, y: d.y - 60 }, '회전축 앞쪽의 정류자 자리로 끌어요', 2000); }
+  else if (n === 'x0') { if (nr(mlP(), 2.6) || nr(at(-3.2, MY, 1), 2.6)) { S.mm = 2; A.ft = 0; sound.chime(); } else hi({ x: d.x, y: d.y - 60 }, '전동기의 자석으로 끌어 겹쳐요', 2000); }
+  else if (n[0] === 'a') { const z = [0, 1].find((k) => { const m = pk(d.x, d.y, .3), c = MX(k); return Math.abs(m[0] - c[0]) < 3.6 && Math.abs(m[1] - c[2]) < 2.1; }); if (z === undefined) hi({ x: d.x, y: d.y - 70 }, still ? '기구를 끌어 두 곳 중 하나에 놓아요' : '색깔 판 위에 놓아요', 1800); else if (z !== E5[i]) { wrong(); hi({ x: d.x, y: Math.max(W.top + 100, d.y - 80) }, ['코일에 전류를 흘려 돌리거나 떨게 하는 부분이 있을까요?', '날개나 통, 진동판을 무엇이 움직일까요?'][z], 3200); } else { S.so[i] = 1; hi({ x: W.W / 2, y: W.top + 100 }, W5[i], 2600); if (full(S.so)) sound.chime(); else sound.ding(); } }
+  talk(); push();
+}
+function key() {
+  const P = PC(), need = (s, m) => { if (S.s !== s) { if (S.sw) sw(); else swp(); } else if (S.mp !== m) flip(); else if (!near()) S.d = 3; else if (!S.sw) sw(); }; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { if (!S.of) { if (S.sw) sw(); S.d = 3; } else if (!full(S.ob)) { const i = S.ob.indexOf(0); need(i > 1 ? -1 : 1, i % 2 ? -1 : 1); } else if (!S.pv) bt('n1'); else if (!S.sw) sw(); else flip(); }
+  else if (S.g === 'g2') { if (!S.sw) sw(); else { const k = S.rx.indexOf(0); if (k > 1 && S.M < 2) { S.M = 2; sound.ding(); } else { S.I = k < 0 ? (S.I % 2) + 1 : k % 2 ? 2 : 1; sound.tap(); } } }
+  else if (S.g === 'g3') { if (S.hf === 0 && !S.nc && S.cm) comm(0); else if (S.nc && !S.cm) comm(1); else if (S.nc && !S.rv && S.s > 0) { if (S.sw) sw(); else swp(); } else if (!S.sw) sw(); else if (S.m1 && !S.sl && !S.m2) bt('n2'); else if (S.rv && !S.fa) { S.mi = 3; sound.tap(); } }
+  else if (S.g === 'g4') { if (!full(S.pu)) { const k = S.pu.indexOf(0); S.cv = k ? -2 : 2; S.pu[k] = 1; sound.tap(); } else if (!S.sg) bt('n3'); else if (S.s2 && !S.hc) bt('n4'); else if (S.hc) bt('n3'); }
+  else { const i = S.so.indexOf(0); if (i >= 0) { S.so[i] = 1; sound.ding(); } }
+  live = .6; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+function go3(g, to, dt, k = 9) { if (!g.p) { g.p = 1; g.position.set(...to); } const mv = Math.abs(g.position.x - to[0]) + Math.abs(g.position.y - to[1]); if (mv > .02) live = Math.max(live, .1); g.position.set(...g.position.toArray().map((v, j) => damp(v, to[j], k, dt))); return mv; }
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const scl = (g, s, dt) => { g.sc = damp(g.sc, s, 9, dt); g.scale.setScalar(g.sc); }, tbP = () => (tall() ? { x: W.W / 2, y: W.top + 122 } : { x: W.W - 196, y: W.top + 96 });
+const slid = (V_) => { const L = SL(); if (!L) return; const g = slG(), kx = vP().x, z = vP(Math.max(0, L.a)).x, b0 = V_.back; V_.back = (c) => { if (b0) b0(c); c.lineCap = 'round'; c.strokeStyle = '#B9C4BE'; c.lineWidth = 7; c.beginPath(); c.moveTo(g.x0, g.y); c.lineTo(g.x1, g.y); c.stroke(); c.strokeStyle = '#C8453A'; c.beginPath(); c.moveTo(z, g.y); c.lineTo(kx, g.y); c.stroke(); if (L.k === 'cv') { c.strokeStyle = '#6B7A73'; c.lineWidth = 3; c.beginPath(); c.moveTo(z, g.y - 14); c.lineTo(z, g.y + 14); c.stroke(); } c.fillStyle = '#F2B138'; c.beginPath(); c.arc(kx, g.y, 17, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 3; c.stroke(); }; const v = S[L.k]; nm('t0', { x: g.x0 - (L.k === 'va' ? 100 : 76), y: g.y }, L.k === 'cv' ? '한 방향' : `${L.l} <b>${f1(v)} A</b>`, -14); nm('t1', { x: g.x1 + (L.k === 'cv' ? 60 : 52), y: g.y }, L.k === 'cv' ? '반대 방향' : `${f1(L.b)} A`, -14); };
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+function elec(d, dt, fre) {
+  const wd = d && d.n[0] === 'w' ? +d.n[1] : -1, I = cur(), T = tall(); SU.position.set(...SUP()); SW.position.set(...SWP()); SW.tk(dt); SW.L.y.visible = fre && !d; SU.k.rotation.z = 2 - I * 1.2;
+  if (wd >= 0) { const e = pk(d.x, d.y, .5); wires({ k: wd, p: [e[0], .5, e[1] - .4] }); A.wk = ''; } else { const k = S.g + S.s + T; if (A.wk !== k) { A.wk = k; wires(); } } PG.forEach((g, k) => { g.y.visible = fre && S.g !== 'g2' && !S.sw && (!d || wd === k); });
+  AR.forEach((m) => { m.visible = false; }); if (I > 0) { A.u2 += dt * (S.sl && S.g === 'g3' ? .15 : 1) * (.4 + I * .7) * S.s; run = .1; const n = Math.min(64, Math.floor(PTH.T / 1.1)), g = PTH.T / n, th = SG.rotation.z, c = Math.cos(th), q = Math.sin(th), g3 = S.g === 'g3'; for (let i = 0; i < n; i++) { const s = (((i * g + A.u2) % PTH.T) + PTH.T) % PTH.T; let [p, v] = PTH.at(s); if (s > PTH.m[0] && s < PTH.m[1]) { if (g3) continue; const y = p[1] - HB; p = [p[0] * c - y * q, HB + p[0] * q + y * c, p[2]]; v = [v[0] * c - v[1] * q, v[0] * q + v[1] * c, v[2]]; } arw(AR[i], p, v, S.s); } }
+  const s = SUP(); nm('su', at(s[0], 2, s[2]), `전원 장치 <b>${f1(I)} A</b>`, -30); if (!Q()) nm('sw', at(SWP()[0], 0, SWP()[2] + .6), `스위치 ${S.sw ? '닫힘' : '열림'}`, 6);
+}
+function s12(V_, d, dt, idle) {
+  const T = tall(), q = Q(), P = PC(), fre = !q && !P && !shell.locked, g2 = S.g === 'g2'; T1h.visible = !T; T1v.visible = T; elec(d, dt, fre); const hm = d && d.n === 'm0', h2 = d && d.n === 'm2';
+  const xt = xT(); { const n = Math.max(1, Math.ceil(dt / .008)), k = dt / n; for (let i = 0; i < n; i++) { A.v += ((xt - A.x) * 39.5 - A.v * 6) * k; A.x += A.v * k; } } const mv = Math.abs(xt - A.x) + Math.abs(A.v) * .15; if (mv > .03) { live = Math.max(live, .1); A.ok = 0; } else { A.x = xt; A.v = 0; if (!q && !P && !hm && !h2) { A.ok += dt; if (A.ok > .35 && A.ok < 50) { A.ok = 99; if (seen()) { push(); talk(); } } else if (A.ok < 1) live = Math.max(live, .1); } }
+  SG.rotation.z = Math.asin(clamp(A.x * CM_ / LW, -.8, .8)); go3(CAR, [carX(), 0, 0], dt, hm ? 40 : 10); CAR.y.visible = fre && !g2 && (!d || !!hm); const r = S.mp > 0 ? 0 : Math.PI; if (Math.abs(CAR.r - r) > .01) { live = Math.max(live, .1); A.ok = 0; } CAR.r = damp(CAR.r, r, 9, dt); MG.rotation.y = CAR.r;
+  MG2.visible = g2; if (g2) { let t = S.M > 1 ? [carX(), 2.97, 0] : M2H(); if (h2) { const e = lab.pick(d.x, d.y, .8); t = [e.x, Math.max(.6, e.y), 1]; } go3(MG2, t, dt, h2 ? 40 : 10); MG2.y.visible = fre && !!(S.rx[0] && S.rx[1]) && (!d || !!h2); if (S.M < 2 && !h2 && !q) nm('m2', at(M2H()[0], 0, M2H()[2] + .7), '하나 더', 4); }
+  const px = Math.sin(SG.rotation.z) * LW, py = HB - Math.cos(SG.rotation.z) * LW, F = S.sw && near() ? xt : 0; FA.set(px, py + CR + .5, .4, F ? Math.sign(F) * (.5 + Math.abs(F) * .55) : 0); if (F) nm('fa', at(px + Math.sign(F) * .7, py + CR + .75, .4), '코일이 받는 힘', -22);
+  const pv = !g2 && (S.pv || (q && q[0] === 'po')) && S.sw; HN.forEach((h, i) => { h.visible = !!(pv && (i ? 1 : -1) === S.s); }); if (pv) { nm('pR', at(px + CHX + .25, py - .5, 1), PN(S.s), 0); nm('pL', at(px - CHX - .35, py - .5, 1), PN(-S.s), 0); }
+  if (!q || T) nm('mv', at(T ? 2.7 : -1 * CM_, .1, T ? 1.9 : 2.1), `움직인 거리 <b>${f1(Math.abs(A.x))} cm</b>`, 6); if (!g2 || !q) nm('dd', at(carX() + .5, S.M > 1 && g2 ? 3.4 : 2.6, 0), `<small>코일까지</small> <b>${f1(S.d)} cm</b>`, -28);
+  if (g2) tag('tb', tbP(), 'name', tb(thd(['움직인 거리', '1.0 A', '2.0 A']) + [0, 1].map((r_) => `<tr>${td(r_ ? '자석 2개' : '자석 1개')}${[0, 1].map((c) => td(S.rx[r_ * 2 + c] ? B_(f1(S.rx[r_ * 2 + c]) + ' cm') : '', S.sw && S.M === r_ + 1 && S.I === c + 1 ? 'background:#E4F1EA' : '')).join('')}</tr>`).join(''), 15));
+  else if (S.of) tag('tb', tbP(), 'name', tb(thd(['', '자석 N극', '자석 S극']) + [0, 1].map((r_) => `<tr>${td(r_ ? '전선 바꿈' : '처음 연결')}${[0, 1].map((c) => { const k = r_ * 2 + c, ps = (r_ ? -1 : 1) * (c ? -1 : 1) > 0; return td(S.ob[k] ? `<b style="color:${ps ? '#7B5BC4' : '#2F7D5D'}">${ps ? '← 밀려남' : '끌려옴 →'}</b>${full(S.pp) || S.pv ? `<br><small>코일 ${r_ ? 'S' : 'N'} · 자석 ${c ? 'S' : 'N'}</small>` : ''}` : '', S.sw && near() && obK() === k ? 'background:#E4F1EA' : ''); }).join('')}</tr>`).join(''), 15));
+  slid(V_); btns(V_);
+}
+function s3(V_, d, dt, idle) {
+  const T = tall(), q = Q(), fre = !q && !shell.locked, I = cur(), M = S.mm, D = dt * (S.sl ? .2 : 1); T3h.visible = !T; T3v.visible = T; elec(d, dt, fre); const h = d && d.n === 'r0', hx = d && d.n === 'x0';
+  let p = 0; { const n = Math.max(1, Math.ceil(D / .004)), k = D / n; for (let i = 0; i < n; i++) { const s = Math.sin(S.th), p0 = S.cm ? -S.s * (s >= 0 ? 1 : -1) : S.s, a = I ? (S.cm ? S.s * Math.max(.18, Math.abs(s)) : -p0 * s) * 13.7 * I * M : 0, o = S.th; A.w += (a - A.w / (S.cm ? .6 : .35)) * k; S.th += A.w * k; A.tn += A.w * k / 6.28319; if (S.cm && I && Math.floor(o / Math.PI) !== Math.floor(S.th / Math.PI)) { A.fl++; if (S.sl) sound.tock(); } } p = I ? (S.cm ? -S.s * (Math.sin(S.th) >= 0 ? 1 : -1) : S.s) : 0; }
+  A.rp = damp(A.rp, A.w * 9.5493, 1.6, D); if (Math.abs(A.w) > .02) { live = Math.max(live, .1); A.mv += Math.abs(A.w) * D; A.st = 0; } else { if (Math.abs(A.rp) > .5) live = Math.max(live, .1); A.st += D; if (!I) A.w = 0; }
+  if (!shell.locked && I) { let r = 0; const tn = Math.abs(A.tn); if (S.cm && tn >= 1) { if (!S.m1) { S.m1 = 1; r = 1; } if (S.sl && !S.m2) { S.m2 = 1; r = 1; } if (S.hf === 0 && S.nc && S.s < 0 && A.tn < -1 && !S.rv) { S.rv = 1; r = 1; } } if (!S.cm && S.hf === 0 && !S.nc && A.st > .8) { S.nc = 1; r = 1; hi(topP(), '한 방향으로 계속 돌지 못하고 멈추었어요', 3400); } if (S.rv && !S.fa && S.cm && Math.abs(A.rp) > 100) { A.ft += D; if (A.ft > .8) { S.fa = 1; r = 1; } } if (r) { sound.chime(); push(); talk(); } }
+  RT.rotation.z = -S.th; [1, -1].forEach((s, i) => { const m = RT.e[i].material, c = p ? (p * s > 0 ? RED : BLU) : 0x9AA4A8; if (m.color.getHex() !== c) { m.color.setHex(c); live = Math.max(live, .1); } if (p && (S.sl || !S.cm || q)) nm('e' + i, at(Math.cos(S.th) * s * 1.6, MY - Math.sin(S.th) * s * 1.6, .8), PN(p * s), -14); });
+  RT.a.forEach((m, i) => { m.visible = !!p; if (!p) return; const L = RT.h, n = L.length - 1, u = (((i / 10 - p * A.u * (S.sl ? .04 : .12)) % 1) + 1) % 1, k = clamp(Math.floor(u * n), 0, n - 1), a = L[k], b = L[k + 1]; arw(m, a, [b[0] - a[0], b[1] - a[1], b[2] - a[2]], -p); });
+  const on = S.cm ? CMT : RNG, of = S.cm ? RNG : CMT; go3(on, CC, dt, 14); on.rotation.z = -S.th; on.rotation.x = 0; on.y.visible = false; let t = PH(); if (h) { const e = lab.pick(d.x, d.y, 1.6); t = [e.x, Math.max(.5, e.y), 2]; } go3(of, t, dt, h ? 40 : 10); of.rotation.set(0, h ? 0 : .5, 0); of.y.visible = fre && (!d || !!h); face(of.y); if (!h && !q) nm('ph', at(PH()[0], 0, PH()[2] + .4), S.cm ? '이어진 고리' : '정류자', 4); if (!q) nm('cc', at(.55, MY - .55, 1.9), S.cm ? '정류자' : '이어진 고리', 8);
+  [MGL, MGR].forEach((g) => { g.x2.visible = M > 1; }); XM.visible = !!S.rv && M < 2 && !q; if (XM.visible) { let e = XH(); if (hx) { const c = pk(d.x, d.y, .6); e = [c[0], .5, c[1]]; } go3(XM, e, dt, hx ? 40 : 10); XM.y.visible = fre && (!d || !!hx); if (!hx) nm('xm', at(XH()[0], 0, XH()[2] + .8), '자석 더', 2); }
+  const rp = Math.round(Math.abs(A.rp) / 5) * 5, dir = A.rp > 3 ? '시계 방향' : A.rp < -3 ? '시계 반대 방향' : '멈춤'; tag('tb', T ? { x: W.W / 2, y: W.top + 118 } : { x: W.W - 190, y: W.top + 74 }, 'name', tb(`<tr>${td('회전 속도')}${td(B_(rp + '회/분'))}</tr><tr>${td('도는 방향')}${td(B_(dir))}</tr>${S.sl || q ? `<tr>${td('돈 바퀴 수')}${td(B_(q ? 1 : Math.floor(Math.abs(A.tn)) + '바퀴').replace('<b>1</b>', '<b>1바퀴</b>'))}</tr><tr>${td('전류 방향이 바뀐 횟수')}${td(B_((q ? 2 : A.fl) + '번'))}</tr>` : ''}`, 15));
+  slid(V_); btns(V_);
+}
+function s4(V_, d, dt, idle) {
+  const q = Q(), T = tall(); T0.visible = false; const f = S.hz ? 4 : 2; let I = S.cv; if (S.sg) { A.ph += dt * f * 6.2832; I = Math.sin(A.ph) * S.va; run = .1; live = Math.max(live, .05); A.tm += dt; if (!shell.locked) { if (!S.s2 && A.tm > 2) { S.s2 = 1; sound.chime(); push(); talk(); } else if (S.s2 && !S.hc && A.hc && A.tm > 1.5) { S.hc = 1; sound.chime(); push(); talk(); } } }
+  if (Math.abs(A.sy - I) > .01) live = Math.max(live, .1); A.sy = S.sg ? I : damp(A.sy, I, 14, dt); SPM.position.x = A.sy * .32; air(A.ph, S.sg ? .16 * S.va : 0);
+  const p = Math.abs(I) > .15 ? Math.sign(I) : 0; SPM.a.forEach((m, i) => { m.visible = !!p; if (!p) return; const L = SPM.h, n = L.length - 1, u = (((i / 14 + p * A.u * .1) % 1) + 1) % 1, k = clamp(Math.floor(u * n), 0, n - 1), a = L[k], b = L[k + 1]; arw(m, [a[0] - 1.9, a[1] + SY, a[2]], [b[0] - a[0], b[1] - a[1], b[2] - a[2]], p); run = .1; });
+  const x = SPM.position.x; if (!S.sg && p) { nm('pL', at(x - 2.75, SY - 1.4, 1), PN(p), 0); nm('pR', at(x - 1, SY - 1.4, 1), PN(-p), 0); } nm('mg', at(-3.4, SY + .9, 0), '자석 <small>고정</small>', -28); nm('co', at(x - 1.9, SY + 1.3, 0), '코일', -28); nm('cn', at(x + 1.4, SY + 2.4, 0), '진동판', -30); nm('ai', at(5.6, SY + 2.3, 0), '공기 알갱이', -20);
+  nm('st', { x: W.W / 2, y: slG().y - 44 }, S.sg ? `1초에 <b>${f * 100}번</b> 떨려요 <small>화면은 100배 느리게 보여 줘요</small>` : `전류 <b>${f1(Math.abs(S.cv))} A</b> · 진동판 <b>${S.cv > 0 ? '앞으로' : S.cv < 0 ? '뒤로' : '가운데'}</b>`, 0); slid(V_); btns(V_);
+}
+function s5_(V_, d, dt, idle) {
+  T0.visible = false; A5.forEach((g, i) => { const h = d && d.n === 'a' + i, on = S.so[i]; let t = on ? s5(i) : HM(i); if (h) { const e = pk(d.x, d.y, .5); t = [e[0], .5, e[1]]; } go3(g, t, dt, h ? 40 : 9); scl(g, on ? .72 : 1, dt); g.set(on ? 1 : 0, dt, A.u); g.y.visible = !on && !shell.locked && (!d || !!h); if (!on && !h) nm('a' + i, at(HM(i)[0], 0, HM(i)[2] + .62), AP[K5[i]][0], 2); }); ['자석과 코일의 힘을 이용해요', '이용하지 않아요'].forEach((t, i) => nm('m' + i, at(MX(i)[0], .1, MX(i)[2] + 1.6), `<b>${t}</b>`, -6));
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh), BGC = { g1: new THREE.Color(0xE9EFF0), g2: new THREE.Color(0xEAF1EC), g3: new THREE.Color(0xEFEDF4), g4: new THREE.Color(0xF2EDE4), g5: new THREE.Color(0xE8EEF3) }; ROOM.forEach((m) => { m.visible = false; }); let bgk = '', mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; live = Math.max(0, live - dt); run = 0; A.u += dt;
+  if (bgk !== S.g) { bgk = S.g; lab.scene.background = BGC[S.g]; } const md = S.g + (Q() || '') + PCk(); if (md !== mdk) { mdk = md; live = 1; }
+  frame(); T0.visible = true; T1.visible = S.g === 'g1' || S.g === 'g2'; T3.visible = S.g === 'g3'; T4.visible = S.g === 'g4'; T5.visible = S.g === 'g5'; ({ g1: s12, g2: s12, g3: s3, g4: s4, g5: s5_ })[S.g](V_, d, dt, idle); noise();
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .04); if (go_) A.rt = 0; lab.render(dt, go_);   // 전류 화살표만 움직일 때는 1초에 25번만 그림
 };
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
+document.addEventListener('visibilitychange', () => { if (document.hidden) mute(); });
 
-/* ═════════════ SimBridge ═════════════ */
-let dirty = true;
-function changed() { dirty = true; needDraw = true; }
-function bridgeState() {
-  const sw = swingNow(), w = S.swing, m = S.motor, sp = S.spk;
-  const st = {
-    tab: app.tab,
-    swingOn: w.on, swingCurrentA: sw.I, magnetPole: w.pole, magnetStrength: w.M === 2 ? '셈' : '보통', swingWiring: w.swapped ? '바꿈' : '처음',
-    gapCm: w.d, coilMoveCm: V.settled ? Math.abs(sw.xt) : null, coilMoveDir: V.settled ? sw.dir : '흔들리는 중', coilPole: w.on ? sw.P : '없음',
-    poleView: w.poleView, forceArrows: w.arrows,
-    motorOn: m.on, motorCurrentA: m.I, motorMagnet: m.M === 2 ? '셈' : '보통', motorWiring: m.swapped ? '바꿈' : '처음',
-    commutator: m.comm ? '정류자' : '이어진 고리', slowView: m.slow,
-    rpm: V.rpm, rotDir: V.rpm === 0 ? '멈춤' : V.rdir > 0 ? '시계' : '반시계', turns: Math.floor(Math.abs(m.cum) / TAU), flips: m.flips, maxRpm: m.maxRpm,
-    spkCurrent: sp.signal ? '신호' : V.hold > 0 ? '⇨' : V.hold < 0 ? '⇦' : '없음', spkLevel: sp.level === 'strong' ? '세게' : '약하게', spkFreqHz: sp.signal ? sp.freq : 0,
-    sortPlaced: Object.keys(S.sort.placed).length, sortCorrect: Object.values(S.sort.result).filter(Boolean).length, sortTries: S.sort.tries,
-    paused: app.paused, quality: app.quality,
-  };
-  S.rec.forEach((v, i) => { st[`rec${i}`] = v; });
-  return st;
-}
-function flush() {
-  dirty = false;
-  observe();
-  SimBridge.setState(bridgeState());
-  checkMissions();
-  renderPanel();
-  guide && guide.refresh();
-  if (!app.locked) save.saveSoon(snapshot);
-}
-setInterval(() => { if (dirty) flush(); }, 150);
-
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  if (on) { flush(); save.saveNow(snapshot); }
-  app.locked = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) {
-    app.wasPaused = app.paused; setPaused(true); endDrag(); holdEnd(); cardDrag = null;
-    closeMissions(); closeRestart(); [elCur, elGap, elMCur].forEach(e => { e.disabled = true; });
-  } else { [elCur, elGap, elMCur].forEach(e => { e.disabled = false; }); setPaused(app.wasPaused); }
-  motorSound(0); signalSound();
-  needDraw = true;
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 움직임 ═════════════ */
-function stepSwing(dt) {
-  const sw = swingNow(), xt = sw.xt;
-  const dir = Math.sign(xt);
-  if (xt !== V.lastXt) {
-    if (Math.abs(xt - (V.lastXt ?? xt)) >= 0.05) { V.settled = false; const now = performance.now(); if (now - V.swayAt > 400) { sfx.jingle(); V.swayAt = now; } }
-    if (dir !== 0 && dir !== V.lastDir) (dir > 0 ? sfx.attract : sfx.repel)();
-    V.lastDir = dir; V.lastXt = xt;
-    if (!V.settled) changed();
-  }
-  const w0 = TAU * 1.0, z = 0.35, n = Math.ceil(dt / 0.01), h = dt / n;
-  for (let i = 0; i < n; i++) {
-    V.Xv += (-w0 * w0 * (V.X - xt) - 2 * z * w0 * V.Xv) * h;
-    V.X += V.Xv * h;
-  }
-  const close = Math.abs(V.X - xt) < 0.01 && Math.abs(V.Xv) < 0.05;
-  if (close && !V.settled) { V.settled = true; V.X = xt; V.Xv = 0; addLog(); changed(); }
-  else if (!close && V.settled && Math.abs(V.X - xt) > 0.02) { V.settled = false; changed(); }
-  return !(close && V.X === xt);
-}
-function stepMotor(dtReal) {
-  const m = S.motor, k = m.slow ? 0.1 : 1, dt = dtReal * k;
-  const n = Math.max(1, Math.ceil(dt / 0.002)), h = dt / n;
-  for (let i = 0; i < n; i++) {
-    const pA = motorPA();
-    if (pA !== V.lastPA) {
-      if (m.on && m.comm) { m.flips++; V.flashUntil = performance.now() + 300; if (m.slow) sound.tock(); changed(); }
-      V.lastPA = pA;
-    }
-    const drive = motorDrive();
-    m.omega += (drive - m.omega / TAU_M) * h;
-    if (Math.abs(m.omega) < 0.05 && Math.abs(drive) < 0.3) m.omega = 0;
-    const dth = m.omega * h;
-    m.theta = ((m.theta + dth) % TAU + TAU) % TAU; m.cum += dth;
-    // 미션 판정용 누적(한 방향으로 돈 각도)
-    if (m.on && m.comm) V.accOn += Math.abs(dth); else V.accOn = 0;
-    if (m.on && m.comm && m.slow) V.accSlow += Math.abs(dth); else V.accSlow = 0;
-    if (m.on && m.omega < 0) V.accRev += -dth; else if (m.omega > 0.05 || !m.on) V.accRev = 0;
-  }
-  V.mt += dt;
-  V.buf.push([V.mt, m.cum]);
-  while (V.buf.length > 2 && V.buf[1][0] <= V.mt - 1) V.buf.shift();
-  const b0 = V.buf[0], span = V.mt - b0[0];
-  const rate = span > 0.05 ? (m.cum - b0[1]) / span : 0;
-  const rpm = Math.round(Math.abs(rate) / TAU * 60);
-  if (rpm !== V.rpm) { V.rpm = rpm; changed(); }
-  V.rdir = Math.sign(rate);
-  if (m.comm && rpm > m.maxRpm) { m.maxRpm = rpm; changed(); }
-  const mf = S.mf;
-  if (!mf.mOn && V.accOn >= TAU) { mf.mOn = true; changed(); }
-  if (!mf.slow && V.accSlow >= TAU) { mf.slow = true; changed(); }
-  if (!mf.rev && V.accRev >= TAU) { mf.rev = true; changed(); }
-  if (m.on && !m.comm) {
-    if (Math.abs(m.omega) > 0.3) V.noCMoved = true;
-    if (V.noCMoved && m.omega === 0) V.noCStill += dtReal; else V.noCStill = 0;
-    if (!mf.noC && V.noCStill >= 2) { mf.noC = true; changed(); }
-  } else { V.noCMoved = false; V.noCStill = 0; }
-  if (m.comm && rpm >= 100) V.fastT += dtReal; else V.fastT = 0;
-  if (!mf.fast && V.fastT >= 1) { mf.fast = true; changed(); }
-  motorSound(rpm > 0 ? clamp(rpm / 300, 0.05, 1) : 0);
-  return m.omega !== 0 || rpm !== 0;
-}
-function stepSpk(dt) {
-  const sp = S.spk, A = SPK_A[sp.level];
-  V.st += dt;
-  if (sp.signal) {
-    V.phase += TAU * (sp.freq / 100) * dt;
-    V.y = A * Math.sin(V.phase); V.yv = 0;
-    sp.sigTime += dt;
-  } else {
-    const w0 = TAU * 2.5, z = 0.55, n = Math.ceil(dt / 0.005), h = dt / n, tgt = V.hold * A;
-    for (let i = 0; i < n; i++) { V.yv += (-w0 * w0 * (V.y - tgt) - 2 * z * w0 * V.yv) * h; V.y += V.yv * h; }
-    if (V.hold) {
-      V.holdT += dt;
-      if (V.holdT >= 0.3) { if (V.hold > 0 && !sp.pushedA) { sp.pushedA = true; changed(); } if (V.hold < 0 && !sp.pushedB) { sp.pushedB = true; changed(); } }
-    }
-  }
-  V.hist.push([V.st, V.y]);
-  while (V.hist.length > 2 && V.hist[0][0] < V.st - 1.3) V.hist.shift();
-  signalSound();
-  const moving = sp.signal || V.hold || Math.abs(V.yv) > 1e-3 || Math.abs(V.y) > 1e-3 || V.hist.some(h => Math.abs(h[1]) > 1e-3);
-  return moving;
-}
-let last = performance.now(), lastUi = 0, lastSlow = 0;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const run = !app.paused && !app.locked;
-  if (CW < 20) resize();
-  let anim = false;
-  if (run) {
-    if (app.tab === '1') anim = stepSwing(dt);
-    else if (app.tab === '2') anim = stepMotor(dt);
-    else anim = stepSpk(dt);
-    if (app.tab === '3' && (S.spk.signal || V.hold) && now - lastUi > 200) { lastUi = now; changed(); }
-  }
-  // 그네 흔들림·전동기 회전·진동판 떨림·꼬리표·애니메이션 중에만 다시 그림
-  const extra = V.flip || V.magDrag || V.coilDrag || (V.tag && V.tag.until > now) || now < V.flashUntil + 600
-    || (app.tab === '1' && S.swing.on && S.swing.poleView) || (app.tab === '2' && S.motor.on);
-  const sk = S.swing.swapped ? 1 : 0;
-  if (Math.abs(V.swapK - sk) > 0.001) { V.swapK += clamp(sk - V.swapK, -dt * 2.4, dt * 2.4); anim = true; } else V.swapK = sk;
-  if (V.tag && V.tag.until <= now) { V.tag = null; needDraw = true; }
-  if (needDraw || anim || (extra && now - lastSlow > 33)) { lastSlow = now; draw(now); }
-  requestAnimationFrame(frame);
-}
-
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-7-3-02, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  return { tab: app.tab, quality: app.quality, missions: [...MDONE], s: { ...S, motor: { ...S.motor, omega: 0 } } };
-}
-/** 저장값을 기본값 모양에 맞춰 넣기(모양이 다른 값은 버림) */
-function mergeShape(base, src) {
-  if (!src || typeof src !== 'object') return base;
-  for (const k of Object.keys(base)) {
-    const b = base[k], s = src[k];
-    if (s === undefined || s === null) continue;
-    if (Array.isArray(b)) { if (Array.isArray(s)) base[k] = s; }
-    else if (b && typeof b === 'object') base[k] = Object.keys(b).length ? mergeShape(b, s) : (typeof s === 'object' ? s : b);
-    else if (typeof s === typeof b) base[k] = s;
-  }
-  return base;
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    if (d.s && !d.keepMissions) {
-      const b = mergeShape(freshS(), d.s);
-      const w = b.swing;
-      w.I = clamp(Math.round(w.I * 2) / 2, 0.5, 2); w.d = clamp(snapHalf(w.d), D_MIN, D_MAX); w.M = w.M === 2 ? 2 : 1; w.pole = w.pole === 'S' ? 'S' : 'N';
-      b.rec = [0, 1, 2, 3, 4].map(i => (CHOICES.includes(b.rec[i]) ? b.rec[i] : ''));
-      b.log = b.log.filter(r => r && typeof r.I === 'number' && typeof r.d === 'number').slice(0, 6);
-      const m = b.motor; m.I = clamp(Math.round(m.I), 1, 3); m.M = m.M === 2 ? 2 : 1; m.omega = 0; m.theta = ((+m.theta || START_TH) % TAU + TAU) % TAU;
-      b.spk.level = b.spk.level === 'strong' ? 'strong' : 'weak'; b.spk.freq = b.spk.freq === 400 ? 400 : 200;
-      Object.keys(b.sort.placed).forEach(k => { if (!DEV[k] || !['use', 'no'].includes(b.sort.placed[k])) delete b.sort.placed[k]; });
-      b.sub = b.sub === 'cmp' ? 'cmp' : 'rec';
-      S = b;
-      const sw = swingNow(); V.X = sw.xt; V.lastXt = sw.xt; V.lastDir = Math.sign(sw.xt);
-    }
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-// [처음부터]: 고르기 — 실험만 처음으로(미션 기록 유지) / 미션 기록까지 모두 지우기 / 취소
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-const restored = restoreSaved();
-$('#intro').hidden = S.introClosed;
-syncMute();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(x => x.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-V.lastPA = motorPA();
-if (V.lastXt === undefined) { V.lastXt = 0; }
-setTab(restored && ['1', '2', '3'].includes(restored.tab) ? restored.tab : '1', true);
-resize(); observe(); checkMissions(true); flush(); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 점검용 (모형 함수와 현재 상태만)
-window.__sim = { get guide() { return guide; }, app, get S() { return S; }, V, MDONE, swingX, swingNow, motorPA, motorDrive, bridgeState, setTab, setGap, GW, GM, GP, magnetGeom, coilPos, CARD_EL, cmpPairs };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc, sg: 0 }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+lab.cam.far = 260; lab.cam.updateProjectionMatrix();
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, crP, coP, swP, pgP, tmP, m2P, phP, ccP, xmP, mlP, a5P, mxP, vP, bP, ov: () => at(carX(), 3, .4) } };   // 자동 점검용
