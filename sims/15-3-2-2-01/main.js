@@ -154,7 +154,7 @@ function talk() {
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
 /* ───────── 사건 ───────── */
-function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); if (q === 'eq') hi(topP(), '이렇게 공기가 수증기를 최대한 포함하고 있는 상태를 <b>포화 상태</b>, 이때의 수증기량을 <b>포화 수증기량</b>이라고 해요', 5200); if (S.g === 'g2' && S.j === 4 && jok()) { S.j = 5; S.jp = 0; S.jv = -1; } }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); if (q === 'eq') hi(topP(), '이런 상태를 <b>포화 상태</b>, 이때의 수증기량을 <b>포화 수증기량</b>이라고 해요', 5200); if (S.g === 'g2' && S.j === 4 && jok()) { S.j = 5; S.jp = 0; S.jv = -1; } }
 function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 /* ① 증발하는 양은 포화 수증기량에, 응결하는 양은 지금 수증기량에 비례 */
 function vapor(dt) {
