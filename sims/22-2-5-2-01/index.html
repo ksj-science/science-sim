@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>호흡과 광합성의 관계</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
+<link rel="stylesheet" href="../../lib/stage.css">
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="BTB 용액이 든 시험관 3개, 낮과 밤의 나무, 엽록체와 미토콘드리아가 있는 3D 장면. 포일·날씨 손잡이·해·분자·카드를 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
+  <div id="labels"></div>
+  <div class="note" id="note" hidden></div>
+</main>
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

@@ -8,16 +8,16 @@ import { Lab3D, THREE, tex, mat, lathe, blob, glassMat, rnd, rbox, rod, beaker, 
 
 const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
-const SHP = ['클수록 계속 늘어요', '늘다가 일정해져요', '클수록 줄어요'];
+const SHP = ['셀수록 계속 늘어요', '늘다가 일정해져요', '셀수록 줄어요'];
 const QZ = {
   wf: { t: ['산소가 생겨서', '물을 빨아들여서', '잎이 따뜻해져서'], a: 0, w: ['', '물이 들어가면 더 무거워져서 가라앉아요. 잎 조각에 무엇이 붙어 있었나요?', '온도는 그대로였어요. 잎 조각에 무엇이 붙어 있었나요?'] },
   de: { t: ['전등의 개수', '떠오르는 시간', '온도와 용액의 농도'], a: 2, w: ['전등의 개수는 빛의 세기예요. 이것은 다르게 해야 해요', '떠오르는 시간은 실험해서 재는 값이에요', ''] },
   p1: { t: SHP, a: -1 },
   c1: { t: SHP, a: 1, w: ['점과 점 사이의 높이 차이를 봐요. 뒤로 갈수록 어떻게 되나요?', '', '점이 오른쪽으로 갈수록 낮아졌나요?'] },
-  c2: { t: ['농도가 높을수록 줄어요', '농도와 상관없어요', '늘다가 일정해져요'], a: 2, w: ['점이 오른쪽으로 갈수록 낮아졌나요?', '0 %일 때와 1 %일 때를 견주어 봐요', ''] },
+  c2: { t: ['농도가 높을수록 줄어요', '농도와 상관없어요', '늘다가 일정해져요'], a: 2, w: ['점이 오른쪽으로 갈수록 낮아졌나요?', '농도가 가장 낮은 점과 다른 점들의 높이를 견주어 봐요', ''] },
   p3: { t: ['높을수록 계속 늘어요', '어느 온도까지 늘다가 줄어요', '온도와 상관없어요'], a: -1 },
   c3: { t: ['어느 온도까지 늘다가 급격히 줄어요', '높을수록 계속 늘어요', '늘다가 일정해져요'], a: 0, w: ['', '40 ℃가 넘는 점을 봐요', '40 ℃가 넘는 점의 높이는 어땠나요?'] },
-  fm: { t: ['온도를 50 ℃로 높여요', '불을 켜고 온도를 알맞게 맞춰요', '밤낮으로 빛을 가려요'], a: 1, w: ['50 ℃에서는 잎 조각이 떠올랐나요?', '', '빛이 없으면 광합성이 일어나지 않아요'] },
+  fm: { t: ['온도를 50 ℃로 높여요', '전등을 켜고 온도를 알맞게 맞춰요', '밤낮으로 빛을 가려요'], a: 1, w: ['50 ℃에서는 잎 조각이 떠올랐나요?', '', '빛이 없으면 광합성이 일어나지 않아요'] },
 };
 const FC = { g1: 'L', g2: 'C', g3: 'T' }, STD = { L: 2, C: 1, T: 25 }, NM = { L: '빛의 세기', C: '이산화 탄소의 농도', T: '온도' }, RG = { L: [0, 5, 1], C: [0, 3, .5], T: [5, 50, 5] }, COL = { L: '#C98500', C: '#1F8A78', T: '#C9452F' }, UN = { L: (v) => `전등 ${v}개`, C: (v) => `${v} %`, T: (v) => `${v} ℃` };
 const TH = [.85, .92, .97, 1.03, 1.08, 1.15], TMAX = 20, GOAL = 2.3;
@@ -49,7 +49,8 @@ const PWD = new THREE.InstancedMesh(new THREE.SphereGeometry(.026, 6, 5), mat(0x
 
 /* ───────── 상태 ───────── */
 const F = () => FC[S.g], cnt = (k) => Object.keys(S.r[k]).length, has = (k, f) => Object.keys(S.r[k]).some((v) => f(+v));
-const Q = () => (A.run || A.pw ? null : S.g === 'g1' ? (!cnt('L') ? null : S.wf !== 0 ? ['wf', 'wf'] : S.de !== 2 ? ['de', 'de'] : S.p1 < 0 ? ['p1', 'p1'] : cnt('L') >= 4 && S.c1 !== 1 ? ['c1', 'c1'] : null) : S.g === 'g2' ? (cnt('C') >= 4 && S.c2 !== 2 ? ['c2', 'c2'] : null) : S.g === 'g3' ? (S.p3 < 0 ? ['p3', 'p3'] : cnt('T') >= 5 && has('T', (v) => v >= 45) && S.c3 !== 0 ? ['c3', 'c3'] : null) : S.be && S.be <= GOAL && S.fm !== 1 ? ['fm', 'fm'] : null);
+const l4 = () => cnt('L') >= 4 && has('L', (v) => v <= 1);
+const Q = () => (A.run || A.pw ? null : S.g === 'g1' ? (!cnt('L') ? null : S.wf !== 0 ? ['wf', 'wf'] : S.de !== 2 ? ['de', 'de'] : S.p1 < 0 ? ['p1', 'p1'] : l4() && S.c1 !== 1 ? ['c1', 'c1'] : null) : S.g === 'g2' ? (cnt('C') >= 4 && S.c2 !== 2 ? ['c2', 'c2'] : null) : S.g === 'g3' ? (S.p3 < 0 ? ['p3', 'p3'] : cnt('T') >= 5 && has('T', (v) => v >= 45) && S.c3 !== 0 ? ['c3', 'c3'] : null) : S.be && S.be <= GOAL && S.fm !== 1 ? ['fm', 'fm'] : null);
 const done = { g1: () => S.c1 === 1, g2: () => S.c2 === 2, g3: () => S.c3 === 0, g4: () => S.fm === 1 };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const GR = () => { const T = tall(), t = W.top; return T ? { x: 24, y: W.H - (Q() ? 508 : 470), w: W.W - 48, h: Q() ? 205 : 215 } : { x: W.W * .625, y: t + 12, w: W.W * .36, h: (W.H - t) * .5 }; }, msP = () => { const T = tall(), r = GR(); return T ? { x: W.W / 2 + (F() === 'T' || S.g === 'g4' ? 210 : 0), y: W.H - 46, w: 210, h: 50 } : { x: r.x + r.w / 2 + (F() === 'C' || S.g === 'g4' ? 105 : 0), y: W.H - 42, w: 200, h: 50 }; };
@@ -66,13 +67,13 @@ W.onSize = () => { place_(); frame(true); lab.touch(600); };
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), btnH = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'click', text });
 const grH = (t) => () => look(() => ({ x: GR().x + GR().w / 2, y: GR().y + GR().h / 2 }), t), runH = (k, mv) => () => (A.run ? look(bkP, '잎 조각이 떠오르는 모습을 지켜봐요') : S.r[k][S[k]] === undefined ? btnH(msP, '이 단추를 누르면 시간을 재요') : mv());
-const mvL = () => (S.L < 5 ? H(() => lpP(S.L), brP, '전등을 걸이로 끌어 켜요') : H(() => lpP(S.L - 1), ofP, '전등을 아래로 끌어 내려 꺼요')), mvC = () => (S.C < 3 ? H(spP, bkP, '숟가락을 비커로 끌어요') : btnH(nwP, '새 물로 갈고 다시 시작해요')), mvT = () => H(() => tpP(), tvP, '손잡이를 끌어 온도를 바꿔요');
+const mvL = () => (S.L < 5 && !(cnt('L') >= 3 && !has('L', (v) => v <= 1)) ? H(() => lpP(S.L), brP, '전등을 걸이로 끌어 켜요') : H(() => lpP(S.L - 1), ofP, '전등을 아래로 끌어 내려 꺼요')), mvC = () => (S.C < 3 ? H(spP, bkP, '숟가락을 비커로 끌어요') : btnH(nwP, '새 물로 갈고 다시 시작해요')), mvT = () => H(() => tpP(), tvP, '손잡이를 끌어 온도를 바꿔요');
 const MISSIONS = [
   { id: 'run', tab: 'g1', label: '재기', text: '공기를 빼서 가라앉힌 잎 조각이에요. [시간 재기]를 누르고 지켜보세요', ok: () => cnt('L') >= 1, hint: () => (A.run ? look(bkP, '잎 조각을 지켜봐요') : btnH(msP, '이 단추를 누르면 시간을 재요')) },
   { id: 'why', tab: 'g1', label: '떠오른까닭', text: '빛을 받은 잎 조각에 방울이 붙더니 떠올랐어요. 왜 떠올랐을까요? 카드를 끌어 놓아 보세요', ok: () => S.wf === 0, hint: () => look(bkP, '잎 조각에 붙은 방울을 살펴봐요') },
   { id: 'des', tab: 'g1', label: '실험설계', text: '빛의 세기의 영향만 알아보려고 해요. 실험할 때마다 같게 해야 할 것은 무엇일까요?', ok: () => S.de === 2, hint: () => look(bkP, '빛의 세기 말고 광합성에 영향을 줄 수 있는 것을 떠올려 봐요') },
   { id: 'pr1', tab: 'g1', label: '예상1', text: '전등을 많이 켤수록 광합성량은 어떻게 될까요? 예상 카드를 끌어 놓아 보세요', ok: () => S.p1 >= 0, hint: () => look(() => at(0, LY - .3, 0), '전등을 하나씩 더 켜면 어떻게 될지 생각해 봐요') },
-  { id: 'l4', tab: 'g1', label: '빛그래프', text: '전등을 끌어 켜거나 끄면서, 개수를 바꾸어 모두 4번 재어 보세요', ok: () => cnt('L') >= 4, hint: () => runH('L', mvL)() },
+  { id: 'l4', tab: 'g1', label: '빛그래프', text: '전등을 끌어 켜거나 끄면서, 1개일 때를 포함해 모두 4번 재어 보세요', ok: l4, hint: () => runH('L', mvL)() },
   { id: 'c1', tab: 'g1', label: '빛결과', text: '빛이 셀수록 광합성량은 어떻게 되나요? 그래프를 보고 카드를 끌어 놓아 보세요', ok: () => S.c1 === 1, hint: grH('점의 높이가 어떻게 달라지는지 봐요') },
   { id: 'salt', tab: 'g2', label: '탄산수소', text: '탄산수소 나트륨을 녹이면 물속에 이산화 탄소가 많아져요. 숟가락을 비커로 끌어 넣어 보세요', ok: () => !!S.sa, hint: () => H(spP, bkP, '숟가락을 비커로 끌어요') },
   { id: 'c4', tab: 'g2', label: 'CO₂그래프', text: '이산화 탄소의 농도만 바꾸어 모두 4번 재어 보세요. 0 %일 때도 재면 견주기 좋아요', ok: () => cnt('C') >= 4, hint: () => runH('C', mvC)() },
@@ -109,7 +110,7 @@ function talk() {
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
 /* ───────── 사건 ───────── */
-function quiz(i) { const [q, s] = Q(), Z = QZ[q], p = qS(); if (Z.a >= 0 && i !== Z.a) { wrong(); hi(tall() ? at(0, 1, 1) : { x: p.x, y: p.y - 76 }, Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q], p = qS(); if (Z.a >= 0 && i !== Z.a) { wrong(); hi(tall() ? at(0, 1, 1) : { x: p.x, y: p.y - 76 }, Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); if (q === 'wf') hi(tall() ? at(0, 1, 1) : { x: p.x, y: p.y - 76 }, '산소가 빨리 생길수록 빨리 떠올라요. 걸린 시간이 짧으면 광합성이 활발한 거예요', 5200); }
 /** 조건을 바꾸면 잎 조각을 새것으로(가라앉은 상태) */
 function sink() { if (A.fin) hi(at(0, 1, 1), '가라앉은 새 잎 조각으로 바꿨어요', 2200); A.tm = 0; A.fin = 0; A.run = 0; A.rise = TH.map(() => null); }
 function setK(k, v) { v = clamp(v, RG[k][0], RG[k][1]); if (S[k] === v) return false; S[k] = v; sink(); sound.tap(); return true; }
@@ -149,7 +150,7 @@ const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn
 const e3 = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 function graph(c) {
   const r = GR(), k = F() || 'L', [a, b, st] = RG[k], x0 = r.x + 52, x1 = r.x + r.w - 24, y0 = r.y + r.h - 50, y1 = r.y + 44, X = (v) => x0 + (v - a) / (b - a) * (x1 - x0), Y = (v) => y0 - v / 2.5 * (y0 - y1); c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 14); c.fillStyle = 'rgba(255,255,255,.95)'; c.fill(); c.textBaseline = 'middle';
-  if (!F()) return goal(c, r); c.fillStyle = COL[k]; c.font = FN(17, 700); c.textAlign = 'left'; c.fillText(`${NM[k]}와 광합성량`.replace('농도와', '농도와'), r.x + 16, r.y + 20); c.textAlign = 'right'; c.fillStyle = '#54655D'; c.font = FN(14, 500); c.fillText('세로: 1분에 떠오른 수(개)', r.x + r.w - 14, r.y + 20);
+  if (!F()) return goal(c, r); c.fillStyle = COL[k]; c.font = FN(17, 700); c.textAlign = 'left'; c.fillText(`${NM[k]}와 광합성량`.replace('농도와', '농도와'), r.x + 16, r.y + 20); c.textAlign = 'right'; c.fillStyle = '#54655D'; c.font = FN(14, 500); c.fillText('세로: 1분에 떠오른 수(개) · 모형 값', r.x + r.w - 14, r.y + 20);
   c.lineWidth = 1; for (let v = 0; v <= 2; v++) { c.strokeStyle = '#DCE6E1'; c.beginPath(); c.moveTo(x0, Y(v)); c.lineTo(x1, Y(v)); c.stroke(); c.fillStyle = '#54655D'; c.textAlign = 'right'; c.fillText(v, x0 - 10, Y(v)); } c.textAlign = 'center'; for (let v = a; v <= b + 1e-6; v += st) c.fillText(v, X(v), y0 + 15); c.font = FN(14, 600); c.fillText({ L: '전등의 수(개)', C: '탄산수소 나트륨 수용액의 농도(%)', T: '온도(℃)' }[k], (x0 + x1) / 2, y0 + 35);
   c.strokeStyle = '#7C8A83'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x0, y1); c.lineTo(x0, y0); c.lineTo(x1, y0); c.stroke(); if (done[S.g]()) { c.strokeStyle = COL[k]; c.globalAlpha = .45; c.lineWidth = 5; c.beginPath(); for (let i = 0; i <= 80; i++) { const v = a + (b - a) * i / 80, q = { ...STD, [k]: v }, y = Y(rate(q.L, q.C, q.T) / TH[5] * 6); i ? c.lineTo(X(v), y) : c.moveTo(X(v), y); } c.stroke(); c.globalAlpha = 1; }
   c.setLineDash([5, 6]); c.strokeStyle = '#9DB0A8'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(S[k]), y1); c.lineTo(X(S[k]), y0); c.stroke(); c.setLineDash([]); for (const [v, t] of Object.entries(S.r[k])) { c.beginPath(); c.arc(X(+v), Y(yOf(t)), 7.5, 0, 7); c.fillStyle = COL[k]; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
