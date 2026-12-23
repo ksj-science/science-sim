@@ -561,7 +561,8 @@
     "summary": "암석 관찰실 — 암석을 관찰하여 분류하기",
     "web": [
       "rocks"
-    ]
+    ],
+    "group": "22-2-2-2-02"
   },
   {
     "id": "chat-soil",
@@ -1390,7 +1391,7 @@
     "path": "sims/22-2-2-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1398,6 +1399,24 @@
     ],
     "page": 57,
     "lesson": "01차시"
+  },
+  {
+    "id": "22-2-2-2-02",
+    "grade": 2,
+    "chapter": "Ⅱ. 지권의 변화 · 2. 지각의 구성 물질",
+    "title": "2-2-2. 다양한 암석_v3",
+    "summary": "마그마를 식히고, 퇴적물을 쌓아 누르고, 열과 압력을 주어 암석 12가지를 만들고 돋보기로 관찰해 분류해요",
+    "path": "sims/22-2-2-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-2-2-02"
+    ],
+    "page": 62,
+    "lesson": "03차시"
   },
   {
     "id": "15-3-3-1-01",
