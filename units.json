@@ -2189,7 +2189,7 @@
     "summary": "진공 탑에서 떨어지는 공을 1초마다 기록하고, 질량이 다른 두 물체를 진공과 공기 중에서 떨어뜨리기",
     "path": "sims/15-3-3-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -2255,14 +2255,36 @@
     "id": "15-3-4-1-01",
     "grade": 3,
     "chapter": "Ⅳ. 자극과 반응 · 1. 자극과 감각 기관",
-    "title": "3-4-1. 빛을 보는 눈 (홍채·동공과 섬모체·수정체의 조절)_v2",
-    "summary": "밝기를 바꾸며 홍채와 동공이 움직이는 모습을, 거리를 바꾸며 섬모체와 수정체가 초점을 맞추는 모습을 눈 단면에서 직접 확인해요",
+    "title": "3-4-1. 빛을 보는 눈_v3",
+    "summary": "반으로 자른 3D 눈에서 구조를 찾고, 홍채와 동공, 섬모체와 수정체의 조절을 직접 움직여 알아보기",
     "path": "sims/15-3-4-1-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-11-29",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "15-3-4-1-01"
+    ],
+    "page": 129,
+    "lesson": "빛을 보는 눈"
+  },
+  {
+    "id": "15-3-4-1-01-old",
+    "grade": 3,
+    "chapter": "Ⅳ. 자극과 반응 · 1. 자극과 감각 기관",
+    "title": "3-4-1. 빛을 보는 눈 (홍채·동공과 섬모체·수정체의 조절)_v2",
+    "summary": "밝기를 바꾸며 홍채와 동공이 움직이는 모습을, 거리를 바꾸며 섬모체와 수정체가 초점을 맞추는 모습을 눈 단면에서 직접 확인해요",
+    "path": "sims/15-3-4-1-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "15-3-4-1-01-old"
+    ],
+    "group": "15-3-4-1-01"
   },
   {
     "id": "15-3-5-2-01",
