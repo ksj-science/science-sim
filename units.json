@@ -902,7 +902,7 @@
     "path": "sims/22-2-4-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -935,8 +935,8 @@
     "summary": "전자를 떼거나 넣어 이온을 만들고 이온식으로 나타낸 뒤, 거름종이에 전류를 흘려 이온이 움직이는 쪽을 관찰해요",
     "path": "sims/22-2-4-2-02/",
     "source": "code",
-    "dashboard": false,
-    "gas": null,
+    "dashboard": true,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -975,6 +975,24 @@
     "hint": true,
     "web": [
       "22-2-5-1-01"
+    ],
+    "page": 161,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-5-1-02",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 1. 광합성",
+    "title": "2-5-1. 광합성에 필요한 물질_v3",
+    "summary": "센서로 이산화 탄소와 산소의 농도를 재고, 물관·기공·엽록체를 살펴보며 광합성에 필요한 물질 찾기",
+    "path": "sims/22-2-5-1-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-1-02"
     ],
     "page": 161,
     "lesson": "01차시"
