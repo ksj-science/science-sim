@@ -10,28 +10,29 @@ const G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new Wor
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 const UC = 7, X0 = -1.2, AY = 1.35, RR = 1.07, FC = 10, EC = '#E5532D', YE = 0xF2B138;   // 길이 1 = 7 cm, 거울·렌즈 자리, 가운데 높이, 반지름, 빛이 모이는 점까지의 거리(cm)
 const EL = { cvxM: { n: '볼록 거울', f: -FC, m: 1 }, ccvM: { n: '오목 거울', f: FC, m: 1 }, cvxL: { n: '볼록 렌즈', f: FC }, ccvL: { n: '오목 렌즈', f: -FC } }, EK = Object.keys(EL), PAIR = { g1: ['cvxM', 'ccvM'], g2: ['cvxL', 'ccvL'] };
-const ZN = ['가까이', '멀리', '매우 멀리'], ZD = [5, 15, 30], zone = (d, k) => { const c = EL[k].f > 0; return c ? (d < 8.5 ? 0 : d < 11.5 ? -1 : d < 19.5 ? 1 : d > 21 ? 2 : -1) : d < 10.5 ? 0 : d < 19.5 ? 1 : 2; };
+const ZN = ['가까이', '멀리', '매우 멀리'], ZD = [5, 15, 30], zone = (d, k) => { const c = EL[k].f > 0; return c ? (d < 8.5 ? 0 : d < 11.5 ? -1 : d < 19.5 ? 1 : d >= 24.5 ? 2 : -1) : d < 10.5 ? 0 : d < 19.5 ? 1 : 2; };
 const mag = (k, d) => EL[k].f / (EL[k].f - d), word = (k, z) => { const m = mag(k, ZD[z]); return [Math.abs(m) > 1.005 ? '크다' : '작다', m > 0 ? '바로' : '거꾸로']; };
 const QZ = {
   mq: { t: ['가까우면 크고, 멀면 거꾸로 선다', '늘 작고 바로 선다', '늘 크고 바로 선다'], a: 1, w: ['그런 상이 보인 것은 어느 거울이었나요?', '', '표에서 볼록 거울 줄의 크기를 봐요'] },
   lq: { t: ['볼록 거울', '오목 거울', '평면거울'], a: 1, w: ['볼록 거울의 상은 뒤집힌 적이 있었나요?', '', '평면거울의 상은 늘 물체와 크기가 같아요'] },
-  s1: { t: ['볼록 거울', '오목 거울', '평면거울'], a: 1, w: ['볼록 거울이라면 상이 늘 작고 바로 서요. 인형을 옮기며 다시 봐요', '', '평면거울이라면 상의 크기가 늘 물체와 같아요'] },
-  s2: { t: ['볼록 렌즈', '평평한 유리', '오목 렌즈'], a: 2, w: ['볼록 렌즈라면 멀리서 상이 거꾸로 서요. 인형을 멀리 옮겨 봐요', '평평한 유리라면 인형이 원래 크기로 보여요', ''] },
+  s1: { t: ['볼록 거울', '오목 거울', '평면거울'], w: ['볼록 거울이라면 상이 늘 작고 바로 서요. 인형을 옮기며 다시 봐요', '오목 거울이라면 가까이에서 상이 크게 보여요. 인형을 가까이 옮겨 봐요', '평면거울이라면 상의 크기가 늘 물체와 같아요'] },
+  s2: { t: ['볼록 렌즈', '평평한 유리', '오목 렌즈'], w: ['볼록 렌즈라면 멀리서 상이 거꾸로 서요. 인형을 멀리 옮겨 봐요', '평평한 유리라면 인형이 원래 크기로 보여요', '오목 렌즈라면 상이 늘 작고 바로 서요. 인형을 옮기며 다시 봐요'] },
 };
-const USE = [['넓은 곳을 비추는', '도로 거울', 'cvxM'], ['얼굴을 크게 보는', '화장 거울', 'ccvM'], ['글자를 크게 보는', '돋보기', 'cvxL'], ['먼 곳을 보는', '근시용 안경', 'ccvL']];
+const USE = [['먼 곳을 보는', '근시용 안경', 'ccvL'], ['얼굴을 크게 보는', '화장 거울', 'ccvM'], ['글자를 크게 보는', '돋보기', 'cvxL'], ['넓은 곳을 비추는', '도로 거울', 'cvxM']];
 const UW = { cvxM: '볼록 거울은 상이 작아서 넓은 곳이 한눈에 들어와요', ccvM: '오목 거울은 가까운 물체가 크게 보여요', cvxL: '볼록 렌즈는 가까운 물체가 크게 보여요', ccvL: '오목 렌즈는 빛을 퍼뜨리고, 상이 작게 보여요' };
-const fresh = () => ({ g: 'g1', k: null, d: 24, ob: {}, lt: 0, bm: {}, mq: -1, lq: -1, my: 0, s1: -1, s2: -1, us: {} });
+const fresh = () => ({ g: 'g1', k: null, d: 28, ob: {}, lt: 0, bm: {}, mq: -1, lq: -1, my: 0, s1: -1, s2: -1, r: [0, 1].map(() => +(Math.random() < .5)), us: {} });
 /* k: 받침대에 세운 것, d: 인형까지의 거리(cm), ob: 종류 → [가까이, 멀리, 매우 멀리]를 본 적, lt: 나란한 빛 비추는 중, bm: 나란한 빛을 본 종류, my: 맞힌 정체 수, us: 쓰임 자리(종류 → 1), q*: 카드 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, d: null, sh: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, at = (x, y, z = 0) => lab.px(x, y, z), dx = (d = S.d) => X0 + d / UC;
-const cur = () => (S.g === 'g3' ? (S.my < 2 ? ['ccvM', 'ccvL'][S.my] : null) : S.k);
+const BOXED = [['cvxM', 'ccvM'], ['cvxL', 'ccvL']], ansOf = (q) => (q === 's1' ? S.r[0] : q === 's2' ? S.r[1] * 2 : QZ[q].a);   // 상자 속은 무작위(r)
+const cur = () => (S.g === 'g3' ? (S.my < 2 ? BOXED[S.my][S.r[S.my]] : null) : S.k);
 
 /* ───────── 물체 ───────── */
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
 const ring = (g, r) => { const h = mesh(new THREE.RingGeometry(r, r + .07, 44), new THREE.MeshBasicMaterial({ color: YE, toneMapped: false }), 0, .02); h.rotation.x = -Math.PI / 2; g.ring = h; g.add(h); return g; }, tool = (g) => { g.p = new V3(); g.fresh = true; return lab.add(g); };
 /* 레일과 거리 띠 */
 const RAIL = lab.add(new THREE.Group()); { const m = mat(0x8E9BA0, { metalness: .6, roughness: .35 }), L = 7.6; for (const z of [-.2, .2]) { const e = mesh(new THREE.CylinderGeometry(.05, .05, L + 3.4, 14), m, X0 + L / 2 - 1.7, .1, z); e.rotation.z = Math.PI / 2; RAIL.add(e); } sh(RAIL);
-  const t = tex(1400, 150, (c, w, h) => { c.fillStyle = '#F7FAF8'; c.fillRect(0, 0, w, h); const X = (d) => d / 42 * w; [[0, 9, '#BFE3D3'], [11, 19.5, '#BBD9F0'], [20.5, 42, '#D9CDEE']].forEach(([a, b, k]) => { c.fillStyle = k; c.fillRect(X(a), 0, X(b) - X(a), 60); }); c.fillStyle = c.strokeStyle = '#2B3A36'; c.textAlign = 'center'; for (let d = 0; d <= 40; d++) { c.fillRect(X(d) - 1.5, 60, 3, d % 5 ? 14 : 28); if (d && d % 10 === 0) { c.font = '700 44px "IBM Plex Sans KR", sans-serif'; c.fillText(d, X(d), 134); } } }); RAIL.t = t;
+  const t = tex(1400, 150, (c, w, h) => { c.fillStyle = '#F7FAF8'; c.fillRect(0, 0, w, h); const X = (d) => d / 42 * w; [[0, 9, '#BFE3D3'], [11, 19.5, '#BBD9F0'], [24.5, 42, '#D9CDEE']].forEach(([a, b, k]) => { c.fillStyle = k; c.fillRect(X(a), 0, X(b) - X(a), 60); }); c.fillStyle = c.strokeStyle = '#2B3A36'; c.textAlign = 'center'; for (let d = 0; d <= 40; d++) { c.fillRect(X(d) - 1.5, 60, 3, d % 5 ? 14 : 28); if (d && d % 10 === 0) { c.font = '700 44px "IBM Plex Sans KR", sans-serif'; c.fillText(d, X(d), 134); } } }); RAIL.t = t;
   const p = mesh(new THREE.PlaneGeometry(42 / UC, .62), new THREE.MeshStandardMaterial({ map: t, roughness: .8 }), X0 + 21 / UC, .012, .68); p.rotation.x = -Math.PI / 2; p.receiveShadow = true; RAIL.add(p); }
 /* 거울·렌즈(가운데가 AY, +x 쪽이 인형을 봄) */
 const PF = (f, n = 26) => Array.from({ length: n + 1 }, (_, i) => { const r = RR * i / n; return [r, f(r * r / RR / RR)]; }), HOLD = mat(0x54656B, { metalness: .5, roughness: .4 });
@@ -117,29 +118,29 @@ function push() {
   if (!shell.locked) { const k = cur(), z = k ? zone(S.d, k) : -1, m = k ? mag(k, S.d) : 0, hid = S.g === 'g3'; window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, elementName: hid || !k ? '' : EL[k].n, objectDistCm: Math.round(S.d), zone: k ? (z < 0 ? '흐림' : ZN[z]) : '', imageSize: !k || S.lt || z < 0 ? '' : Math.abs(m) > 1.005 ? 'larger' : 'smaller', imageOrientation: !k || S.lt || z < 0 ? '' : m > 0 ? 'upright' : 'inverted', parallelBeamOn: !!S.lt, beamViewed: EK.filter((q) => S.bm[q]).map((q) => EL[q].n).join(', '), observedCount: EK.reduce((a, q) => a + (S.ob[q] || []).filter(Boolean).length, 0), mysterySolved: S.my, uses: Object.keys(S.us).length }); }
   lab.touch(800); shell.check();
 }
-function go(g) { kit.end_(true); S.g = g; S.lt = 0; S.k = null; S.d = 24; if (PAIR[g] && done[g]()) S.k = PAIR[g][0]; enter(); }
+function go(g) { kit.end_(true); S.g = g; S.lt = 0; S.k = null; S.d = 28; if (PAIR[g] && done[g]()) S.k = PAIR[g][0]; enter(); }
 function enter() { lab.y0 = S.g === 'g3' && S.my >= 2 ? 0 : .34; W.size(); lab.home(); A = fr(); A.d = S.d; frame(true); [...Object.values(EO), DOLL, BOX, HIDE].forEach((m) => { m.fresh = true; }); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && done.g1()) return say('g1', '볼록 거울의 상은 <b>늘 작고 바로</b> 서요. 오목 거울의 상은 <b>가까우면 크고 바로</b>, <b>멀면 거꾸로</b> 서요', '다음', () => go('g2'));
   if (S.g === 'g2' && done.g2()) return say('g2', '빛을 <b>모으는</b> 볼록 렌즈와 오목 거울, 빛을 <b>퍼뜨리는</b> 오목 렌즈와 볼록 거울은 상의 특징이 서로 닮았어요', '다음', () => go('g3'));
-  if (S.g === 'g3' && done.g3()) return say('g3', '거울과 렌즈는 상의 특징에 맞게 써요. <b>넓게</b> 볼 때는 볼록 거울, <b>크게</b> 볼 때는 오목 거울과 볼록 렌즈가 좋아요', '처음 장면으로', () => go('g1'));
+  if (S.g === 'g3' && done.g3()) return say('g3', '거울과 렌즈는 상의 특징에 맞게 써요. <b>넓게</b> 볼 때는 볼록 거울, <b>크게</b> 볼 때는 오목 거울과 볼록 렌즈, 먼 곳을 보는 근시용 안경에는 오목 렌즈를 써요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 200, W.W - 200), Math.max(p.y, W.top + 60), t, ms); }, tbP = () => (tall() ? { x: 150, y: W.top + 120 } : { x: 210, y: W.top + 90 });
 
 /* ───────── 사건 ───────── */
 const upP = () => { const p = at(dx(), AY + RR + .08); return { x: p.x, y: p.y - 78 }; };
-function seeIt() { const k = S.k; if (!k || S.lt || S.g === 'g3') return; const z = zone(S.d, k); if (z < 0) { hi(upP(), Math.abs(S.d - 20) < 1.6 ? '상의 크기가 인형과 비슷해요. 조금 더 옮겨 봐요' : '상이 흐려서 알아보기 어려워요. 다른 곳에 놓아 봐요', 2600); return; } const o = S.ob[k] || (S.ob[k] = [0, 0, 0]); if (!o[z]) { o[z] = 1; sound.ding(); } }
+function seeIt() { const k = S.k; if (!k || S.lt || S.g === 'g3') return; const z = zone(S.d, k); if (z < 0) { hi(upP(), S.d >= 19.5 ? '상의 크기가 인형과 비슷해요. 조금 더 옮겨 봐요' : '상이 흐려서 알아보기 어려워요. 다른 곳에 놓아 봐요', 2600); return; } const o = S.ob[k] || (S.ob[k] = [0, 0, 0]); if (!o[z]) { o[z] = 1; sound.ding(); } }
 function mount(k) { if (S.k === k) return; S.k = k; sound.tap(); if (S.lt) beam(); }
 function beam() { if (S.lt && S.k && !S.bm[S.k]) { S.bm[S.k] = 1; sound.chime(); A.t = 0; } }
 function light(o) { S.lt = o ? 1 : 0; sound.tick?.(); if (o) { if (!S.k) S.k = PAIR[S.g][0]; beam(); } }
-function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); S.lt = 0; if (q[0] === 's') { S.my++; S.d = 24; if (S.my > 1) { lab.y0 = 0; lab.home(); } hi({ x: W.W / 2, y: qS().y - (tall() ? 6 : 0) }, `맞아요! 상자 속에는 ${Z.t[i]}${i === 1 ? '이' : '가'} 있었어요`, 3000); } } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 70 }, Z.w[i], 3400); } }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === ansOf(q)) { S[s] = i; shell.clearBubbles(); sound.chime(); S.lt = 0; if (q[0] === 's') { S.my++; S.d = 28; if (S.my > 1) { lab.y0 = 0; lab.home(); } hi({ x: W.W / 2, y: qS().y - (tall() ? 6 : 0) }, `맞아요! 상자 속에는 ${Z.t[i]}${Z.t[i].endsWith('울') ? '이' : '가'} 있었어요`, 3000); } } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 70 }, Z.w[i], 3400); } }
 const uP = (j) => { const p = at(row(j).x, AY + RR + .1, row(j).z); return { x: p.x, y: p.y - 78 }; };
 function use(i, k) { const u = USE[i]; if (u[2] === k) { S.us[k] = 1; sound.ding(); const j = EK.indexOf(k); hi(uP(j), UW[k], 3000); } else { wrong(); const j = EK.indexOf(k); hi(uP(j), UW[k] + '. 이 물건에 맞을까요?', 3200); } }
 
 /* ───────── 끌기 ───────── */
-const dolOn = () => pipOn() && !S.lt && !!cur() && !done[S.g](), bxOn = () => PAIR[S.g] && both() && !Q() && !done[S.g](), elOn = () => PAIR[S.g] && !Q() && !done[S.g]();
+const dolOn = () => pipOn() && !S.lt && !!cur(), bxOn = () => PAIR[S.g] && both() && !Q(), elOn = () => PAIR[S.g] && !Q();
 function pick(x, y) {
   const it = (n, p, r) => (Math.hypot(x - p.x, y - p.y) < r ? { n, x: p.x, y: p.y } : null), o = (a) => a.find(Boolean) || null, r = Math.max(44, lab.u * .8);
   if (Q() || useOn()) for (let i = 0; i < (useOn() ? 4 : 3); i++) { if (useOn() && S.us[USE[i][2]]) continue; const q = qH(i); if (Math.abs(x - q.x) < q.w / 2 + 4 && Math.abs(y - q.y) < q.h / 2 + 4) return { n: 'c' + i, x: q.x, y: q.y }; }
@@ -172,7 +173,7 @@ function scene(V, d, dt) {
   if (u) use3(V, d, dt); else {
     if (PAIR[g]) PAIR[g].forEach((e) => { const m = EO[e], on = S.k === e, s = shelf(e); m.visible = on || !Q(); m.rotation.y = 0; if (!m.visible) { m.fresh = true; return; } m.ring.visible = !!(idle && elOn() && !on); if (hd('e' + e)) { const r = lab.pick(d.x, d.y, on ? 0 : s.z * .5); go3(m, r.x, Math.max(0, r.y - AY), on ? 0 : s.z * .5, 28, dt); } else go3(m, on ? X0 : s.x, 0, on ? 0 : s.z, 11, dt); if (on && !hd('e' + e)) tag('n' + e, at(X0 - .5, AY + RR + .08, 0), 'name', EL[e].n, -32); else tag('n' + e, at(m.p.x, m.p.y, m.p.z + .4), 'name', EL[e].n, 12); });
     else { HIDE.visible = true; go3(HIDE, X0, 0, 0, 11, dt); }
-    if (!S.lt && (k || g === 'g3')) { DOLL.visible = true; DOLL.ring.visible = !!(idle && dolOn()); DOLL.fresh = true; go3(DOLL, dx(A.d), 0, 0, 9, dt); if (!done[g]()) { const z = zone(S.d, k); tag('dd', at(dx(A.d), AY + .62), 'name', `<b>${Math.round(S.d)} cm</b>${g === 'g3' ? '' : ' · ' + (z < 0 ? (Math.abs(S.d - 20) < 1.6 ? '비슷한 크기' : '흐림') : ZN[z])}`, -30); } }
+    if (!S.lt && (k || g === 'g3')) { DOLL.visible = true; DOLL.ring.visible = !!(idle && dolOn()); DOLL.fresh = true; go3(DOLL, dx(A.d), 0, 0, 9, dt); { const z = zone(S.d, k); tag('dd', at(dx(A.d), AY + .62), 'name', `<b>${Math.round(S.d)} cm</b>${g === 'g3' ? '' : ' · ' + (z < 0 ? (S.d >= 19.5 ? '비슷한 크기' : '흐림') : ZN[z])}`, -30); } }
     if (PAIR[g] && !k && !S.lt) tag('sl', at(X0, .1, 0), 'name', '여기에 세워요', -20);
     if (bxOn() || S.lt) { BOX.visible = true; BOX.ring.visible = !!(idle && bxOn()); const p = S.lt ? bxO : bxH(); if (hd('box')) { const r = lab.pick(d.x, d.y, 1); go3(BOX, r.x, Math.max(0, r.y - AY), 1, 28, dt); } else go3(BOX, p.x, 0, p.z, 11, dt); BOX.sl.forEach((s) => { s.material.emissiveIntensity = S.lt ? 1.6 : .15; }); tag('bx', at(BOX.p.x, BOX.p.y, BOX.p.z + .4), 'name', '빛 상자', 14); }
     [5, 15, 30].forEach((q, i) => { if (!S.lt && k && !Q() && g !== 'g3') tag('z' + i, at(dx([4.5, 15.2, 31][i]), 0, 1.12), 'name', ZN[i], 0); });
@@ -187,9 +188,9 @@ function table() { const L = S.g === 'g1' ? PAIR.g1 : Object.keys(S.ob).some((k)
 /** 나란한 빛: 모이거나 퍼지는 길 */
 function beams(c, k) {
   const e = EL[k], f = FC / UC, cv_ = e.f > 0, H_ = [-.75, -.375, 0, .375, .75], P = (x, y) => at(x, AY + y, 0), xs = (y) => { const u = y * y / RR / RR; return X0 + (k === 'cvxM' ? .3 * (1 - u) : k === 'ccvM' ? .3 * u : 0); };
-  for (const y of H_) { const x0 = xs(y), a = P(bxO.x - .34, y), b = P(x0, y); let q; if (e.m) { const L = cv_ ? 3.3 : 3.2, sx = cv_ ? X0 + f + .3 : X0 - f, sl = cv_ ? -y / (sx - x0) : y / (x0 - sx); q = P(x0 + L * (Math.abs(y) > .5 && !cv_ ? .62 : 1), y + sl * L * (Math.abs(y) > .5 && !cv_ ? .62 : 1)); } else { const L = cv_ ? 3 : 2.3, sl = (cv_ ? -1 : 1) * y / f; q = P(x0 - L, y + sl * L); }
+  for (const y of H_) { const x0 = xs(y), a = P(bxO.x - .34, y), b = P(x0, y); let q; if (e.m) { const L = cv_ ? 3.3 : 3.2, sx = cv_ ? X0 + f : X0 - f, sl = cv_ ? -y / (sx - x0) : y / (x0 - sx); q = P(x0 + L * (Math.abs(y) > .5 && !cv_ ? .62 : 1), y + sl * L * (Math.abs(y) > .5 && !cv_ ? .62 : 1)); } else { const L = cv_ ? 3 : 2.3, sl = (cv_ ? -1 : 1) * y / f; q = P(x0 - L, y + sl * L); }
     line(c, [a, b], '#F0906F', 2.5); line(c, [b, q], EC, 3); head(c, a, b, .4, '#F0906F'); head(c, b, q, cv_ ? .22 : .6, EC); const l1 = Math.hypot(b.x - a.x, b.y - a.y), l2 = Math.hypot(q.x - b.x, q.y - b.y); for (let i = 0; i < 2; i++) { let u = ((A.t * .35 + i / 2) % 1) * (l1 + l2), A_ = a, B_ = b, l = l1; if (u > l1) { u -= l1; A_ = b; B_ = q; l = l2; } c.fillStyle = '#FFF9DC'; c.strokeStyle = EC; c.lineWidth = 2; c.beginPath(); c.arc(A_.x + (B_.x - A_.x) * u / l, A_.y + (B_.y - A_.y) * u / l, 5, 0, 7); c.fill(); c.stroke(); } }
-  if (cv_) { const p = P(e.m ? X0 + f + .3 : X0 - f, 0); c.fillStyle = '#fff'; c.strokeStyle = EC; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, 8, 0, 7); c.fill(); c.stroke(); }
+  if (cv_) { const p = P(e.m ? X0 + f : X0 - f, 0); c.fillStyle = '#fff'; c.strokeStyle = EC; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, 8, 0, 7); c.fill(); c.stroke(); }
 }
 function use3(V, d, dt) {
   const i = d && /^c\d$/.test(d.n) ? +d.n[1] : -1; EK.forEach((k, j) => { const m = EO[k], r = row(j); m.visible = true; m.ring.visible = false; m.rotation.y = -.85; go3(m, r.x, 0, r.z, 11, dt); tag('n' + k, at(r.x, 0, r.z + .4), 'name', EL[k].n, 14); if (S.us[k]) { const u = USE.find((q) => q[2] === k); tag('u' + k, at(r.x, AY + RR + .1, r.z), 'name', `<b style="color:#1F6B55">✓ ${u[1]}</b>`, -34); } });

@@ -102,7 +102,7 @@
     "path": "sims/22-2-3-1-04/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -119,7 +119,7 @@
     "summary": "볼록·오목 거울과 렌즈 앞에서 인형을 옮기며 상이 어떻게 바뀌는지 보고, 빛이 모이고 퍼지는 길과 쓰임을 찾아봐요",
     "path": "sims/22-2-3-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -142,6 +142,24 @@
     "dashboard": true,
     "gas": null,
     "group": "22-2-3-1-02"
+  },
+  {
+    "id": "22-2-3-1-05",
+    "grade": 2,
+    "chapter": "Ⅲ. 빛과 파동 · 1. 빛",
+    "title": "2-3-1. 물체의 색과 영상 장치_v3",
+    "summary": "색 전구로 장미와 레몬을 비추고, 세 빛을 겹쳐 색을 만들고, 화면 속 색 점을 확대경으로 살펴봐요",
+    "path": "sims/22-2-3-1-05/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-3-1-05"
+    ],
+    "page": 104,
+    "lesson": "05차시"
   },
   {
     "id": "22-1-7-2-01",
