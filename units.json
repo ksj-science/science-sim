@@ -2027,7 +2027,7 @@
     "summary": "물 합성 장치에 기체를 넣어 점화하고 부피 상자를 반응시켜, 기체의 부피 사이에 성립하는 규칙 찾기",
     "path": "sims/15-3-1-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
