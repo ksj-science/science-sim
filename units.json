@@ -151,7 +151,7 @@
     "summary": "색 전구로 장미와 레몬을 비추고, 세 빛을 겹쳐 색을 만들고, 화면 속 색 점을 확대경으로 살펴봐요",
     "path": "sims/22-2-3-1-05/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1342,14 +1342,33 @@
     "id": "22-2-3-2-01",
     "grade": 2,
     "chapter": "Ⅲ. 빛과 파동 · 2. 파동",
-    "title": "2-3-2. 파동의 발생과 전달_v2",
-    "summary": "연못에 물방울을 떨어뜨려 오리가 제자리에서만 진동하는 걸 보고, 용수철 파동에서 파장·진폭·주기·진동수를 직접 재 본다",
+    "title": "2-3-2. 파동의 발생과 전달_v3",
+    "summary": "연못에 물방울을 떨어뜨려 물결이 무엇을 전달하는지 보고, 용수철을 흔들어 파장·진폭·주기를 재고 조건에 맞는 파동을 만들어요",
     "path": "sims/22-2-3-2-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-11-26",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-3-2-01"
+    ],
+    "page": 109,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-3-2-01-old",
+    "grade": 2,
+    "chapter": "Ⅲ. 빛과 파동 · 2. 파동",
+    "title": "2-3-2. 파동의 발생과 전달_v2",
+    "summary": "연못에 물방울을 떨어뜨려 오리가 제자리에서만 진동하는 걸 보고, 용수철 파동에서 파장·진폭·주기·진동수를 직접 재 본다",
+    "path": "sims/22-2-3-2-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "group": "22-2-3-2-01"
   },
   {
     "id": "22-2-3-2-02",
