@@ -1,1026 +1,277 @@
-// 15-3-4-1-01 빛을 보는 눈 — 홍채·동공의 빛의 양 조절, 섬모체·수정체의 초점 조절
-import { sound } from '../../lib/sound.js';
-import { clamp, lerp, ease, toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import {
-  makeView, drawEye, drawTag, drawLightRays, drawFocusRays, drawObject, drawCiliaryArrows,
-  drawFront, paintFar, paintNear, drawLook, STRUCTS, PATH, G, lensHalfH,
-} from './draw.js';
+// 빛을 보는 눈 — ① 눈의 구조 ② 빛의 양 조절(홍채·동공) ③ 초점 조절(섬모체·수정체) ④ 두 조절 구별하기 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-4-1-01';
-SimBridge.init(UNIT);
-const $ = id => document.getElementById(id);
-const isLocked = () => document.documentElement.classList.contains('sim-locked') || SimBridge.locked;
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 
-// ── 정한 값 (설계서 단계 표) ─────────────────────────────
-const LEVELS = [
-  { n: 1, name: '어두운 밤', icon: '🌙', d: 8.0, bright: 0.0, bg: ['#0b1230', '#17214a'] },
-  { n: 2, name: '불 끈 방', icon: '🚪', d: 6.5, bright: 0.2, bg: ['#262c44', '#363d58'] },
-  { n: 3, name: '교실', icon: '🏫', d: 5.0, bright: 0.5, bg: ['#b9c6d8', '#d4dde9'] },
-  { n: 4, name: '흐린 날 바깥', icon: '☁️', d: 3.5, bright: 0.75, bg: ['#cfd7e2', '#e8edf3'] },
-  { n: 5, name: '맑은 날 햇빛', icon: '☀️', d: 2.0, bright: 1.0, bg: ['#8fcaf5', '#e9f6ff'] },
-];
-const DISTS = [
-  { cm: 25, label: '25 cm', obj: 'book', x: -16.2 },
-  { cm: 50, label: '50 cm', obj: 'book', x: -18.0 },
-  { cm: 100, label: '1 m', obj: 'book', x: -19.8 },
-  { cm: 200, label: '2 m', obj: 'tree', x: -20.4 },
-  { cm: 600, label: '6 m 이상', obj: 'tree', x: -21.8 },
-];
-const IRIS_TOTAL = Math.PI * 6 * 6;           // 홍채 바깥 지름 12.0 mm → 113.1 mm²
-const MAX_AREA = 50.3;
-const areaOf = d => Math.PI * (d / 2) ** 2;
-const r1 = v => Math.round(v * 10) / 10;
-const f1 = v => r1(v).toFixed(1);
-const needOf = cm => (cm >= 600 ? 0 : 25 / cm);   // 필요한 조절 정도 n
-const lensOf = c => 3.6 + 0.8 * (c / 100);          // 수정체 두께(mm), c = 섬모체 수축 %
-function imagePosOf(c, cm) {
-  const a = c / 100, n = needOf(cm);
-  if (Math.abs(a - n) <= 0.06 + 1e-9) return 'retina';
-  return a < n ? 'behind' : 'front';
-}
-const POS_TXT = { front: '망막 앞', retina: '망막에 맺힘', behind: '망막 뒤' };
 
-// ── 상태 ───────────────────────────────────────────────
-const S = { tab: 'structure', paused: false, quality: 'high', time: 0 };
-const T = { placed: {}, mistakes: 0, miss: {}, selected: null, pathShown: false, pathDone: false, path: null, pop: {} };
-const L = {
-  level: 3, phase: 'open', pupil: 5.0, anim: null, guess: null, predictions: [], tried: new Set(),
-  coverLeft: 0, coverReady: false, coverDone: false, lastTock: 0,
-  flashT: 0, flashCaptured: false, flashlightDone: false, cmpOpen: null, cmpLight: null, hoverIris: false,
+
+
+
+/* 눈 모형: 1칸 = 3 mm(눈 지름 24 mm). x축이 빛이 지나는 길이고 빛은 왼쪽에서 들어온다. 앞쪽 절반(z > 0)을 잘라 낸 모습 */
+const PL = [8, 6.5, 5, 3.5, 2], LN = ['어두운 밤', '불 끈 방', '교실', '흐린 날 바깥', '맑은 날 햇빛'], BG = [0x7A889B, 0xAAB6BF, 0xE4EBEC, 0xEAF1F3, 0xFFF4D6], DN = ['25 cm', '50 cm', '1 m', '2 m', '6 m 이상'], AN = [1, .5, .25, .125, 0], DX = [-6.6, -8.4, -10.2, -12, -13.8];
+const LCX = -2.3, RET = 3.62, RD = 180 / Math.PI, f1 = (v) => v.toFixed(1), pA = (p) => +(Math.PI * (p / 2) ** 2).toFixed(1), iA = (p) => +(Math.PI * 36 - pA(p)).toFixed(1), lensT = (q) => 3.6 + .8 * q;
+const NM = ['각막', '홍채', '동공', '수정체', '섬모체', '유리체', '망막', '시각 신경'], ORD = [6, 1, 7, 3, 0, 5, 2, 4], FN_ = ['눈의 가장 앞쪽을 덮은 투명한 막', '동공의 크기를 바꾸는 고리 모양의 막', '홍채 가운데에 빛이 들어가는 구멍', '빛을 굴절시키는 볼록한 렌즈 모양의 구조', '수정체의 두께를 바꾸는 근육이 있는 곳', '눈 속을 채운 투명한 물질', '시각 세포가 있고 상이 맺히는 막', '망막의 자극을 뇌로 전달하는 신경'];
+const SLP = [[-4.42, .95], [-3.34, 1.42], [-3.4, -.35], [-2.15, .1], [-2.45, -2.4], [.9, .9], [2.72, -2.42], [5.4, -1.45]], LBP = [[-5.9, 2.2], [-4.9, 3.7], [-6, -1.9], [-.5, 1.9], [-4.7, -3.9], [1.2, -.9], [4.9, -3.6], [6.1, .3]];
+const CT = ['어두운 영화관에 들어간다', '책을 보다 먼 산을 본다', '칠판을 보다 공책을 본다', '어두운 방에서 전등을 켠다'], CZ = [0, 1, 1, 0], CW = ['홍채의 면적이 작아져 동공이 커져요', '섬모체가 이완하여 수정체가 얇아져요', '섬모체가 수축하여 수정체가 두꺼워져요', '홍채의 면적이 커져 동공이 작아져요'];
+const QZ = {
+  pr: { t: ['커진다', '작아진다', '변하지 않는다'], a: -1, w: [] },
+  ap: { t: ['동공은 커지고 수정체는 두꺼워진다', '동공은 작아지고 수정체는 얇아진다', '동공은 작아지고 수정체는 두꺼워진다'], a: 2, w: ['밝은 곳에서는 동공의 크기가 어떻게 변했나요?', '가까운 물체를 볼 때 수정체의 두께는 어떻게 변했나요?', ''] },
 };
-const F = { di: 4, mode: 'auto', c: 0, anim: null, tried: new Set(), hits: new Set(), wasFocus: true, autoTried: new Set(), sawRelaxNear: false };
+const fresh = () => ({ g: 'g1', lb: [0, 0, 0, 0, 0, 0, 0, 0], ph: 0, ro: [0, 0], lv: 2, lt: [], cv: 0, fl: 0, dw: [5, 5], dr: 0, pr: -1, ls: [0, 0], di: 4, ds: [], au: 1, a: 0, rx: 0, hit: [], fs: [0, 0], so: [0, 0, 0, 0], ap: -1 });
+/* lb: 붙인 이름표, ph: 빛의 길을 봄, ro·ls·fs: 고른 답 / lv: 밝기 단계, lt: 바꿔 본 단계, cv: 눈을 1분 감았다 뜸, fl: 손전등을 비춤, dw: 그린 동공 지름(mm), dr: 그림을 맞게 그림, pr: 예상 / di: 거리 단계, ds: 자동 조절로 본 거리, au: 자동 조절, a: 섬모체 수축 정도, rx: 이완한 채 25 cm를 봄, hit: 직접 맞춘 거리 / so: 나눈 카드 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, p: 5, a: 0, lid: 0, cl: 0, ct: 0, hd: 0, fo: 0, lx: -6.6, nv: 0, tp: 5, ta: 0, sel: -1, k: -1 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
 
-// ── 캔버스 ─────────────────────────────────────────────
-const eyeCv = $('eye'), eyeCtx = eyeCv.getContext('2d');
-const frontCv = $('front'), frontCtx = frontCv.getContext('2d');
-const sceneCv = $('scene'), sceneCtx = sceneCv.getContext('2d');
-const cmpCvs = { open: $('cmpOpen'), light: $('cmpLight') };
-let view = makeView(800, 600);
-let dirtySide = true;
-const dpr = () => (S.quality === 'low' ? 1 : Math.min(2, window.devicePixelRatio || 1));
 
-function fitCanvas(cv) {
-  const r = cv.getBoundingClientRect(), k = dpr();
-  const w = Math.max(10, Math.round(r.width * k)), h = Math.max(10, Math.round(r.height * k));
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  return { W: r.width, H: r.height, k };
-}
-function resize() {
-  const m = fitCanvas(eyeCv);
-  view = makeView(m.W, m.H);
-  placeTargets();
-  dirtySide = true;
-}
-new ResizeObserver(resize).observe($('cvWrap'));
-new ResizeObserver(() => { dirtySide = true; }).observe($('side'));
+const full = (q) => q.every(Boolean), upV = new V3(0, 1, 0), n8 = () => S.lb.filter(Boolean).length, lvs = () => S.lt.includes(0) && S.lt.includes(4), busy = () => A.cl || A.lid > .05 || A.fo > 0 || A.hd > 0, dOK = () => S.ds.includes(0) && S.ds.length > 2, drw = () => S.g === 'g2' && S.cv && S.fl && !S.dr && !busy();
+const PCS = { ro: { N: ['빛을 꺾어 망막에 모이게 하는 곳은', '물체의 모습이 거꾸로 비치는 곳은'], C: ['망막', '홍채', '수정체', '각막'], a: [2, 0], w: ['볼록 렌즈와 같은 일을 하는 곳을 그림에서 찾아봐요', '빛이 마지막으로 닿은 곳을 찾아봐요'] },
+  ls: { N: ['밝은 곳에서 홍채의 면적은', '밝은 곳에서 동공의 크기는'], C: ['변하지 않는다', '작아진다', '커진다'], a: [2, 1], w: ['표에서 어두운 밤과 맑은 날 햇빛의 홍채 면적을 견주어 봐요', '표에서 어두운 밤과 맑은 날 햇빛의 동공 지름을 견주어 봐요'] },
+  fs: { N: ['가까운 물체를 볼 때 섬모체는', '가까운 물체를 볼 때 수정체는'], C: ['이완한다', '두꺼워진다', '수축한다', '얇아진다'], a: [2, 1], w: ['가까운 화분에 초점을 맞출 때 섬모체를 어느 쪽으로 움직였나요?', '화분이 가까울 때와 멀 때의 수정체 두께를 견주어 봐요'] } };
+const PCk = () => (S.g === 'g1' ? (S.ph && !full(S.ro) ? 'ro' : '') : S.g === 'g2' ? (S.dr && S.pr >= 0 && lvs() && !busy() && !full(S.ls) ? 'ls' : '') : S.g === 'g3' ? (dOK() && S.rx && S.hit.length > 1 && !full(S.fs) ? 'fs' : '') : ''), PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c' && kit.d.n[0] !== 'n') return null; if (S.g === 'g2') return S.dr && S.pr < 0 && !busy() ? ['pr', 'pr'] : null; if (S.g === 'g4') return full(S.so) && S.ap !== 2 ? ['ap', 'ap'] : null; return null; }, done = { g1: () => full(S.ro), g2: () => full(S.ls), g3: () => full(S.fs), g4: () => S.ap === 2 };
+const qH = (i) => { const w = tall() ? 480 : 370; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 270, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 188 : 236) : n > 3 ? 280 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - (tall() && n > 3 ? 10 : 26), h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
+const bxm = (w, h, d, m, x = 0, y = 0, z = 0) => sh(mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z));
 
-// ── 위쪽 막대 ───────────────────────────────────────────
-document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function setTab(tab, quiet) {
-  if (S.tab === tab && !quiet) {
-    const b = document.querySelector(`.tabs button[data-tab="${tab}"]`);
-    b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); sound.soft();
-    return;
-  }
-  S.tab = tab;
-  document.body.classList.remove('tab-structure', 'tab-light', 'tab-focus');
-  document.body.classList.add('tab-' + tab);
-  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
-  $('paneStructure').hidden = tab !== 'structure';
-  $('paneLight').hidden = tab !== 'light';
-  $('paneFocus').hidden = tab !== 'focus';
-  if (tab !== 'structure') cancelSelect();
-  if (!quiet) sound.whoosh();
-  closeMissions();
-  updateNote();
-  if (guide) guide.refresh();
-  requestAnimationFrame(() => { resize(); dirtySide = true; });
-  push();
-}
-$('btnPlay').addEventListener('click', () => {
-  if (isLocked()) return;
-  S.paused = !S.paused;
-  $('playIco').textContent = S.paused ? '▶' : '⏸'; $('playTxt').textContent = S.paused ? ' 재생' : ' 일시정지';
-  $('btnPlay').setAttribute('aria-pressed', String(S.paused));
-  $('pausedBadge').hidden = !S.paused;
-  sound.click();
-});
-$('btnQuality').addEventListener('click', () => {
-  if (isLocked()) return;
-  S.quality = S.quality === 'high' ? 'low' : 'high';
-  $('qualTxt').textContent = ' 품질: ' + (S.quality === 'high' ? '높음' : '낮음');
-  $('btnQuality').title = '그래픽 품질: ' + (S.quality === 'high' ? '높음' : '낮음') + ' (누르면 바뀜)';
-  sound.click(); resize(); dirtySide = true;
-});
-$('btnMute').addEventListener('click', () => {
-  const m = sound.toggleMute();
-  $('btnMute').textContent = m ? '🔇' : '🔊';
-  if (!m) sound.click();
-});
-$('btnMute').textContent = sound.muted ? '🔇' : '🔊';
-$('btnReset').addEventListener('click', () => {
-  if (isLocked()) return;
-  if (S.tab === 'structure') { cancelSelect(); T.path = null; setMsg('msgStructure', allPlaced() ? '모두 붙였어요! [빛의 길 보기]를 눌러 보세요.' : '8개를 모두 붙이면 빛이 지나가는 길을 볼 수 있어요.'); }
-  if (S.tab === 'light') {
-    L.phase = 'open'; L.level = 3; L.pupil = 5.0; L.anim = null; L.guess = null; L.coverLeft = 0; L.coverReady = false; L.flashT = 0;
-    setMsg('msgLight', '처음 상태(교실 밝기)로 돌아왔어요. 비교 칸 기록은 남아 있어요.');
-  }
-  if (S.tab === 'focus') {
-    F.di = 4; F.mode = 'auto'; F.c = 0; F.anim = null; F.wasFocus = true;
-    setMsg('msgFocus', '처음 상태(6 m 이상, 자동 조절)로 돌아왔어요.');
-  }
-  sound.whoosh(); syncUI(); push();
-});
+/* ───────── 회전체의 뒤쪽 절반과 자른 면 ───────── */
+const EYE = GP(), FE = GP(), OBJ = GP(), RAIL = GP(); lab.add(EYE, FE, OBJ, RAIL);
+const revG = (P, n = 56) => { const m = P.length, v = [], uv = [], ix = []; for (let j = 0; j <= n; j++) { const t = Math.PI * j / n, c = Math.cos(t), s = Math.sin(t); P.forEach(([x, r], i) => { v.push(x, r * c, -r * s); uv.push(i / (m - 1), j / n); }); } for (let j = 0; j < n; j++) for (let i = 0; i < m - 1; i++) { const q = j * m + i; ix.push(q, q + 1, q + m, q + 1, q + m + 1, q + m); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+const capG = (P, s) => { const q = new THREE.Shape(); P.forEach(([x, r], i) => (i ? q.lineTo(x, r * s) : q.moveTo(x, r * s))); return new THREE.ShapeGeometry(q); };
+const part = (P, m, cm = m, z = .012) => { const g = GP(), b = mesh(revG([...P, P[0]]), m), c = [1, -1].map((s) => mesh(capG(P, s), cm, 0, 0, z)); b.castShadow = b.receiveShadow = true; g.add(b, ...c); g.b = b; g.set = (P) => { b.geometry.dispose(); b.geometry = revG([...P, P[0]]); c.forEach((e, i) => { e.geometry.dispose(); e.geometry = capG(P, i ? -1 : 1); }); }; EYE.add(g); return g; };
+const arc = (R, t0, t1, n = 44, cx = 0) => Array.from({ length: n + 1 }, (_, i) => { const t = (t0 + (t1 - t0) * i / n) / RD; return [cx + R * Math.cos(t), Math.max(0, R * Math.sin(t))]; });
+const VES = tex(1024, 1024, (c, w, h) => { const g = c.createLinearGradient(0, 0, w, 0); g.addColorStop(0, '#F0A884'); g.addColorStop(1, '#E58A66'); c.fillStyle = g; c.fillRect(0, 0, w, h); const r = rnd(7), br = (x, y, a, l, k) => { if (l < 1 || k < .6) return; c.strokeStyle = 'rgba(178,48,38,.75)'; c.lineWidth = k * 2; c.lineCap = 'round'; c.beginPath(); c.moveTo(x, y); for (let i = 0; i < 9; i++) { a += (r() - .5) * .34; x += Math.cos(a) * l; y += Math.sin(a) * l * .8; c.lineTo(x, y); } c.stroke(); br(x, y, a + .4, l * .8, k * .7); br(x, y, a - .45, l * .8, k * .66); }; for (const y of [.3, .5, .68, .85]) br(170, h * y, (y - .55) * 2.2, 26, 5); });
+part([...arc(4, 0, 150), ...arc(3.86, 150, 0)], fl(0xFAF6EE, { roughness: .5 })); part([...arc(3.85, 0, 147), ...arc(3.75, 147, 0)], fl(0x8C3B2C, { roughness: .7 }), MM(0x9C4634)); part([...arc(3.74, 0, 112), ...arc(RET, 112, 0)], fl(0xffffff, { map: VES, roughness: .75, clearcoat: .15 }), MM(0xEE9468));
+part([...arc(2.36, 180, 121, 26, -2.26), ...arc(2.22, 121, 180, 26, -2.26)], glassMat({ color: 0xD8F0FA, side: THREE.DoubleSide, min: .22, edge: .7 }), MM(0x9FD3E8, { transparent: true, opacity: .92 })).b.castShadow = false;
+const IRT = tex(256, 1024, (c, w, h) => { const r = rnd(4); c.fillStyle = '#7A4A25'; c.fillRect(0, 0, w, h); for (let i = 0; i < 420; i++) { c.strokeStyle = `rgba(${r() > .5 ? '196,138,72' : '52,28,12'},${.2 + r() * .4})`; c.lineWidth = 1 + r() * 3; const y = r() * h; c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(w * .3, y + r() * 14 - 7, w * .6, y + r() * 18 - 9, w, y + r() * 10 - 5); c.stroke(); } });
+const irP = (p) => [[-3.42, p / 6], [-3.36, 1.97], [-3.22, 1.97], [-3.28, p / 6]], IRI = part(irP(5), fl(0xB98352, { map: IRT, roughness: .6 }), MM(0x6B3E1E)), tip = (q) => 1.98 - .34 * q, ciP = (q) => [[-3.08, 2.12], [-2.78, tip(q) + .08], [-2.6, tip(q)], [-2.4, tip(q) + .08], [-1.5, 3.36], [-2.2, 2.98], [-2.75, 2.5]], CIM = fl(0xC9675A, { roughness: .6 }), CIB = fl(0xD98F80, { roughness: .7, transparent: true, opacity: .12, depthWrite: false }), CIL = part(ciP(0), CIB, CIM); CIL.b.castShadow = false;
+const LEN = mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshPhysicalMaterial({ color: 0xFFF0C0, roughness: .12, clearcoat: 1, transparent: true, opacity: .8, depthWrite: false }), LCX); LEN.renderOrder = 5; EYE.add(LEN); const lR = (q) => 1.5 - .14 * q, lW = (q) => .6 + .4 * q;
+const ZON = Array.from({ length: 11 }, (_, i) => { const b = bar(.02, 0xE8E2D4); b.t = Math.PI * i / 10; EYE.add(b); return b; });
+{ const P = [[3.7, -.85], [4.6, -1.1], [6.6, -1.75]], n = pipeG(P.map((q) => [q[0], q[1], -.35]), .5, fl(0xF1D08C, { roughness: .6 }), 30); EYE.add(sh(n)); for (let i = 0; i < 4; i++) EYE.add(pipeG(P.map((q) => [q[0], q[1] + .3 - i * .2, .1 + (i % 3 ? .06 : 0)]), .035, fl(0xC99A4E), 30)); }
 
-// ── ① 눈의 구조 ─────────────────────────────────────────
-const CHIP_ORDER = ['retina', 'iris', 'nerve', 'lens', 'cornea', 'vitreous', 'pupil', 'ciliary'];
-const SBY = Object.fromEntries(STRUCTS.map(s => [s.key, s]));
-const chipEls = {}, targetEls = {}, descEls = {};
-CHIP_ORDER.forEach(k => {
-  const b = document.createElement('button');
-  b.className = 'chip-btn'; b.textContent = SBY[k].name; b.dataset.key = k; b.setAttribute('aria-pressed', 'false');
-  $('chips').appendChild(b); chipEls[k] = b;
-  const li = document.createElement('li'); li.innerHTML = `<b>${SBY[k].name}</b><span>아직 붙이지 않았어요</span>`;
-  $('descList').appendChild(li); descEls[k] = li;
-  setupChip(b, k);
-});
-// 자리 버튼은 단면 위치 순서와 상관없게 섞인 순서로 만듦
-['vitreous', 'cornea', 'ciliary', 'retina', 'pupil', 'nerve', 'lens', 'iris'].forEach((k, i) => {
-  const t = document.createElement('button');
-  t.className = 'target'; t.dataset.key = k; t.setAttribute('aria-label', `빈 자리 ${i + 1}`); t.title = `빈 자리 ${i + 1}`;
-  t.addEventListener('click', () => {
-    if (isLocked()) return;
-    if (!T.selected) { toast('먼저 오른쪽에서 이름표를 하나 골라요.'); sound.soft(); return; }
-    tryPlace(T.selected, k, null);
-  });
-  $('targets').appendChild(t); targetEls[k] = t;
-});
-function placeTargets() {
-  $('targets').style.setProperty('--ts', Math.round(clamp(view.s * 2.6, 32, 36)) + 'px');
-  for (const k in targetEls) {
-    const s = SBY[k]; const el = targetEls[k];
-    el.style.left = view.X(s.pt[0]) + 'px'; el.style.top = view.Y(s.pt[1]) + 'px';
-  }
-}
-const allPlaced = () => STRUCTS.every(s => T.placed[s.key]);
-let drag = null;
-function setupChip(b, k) {
-  b.addEventListener('pointerdown', e => {
-    if (isLocked() || T.placed[k] || S.tab !== 'structure') return;
-    e.preventDefault();
-    try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ }
-    drag = { k, id: e.pointerId, sx: e.clientX, sy: e.clientY, moved: false, touch: e.pointerType !== 'mouse', ghost: null, hot: null };
-  });
-  b.addEventListener('pointermove', e => {
-    if (!drag || drag.id !== e.pointerId) return;
-    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > 6) {
-      drag.moved = true;
-      const g = document.createElement('div'); g.className = 'ghost-chip'; g.textContent = SBY[k].name;
-      $('ghostLayer').appendChild(g); drag.ghost = g;
-      selectChip(k, true);
-    }
-    if (drag.moved) {
-      const gx = e.clientX, gy = e.clientY - (drag.touch ? 60 : 0);
-      drag.ghost.style.left = gx + 'px'; drag.ghost.style.top = gy + 'px';
-      const t = findTarget(gx, gy);
-      if (drag.hot !== t) { if (drag.hot) targetEls[drag.hot].classList.remove('hot'); if (t) targetEls[t].classList.add('hot'); drag.hot = t; }
-    }
-  });
-  const end = (e, cancel) => {
-    if (!drag || drag.id !== e.pointerId) return;
-    const d = drag; drag = null;
-    if (d.hot) targetEls[d.hot].classList.remove('hot');
-    if (!d.moved) { if (!cancel) selectChip(T.selected === k ? null : k); return; }
-    if (!cancel && d.hot) tryPlace(k, d.hot, d.ghost);
-    else bounceBack(d.ghost, k);
-  };
-  b.addEventListener('pointerup', e => end(e, false));
-  b.addEventListener('pointercancel', e => end(e, true));
-  b.addEventListener('click', e => { // 키보드(Enter·스페이스)
-    if (e.detail !== 0 || isLocked() || T.placed[k]) return;
-    selectChip(T.selected === k ? null : k);
-    if (T.selected) { const first = Object.keys(targetEls).find(x => !T.placed[x]); if (first) targetEls[first].focus(); }
-  });
-}
-function findTarget(x, y) {
-  let best = null, bd = 34;
-  for (const k in targetEls) {
-    if (T.placed[k]) continue;
-    const r = targetEls[k].getBoundingClientRect();
-    const d = Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y);
-    if (d < bd) { bd = d; best = k; }
-  }
-  return best;
-}
-function selectChip(k, silent) {
-  T.selected = k;
-  for (const c in chipEls) chipEls[c].setAttribute('aria-pressed', String(c === k));
-  for (const t in targetEls) targetEls[t].classList.toggle('armed', !!k);
-  if (!silent) sound.soft();
-}
-function cancelSelect() { if (T.selected) selectChip(null, true); }
-function bounceBack(g, k) {
-  if (!g) return;
-  const r = chipEls[k].getBoundingClientRect();
-  g.classList.add('back');
-  requestAnimationFrame(() => { g.style.left = r.left + r.width / 2 + 'px'; g.style.top = r.top + r.height / 2 + 'px'; });
-  setTimeout(() => g.remove(), 380);
-}
-function tryPlace(label, target, ghost) {
-  if (label === target) {
-    T.placed[label] = true; T.pop[label] = 0;
-    if (ghost) ghost.remove();
-    selectChip(null, true);
-    sound.record(); setTimeout(() => sound.ding(), 90);
-    setMsg('msgStructure', `‘${SBY[label].name}’ 맞아요! ${SBY[label].desc}`, 'good');
-    if (allPlaced()) { setTimeout(() => sound.chime(), 350); setMsg('msgStructure', '8개 모두 붙였어요! [빛의 길 보기]를 눌러 빛이 지나가는 순서를 보세요.', 'good'); }
-  } else {
-    T.mistakes++; T.miss[target] = (T.miss[target] || 0) + 1;
-    bounceBack(ghost, label);
-    chipEls[label].classList.remove('shake'); void chipEls[label].offsetWidth; chipEls[label].classList.add('shake');
-    sound.soft();
-    setMsg('msgStructure', T.miss[target] >= 2 ? '그 자리가 아니에요. 점선 원 안의 첫 글자를 힌트로 써 보세요.' : `‘${SBY[label].name}’은(는) 그 자리가 아니에요. 다시 찾아보세요.`, 'fix');
-    if (!ghost) selectChip(label, true);
-  }
-  syncUI(); push();
-}
-$('btnRedoLabels').addEventListener('click', () => {
-  if (isLocked()) return;
-  T.placed = {}; T.miss = {}; T.path = null; cancelSelect();
-  sound.softLow(); setMsg('msgStructure', '이름표를 모두 뗐어요. 다시 붙여 보세요.');
-  syncUI(); push();
-});
-$('btnPath').addEventListener('click', () => {
-  if (isLocked() || !allPlaced()) return;
-  T.path = { t: 0, step: 0 }; T.pathShown = true;
-  sound.rise();
-  setMsg('msgStructure', '빛이 지나가는 순서를 따라가 보세요.');
-  push();
-});
-// 빛의 길 길이
-const PATH_LEN = []; { let acc = 0; PATH_LEN.push(0); for (let i = 1; i < PATH.length; i++) { acc += Math.hypot(PATH[i].p[0] - PATH[i - 1].p[0], PATH[i].p[1] - PATH[i - 1].p[1]); PATH_LEN.push(acc); } }
-const PATH_SPEED = 9; // mm/s
+/* ───────── 앞에서 본 눈(1칸 = 4 mm), 손전등 ───────── */
+const SKIN = fl(0xE9B994, { roughness: .75, clearcoat: .1 }), LID = fl(0xDFA680, { roughness: .75, clearcoat: .1 });
+{ const s = new THREE.Shape(), w = 3.9, h = 3.3, r = 1.1; s.moveTo(-w + r, -h); s.lineTo(w - r, -h); s.quadraticCurveTo(w, -h, w, -h + r); s.lineTo(w, h - r); s.quadraticCurveTo(w, h, w - r, h); s.lineTo(-w + r, h); s.quadraticCurveTo(-w, h, -w, h - r); s.lineTo(-w, -h + r); s.quadraticCurveTo(-w, -h, -w + r, -h); const o = new THREE.Path(); o.moveTo(-2.35, -.1); o.bezierCurveTo(-1.4, 2.1, 1.2, 2.2, 2.35, .1); o.bezierCurveTo(1.3, -1.9, -1.3, -1.9, -2.35, -.1); s.holes.push(o); const p = mesh(new THREE.ExtrudeGeometry(s, { depth: .4, bevelEnabled: true, bevelThickness: .16, bevelSize: .14, bevelSegments: 5, curveSegments: 40 }), SKIN, 0, 0, -1.1); FE.add(sh(p));
+  const wh = new THREE.SphereGeometry(3, 56, 40, 0, Math.PI * 2, .53, 2); wh.rotateX(Math.PI / 2); FE.add(mesh(wh, fl(0xFBF8F2, { roughness: .25, clearcoat: 1 }), 0, 0, -2.4)); }
+const BRW = pipeG([[-2.6, 2.55, 0], [-1, 3, .15], [1, 2.98, .15], [2.7, 2.5, 0]], .17, fl(0x3A2418, { roughness: .9 }), 30); BRW.position.z = -.6; FE.add(sh(BRW));
+const annG = (r0, r1, n = 72) => { const v = [], uv = [], ix = []; for (let i = 0; i <= n; i++) { const t = Math.PI * 2 * i / n; for (const [r, u] of [[r0, 0], [r1, 1]]) { v.push(Math.cos(t) * r, Math.sin(t) * r, r === r1 ? 0 : .03); uv.push(u, i / n); } } for (let i = 0; i < n; i++) { const q = i * 2; ix.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+const FIR = mesh(annG(.62, 1.52), fl(0xD9A06A, { map: IRT, roughness: .45 }), 0, 0, .17); FE.add(FIR, mesh(new THREE.CircleGeometry(1.45, 48), MM(0x060606), 0, 0, .12)); { const g = new THREE.SphereGeometry(2.4, 40, 20, 0, Math.PI * 2, 0, .68); g.rotateX(Math.PI / 2); const m = mesh(g, MM(0xffffff, { transparent: true, opacity: .06, depthWrite: false }), 0, 0, -1.68); m.renderOrder = 6; FE.add(m); const k = mesh(new THREE.CircleGeometry(.24, 28), MM(0xffffff, { transparent: true, opacity: .85, depthWrite: false }), -.62, .66, .74); k.renderOrder = 7; FE.add(k); }
+const UPL = GP(), LOL = GP(); for (const [g, r, up] of [[UPL, 3.17, 1], [LOL, 3.13, 0]]) { const s = new THREE.SphereGeometry(r, 56, 24, 0, Math.PI * 2, up ? 0 : Math.PI / 2, Math.PI / 2); g.add(sh(mesh(s, LID))); const e = mesh(new THREE.TorusGeometry(r + .02, up ? .075 : .04, 8, 80), fl(up ? 0x2A1A12 : 0xC98A6A, { roughness: .8 })); e.rotation.x = Math.PI / 2; g.add(e); g.position.z = -2.4; FE.add(g); } LOL.rotation.x = .46;
+const TOR = GP(), TLT = MM(0xFFE9A8); { const b = fl(0x3E4A52, { metalness: .5, roughness: .35 }), c = mesh(new THREE.CylinderGeometry(.42, .42, 2.2, 32), b, 0, -1.5, 0), h = mesh(new THREE.CylinderGeometry(.72, .42, .8, 36), b, 0, 0, 0), k = mesh(new THREE.CylinderGeometry(.62, .62, .04, 36), TLT, 0, .42, 0), s = bxm(.2, .4, .12, fl(0xC93A2E), 0, -1, .42); TOR.add(sh(c), sh(h), k, s); TOR.y = ring(1.15, .06); TOR.y.position.y = -.6; TOR.add(TOR.y); TOR.quaternion.setFromUnitVectors(upV, new V3(-.62, .6, -.5).normalize()); }
+const BEAM = mesh(new THREE.CylinderGeometry(1.5, .6, 3, 40, 1, true), MM(0xFFE28A, { transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide }), 0, 1.95, 0); BEAM.renderOrder = 9; TOR.add(BEAM); FE.add(TOR);
 
-// ── ② 빛의 양 조절 ──────────────────────────────────────
-LEVELS.forEach(lv => {
-  const b = document.createElement('button');
-  b.className = 'lv'; b.dataset.n = lv.n; b.title = `${lv.n}단계 (키보드 ${lv.n})`;
-  b.innerHTML = `<span class="ic">${lv.icon}</span><span>${lv.name}</span>`;
-  b.addEventListener('click', () => setLevel(lv.n));
-  $('levels').appendChild(b);
-});
-document.querySelectorAll('#predict button').forEach(b => b.addEventListener('click', () => {
-  if (isLocked()) return;
-  L.guess = L.guess === b.dataset.guess ? null : b.dataset.guess;
-  sound.soft(); syncUI();
-  if (L.guess) setMsg('msgLight', `예측: 동공이 ‘${b.textContent}’. 이제 밝기 단계를 골라 보세요.`);
-}));
-function animPupil(to, dur) {
-  L.anim = { from: L.pupil, to, t: 0, dur: Math.abs(to - L.pupil) < 1e-6 ? 0.001 : dur };
-}
-function setLevel(n) {
-  if (isLocked() || L.phase === 'covered') return;
-  if (L.phase === 'flash') { L.phase = 'open'; L.flashT = 0; }
-  const from = L.level, dFrom = LEVELS[from - 1].d, dTo = LEVELS[n - 1].d;
-  L.tried.add(n);
-  if (n === from) {
-    sound.soft();
-    animPupil(dTo, dTo < L.pupil ? 0.5 : 2.0);
-    setMsg('msgLight', `지금도 ‘${LEVELS[n - 1].name}’ 밝기예요. 다른 단계를 골라 보세요.`);
-    syncUI(); push(); return;
-  }
-  if (n > from) sound.swishUp(); else sound.swishDown();
-  L.level = n;
-  animPupil(dTo, dTo < L.pupil ? 0.5 : 2.0);
-  const expect = dTo > dFrom ? 'bigger' : dTo < dFrom ? 'smaller' : 'same';
-  const change = `${LEVELS[from - 1].name} → ${LEVELS[n - 1].name}`;
-  if (L.guess) {
-    const correct = L.guess === expect;
-    L.predictions.push({ from, to: n, guess: L.guess, correct });
-    if (correct) { setTimeout(() => sound.ding(), 250); setMsg('msgLight', `예측이 맞았어요! (${change}) 홍채와 동공이 어떻게 움직이는지 보세요.`, 'good'); }
-    else setMsg('msgLight', expect === 'smaller'
-      ? `예측과 달라요. 빛이 많을 때는 너무 많이 들어오지 않게 동공이 작아져요. (${change})`
-      : `예측과 달라요. 빛이 적을 때는 빛이 더 많이 들어오도록 동공이 커져요. (${change})`, 'fix');
-    L.guess = null;
-  } else {
-    setMsg('msgLight', `밝기: ${change}. 단면에서 홍채의 길이와 동공(가운데 틈)을 보세요.`);
-  }
-  syncUI(); push();
-}
-$('btnCover').addEventListener('click', () => {
-  if (isLocked() || L.phase === 'covered') return;
-  L.phase = 'covered'; L.coverLeft = 60; L.coverReady = false; L.lastTock = 60; L.flashT = 0;
-  animPupil(8.0, 2.0);
-  sound.hoo();
-  setMsg('msgLight', '눈을 감고 손으로 가렸어요. 1분 동안 기다려요. (1분을 5초로 줄였어요)');
-  syncUI(); push();
-});
-$('btnOpen').addEventListener('click', () => {
-  if (isLocked() || L.phase !== 'covered' || !L.coverReady) return;
-  L.phase = 'open'; L.level = 3; L.coverDone = true;
-  L.cmpOpen = r1(L.pupil);
-  animPupil(LEVELS[2].d, 1.6);
-  sound.sparkle();
-  setMsg('msgLight', `눈을 떴어요! 이때 동공 지름 ${f1(L.cmpOpen)} mm. 교실 밝기에서 동공이 천천히 작아져요. 이제 [손전등 비추기]를 눌러 보세요.`, 'good');
-  dirtySide = true; syncUI(); push();
-});
-$('btnFlash').addEventListener('click', () => {
-  if (isLocked() || L.phase === 'covered') return;
-  L.phase = 'flash'; L.flashT = 0; L.flashCaptured = false;
-  animPupil(2.0, 0.5);
-  sound.switchClick();
-  setMsg('msgLight', '종이를 붙인 손전등으로 비췄어요. ⚠️ 손전등으로 눈을 너무 오래 비추지 않아요. (3초 뒤 꺼져요)');
-  syncUI(); push();
-});
-$('btnRedoCmp').addEventListener('click', () => {
-  if (isLocked()) return;
-  L.cmpOpen = null; L.cmpLight = null; sound.softLow(); dirtySide = true;
-  setMsg('msgLight', '비교 칸을 비웠어요. [눈 가리기]부터 다시 해 보세요.');
-  syncUI(); push();
-});
+/* ───────── 화분과 거리 막대 ───────── */
+{ const p = mesh(lathe([[0, 0], [.42, 0], [.6, .8], [.68, .8], [.68, .98], [0, .98]], 40), fl(0xC8683F, { roughness: .7 })), st = pipeG([[0, .9, 0], [.05, 1.4, 0], [0, 1.95, 0]], .05, fl(0x3C8A4B), 16); OBJ.add(sh(p), sh(st)); for (const s of [-1, 1]) { const l = mesh(new THREE.SphereGeometry(.34, 20, 12), fl(0x46A05A), s * .34, 1.35, 0); l.scale.set(1, .3, .5); l.rotation.z = s * .55; OBJ.add(sh(l)); } for (let i = 0; i < 7; i++) { const t = i / 7 * Math.PI * 2, e = mesh(new THREE.SphereGeometry(.2, 18, 12), fl(0xE6528A), Math.cos(t) * .27, 2.05 + Math.sin(t) * .27, .02); e.scale.z = .5; OBJ.add(sh(e)); } OBJ.add(mesh(new THREE.SphereGeometry(.18, 18, 12), fl(0xF4C64A), 0, 2.05, .1)); OBJ.y = ring(1.5, .055); OBJ.y.position.y = 1.15; OBJ.add(OBJ.y); }
+RAIL.add(bxm(9, .16, 1.1, fl(0xC79A66, { roughness: .7 }), -10.2, -1.26, 0)); DX.forEach((x) => RAIL.add(bxm(.06, .02, 1.1, MM(0x54655D), x, -1.17, 0)));
 
-// ── ③ 초점 조절 ─────────────────────────────────────────
-DISTS.forEach((d, i) => {
-  const b = document.createElement('button');
-  b.className = 'lv'; b.dataset.i = i; b.title = `물체까지 ${d.label}`;
-  b.innerHTML = `<span class="ic">${d.obj === 'book' ? '📖' : '🌳'}</span><span>${d.label}</span>`;
-  b.addEventListener('click', () => setDist(i));
-  $('dists').appendChild(b);
-});
-function animC(to, dur = 0.6) { F.anim = { from: F.c, to, t: 0, dur }; }
-function setDist(i) {
-  if (isLocked()) return;
-  const same = F.di === i;
-  F.di = i; F.tried.add(DISTS[i].cm);
-  if (F.mode === 'auto') F.autoTried.add(DISTS[i].cm);
-  sound.whoosh();
-  const d = DISTS[i];
-  if (F.mode === 'auto') {
-    animC(needOf(d.cm) * 100);
-    setMsg('msgFocus', `물체(${d.obj === 'book' ? '책' : '나무'})까지 ${d.label}. 섬모체와 수정체가 스스로 변해요.`);
-  } else {
-    F.wasFocus = imagePosOf(F.c, d.cm) === 'retina';
-    if (!same) setMsg('msgFocus', `거리를 ${d.label}(으)로 바꿨어요. 섬모체는 그대로예요 — 상이 어디에 맺히나요? 다시 맞춰 보세요.`);
-  }
-  syncUI(); push();
+/* ───────── 자리 ───────── */
+const cm_ = () => !!(Q() || PC()), cb = () => (PC() ? (tall() ? 262 : 206) : Q() ? (tall() ? 300 : 142) : 14), HH = () => W.H - W.top - cb(), stp = () => (S.g === 'g2' && !cm_() ? (tall() ? 196 : 126) : S.g === 'g3' && !cm_() ? 62 : 0);
+const SR = () => { const T = tall(), h = HH(); if (S.g === 'g1') return T ? { x: 0, y: W.top, w: W.W, h: PC() ? h * .62 : h * .54 } : { x: 6, y: W.top - 8, w: W.W * .64, h }; if (S.g === 'g2') return { x: 0, y: W.top - 4, w: W.W, h: h - stp() }; if (S.g === 'g3') return T ? { x: 0, y: W.top, w: W.W, h: (h - stp()) * .52 } : { x: 0, y: W.top, w: W.W - 396, h: h - stp() }; return T ? { x: 0, y: W.top, w: W.W, h: h * .4 } : { x: 0, y: W.top, w: W.W, h: h - (Q() ? 0 : 70) }; };
+const RR = () => { const T = tall(), s = SR(), h = HH(); if (S.g === 'g4' && !T) return { x: W.W * .49, y: W.top + 2, w: W.W * .51 - 14, h }; return T ? { x: 10, y: s.y + s.h + 6, w: W.W - 20, h: h - s.h - 6 - (S.g === 'g3' ? stp() : 0) } : { x: s.x + s.w + 8, y: W.top + 2, w: W.W - s.x - s.w - 18, h: h - (S.g === 'g3' ? stp() : 0) }; };
+const slP = (i) => at(SLP[i][0], SLP[i][1], .1), lbP = (i) => at(LBP[i][0], LBP[i][1], 0), left = () => ORD.filter((i) => !S.lb[i]), nmP = (i) => { const r = RR(), T = tall(), k = left().indexOf(i), c = T ? 4 : 2, w = (r.w - 10) / c, h = W.H < 700 ? 50 : 60; return { x: r.x + w * (k % c + .5) + 5, y: r.y + 30 + Math.floor(k / c) * h, w: w - 12, h: 46 }; };
+const liP = () => at(A.lx, 0, .1), endP = () => at(RET, 0, .1), feP = (x, y, z = .8) => at(FE.position.x + x, FE.position.y + y, z), lidY = (q) => { const e = .56 - 1.02 * q; return feP(0, 3.17 * Math.sin(e), -2.4 + 3.17 * Math.cos(e)); }, lidP = () => lidY(A.lid), trR = () => feP(...(tall() ? [5.4, -1.6] : [5.1, -2.2]), 1), trT = () => feP(1.9, -1.9, 2.2);
+const bR = () => (tall() ? { x: 14, y: W.H - 104, w: W.W - 28, h: 92 } : { x: W.W * .46, y: W.H - 118, w: W.W * .54 - 14, h: 104 }), bK = (i = S.lv) => { const r = bR(); return { x: r.x + 60 + (r.w - 120) * i / 4, y: r.y + r.h - 58 }; };
+const dRt = () => { const T = tall(), s = SR(); return { x: 14, y: s.y + 6, w: T ? W.W - 28 : feP(-4.3, 0).x - 24, h: T ? feP(0, 3.6).y - s.y - 14 : s.h - 8 }; }, dE = (i) => { const r = dRt(); return { x: r.x + r.w * (i ? .74 : .26), y: r.y + r.h * .43, R: Math.min(r.w * .13, r.h * .25) }; }, dD = (i, mm = S.dw[i]) => { const e = dE(i); return { x: e.x + e.R * mm / 12, y: e.y }; };
+const obP = () => at(DX[S.di], -.1, 0), dsP = (i) => at(DX[i], -.1, 0), ciT = (q = S.a) => at(-2.6, tip(q) + .35, .1), ciD = (q) => { const p = ciT(); return { x: p.x, y: p.y + (q - S.a) * 150 }; };
+const znR = (i) => { const r = RR(), T = tall(), g = 12, w = T ? (r.w - g) / 2 : (r.w - g) / 2, h = T ? Math.min(210, r.h - (Q() ? 4 : 134)) : Math.min(r.h - (Q() ? 4 : 76), 200); return { x: r.x + i * (w + g), y: r.y + 4, w, h }; }, zS = (i, k) => { const z = znR(i); return { x: z.x + z.w / 2, y: z.y + 88 + k * Math.min(80, (z.h - 84) / 2), w: Math.min(z.w - 18, 300), h: 48 }; }, zK = (i) => [0, 1, 2, 3].filter((j) => S.so[j] && CZ[j] === CZ[i]).indexOf(i);
+const soP = (i) => (S.so[i] ? zS(CZ[i], [0, 1, 2, 3].filter((j) => CZ[j] === CZ[i]).indexOf(i)) : tall() ? { x: W.W * (i % 2 ? .74 : .26), y: W.H - 98 + Math.floor(i / 2) * 62, w: 300, h: 50 } : { x: W.W * (i + .5) / 4, y: W.H - 44, w: 304, h: 52 });
+const BT = () => { if (shell.locked) return []; if (drw()) return [['n5', '그림 확인하기']]; if (S.g === 'g3' && !cm_()) return [['n0', '자동 조절', !!S.au], ['n1', '직접 조절', !S.au]]; return []; };
+const bP = (n) => { if (n === 'n5') { const r = dRt(); return { x: r.x + r.w / 2, y: r.y + r.h - 34, w: 180, h: 46 }; } const s = SR(), i = +n[1]; return { x: (tall() ? W.W / 2 : s.w / 2) + (i - .5) * 170, y: W.H - 38, w: 158, h: 46 }; };
+function frame(snap) {
+  const T = tall(), F = (f, pi = .05) => lab.frame(f, SR(), { snap, pitch: pi }); FE.position.set(T ? -.6 : S.g === 'g4' ? 14.2 : 12, T ? -8.2 : S.g === 'g4' ? -2.35 : 0, 0); FE.scale.setScalar(S.g === 'g4' ? .7 : 1);
+  if (S.g === 'g1') F({ x: .2, y: 0, z: 0, w: 14.4, h: 9.6 }); else if (S.g === 'g2') F(T ? { x: -.2, y: -3.7, z: 0, w: 14.8, h: 16.6 } : { x: 5.8, y: 0, z: 0, w: 27.6, h: 9 }); else if (S.g === 'g3') F({ x: -4.3, y: -.3, z: 0, w: 22.6, h: 9.6 }); else F(T ? { x: 0, y: 0, z: 0, w: 15, h: 9.4 } : { x: 7.1, y: 0, z: 0, w: 27.4, h: 9.4 });
 }
-document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => {
-  if (isLocked() || F.mode === b.dataset.mode) return;
-  F.mode = b.dataset.mode; sound.whoosh();
-  if (F.mode === 'auto') {
-    animC(needOf(DISTS[F.di].cm) * 100);
-    setMsg('msgFocus', '자동 조절: 거리를 바꾸면 눈이 스스로 초점을 맞춰요.');
-  } else {
-    F.anim = null; F.c = Math.round(F.c);
-    F.wasFocus = imagePosOf(F.c, DISTS[F.di].cm) === 'retina';
-    setMsg('msgFocus', '직접 조절: 섬모체 막대를 움직여 상을 망막에 맞춰 보세요. (키보드 ←/→)');
-  }
-  syncUI(); push();
-}));
-const cil = $('ciliary');
-cil.addEventListener('input', () => {
-  if (isLocked() || F.mode !== 'manual') { cil.value = Math.round(F.c); return; }
-  const v = +cil.value;
-  if (Math.floor(v / 10) !== Math.floor(F.c / 10)) sound.tick(v / 100);
-  F.c = v;
-  checkFocus(true);
-  syncUI(); push();
-});
-function checkFocus(manual) {
-  const cm = DISTS[F.di].cm;
-  const pos = imagePosOf(F.c, cm);
-  if (pos === 'retina' && !F.wasFocus) {
-    sound.zing();
-    if (manual) { F.hits.add(cm); setMsg('msgFocus', `또렷함! 상이 망막에 맺혔어요. (섬모체 ${ciliaryTxt(F.c)}, 수정체 ${f1(lensOf(F.c))} mm)`, 'good'); }
-  } else if (manual && pos !== 'retina') {
-    setMsg('msgFocus', `상이 ${POS_TXT[pos]}에 맺혀 흐려요. 섬모체를 더 ${pos === 'behind' ? '수축' : '이완'}해 볼까요?`, 'fix');
-  }
-  F.wasFocus = pos === 'retina';
-}
-const ciliaryTxt = c => (Math.round(c) <= 0 ? '이완 (0 %)' : `수축 ${Math.round(c)} %`);
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
-// ── 키보드 ─────────────────────────────────────────────
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeMissions(); closeRestart(); }
-  if (isLocked()) return;
-  const tag = (e.target.tagName || '').toLowerCase();
-  if (e.key === 'Escape') { cancelSelect(); return; }
-  if (e.key === ' ' && !['button', 'input'].includes(tag)) { e.preventDefault(); $('btnPlay').click(); return; }
-  if (/^[1-5]$/.test(e.key) && tag !== 'input') {
-    const n = +e.key;
-    if (S.tab === 'light') setLevel(n);
-    if (S.tab === 'focus') setDist(n - 1);
-  }
-});
-
-// ② 홍채에 마우스를 올리면 안내
-let hoverPt = null;
-eyeCv.addEventListener('pointermove', e => {
-  const r = eyeCv.getBoundingClientRect();
-  const [x, y] = view.inv(e.clientX - r.left, e.clientY - r.top);
-  const onIris = S.tab === 'light' && Math.abs(x - G.irisX) < 0.9 && Math.abs(y) > L.pupil / 2 - 0.1 && Math.abs(y) < G.irisOuter + 0.4;
-  L.hoverIris = onIris; hoverPt = onIris ? [e.clientX - r.left, e.clientY - r.top] : null;
-});
-eyeCv.addEventListener('pointerleave', () => { L.hoverIris = false; hoverPt = null; });
-frontCv.addEventListener('pointermove', e => {
-  const r = frontCv.getBoundingClientRect();
-  const dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2 + r.height * 0.03;
-  const Ri = Math.min(r.width * 0.46 * 0.56, Math.min(r.height * 0.33, r.width * 0.46 * 0.62) * 1.12);
-  const d = Math.hypot(dx, dy);
-  const was = L.hoverIris;
-  L.hoverIris = d < Ri && d > Ri * L.pupil / 12;
-  if (was !== L.hoverIris) dirtySide = true;
-});
-frontCv.addEventListener('pointerleave', () => { L.hoverIris = false; dirtySide = true; });
-
-// ── 화면 글자 갱신 ──────────────────────────────────────
-function setMsg(id, text, cls) { const el = $(id); el.textContent = text; el.className = 'msg ' + (id === 'msgLight' ? 'pl-msg ' : id === 'msgFocus' ? 'pf-msg ' : '') + (cls || ''); }
-function brightState() { return L.phase === 'covered' ? 'covered' : L.phase === 'flash' ? 'flashlight' : L.level; }
-function updateNote() {
-  const n = $('cvNote');
-  n.classList.remove('dark');
-  if (S.tab === 'structure') n.textContent = '오른쪽 눈을 옆에서 자른 모습 (실제 크기 아님)';
-  else if (S.tab === 'light') { n.textContent = '노란 줄: 바깥에서 오는 빛 — 동공을 지난 빛만 망막까지 가요'; if (L.level <= 2 || L.phase === 'covered') n.classList.add('dark'); }
-  else n.textContent = '거리는 줄여서 그림 · 수정체 두께 변화는 3배로 키워 그림';
-}
-function syncUI() {
-  // ①
-  let cnt = 0;
-  for (const k of CHIP_ORDER) {
-    const done = !!T.placed[k]; if (done) cnt++;
-    chipEls[k].classList.toggle('done', done);
-    chipEls[k].textContent = (done ? '✓ ' : '') + SBY[k].name;
-    chipEls[k].setAttribute('aria-disabled', String(done));
-    const li = descEls[k]; li.classList.toggle('on', done);
-    li.querySelector('span').textContent = done ? SBY[k].desc : '아직 붙이지 않았어요';
-    const t = targetEls[k];
-    t.hidden = done;
-    t.textContent = !done && (T.miss[k] || 0) >= 2 ? SBY[k].name[0] : '';
-  }
-  $('placedCount').textContent = `${cnt}/8`;
-  $('btnPath').disabled = cnt < 8;
-  // ②
-  document.querySelectorAll('#levels .lv').forEach(b => {
-    b.setAttribute('aria-pressed', String(+b.dataset.n === L.level && L.phase !== 'covered'));
-    b.disabled = L.phase === 'covered';
-  });
-  document.querySelectorAll('#predict button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.guess === L.guess)));
-  $('btnCover').disabled = L.phase === 'covered';
-  $('btnOpen').disabled = !(L.phase === 'covered' && L.coverReady);
-  $('btnFlash').disabled = L.phase === 'covered';
-  $('btnCover').textContent = L.phase === 'covered' && !L.coverReady ? `✋ 기다리는 중… ${Math.ceil(L.coverLeft)}초` : '✋ 눈 가리기 (1분)';
-  $('cmpOpenVal').textContent = L.cmpOpen == null ? '—' : `${f1(L.cmpOpen)} mm`;
-  $('cmpLightVal').textContent = L.cmpLight == null ? '—' : `${f1(L.cmpLight)} mm`;
-  // ③
-  document.querySelectorAll('#dists .lv').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.i === F.di)));
-  document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === F.mode)));
-  cil.disabled = F.mode !== 'manual';
-  $('modeHint').textContent = F.mode === 'auto' ? '눈이 스스로 초점을 맞춰요.' : '섬모체를 직접 수축·이완해요.';
-  updateNote();
-  updateReadouts();
-}
-let lastRO = '';
-function updateReadouts() {
-  const d = r1(L.pupil), a = areaOf(d);
-  const c = F.c, cm = DISTS[F.di].cm, pos = imagePosOf(c, cm);
-  const key = [f1(d), Math.round(c * 10), F.di, F.mode].join('|');
-  if (key === lastRO) return;
-  lastRO = key;
-  $('roPupil').textContent = `${f1(d)} mm`;
-  $('roPupilArea').textContent = `${f1(a)} mm²`;
-  $('roIris').textContent = `${f1(IRIS_TOTAL - a)} mm²`;
-  $('lightBar').style.width = `${clamp(a / MAX_AREA, 0, 1) * 100}%`;
-  $('roDist').textContent = DISTS[F.di].label;
-  $('roCil').textContent = ciliaryTxt(c);
-  $('cOut').textContent = ciliaryTxt(c);
-  $('roLens').textContent = `${f1(lensOf(c))} mm`;
-  $('roImg').textContent = POS_TXT[pos];
-  $('roImg').style.color = pos === 'retina' ? 'var(--good)' : '#c2410c';
-  if (document.activeElement !== cil || F.mode !== 'manual') cil.value = String(Math.round(c));
-  $('focusBadge').hidden = pos !== 'retina';
-  $('focusBadge').textContent = pos === 'retina' ? '또렷함!' : '';
-  dirtySide = true;
-}
-
-// ── SimBridge ──────────────────────────────────────────
-let lastPush = '';
-function push() {
-  if (isLocked()) return;
-  if (F.mode === 'manual' && DISTS[F.di].cm === 25 && Math.round(F.c) === 0) F.sawRelaxNear = true;
-  checkMissions();
-  const d = r1(L.pupil), a = areaOf(d), cm = DISTS[F.di].cm;
-  const st = {
-    mode: S.tab,
-    labelsPlaced: STRUCTS.filter(s => T.placed[s.key]).length,
-    labelMistakes: T.mistakes,
-    lightPathShown: T.pathShown,
-    brightLevel: brightState(),
-    pupilMm: r1(d),
-    pupilAreaMm2: r1(a),
-    irisAreaMm2: r1(IRIS_TOTAL - a),
-    brightLevelsTried: [...L.tried].sort((x, y) => x - y),
-    predictions: L.predictions.slice(),
-    coverDone: L.coverDone,
-    flashlightDone: L.flashlightDone,
-    compareOpenMm: L.cmpOpen,
-    compareLightMm: L.cmpLight,
-    distanceCm: cm,
-    distancesTried: [...F.tried].sort((x, y) => x - y),
-    focusMode: F.mode,
-    ciliaryPct: Math.round(F.c),
-    ciliaryState: Math.round(F.c) > 0 ? '수축' : '이완',
-    lensMm: r1(lensOf(F.c)),
-    imagePos: imagePosOf(F.c, cm),
-    manualFocusHits: [...F.hits],
-  };
-  const j = JSON.stringify(st);
-  if (j === lastPush) return;
-  lastPush = j;
-  SimBridge.setState(st);
-  save.saveSoon(snapshot);
-}
-
-// ── 시간 흐름 ───────────────────────────────────────────
-function update(dt) {
-  S.time += dt;
-  // 동공
-  if (L.anim) {
-    const A = L.anim; A.t += dt;
-    const k = clamp(A.t / A.dur, 0, 1);
-    L.pupil = lerp(A.from, A.to, ease.inOutCubic(k));
-    if (k >= 1) { L.pupil = A.to; L.anim = null; }
-    dirtySide = true;
-  }
-  // 눈 가리기 타이머 (1분 → 5초)
-  if (L.phase === 'covered' && !L.coverReady) {
-    L.coverLeft = Math.max(0, L.coverLeft - dt * 12);
-    if (Math.ceil(L.coverLeft / 12) < Math.ceil(L.lastTock / 12)) { sound.tock(); }
-    L.lastTock = L.coverLeft;
-    $('btnCover').textContent = `✋ 기다리는 중… ${Math.ceil(L.coverLeft)}초`;
-    if (L.coverLeft <= 0) {
-      L.coverReady = true; sound.bell();
-      setMsg('msgLight', '1분이 지났어요. [눈 뜨기]를 누르고 그 순간의 동공을 관찰해요.');
-      syncUI();
-    }
-  }
-  // 손전등
-  if (L.phase === 'flash') {
-    L.flashT += dt;
-    if (!L.flashCaptured && L.flashT >= 0.6) {
-      L.flashCaptured = true; L.cmpLight = r1(L.pupil);
-      if (L.coverDone) L.flashlightDone = true;
-      sound.shutter(); dirtySide = true; syncUI();
-    }
-    if (L.flashT >= 3) {
-      L.phase = 'open'; L.flashT = 0;
-      animPupil(LEVELS[L.level - 1].d, 2.0);
-      sound.switchClick();
-      setMsg('msgLight', `손전등이 꺼졌어요. ‘${LEVELS[L.level - 1].name}’ 밝기로 돌아가며 동공이 천천히 커져요. 두 비교 칸을 견주어 보세요.`);
-      syncUI();
-    }
-  }
-  // 섬모체(자동 조절)
-  if (F.anim) {
-    const A = F.anim; A.t += dt;
-    const k = clamp(A.t / A.dur, 0, 1);
-    F.c = lerp(A.from, A.to, ease.inOutCubic(k));
-    if (k >= 1) { F.c = A.to; F.anim = null; checkFocus(false); }
-  }
-  // 빛의 길
-  if (T.path) {
-    const P = T.path; P.t += dt;
-    const len = P.t * PATH_SPEED;
-    while (P.step < PATH.length - 1 && len >= PATH_LEN[P.step + 1]) {
-      P.step++;
-      const node = PATH[P.step];
-      if (node.key) sound.pling(PATH.slice(1, P.step + 1).filter(n => n.key).length - 1);
-    }
-    if (len >= PATH_LEN[PATH_LEN.length - 1] && !P.done) {
-      P.done = true; T.pathDone = true;
-      setMsg('msgStructure', '빛이 지나간 순서대로 이름표에 번호가 붙었어요. 망막에서 받아들인 자극은 시각 신경을 따라 뇌로 전달돼요.', 'good');
-    }
-  }
-  for (const k in T.pop) { T.pop[k] += dt; if (T.pop[k] > 1) delete T.pop[k]; }
-}
-
-// ── 그리기 ─────────────────────────────────────────────
-function render() {
-  const k = dpr();
-  const c = eyeCtx, v = view;
-  c.setTransform(k, 0, 0, k, 0, 0);
-  // 배경
-  let bg = ['#f6f8fb', '#e9eef5'];
-  if (S.tab === 'light') {
-    bg = L.phase === 'covered' ? ['#0a0d18', '#151a2a'] : L.phase === 'flash' ? LEVELS[Math.max(2, L.level) - 1].bg : LEVELS[L.level - 1].bg;
-  }
-  const g = c.createLinearGradient(0, 0, 0, v.H); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]);
-  c.fillStyle = g; c.fillRect(0, 0, v.W, v.H);
-
-  const cf = F.c / 100;
-  const hi = {};
-  if (S.tab === 'structure' && T.path) {
-    const step = T.path.step; const node = PATH[step];
-    if (node && node.key && !T.path.done) hi[node.key] = true;
-    if (T.path.done) hi.retina = true;
-  }
-  if (S.tab === 'light' && L.hoverIris) hi.iris = true;
-  const pupilMm = S.tab === 'light' ? L.pupil : 5.0;
-  const lensMm = S.tab === 'focus' ? lensOf(F.c) : 3.6;
-  const cc = S.tab === 'focus' ? cf : 0;
-  drawEye(c, v, { pupilMm, lensMm, c: cc, hi, quality: S.quality, tab: S.tab });
-
-  if (S.tab === 'structure') renderStructure(c, v);
-  else if (S.tab === 'light') renderLight(c, v);
-  else renderFocus(c, v, cf, lensMm);
-}
-
-function renderStructure(c, v) {
-  // 빛의 길
-  if (T.path) {
-    const len = Math.min(T.path.t * PATH_SPEED, PATH_LEN[PATH_LEN.length - 1]);
-    let i = 0; while (i < PATH.length - 2 && PATH_LEN[i + 1] < len) i++;
-    const seg = PATH_LEN[i + 1] - PATH_LEN[i];
-    const u = seg > 0 ? (len - PATH_LEN[i]) / seg : 1;
-    const head = [lerp(PATH[i].p[0], PATH[i + 1].p[0], u), lerp(PATH[i].p[1], PATH[i + 1].p[1], u)];
-    c.save();
-    c.lineCap = 'round'; c.lineJoin = 'round';
-    c.beginPath(); c.moveTo(v.X(PATH[0].p[0]), v.Y(PATH[0].p[1]));
-    for (let j = 1; j <= i; j++) c.lineTo(v.X(PATH[j].p[0]), v.Y(PATH[j].p[1]));
-    c.lineTo(v.X(head[0]), v.Y(head[1]));
-    c.strokeStyle = i >= 6 ? 'rgba(120,90,220,.85)' : 'rgba(255,180,20,.9)'; c.lineWidth = 4;
-    if (S.quality !== 'low') { c.shadowColor = 'rgba(255,200,40,.8)'; c.shadowBlur = 10; }
-    c.stroke(); c.shadowBlur = 0;
-    const rg = c.createRadialGradient(v.X(head[0]), v.Y(head[1]), 0, v.X(head[0]), v.Y(head[1]), 16);
-    rg.addColorStop(0, 'rgba(255,255,220,1)'); rg.addColorStop(1, 'rgba(255,200,40,0)');
-    c.fillStyle = rg; c.beginPath(); c.arc(v.X(head[0]), v.Y(head[1]), 16, 0, Math.PI * 2); c.fill();
-    if (T.path.done) {
-      c.fillStyle = '#5a3fc0'; c.font = '800 15px "Pretendard","Noto Sans KR",sans-serif'; c.textAlign = 'right';
-      const ex = v.X(20.2), ey = v.Y(-5.8);
-      c.fillText('뇌로 →', ex, ey);
-    }
-    c.restore();
-  }
-  // 붙인 이름표
-  const order = PATH.filter(n => n.key).map(n => n.key);
-  for (const s of STRUCTS) {
-    if (!T.placed[s.key]) continue;
-    const pop = T.pop[s.key];
-    const glow = T.path && !T.path.done && PATH[T.path.step] && PATH[T.path.step].key === s.key;
-    c.save();
-    if (pop != null && pop < 0.3) { const tx = v.X(s.tag[0]), ty = v.Y(s.tag[1]); const sc = 0.6 + 0.4 * ease.outCubic(pop / 0.3); c.translate(tx, ty); c.scale(sc, sc); c.translate(-tx, -ty); }
-    let label = s.name;
-    if (T.path && T.path.done && order.includes(s.key)) label = `${order.indexOf(s.key) + 1}. ${s.name}`;
-    drawTag(c, v, label, s.tag, s.pt, { glow, bg: s.key === 'vitreous' ? 'rgba(255,255,255,.85)' : undefined });
-    c.restore();
-  }
-}
-
-function renderLight(c, v) {
-  const lv = LEVELS[L.level - 1];
-  drawLightRays(c, v, { pupilMm: L.pupil, lensMm: 3.6, bright: lv.bright, covered: L.phase === 'covered', flash: L.phase === 'flash', time: S.time, quality: S.quality });
-  drawTag(c, v, '홍채', [-14.4, 9.3], [G.irisX, (L.pupil / 2 + G.irisOuter) / 2]);
-  drawTag(c, v, '동공 (구멍)', [-6.2, -8.6], [G.irisX + 0.2, -L.pupil / 4]);
-  drawTag(c, v, `동공 지름 ${f1(L.pupil)} mm`, [-1.6, 9.8], null, { size: 14, bg: 'rgba(255,248,220,.95)', border: '#d39b1a' });
-  // 동공 지름 표시선
-  c.save(); c.strokeStyle = '#d39b1a'; c.lineWidth = 1.5; c.setLineDash([3, 3]);
-  const x = v.X(G.irisX - 1.1);
-  c.beginPath(); c.moveTo(x, v.Y(L.pupil / 2)); c.lineTo(x, v.Y(-L.pupil / 2)); c.stroke();
-  c.setLineDash([]);
-  for (const sg of [1, -1]) { c.beginPath(); c.moveTo(x - 5, v.Y(sg * L.pupil / 2)); c.lineTo(x + 5, v.Y(sg * L.pupil / 2)); c.stroke(); }
-  c.restore();
-  if (L.phase === 'covered') {
-    const txt = L.coverReady ? '1분이 지났어요 → [눈 뜨기]' : `눈을 가리고 기다리는 중 · 남은 시간 ${Math.ceil(L.coverLeft)}초`;
-    drawTag(c, v, txt, [-1.0, -12.6], null, { size: 15, bg: 'rgba(30,36,56,.9)', color: '#fff', border: '#5b6577' });
-  }
-  if (L.hoverIris && hoverPt) {
-    c.save();
-    const t = '움직이는 것은 홍채예요 · 동공은 가운데 구멍';
-    c.font = '700 14px "Pretendard","Noto Sans KR",sans-serif';
-    const w = c.measureText(t).width + 16;
-    const bx = clamp(hoverPt[0] + 14, 4, v.W - w - 4), by = clamp(hoverPt[1] - 38, 4, v.H - 30);
-    c.fillStyle = 'rgba(29,36,51,.92)'; c.beginPath(); c.roundRect ? c.roundRect(bx, by, w, 28, 8) : c.rect(bx, by, w, 28); c.fill();
-    c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(t, bx + 8, by + 15);
-    c.restore();
-  }
-}
-
-function renderFocus(c, v, cf, lensMm) {
-  const d = DISTS[F.di];
-  const cm = d.cm, diff = cf - needOf(cm), pos = imagePosOf(F.c, cm);
-  drawObject(c, v, d.obj, d.x);
-  const O = d.obj === 'book' ? [d.x, 1.8] : [d.x, 4.3];
-  drawFocusRays(c, v, { O, lensMm, c: cf, diff, inFocus: pos === 'retina', time: S.time, quality: S.quality });
-  drawCiliaryArrows(c, v, cf, S.time);
-  // 거리 화살표
-  c.save(); c.strokeStyle = 'rgba(60,70,90,.6)'; c.fillStyle = '#3c4658'; c.lineWidth = 1.2; c.setLineDash([4, 4]);
-  const yb = v.Y(-4.2);
-  c.beginPath(); c.moveTo(v.X(d.x), yb); c.lineTo(v.X(-13.2), yb); c.stroke(); c.setLineDash([]);
-  c.font = '700 14px "Pretendard","Noto Sans KR",sans-serif'; c.textAlign = 'center';
-  c.fillText(d.label, v.X((d.x - 13.2) / 2), yb + 18);
-  c.restore();
-  drawTag(c, v, '섬모체', [-15.8, -10.8], [-8.6, -7.5]);
-  drawTag(c, v, `수정체 ${f1(lensMm)} mm`, [4.2, -9.6], [G.lensX + 0.4, -lensHalfH(cf) + 0.6]);
-  drawTag(c, v, '망막', [14.6, 11.2], [8.55, 7.3]);
-  const st = Math.round(F.c) > 0 ? `섬모체 수축 ${Math.round(F.c)} %` : '섬모체 이완';
-  drawTag(c, v, st, [-11.6, 13.6], null, { color: Math.round(F.c) > 0 ? '#c2281b' : '#4b5668', border: Math.round(F.c) > 0 ? '#e58a80' : '#9aa3b2' });
-  // 상의 위치 꼬리표
-  const K = 12, xP = Math.min(G.Rin - diff * K, 19.3);
-  const col = pos === 'retina' ? '#18a058' : '#c2410c';
-  drawTag(c, v, POS_TXT[pos], [clamp(xP, -1, 16.5), 3.4], [xP, -0.55], { color: '#fff', bg: col, border: col, line: col });
-}
-
-// 오른쪽 칸 그림 (바뀔 때만)
-let farCv = document.createElement('canvas'), nearCv = document.createElement('canvas');
-let sceneKey = '';
-function renderSide() {
-  if (S.tab === 'light') {
-    const m = fitCanvas(frontCv);
-    frontCtx.setTransform(m.k, 0, 0, m.k, 0, 0);
-    const lv = LEVELS[L.level - 1];
-    drawFront(frontCtx, m.W, m.H, { pupilMm: L.pupil, covered: L.phase === 'covered', flash: L.phase === 'flash', bright: lv.bright, labels: true, hoverIris: L.hoverIris, quality: S.quality });
-    for (const [key, val, flash] of [['open', L.cmpOpen, false], ['light', L.cmpLight, true]]) {
-      const cv = cmpCvs[key], mm = fitCanvas(cv), cx = cv.getContext('2d');
-      cx.setTransform(mm.k, 0, 0, mm.k, 0, 0);
-      cx.clearRect(0, 0, mm.W, mm.H);
-      if (val == null) {
-        cx.fillStyle = '#f5f7fb'; cx.fillRect(0, 0, mm.W, mm.H);
-        cx.fillStyle = '#9aa3b2'; cx.font = '600 13px "Pretendard","Noto Sans KR",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-        cx.fillText(key === 'open' ? '눈 가리기 → 눈 뜨기' : '손전등 비추기', mm.W / 2, mm.H / 2);
-      } else drawFront(cx, mm.W, mm.H, { pupilMm: val, bright: 0.7, flash, labels: false, quality: S.quality });
-    }
-  }
-  if (S.tab === 'focus') {
-    const m = fitCanvas(sceneCv);
-    const W = sceneCv.width, H = sceneCv.height;
-    const d = DISTS[F.di], cf = F.c / 100;
-    const bookCm = d.obj === 'book' ? d.cm : 25, treeCm = d.obj === 'tree' ? d.cm : 600;
-    const key = [W, H, bookCm, treeCm].join('|');
-    let boxes = renderSide.boxes;
-    if (key !== sceneKey) {
-      farCv.width = nearCv.width = W; farCv.height = nearCv.height = H;
-      const tb = paintFar(farCv.getContext('2d'), W, H, treeCm);
-      const bb = paintNear(nearCv.getContext('2d'), W, H, bookCm);
-      boxes = renderSide.boxes = { tree: { x: tb.x, y: tb.y + tb.r * 0.5, w: tb.r * 1.5, h: tb.r * 2.5 }, book: bb };
-      sceneKey = key;
-    }
-    const blurOf = cm => Math.abs(cf - needOf(cm)) * 16 * m.k;
-    sceneCtx.setTransform(1, 0, 0, 1, 0, 0);
-    sceneCtx.clearRect(0, 0, W, H);
-    const bf = blurOf(treeCm), bn = blurOf(bookCm);
-    sceneCtx.filter = bf > 0.3 ? `blur(${bf.toFixed(1)}px)` : 'none';
-    sceneCtx.drawImage(farCv, 0, 0);
-    sceneCtx.filter = bn > 0.3 ? `blur(${bn.toFixed(1)}px)` : 'none';
-    sceneCtx.drawImage(nearCv, 0, 0);
-    sceneCtx.filter = 'none';
-    drawLook(sceneCtx, d.obj === 'book' ? boxes.book : boxes.tree);
-    sceneCtx.fillStyle = 'rgba(29,36,51,.75)'; sceneCtx.font = `700 ${13 * m.k}px "Pretendard","Noto Sans KR",sans-serif`;
-    sceneCtx.textBaseline = 'top';
-    const t = `보는 물체: ${d.obj === 'book' ? '책' : '나무'} (${d.label})`;
-    const tw = sceneCtx.measureText(t).width;
-    const lx = W - tw - 22 * m.k;
-    sceneCtx.fillRect(lx, H - 30 * m.k, tw + 14 * m.k, 22 * m.k);
-    sceneCtx.fillStyle = '#fff'; sceneCtx.fillText(t, lx + 7 * m.k, H - 26 * m.k);
-  }
-}
-
-let last = performance.now();
-let pushT = 0;
-function frame(now) {
-  let dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (S.paused) dt = 0;
-  update(dt);
-  updateReadouts();
-  render();
-  if (dirtySide) { dirtySide = false; renderSide(); }
-  pushT += dt;
-  if (pushT > 0.15) { pushT = 0; push(); }
-  requestAnimationFrame(frame);
-}
-
-// ── 미션 (학생용 진행 표시 + SimBridge.progress) ─────────────
-const tone = o => sound._tone(o);
-const sfx = {
-  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
-};
-const GROUPS = [
-  { tab: 'structure', name: '① 눈의 구조' },
-  { tab: 'light', name: '② 빛의 양 조절' },
-  { tab: 'focus', name: '③ 초점 조절' },
-];
-const TABNUM = { structure: '①', light: '②', focus: '③' };
-const placedN = () => STRUCTS.filter(s => T.placed[s.key]).length;
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' });
+const lbH = () => { const i = left()[0]; return i === undefined ? look(endP, '붙인 이름표를 살펴봐요') : { ...look(() => nmP(i), '이름표를 끌어 알맞은 점선 원에 놓아요. 틀려도 다시 할 수 있어요'), action: 'drag' }; };
+const cvH = () => (A.cl ? (A.ct < 60 ? look(lidP, '눈을 감고 1분 동안 기다려요') : H(lidP, () => lidY(0), '눈꺼풀을 위로 끌어 눈을 떠요')) : H(lidP, () => lidY(1), '노란 점을 아래로 끌어 눈을 감아요')), lvH = (i) => H(bK, () => bK(i), '노란 점을 끌어 밝기를 바꿔요'), dsH = (i) => H(obP, () => dsP(i), '화분을 끌어 거리를 바꿔요');
 const MISSIONS = [
-  { id: 'label4', label: '이름표4', tab: 'structure', text: '이름표 4개를 알맞은 점선 원에 붙이기', ok: () => placedN() >= 4 },
-  { id: 'label8', label: '이름표8', tab: 'structure', text: '이름표 8개를 모두 붙이기', ok: () => placedN() >= 8 },
-  { id: 'path', label: '빛의길', tab: 'structure', text: '[빛의 길 보기]로 빛이 지나가는 순서 끝까지 보기', ok: () => T.pathDone },
-  { id: 'predict', label: '예측', tab: 'light', text: '동공 변화를 예측하고 밝기 단계 바꾸기', ok: () => L.predictions.length >= 1 },
-  { id: 'levels', label: '밤·햇빛', tab: 'light', text: '‘어두운 밤’과 ‘맑은 날 햇빛’을 모두 골라 동공 넓이 읽기', ok: () => L.tried.has(1) && L.tried.has(5) },
-  { id: 'cover', label: '눈가리기', tab: 'light', text: '[눈 가리기 (1분)] 뒤 [눈 뜨기] 하기', ok: () => L.coverDone },
-  { id: 'flash', label: '손전등', tab: 'light', text: '눈을 뜬 뒤 [손전등 비추기]로 비교 칸 채우기', ok: () => L.flashlightDone },
-  { id: 'autoDist', label: '자동조절', tab: 'focus', text: '[자동 조절]에서 25 cm를 포함해 거리 3가지 이상 바꿔 보기', ok: () => F.autoTried.has(25) && F.autoTried.size >= 3 },
-  { id: 'relaxNear', label: '이완25', tab: 'focus', text: '[직접 조절]에서 섬모체를 이완(0 %)으로 두고 25 cm 책 보기', ok: () => F.sawRelaxNear },
-  { id: 'hit1', label: '맞추기1', tab: 'focus', text: '[직접 조절]로 섬모체를 움직여 상을 망막에 맞추기', ok: () => F.hits.size >= 1 },
-  { id: 'hit2', label: '맞추기2', tab: 'focus', text: '다른 거리에서도 직접 조절로 상을 망막에 맞추기 (거리 2곳)', ok: () => F.hits.size >= 2 },
+  { id: 'label4', tab: 'g1', label: '이름표4', text: '이름표를 끌어 눈 단면의 알맞은 점선 원에 붙여 보세요', ok: () => n8() >= 4, hint: lbH },
+  { id: 'label8', tab: 'g1', label: '이름표8', text: '나머지 이름표도 모두 붙여 눈의 구조를 완성해 보세요', ok: () => n8() === 8, hint: lbH },
+  { id: 'path', tab: 'g1', label: '빛의길', text: '노란 빛을 눈 속으로 끌어 망막까지 보내 보세요', ok: () => !!S.ph, hint: () => H(liP, endP, '노란 빛을 오른쪽으로 끌어 눈 속으로 보내요') },
+  { id: 'role', tab: 'g1', label: '하는일', text: '눈의 각 구조가 하는 일을 정리해 보세요', ok: () => full(S.ro), hint: () => look(() => { const r = RR(); return { x: r.x + r.w / 2, y: r.y + 60 }; }, '각 구조가 하는 일을 표에서 찾아봐요') },
+  { id: 'cover', tab: 'g2', label: '눈감기', text: '눈꺼풀을 내려 눈을 감고, 1분 뒤에 눈을 뜬 순간의 동공을 관찰하세요', ok: () => !!S.cv, hint: cvH },
+  { id: 'flash', tab: 'g2', label: '손전등', text: '손전등을 눈앞으로 끌어 빛을 비추고 동공을 관찰하세요', ok: () => !!S.fl, hint: () => (busy() ? look(() => feP(0, 0), '동공이 어떻게 변하는지 봐요') : H(trR, trT, '손전등을 눈앞으로 끌어요')) },
+  { id: 'draw', tab: 'g2', label: '그리기', text: '관찰한 동공의 크기를 두 눈에 그려 보세요', ok: () => !!S.dr, hint: () => (busy() ? look(() => feP(0, 0), '동공이 어떻게 변하는지 봐요') : { ...look(() => dD(0), '노란 점을 끌어 동공의 크기를 바꾸고 [그림 확인하기]를 눌러요'), action: 'drag' }) },
+  { id: 'predict', tab: 'g2', label: '예측', text: '교실에 있다가 햇빛이 밝은 바깥으로 나가요. 동공은 어떻게 될까요? 예상해 보세요', ok: () => S.pr >= 0, hint: () => look(qS, '내 생각과 같은 카드를 칸에 놓아요') },
+  { id: 'levels', tab: 'g2', label: '밝기바꿈', text: '밝기를 어두운 밤과 맑은 날 햇빛으로 바꾸며 동공과 홍채를 견주어 보세요', ok: () => lvs(), hint: () => lvH(S.lt.includes(4) ? 0 : 4) },
+  { id: 'lightSum', tab: 'g2', label: '빛의양', text: '빛의 밝기에 따른 홍채와 동공의 변화를 정리해 보세요', ok: () => full(S.ls), hint: () => look(() => b2G(0), '밝은 곳에서 관찰한 모습을 떠올려 카드를 놓아요') },
+  { id: 'autoDist', tab: 'g3', label: '자동조절', text: '화분을 25 cm부터 먼 곳까지 끌며 섬모체와 수정체가 변하는 모습을 관찰하세요', ok: () => dOK(), hint: () => (S.au ? dsH([0, 2, 4, 1, 3].find((i) => !S.ds.includes(i)) ?? 0) : btH('n0', '자동 조절을 눌러요')) },
+  { id: 'relaxNear', tab: 'g3', label: '이완25', text: '직접 조절로 바꾸고, 섬모체를 이완한 채 25 cm에 있는 화분을 보세요', ok: () => !!S.rx, hint: () => (S.au ? btH('n1', '직접 조절을 눌러요') : S.di ? dsH(0) : H(ciT, () => ciD(0), '섬모체의 노란 점을 위로 끌어 이완시켜요')) },
+  { id: 'hit1', tab: 'g3', label: '맞추기1', text: '섬모체를 직접 움직여 화분의 상을 망막에 맞춰 보세요', ok: () => S.hit.length > 0, hint: () => (S.au ? btH('n1', '직접 조절을 눌러요') : { ...look(ciT, '노란 점을 위아래로 천천히 끌며 빛이 모이는 곳을 봐요'), action: 'drag' }) },
+  { id: 'hit2', tab: 'g3', label: '맞추기2', text: '화분을 다른 거리로 옮기고, 다시 상을 망막에 맞춰 보세요', ok: () => S.hit.length > 1, hint: () => (S.au ? btH('n1', '직접 조절을 눌러요') : S.hit.includes(S.di) ? dsH([2, 1, 0].find((i) => !S.hit.includes(i)) ?? 3) : { ...look(ciT, '노란 점을 위아래로 천천히 끌며 빛이 모이는 곳을 봐요'), action: 'drag' }) },
+  { id: 'focusSum', tab: 'g3', label: '초점정리', text: '가까운 물체를 볼 때 눈의 변화를 정리해 보세요', ok: () => full(S.fs), hint: () => look(() => b2G(0), '가까운 화분을 볼 때 관찰한 모습을 떠올려요') },
+  { id: 'sort', tab: 'g4', label: '나누기', text: '네 가지 상황에서 주로 일어나는 조절을 구별해 카드를 나눠 보세요', ok: () => full(S.so), hint: () => { const i = Math.max(0, S.so.indexOf(0)); return { ...look(() => soP(i), '밝기가 변하는지, 거리가 변하는지 생각하며 카드를 칸으로 끌어요'), action: 'drag' }; } },
+  { id: 'both', tab: 'g4', label: '함께조절', text: '어두운 교실에서 먼 화면을 보다가, 밝은 운동장에 나가 손에 든 책을 읽어요. 눈은 어떻게 변할까요?', ok: () => S.ap === 2, hint: () => look(qS, '밝기의 변화와 거리의 변화를 하나씩 생각해요') },
 ];
-// 힌트(교사가 웹앱 대시보드에서 켬) — 강조할 곳·손가락 동작만, 정답 자리·값은 가리키지 않음
-const firstChip = () => CHIP_ORDER.map(k => chipEls[k]).find(b => !b.classList.contains('done'));
-const lvBtn = n => document.querySelector(`#levels .lv[data-n="${n}"]`);
-const distBtn = i => document.querySelector(`#dists .lv[data-i="${i}"]`);
-const toManual = { target: '#btnManual', text: '<b>직접 조절</b>을 눌러 섬모체를 내 손으로 움직일 수 있게 해요.' };
-const coverHint = () => L.phase === 'covered'
-  ? (L.coverReady ? { target: '#btnOpen', text: '1분이 지났어요. <b>눈 뜨기</b>를 눌러 그 순간의 동공을 봐요.' }
-    : { target: '#btnCover', action: 'look', text: '눈을 가리고 기다리는 중이에요. 시간이 다 지나면 <b>눈 뜨기</b>가 열려요.' })
-  : { target: '#btnCover', text: '<b>눈 가리기 (1분)</b>를 눌러 눈을 감고 기다려요.' };
-const HINTS = {
-  label4: () => ({ target: firstChip, action: 'drag', to: '#cvWrap', toAt: [0.5, 0.2], text: `이름표를 끌어 눈 단면의 알맞은 <b>점선 원</b>에 놓아요. (지금 ${placedN()}/4)` }),
-  label8: () => ({ target: firstChip, action: 'drag', to: '#cvWrap', toAt: [0.5, 0.2], text: `남은 이름표도 끌어 <b>점선 원</b>에 붙여요. 두 번 틀린 자리에는 첫 글자 힌트가 생겨요. (지금 ${placedN()}/8)` }),
-  path: () => T.path && !T.pathDone
-    ? { target: '#cvWrap', action: 'look', text: '빛이 어느 구조를 차례로 지나는지 끝까지 따라가 봐요.' }
-    : { target: '#btnPath', text: '<b>✨ 빛의 길 보기</b>를 눌러요.' },
-  predict: () => L.guess
-    ? { target: '#levels', text: '이제 <b>밝기 단계</b> 하나를 눌러 예측이 맞는지 확인해요.' }
-    : { target: '#predict', text: '먼저 동공이 어떻게 될지 <b>예측</b> 단추 하나를 골라요.' },
-  levels: () => ({ target: () => lvBtn(L.tried.has(1) ? 5 : 1), text: '이 밝기 단계를 눌러 <b>동공 넓이</b>를 읽어 봐요.' }),
-  cover: coverHint,
-  flash: () => (L.coverDone || L.phase === 'covered' ? (L.phase === 'covered' ? coverHint() : { target: '#btnFlash', text: '<b>손전등 비추기</b>를 눌러 동공이 어떻게 변하는지 봐요.' }) : coverHint()),
-  autoDist: () => F.mode !== 'auto'
-    ? { target: '#btnAuto', text: '<b>자동 조절</b>을 눌러요.' }
-    : { target: () => distBtn(F.autoTried.has(25) ? [1, 2, 3, 4].find(i => !F.autoTried.has(DISTS[i].cm)) ?? 4 : 0), text: `거리 단계를 바꾸며 섬모체와 수정체를 봐요. (${F.autoTried.size}/3)` },
-  relaxNear: () => F.mode !== 'manual' ? toManual
-    : F.di !== 0 ? { target: () => distBtn(0), text: '<b>25 cm</b> 거리를 골라요.' }
-      : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 왼쪽 끝 <b>이완 0 %</b>까지 밀어요.' },
-  hit1: () => F.mode !== 'manual' ? toManual
-    : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 천천히 밀며 <b>상의 위치</b>가 어떻게 바뀌는지 봐요.' },
-  hit2: () => F.mode !== 'manual' ? toManual
-    : F.hits.has(DISTS[F.di].cm) ? { target: '#dists', text: '<b>다른 거리</b> 단계를 골라요. 섬모체는 그대로 남아 있어요.' }
-      : { target: '#ciliary', action: 'slide', text: '섬모체 막대를 움직여 이 거리에서도 상을 맞춰 봐요.' },
+const GROUPS = [{ id: 'g1', tab: '1 눈의 구조', name: '눈의 구조와 하는 일' }, { id: 'g2', tab: '2 빛의 양', name: '빛의 양 조절' }, { id: 'g3', tab: '3 초점', name: '초점 조절' }, { id: 'g4', tab: '4 구별하기', name: '두 가지 조절 구별하기' }];
+const shell = new StageShell({
+  unit: '15-3-4-1-01', title: '빛을 보는 눈', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ labels: n8(), brightTried: S.lt.length, focusHits: S.hit.length }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+const ipos = () => { const e = S.a - AN[S.di]; return Math.abs(e) <= .05 ? '망막' : e > 0 ? '망막 앞' : '망막 뒤'; };
+function push() {
+  const p = PL[S.lv]; if (!shell.locked) window.SimBridge.setState({ tab: { g1: 'structure', g2: 'light', g3: 'focus', g4: 'sort' }[S.g], labelsPlaced: n8(), lightPathShown: !!S.ph, brightLevel: LN[S.lv], brightLevelsTried: S.lt.map((i) => LN[i]), pupilMm: p, pupilAreaMm2: pA(p), irisAreaMm2: iA(p), coverDone: !!S.cv, flashlightDone: !!S.fl, compareOpenMm: S.cv ? 8 : null, compareLightMm: S.fl ? 2 : null, drawnMm: S.dr ? S.dw : null, prediction: S.pr >= 0 ? QZ.pr.t[S.pr] : null, focusMode: S.au ? 'auto' : 'manual', objectDistance: DN[S.di], distancesTried: S.ds.map((i) => DN[i]), ciliaryPct: Math.round(S.a * 100), ciliaryState: S.a > .02 ? '수축' : '이완', lensMm: +lensT(S.a).toFixed(2), imagePos: ipos(), manualFocusHits: S.hit.map((i) => DN[i]), sorted: S.so.filter(Boolean).length });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); A.a = A.ta = S.a; A.p = S.g === 'g2' ? PL[S.lv] : 5; yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['빛은 각막, 동공, 수정체, 유리체를 지나 망막에 상을 맺어요. 망막의 자극은 <b>시각 신경</b>을 거쳐 뇌로 전달돼요', 'g2'], g2: ['밝은 곳에서는 홍채의 면적이 커져 동공이 작아져요. 그래서 눈으로 들어오는 빛의 양이 적어져요. 어두운 곳에서는 반대예요', 'g3'], g3: ['가까운 물체를 볼 때는 섬모체가 수축하여 수정체가 두꺼워지고, 먼 물체를 볼 때는 섬모체가 이완하여 수정체가 얇아져요', 'g4'], g4: ['밝은 곳이므로 동공은 작아지고, 가까운 책을 보므로 수정체는 두꺼워져요. 두 조절은 함께 일어날 수 있어요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
+
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi({ x: W.W / 2, y: qS().y - 110 }, Z.w[i], 3800); return; } S[s] = i; if (q === 'ap') { A.tp = 2; A.ta = 1; } shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function bt(n) { live = 1.2; if (n === 'n5') { const [p, q] = S.dw; if (p >= 6.5 && q <= 3.5) { S.dr = 1; sound.chime(); shell.clearBubbles(); } else { wrong(); hi({ x: dRt().x + dRt().w / 2, y: bP('n5').y - 80 }, p <= q + 1 ? '눈을 뜬 순간과 손전등을 비췄을 때, 어느 쪽의 동공이 더 컸나요?' : '두 동공의 크기 차이가 더 컸어요. 다시 관찰해도 좋아요', 3800); } } else { S.au = n === 'n0' ? 1 : 0; sound.tock(); if (S.au) { S.a = AN[S.di]; seen(); } else rxc(); } talk(); push(); }
+const seen = () => { if (S.au && !S.ds.includes(S.di)) S.ds.push(S.di); }, rxc = () => { if (!S.au && S.di === 0 && S.a < .03 && !S.rx) { S.rx = 1; hi({ x: at(-1, 0).x, y: at(0, -4.3).y + 46 }, '빛이 망막 뒤에서 모여 화분이 흐리게 보여요', 3400); } };
+function setLv(i) { if (i === S.lv) return; S.lv = i; sound.tap(); if (!S.lt.includes(i)) S.lt.push(i); }
+function light1() { S.ph = 1; A.nv = .01; sound.chime(); }
+function sorted(i, z) { if (CZ[i] !== z) { wrong(); hi({ x: znR(z).x + znR(z).w / 2, y: znR(z).y + 70 }, '이 상황에서 변하는 것이 밝기인지, 물체와의 거리인지 생각해 봐요', 3200); return; } if (!S.so[i]) { S.so[i] = 1; sound.ding(); } play(i); }
+const play = (i) => { A.k = i; A.kt = 5; if (CZ[i]) { A.a = i === 1 ? 1 : 0; A.ta = i === 1 ? 0 : 1; } else { A.p = i ? 8 : 5; A.tp = i ? 5 : 8; if (i) A.tp = 3.5; } };
+function tick(dt) {
+  if (A.cl) { const o = A.ct; A.ct = Math.min(60, A.ct + dt * 12); run = .1; if (o < 60 && A.ct >= 60) { sound.ding(); lab.touch(600); } } if (A.hd > 0) { A.hd -= dt; if (A.hd <= 0) { A.hd = 0; talk(); push(); } } if (A.fo > 0) { const o = A.fo; A.fo -= dt; run = .1; if (o > 2.2 && A.fo <= 2.2 && !S.fl) { S.fl = 1; sound.ding(); push(); } if (A.fo <= 0) { A.fo = 0; talk(); push(); } }
+  const tp = S.g === 'g2' ? (A.cl || A.hd > 0 ? 8 : A.fo > 0 ? 2 : PL[S.lv]) : S.g === 'g4' ? A.tp : 5, ta = S.g === 'g3' ? S.a : S.g === 'g4' ? A.ta : 0, p0 = A.p, a0 = A.a; A.p = damp(A.p, tp, tp < A.p ? 5 : 2.2, dt); A.a = damp(A.a, ta, S.au || S.g !== 'g3' ? 4 : 14, dt); if (Math.abs(tp - A.p) < .01) A.p = tp; if (Math.abs(ta - A.a) < .002) A.a = ta; if (p0 !== A.p || a0 !== A.a) run = .1;
+  if (A.nv > 0 && A.nv < 1) { A.nv = Math.min(1, A.nv + dt * .6); run = .1; } if (A.kt > 0) A.kt -= dt; if (S.ph && S.g === 'g1' && A.lx < -6.5 && !A.nv) A.nv = 0;
+}
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const near = (n, p, r = 30) => { const e = Math.hypot(x - p.x, y - p.y); return e < r ? { n, x: p.x, y: p.y, e } : null; };
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (S.g === 'g1') { if (n8() < 8) return o(left().map((i) => bx('l' + i, nmP(i)))); return near('t0', liP(), 34); }
+  if (S.g === 'g2') { const c = []; if (A.cl) return near('v0', lidP(), 40); if (A.fo > 0) return null; if (drw()) c.push(near('d0', dD(0), 28), near('d1', dD(1), 28)); return best([...c, near('v0', lidP(), 34), S.cv ? near('f0', trR(), 60) : null, near('b0', bK(), 34)]); }
+  if (S.g === 'g3') return best([S.au ? null : near('k0', ciT(), 32), near('o0', obP(), Math.max(34, L * 1.4))]);
+  return o([0, 1, 2, 3].map((i) => bx('s' + i, soP(i))));
+}
+function grab(d) { live = .3; if (d && d.n === 't0') { A.nv = 0; } if (d && d.n === 'k0') A.a0 = S.a; }
+function move(d) {
+  live = .3; const n = d.n, i = +n[1];
+  if (n === 't0') { const x = clamp(lab.pick(d.x, d.y, .1).x, -6.6, RET), o = A.lx; A.lx = x; for (const q of [-4.6, -3.35, LCX, -.5, RET]) if (o < q && x >= q) sound.tap(); }
+  else if (n === 'v0') { const p = lidY(0), q = lidY(1); A.lid = clamp((d.y - p.y) / (q.y - p.y), 0, 1); }
+  else if (n === 'b0') { const r = bR(); setLv(clamp(Math.round((d.x - r.x - 60) / (r.w - 120) * 4), 0, 4)); }
+  else if (n[0] === 'd') { const e = dE(i); S.dw[i] = clamp(Math.round((d.x - e.x) / e.R * 12 * 2) / 2, 1.5, 9); }
+  else if (n === 'o0') { const x = lab.pick(d.x, d.y, 0).x; let b = 0; DX.forEach((q, j) => { if (Math.abs(q - x) < Math.abs(DX[b] - x)) b = j; }); if (b !== S.di) { seen(); const s0 = Math.sign(b - S.di); while (S.di !== b) { S.di += s0; seen(); } sound.tap(); if (S.au) S.a = AN[b]; } }
+  else if (n === 'k0') { S.a = clamp(Math.round((A.a0 + (d.y - d.y0) / 150) * 100) / 100, 0, 1); }
+}
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n[1]; live = .8; if (cancel) { if (n === 'v0') A.lid = A.cl; if (n === 't0') A.lx = -6.6; talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n[0] === 'l') { let k = -1, m = 44; for (let j = 0; j < 8; j++) { const p = slP(j), e = Math.hypot(d.x - p.x, d.y - p.y); if (!S.lb[j] && e < m) { m = e; k = j; } } if (k === i) { S.lb[i] = 1; A.sel = i; if (n8() === 8) sound.chime(); else sound.ding(); } else if (k >= 0) { wrong(); A.wr = A.wr || {}; A.wr[k] = (A.wr[k] || 0) + 1; hi({ x: d.x, y: d.y - 80 }, A.wr[k] > 1 ? `이 자리의 이름은 '${NM[k][0]}' 자로 시작해요` : '이 자리의 구조가 아니에요. 생김새와 위치를 다시 살펴봐요', 2600); } else hi({ x: d.x, y: d.y - 80 }, '눈 단면의 점선 원에 놓아요', 1800); }
+  else if (n === 't0') { if (A.lx > RET - .35) { A.lx = RET; light1(); } else { A.lx = -6.6; hi({ x: endP().x - 60, y: endP().y - 90 }, '망막까지 끝까지 끌어요', 2000); } }
+  else if (n === 'v0') { if (A.cl) { if (A.lid < .5) { const ok = A.ct >= 60; A.cl = 0; A.lid = 0; if (ok) { A.hd = 2.6; S.cv = 1; sound.sparkle ? sound.sparkle() : sound.ding(); } else { hi(feP(0, 2.4), '1분이 지날 때까지 눈을 감고 기다려요', 2600); } A.ct = 0; } else A.lid = 1; } else if (A.lid > .6) { A.lid = 1; A.cl = 1; A.ct = 0; sound.tock(); } else A.lid = 0; }
+  else if (n === 'f0') { const p = feP(0, 0); if (Math.hypot(d.x - p.x, d.y - p.y) < lab.u * 4) { A.fo = 3.4; sound.tock(); } else hi({ x: d.x - 60, y: d.y - 90 }, '손전등을 눈앞으로 끌어요', 1800); }
+  else if (n === 'b0') { sound.tock(); if (S.pr >= 0 && S.lv === 4 && !A.pv) { A.pv = 1; hi(feP(0, 2.6), `예상: ${QZ.pr.t[S.pr]} → 결과: <b>동공이 작아졌어요</b>`, 3600); } }
+  else if (n === 'o0') { sound.tock(); seen(); rxc(); }
+  else if (n === 'k0') { rxc(); if (ipos() === '망막' && Math.abs(S.a - A.a0) > .02) { S.a = AN[S.di]; sound.chime(); if (!S.hit.includes(S.di)) S.hit.push(S.di); if (S.hit.length !== 2 || full(S.fs)) hi({ x: at(-1, 0).x, y: at(0, -4.3).y + 46 }, '상이 망막에 맺혀 화분이 또렷하게 보여요', 2600); } else sound.tock(); }
+  else if (n[0] === 's') { const z = [0, 1].find((k) => { const r = znR(k); return d.x > r.x && d.x < r.x + r.w && d.y > r.y - 20 && d.y < r.y + r.h + 20; }); if (S.so[i]) play(i); else if (z !== undefined) sorted(i, z); else hi({ x: W.W / 2, y: soP(i).y - 80 }, '카드를 알맞은 칸으로 끌어요', 1800); }
+  talk(); push();
+}
+function key() {
+  const P = PC(); if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { if (n8() < 8) { S.lb[left()[0]] = 1; sound.ding(); } else { A.lx = RET; light1(); } }
+  else if (S.g === 'g2') { if (A.cl) { if (A.ct >= 60) { A.cl = 0; A.lid = 0; A.ct = 0; A.hd = 2.6; S.cv = 1; sound.ding(); } } else if (busy()) return; else if (!S.cv) { A.lid = A.cl = 1; A.ct = 0; sound.tock(); } else if (!S.fl) { A.fo = 3.4; sound.tock(); } else if (!S.dr) { S.dw = [8, 2]; bt('n5'); } else setLv(S.lt.includes(4) && !S.lt.includes(0) ? 0 : S.lv === 4 ? 0 : 4); }
+  else if (S.g === 'g3') { if (!dOK()) { S.au = 1; S.di = [0, 2, 4].find((i) => !S.ds.includes(i)) ?? 0; S.a = AN[S.di]; seen(); } else if (!S.rx) { S.au = 0; S.di = 0; S.a = 0; rxc(); } else { S.au = 0; if (S.hit.includes(S.di)) S.di = (S.di + 1) % 5; S.a = AN[S.di]; if (!S.hit.includes(S.di)) S.hit.push(S.di); } sound.ding(); }
+  else { const i = S.so.indexOf(0); if (i >= 0) sorted(i, CZ[i]); else play((A.k + 1) % 4); }
+  live = 1.2; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const dot = (c, p, r = 14) => { c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+const over = (V_, f) => { const b = V_.front; V_.front = (c) => { f(c); if (b) b(c); }; }, line = (c, P, col, w = 3, dash) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; if (dash) c.setLineDash(dash); c.beginPath(); P.forEach((q, i) => { const p = at(q[0], q[1], .05); if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); }); c.stroke(); c.setLineDash([]); };
+let gk = ''; const RAY = '#F08A24';
+/* 눈 모형을 지금 값으로 */
+function eye() {
+  EYE.visible = true; const p = A.p, q = A.a, k = p.toFixed(2) + q.toFixed(3); if (k !== gk) { gk = k; IRI.set(irP(p)); CIL.set(ciP(q)); LEN.scale.set(lW(q), lR(q), lR(q)); FIR.geometry.dispose(); FIR.geometry = annG(p / 8, 1.52); CIM.color.setHex(0xC9675A).lerp(new THREE.Color(0xB5302A), q); ZON.forEach((b) => { const c = Math.cos(b.t), s = -Math.sin(b.t), r0 = tip(q) + .02, r1 = lR(q) - .03; seg(b, [-2.58, r0 * c, r0 * s], [LCX, r1 * c, r1 * s]); }); lab.R.shadowMap.needsUpdate = true; }
+}
+const hide = () => { EYE.visible = FE.visible = OBJ.visible = RAIL.visible = false; };
+const lead = (c, i) => { const p = slP(i), q = lbP(i); if (i === 5) return; c.strokeStyle = '#20312A'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); c.fillStyle = '#20312A'; c.beginPath(); c.arc(p.x, p.y, 4, 0, 7); c.fill(); };
+function s1(V_, d) {
+  hide(); eye(); const T = tall(), r = RR(), L_ = left(), h = d && d.n[0] === 'l' ? +d.n[1] : -1;
+  under(V_, (c) => { S.lb.forEach((q, i) => { if (q) lead(c, i); else { const p = slP(i); c.fillStyle = 'rgba(255,255,255,.82)'; c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.setLineDash([6, 5]); c.beginPath(); c.arc(p.x, p.y, 15, 0, 7); c.fill(); c.stroke(); c.setLineDash([]); } }); L_.forEach((i) => { if (i !== h) card(W, c, nmP(i), NM[i]); }); });
+  S.lb.forEach((q, i) => { if (q) nm('L' + i, i === 5 ? slP(5) : lbP(i), `<b>${S.ph ? ({ 0: '① ', 2: '② ', 3: '③ ', 5: '④ ', 6: '⑤ ' })[i] || '' : ''}${NM[i]}</b>`, -14); }); if (h >= 0) V_.front = (c) => card(W, c, { ...nmP(h), x: d.x, y: d.y, w: 120 }, NM[h]);
+  const rows = Math.ceil(L_.length / (T ? 4 : 2)), y = r.y + rows * (W.H < 700 ? 50 : 60) + (L_.length ? 6 : 0); if (n8()) tag('tb', { x: r.x + r.w / 2, y }, 'name', tb(NM.map((t, i) => (S.lb[i] ? `<tr style="${A.sel === i && n8() < 8 ? 'background:#E4F1EA' : ''}">${td(`<b>${t}</b>`)}${td(FN_[i], 'text-align:left')}</tr>` : '')).join(''), T ? 15 : 15).replaceAll('padding:4px 9px', `padding:${W.H < 700 ? 1 : 3}px 9px`));
+  if (n8() === 8 && !PC()) { const x = A.lx, q = !shell.locked; over(V_, (c) => { if (x > -6.6) { c.save(); c.shadowColor = '#FFD27A'; c.shadowBlur = 14; line(c, [[-6.6, 0], [x, 0]], RAY, 6); c.restore(); } if (A.nv > 0) { const n = A.nv, P = [[RET, 0], [3.6, -.8], [4.6, -1.1], [6.4, -1.68]], m = 1 + n * 2; line(c, P.slice(0, Math.floor(m) + 1).concat(m < 3 ? [[P[Math.floor(m)][0] + (P[Math.floor(m) + 1][0] - P[Math.floor(m)][0]) * (m % 1), P[Math.floor(m)][1] + (P[Math.floor(m) + 1][1] - P[Math.floor(m)][1]) * (m % 1)]] : []), '#7A55B5', 5, [3, 9]); } if (q) dot(c, liP(), 14); }); if (A.nv > .5) nm('br', at(6.4, -2.35), '뇌로 전달', 0); }
+}
+/* 들어오는 빛: 홍채를 지난 빛만 망막에 모임 */
+function rays(V_) {
+  const pr = A.p / 6, on = !A.cl && A.lid < .5, st = A.fo > 0 ? 1 : [.4, .55, .75, .88, 1][S.lv]; over(V_, (c) => { c.save(); c.globalAlpha = .35 + st * .6; if (on) for (let k = -9; k <= 9; k++) { const y = k * .2, cx = -2.26 - Math.sqrt(Math.max(0, 2.36 ** 2 - y * y)), yi = y * .93, ok = Math.abs(yi) < pr; const xi = -3.36; line(c, ok ? [[-7.3, y], [cx, y], [LCX, y * .84], [RET, 0]] : [[-7.3, y], [cx, y], [xi - .06, yi]], RAY, ok ? 2.6 : 1.8); if (!ok) { const p = at(xi - .06, yi, .05); c.fillStyle = RAY; c.beginPath(); c.arc(p.x, p.y, 3, 0, 7); c.fill(); } } c.restore(); });
+}
+function face2(d) {
+  FE.visible = true; const fre = !shell.locked && !cm_() && A.fo <= 0 && !A.cl; UPL.rotation.x = -.56 + 1.02 * A.lid; TOR.visible = true; const f = d && d.n === 'f0', T = tall(), P = A.fo > 0 ? [2.4, -2.3, 3] : f ? null : T ? [5.4, -1.6, .4] : [5.1, -2.2, .4]; if (P) TOR.position.set(...P); else { const q = lab.pick(d.x, d.y, 2); TOR.position.set(q.x - FE.position.x, q.y - FE.position.y, 2); } TOR.y.visible = !!(S.cv && fre && (!d || f)); face(TOR.y); BEAM.visible = A.fo > 0; TLT.color.setHex(A.fo > 0 ? 0xFFF3C0 : 0xD9D2BE);
+}
+function s2(V_, d) {
+  hide(); face2(d); const T = tall(), D = drw(), fre = !shell.locked && !cm_(); lab.scene.background.setHex(A.cl ? 0xE4EBEC : BG[S.lv]);
+  if (D) { const r = dRt(); EYE.visible = false; under(V_, (c) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 16); c.fill(); [0, 1].forEach((i) => { const e = dE(i), R_ = e.R, pr = R_ * S.dw[i] / 12; c.fillStyle = '#F7F4EE'; c.strokeStyle = '#20312A'; c.lineWidth = 3; c.beginPath(); c.moveTo(e.x - R_ * 1.6, e.y); c.bezierCurveTo(e.x - R_ * .9, e.y - R_ * 1.55, e.x + R_ * .9, e.y - R_ * 1.55, e.x + R_ * 1.6, e.y); c.bezierCurveTo(e.x + R_ * .9, e.y + R_ * 1.55, e.x - R_ * .9, e.y + R_ * 1.55, e.x - R_ * 1.6, e.y); c.fill(); c.stroke(); c.fillStyle = '#9A6638'; c.beginPath(); c.arc(e.x, e.y, R_, 0, 7); c.fill(); c.lineWidth = 2; c.stroke(); c.strokeStyle = 'rgba(60,34,14,.5)'; c.lineWidth = 1.5; for (let k = 0; k < 40; k++) { const t = k * Math.PI / 20; c.beginPath(); c.moveTo(e.x + Math.cos(t) * pr, e.y + Math.sin(t) * pr); c.lineTo(e.x + Math.cos(t) * R_ * .96, e.y + Math.sin(t) * R_ * .96); c.stroke(); } c.fillStyle = '#111'; c.beginPath(); c.arc(e.x, e.y, pr, 0, 7); c.fill(); }); c.restore(); }); [0, 1].forEach((i) => nm('dn' + i, { x: dE(i).x, y: dE(i).y + dE(i).R * 1.35 }, i ? '손전등을 비췄을 때' : '감은 눈을 떴을 때', 0)); if (!shell.locked) over(V_, (c) => [0, 1].forEach((i) => dot(c, dD(i), 12))); }
+  else { eye(); rays(V_); nm('ir', at(-4.6, 3.3), `<b>홍채</b>`, -14); nm('pu', at(-6, -3.1), `<b>동공</b> ${A.cl ? '?' : f1(A.p) + ' mm'}`, -14); under(V_, (c) => { for (const [a_, b] of [[[-4.6, 3.3], [-3.34, 1.7]], [[-6, -3.1], [-3.36, -A.p / 6 + .1]]]) { const p = at(...a_), q = at(...b); c.strokeStyle = '#20312A'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); } }); }
+  if (A.cl) nm('cl', feP(0, T ? -2.4 : -2.5), A.ct < 60 ? `눈을 감고 기다리는 중 <b>${Math.floor(A.ct)}초</b> (빠르게 보여 줘요)` : '<b>1분이 지났어요</b>', 0); else if (A.fo > 0) nm('cl', feP(0, 3), '손전등은 눈에 오래 비추지 않아요', 0); else if (A.hd > 0) nm('cl', feP(0, -2.5), '<b>눈을 뜬 순간</b>', 0); if (!d && !A.cl && !(A.fo > 0) && !cm_()) nm('to', feP(...(T ? [5.2, -4] : [5.6, -4.2]), 1), '손전등', -26);
+  if (!cm_()) { const r = bR(), p = A.p, t = [['동공 지름', `${f1(p)} mm`], ['동공 넓이', `${f1(pA(p))} mm²`], ['홍채 면적', `${f1(iA(p))} mm²`]].map((q) => (A.cl ? [q[0], '?'] : q)); tag('tb', T ? { x: W.W / 2, y: r.y - 78 } : { x: W.W * .235, y: r.y + 12 }, 'name', tb(`<tr style="color:#54655D">${t.map((q) => td(q[0], 'text-align:center;min-width:130px')).join('')}</tr><tr>${t.map((q) => td(B_(q[1]), 'text-align:center')).join('')}</tr>`, T ? 17 : 19));
+    under(V_, (c) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(r.x, r.y, r.w, r.h, 16); c.fill(); const g = c.createLinearGradient(bK(0).x, 0, bK(4).x, 0); g.addColorStop(0, '#2B3547'); g.addColorStop(.5, '#9DB2BE'); g.addColorStop(1, '#FFE08A'); c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = 10; c.beginPath(); c.moveTo(bK(0).x, bK(0).y); c.lineTo(bK(4).x, bK(4).y); c.stroke(); c.textAlign = 'center'; c.textBaseline = 'middle'; LN.forEach((t, i) => { const p = bK(i); c.fillStyle = '#fff'; c.strokeStyle = '#54655D'; c.lineWidth = 2; c.beginPath(); c.arc(p.x, p.y, 6, 0, 7); c.fill(); c.stroke(); c.fillStyle = i === S.lv ? '#1F6F5C' : '#20312A'; c.font = FN(T ? 15 : 16, i === S.lv ? 800 : 600); c.fillText(t, p.x, p.y + 34); }); c.restore(); }); if (fre && !A.cl) over(V_, (c) => dot(c, bK(), 15)); if (fre && !(A.fo > 0)) over(V_, (c) => dot(c, lidP(), 13)); }
+  if (PC()?.k === 'ls') { TOR.visible = false; if (T) FE.visible = false; tag('tb', T ? { x: W.W / 2, y: W.H - 372 } : { x: W.W * .85, y: W.top + 20 }, 'name', tb([['', '어두운 밤', '맑은 날 햇빛'], ['동공 지름', '8.0 mm', '2.0 mm'], ['홍채 면적', `${f1(iA(8))} mm²`, `${f1(iA(2))} mm²`]].map((r) => `<tr>${r.map((q, j) => td(j ? B_(q) : q, j ? 'text-align:center' : 'color:#54655D')).join('')}</tr>`).join(''), 16)); }
+  btns(V_);
+}
+/* 보이는 장면 */
+const VW = 380, VH = 220, mkC = () => { const c = document.createElement('canvas'); c.width = VW; c.height = VH; return c; }, vA = mkC(), vS = mkC(), vO = mkC(); let vk = '';
+const blur = (o, src, k) => { if (k < .02) { o.drawImage(src, 0, 0); return; } const s = 1 + k * 13, w = Math.max(8, VW / s | 0), h = Math.max(6, VH / s | 0), t = vS.getContext('2d'); t.clearRect(0, 0, VW, VH); t.imageSmoothingEnabled = true; t.imageSmoothingQuality = 'high'; t.drawImage(src, 0, 0, w, h); o.save(); o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high'; const r = s * .7; for (const [i, [x, y]] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r], [r * .7, r * .7], [-r * .7, -r * .7]].entries()) { o.globalAlpha = 1 / (i + 1); o.drawImage(vS, 0, 0, w, h, x, y, VW, VH); } o.restore(); };
+function view() {
+  const k = A.a.toFixed(2) + S.di; if (k === vk) return vO; vk = k; const c = vA.getContext('2d'), o = vO.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, '#9CCBE8'); g.addColorStop(1, '#E6F3F8'); c.clearRect(0, 0, VW, VH); c.fillStyle = g; c.fillRect(0, 0, VW, VH); const tri = (x, w, h, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x - w, 140); c.lineTo(x, 140 - h); c.lineTo(x + w, 140); c.fill(); }; tri(90, 90, 84, '#7E9BB0'); tri(190, 100, 104, '#6B8AA2'); tri(310, 100, 74, '#86A2B4'); c.fillStyle = '#9CC58A'; c.fillRect(0, 138, VW, VH); for (const x of [30, 62, 262, 300, 340]) { c.fillStyle = '#6B4A2C'; c.fillRect(x - 3, 126, 6, 26); c.fillStyle = '#3E7F4A'; c.beginPath(); c.arc(x, 116, 17, 0, 7); c.fill(); c.strokeStyle = '#2C6237'; c.lineWidth = 1.5; for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(x - 8 + i * 4, 112 + (i % 2) * 8, 4, 0, 7); c.stroke(); } } o.clearRect(0, 0, VW, VH); blur(o, vA, Math.abs(A.a - 0));
+  c.clearRect(0, 0, VW, VH); const z = [1, .72, .5, .36, .27][S.di], x = 160, y = 214 - (1 - z) * 62; c.save(); c.translate(x, y); c.scale(z, z); c.fillStyle = '#C8683F'; c.beginPath(); c.moveTo(-34, 0); c.lineTo(34, 0); c.lineTo(46, -58); c.lineTo(-46, -58); c.fill(); c.fillStyle = '#B4562F'; c.fillRect(-52, -74, 104, 18); c.strokeStyle = '#3C8A4B'; c.lineWidth = 7; c.beginPath(); c.moveTo(0, -74); c.lineTo(0, -140); c.stroke(); c.fillStyle = '#46A05A'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 24, -104, 26, 10, -s * .5, 0, 7); c.fill(); } c.fillStyle = '#E6528A'; for (let i = 0; i < 7; i++) { const t = i / 7 * 6.283; c.beginPath(); c.arc(Math.cos(t) * 20, -154 + Math.sin(t) * 20, 15, 0, 7); c.fill(); } c.fillStyle = '#F4C64A'; c.beginPath(); c.arc(0, -154, 14, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = FN(30, 800); c.textAlign = 'center'; c.fillText('꽃', 0, -18); c.restore(); blur(o, vA, Math.abs(A.a - AN[S.di])); return vO;
+}
+function s3(V_, d) {
+  hide(); eye(); OBJ.visible = RAIL.visible = true; const T = tall(), r = RR(), fre = !shell.locked && !cm_(), xo = DX[S.di], e = A.a - AN[S.di], ok = Math.abs(e) <= .05, y1 = 1.12, xr = RET - .12, i0 = -y1 * (xr - LCX) / (LCX - xo), xi = Math.sqrt(RET * RET - i0 * i0) - e * (e < 0 ? 2.5 : 4), yi = -y1 * (xi - LCX) / (LCX - xo); OBJ.position.set(xo, -1.18, 0); OBJ.y.visible = !!(fre && (!d || d.n === 'o0')); face(OBJ.y);
+  over(V_, (c) => { c.save(); for (const s of [1, -1]) { const L0 = [LCX, s * .72], k = (x) => L0[1] + (yi - L0[1]) * (x - LCX) / (xi - LCX); let xe = RET; for (let j = 0; j < 6; j++) xe = Math.sqrt(Math.max(.1, RET * RET - Math.min(3.4, Math.abs(k(xe))) ** 2)); line(c, [[xo, y1 - .1], [-4.2, y1 - .1 + (s * .76 - y1 + .1) * (-4.2 - xo) / (-4.2 + .0 - xo) * .98], L0, [xe, k(xe)]], RAY, 3); if (xi > xe + .1) line(c, [[xe, k(xe)], [xi, yi]], RAY, 2, [5, 6]); }
+    const p = at(xi, yi), q = at(xi, -yi * .98), h = Math.abs(p.y - q.y), z = h / 178; c.globalAlpha = xi > Math.sqrt(RET * RET - yi * yi) + .3 ? 0 : ok ? 1 : .6; c.translate(p.x, q.y); c.scale(z * .62, z); c.translate(0, 0); c.fillStyle = '#C8683F'; c.fillRect(-40, 0, 80, 62); c.fillStyle = '#3C8A4B'; c.fillRect(-7, 62, 14, 70); c.fillStyle = '#E6528A'; c.beginPath(); c.arc(0, 148, 32, 0, 7); c.fill(); c.restore(); if (!ok) { c.strokeStyle = 'rgba(201,58,46,.85)'; c.lineWidth = 8; c.lineCap = 'round'; const P = [1, -1].map((s) => { const g = (x) => s * .72 + (yi - s * .72) * (x - LCX) / (xi - LCX); let x = RET; for (let j = 0; j < 6; j++) x = Math.sqrt(Math.max(.1, RET * RET - Math.min(3.4, Math.abs(g(x))) ** 2)); return at(x, g(x), .05); }); c.beginPath(); c.moveTo(P[0].x, P[0].y); c.lineTo(P[1].x, P[1].y); c.stroke(); } const t = at(xi, yi); c.fillStyle = ok ? '#1F6F5C' : '#C93A2E'; c.beginPath(); c.arc(t.x, t.y, 5, 0, 7); c.fill(); });
+  nm('im', at(clamp(xi, -1, 5.2), 3), `<b style="color:${ok ? '#1F6F5C' : '#C93A2E'}">${ok ? '상이 망막에 맺힘' : e > 0 ? '망막 앞에서 모임' : '망막 뒤에서 모임'}</b>`, -14); nm('le', at(-1.6, -2.1), '수정체', T ? 0 : 0); nm('ci', at(-4.7, 3.5), `<b>섬모체</b> ${A.a > .02 ? '수축' : '이완'}`, -14); DX.forEach((x, i) => (cm_() && i !== S.di) || nm('dt' + i, at(x, -1.35, .55), i === S.di ? `<b style="color:#1F6F5C">${DN[i]}</b>` : T ? (i === 4 ? '6 m' : '') || DN[i].replace(' ', '') : DN[i], 6));
+  under(V_, (c) => { const p = at(-4.7, 3.5), q = at(-2.8, 2.35); c.strokeStyle = '#20312A'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); });
+  if (!S.au && fre) over(V_, (c) => { const p = ciT(d && d.n === 'k0' ? A.a : S.a); c.strokeStyle = '#8A5A00'; c.fillStyle = '#8A5A00'; c.lineWidth = 3; for (const s of [-1, 1]) { const y = p.y + s * 30; c.beginPath(); c.moveTo(p.x, p.y + s * 17); c.lineTo(p.x, y); c.stroke(); c.beginPath(); c.moveTo(p.x - 6, y - s * 2); c.lineTo(p.x + 6, y - s * 2); c.lineTo(p.x, y + s * 8); c.fill(); } dot(c, p, 13); }); if (!S.au && fre) { const p = ciT(0); nm('k1', { x: p.x + 46, y: p.y }, '이완 ↑', -34); nm('k2', { x: p.x + 46, y: p.y }, '수축 ↓', 0); }
+  const vw = T ? Math.min(370, r.w * .5) : r.w, vh = Math.min(vw * VH / VW, T ? r.h - 30 : Math.max(96, r.h - 196)), wv = vh * VW / VH, vx = T ? r.x + vw / 2 : r.x + r.w / 2, vy = r.y + 30; nm('vt', { x: vx, y: r.y - 2 }, '눈에 보이는 모습', 0); under(V_, (c) => { c.save(); c.beginPath(); c.roundRect(vx - wv / 2, vy, wv, vh, 14); c.fillStyle = '#fff'; c.fill(); c.clip(); c.drawImage(view(), vx - wv / 2, vy, wv, vh); c.restore(); c.strokeStyle = '#fff'; c.lineWidth = 5; c.beginPath(); c.roundRect(vx - wv / 2, vy, wv, vh, 14); c.stroke(); });
+  tag('tb', T ? { x: r.x + r.w * .76, y: r.y + 26 } : { x: r.x + r.w / 2, y: vy + vh + 10 }, 'name', tb([['물체까지의 거리', DN[S.di]], ['섬모체', `${A.a > .02 ? '수축' : '이완'} (${Math.round(A.a * 100)} %)`], ['수정체의 두께', `${f1(lensT(A.a))} mm`], ['빛이 모이는 곳', ok ? '망막' : e > 0 ? '망막 앞' : '망막 뒤']].map((q) => `<tr>${td(q[0], 'color:#54655D')}${td(B_(q[1]), 'text-align:right;min-width:110px')}</tr>`).join('') + (W.H >= 700 && !cm_() ? `<tr>${td('<small>수정체의 두께 변화는 크게,<br>물체까지의 거리는 짧게 그렸어요</small>', 'color:#54655D;text-align:center').replace('<td', '<td colspan="2"')}</tr>` : ''), T ? 16 : 17)); btns(V_);
+}
+function s4(V_, d) {
+  hide(); eye(); if (!tall() && W.H >= 700) { face2(null); TOR.visible = false; } const T = tall(), h = d && d.n[0] === 's' ? +d.n[1] : -1, m = A.kt > 0 && A.k >= 0 && !Q(); nm('p1', at(-6, -3.1), `<b>동공</b> ${f1(A.p)} mm`, -14); nm('p2', at(-.3, -2.2), `<b>수정체</b> ${f1(lensT(A.a))} mm`, -14); if (m) nm('kk', { x: at(0, 0).x, y: SR().y + 2 }, `<b>${CW[A.k]}</b>`, 0);
+  under(V_, (c) => { const p = at(-6, -3.1), q = at(-3.36, -A.p / 6 + .1); c.strokeStyle = '#20312A'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); [0, 1].forEach((i) => { const z = znR(i); c.fillStyle = h >= 0 ? '#fff' : 'rgba(255,255,255,.8)'; c.strokeStyle = '#1F6F5C'; c.lineWidth = 2.5; c.beginPath(); c.roundRect(z.x, z.y, z.w, z.h, 16); c.fill(); c.stroke(); c.fillStyle = '#20312A'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = FN(T ? 18 : 20, 800); c.fillText(['빛의 양 조절', '초점 조절'][i], z.x + z.w / 2, z.y + 22); c.font = FN(15, 600); c.fillStyle = '#54655D'; c.fillText(['홍채와 동공', '섬모체와 수정체'][i], z.x + z.w / 2, z.y + 46); [0, 1].forEach((k) => { const q = zS(i, k); if (!S.so[[0, 1, 2, 3].filter((j) => CZ[j] === i)[k]]) slot(c, q, h >= 0); }); }); [0, 1, 2, 3].forEach((i) => { if (i !== h || S.so[i]) card(W, c, soP(i), CT[i], !!S.so[i]); }); });
+  if (h >= 0 && !S.so[h]) V_.front = (c) => card(W, c, { ...soP(h), x: d.x, y: d.y }, CT[h]);
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; if (!shell.locked) tick(Math.min(.05, dt) * TS);
+  const md = S.g + (Q() || '') + (PC()?.k || '') + S.lv + S.di + S.au + (drw() ? 1 : 0); if (md !== mdk) { mdk = md; live = 1; } lab.scene.background.set(0xE9EFF0);
+  frame(); ({ g1: s1, g2: s2, g3: s3, g4: s4 })[S.g](V_, d, Math.min(.1, dt * TS));
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-let guide = null;
-function progressExtra() {
-  return {
-    labels: `${placedN()}/8`,
-    compare: L.cmpOpen == null && L.cmpLight == null ? '' : `${L.cmpOpen == null ? '—' : f1(L.cmpOpen)}→${L.cmpLight == null ? '—' : f1(L.cmpLight)} mm`,
-    focusHits: F.hits.size,
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-  };
-}
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!isLocked()) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
-    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
-  }
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('mCount').textContent = `${n}/${N}`;
-  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('mBar').style.width = `${(n / N) * 100}%`;
-  $('btnMission').classList.toggle('all', n === N);
-  document.querySelectorAll('.tabs button').forEach(b => {
-    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
-  });
-  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
-  $('mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  if (guide) guide.refresh();
-}
-function openMissions() {
-  renderMissions();
-  const cr = $('btnMission').getBoundingClientRect();
-  $('missionPop').style.top = `${Math.round(cr.bottom + 6)}px`;
-  $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
-}
-function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
-$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b) return;
-  closeMissions(); if (S.tab !== b.dataset.tab) setTab(b.dataset.tab);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
 
-// ── 이어 하기 (SimSave, 키 science-sim:save:15-3-4-1-01, version 1) ──
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  return {
-    tab: S.tab, quality: S.quality, missions: [...MDONE],
-    T: { placed: Object.keys(T.placed).filter(k => T.placed[k]), mistakes: T.mistakes, miss: T.miss, pathShown: T.pathShown, pathDone: T.pathDone },
-    L: { level: L.level, tried: [...L.tried], predictions: L.predictions, coverDone: L.coverDone, flashlightDone: L.flashlightDone, cmpOpen: L.cmpOpen, cmpLight: L.cmpLight },
-    F: { di: F.di, mode: F.mode, c: Math.round(F.c), tried: [...F.tried], hits: [...F.hits], autoTried: [...F.autoTried], sawRelaxNear: F.sawRelaxNear },
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') { S.quality = 'low'; $('qualTxt').textContent = ' 품질: 낮음'; }
-    if (!d.keepMissions) {
-      const t = d.T || {}, l = d.L || {}, f = d.F || {};
-      (t.placed || []).forEach(k => { if (SBY[k]) T.placed[k] = true; });
-      T.mistakes = t.mistakes || 0; T.miss = t.miss || {}; T.pathShown = !!t.pathShown; T.pathDone = !!t.pathDone;
-      if (T.pathDone && allPlaced()) T.path = { t: 999, step: PATH.length - 1, done: true };
-      if (l.level >= 1 && l.level <= 5) { L.level = l.level; L.pupil = LEVELS[l.level - 1].d; }
-      (l.tried || []).forEach(n => L.tried.add(n));
-      L.predictions = Array.isArray(l.predictions) ? l.predictions : [];
-      L.coverDone = !!l.coverDone; L.flashlightDone = !!l.flashlightDone;
-      L.cmpOpen = l.cmpOpen ?? null; L.cmpLight = l.cmpLight ?? null;
-      if (f.di >= 0 && f.di < DISTS.length) F.di = f.di;
-      if (f.mode === 'manual' || f.mode === 'auto') F.mode = f.mode;
-      F.c = F.mode === 'auto' ? needOf(DISTS[F.di].cm) * 100 : clamp(+f.c || 0, 0, 100);
-      (f.tried || []).forEach(v => F.tried.add(v)); (f.hits || []).forEach(v => F.hits.add(v)); (f.autoTried || []).forEach(v => F.autoTried.add(v));
-      F.sawRelaxNear = !!f.sawRelaxNear;
-      F.wasFocus = imagePosOf(F.c, DISTS[F.di].cm) === 'retina';
-    }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() {
-  const cr = $('btnRestart').getBoundingClientRect(), pop = $('restartPop');
-  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
-}
-function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
-$('btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
-$('rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('rsSim').addEventListener('click', () => {
-  if (isLocked()) return;
-  // 실험 조작·기록만 지우고 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, tab: S.tab, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-$('rsAll').addEventListener('click', () => {
-  if (isLocked()) return;
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-
-// ── 잠금 ──
-let lockedNow = false;
-function applyLock(on) {
-  if (on === lockedNow) return;
-  if (on) { checkMissions(true); save.saveNow(snapshot); }
-  lockedNow = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) { closeMissions(); closeRestart(); cancelSelect(); }
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-// 시작
-const restored = restoreSaved();
-setTab(restored && ['structure', 'light', 'focus'].includes(restored.tab) ? restored.tab : 'structure', true);
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => S.tab,
-  tabButton: t => document.querySelector(`.tabs button[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
-  onShow: () => { if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-checkMissions(true);
-renderMissions();
-syncUI();
-resize();
-push();
-if (restored) {
-  if (T.pathDone && allPlaced()) setMsg('msgStructure', '빛이 지나간 순서대로 이름표에 번호가 붙어 있어요.', 'good');
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-window.__sim = { S, T, L, F, missions: MDONE, guide };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, bP, slP, nmP, liP, endP, lidY, lidP, trR, trT, bK, dD, obP, dsP, ciT, ciD, soP, zS, CZ, AN, dx: (q, x, y = 0) => ({ x: q.x + x, y: q.y + y }) } };   // 자동 점검용
