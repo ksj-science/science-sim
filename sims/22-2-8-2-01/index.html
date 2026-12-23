@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우주 팽창</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
+<link rel="stylesheet" href="../../lib/stage.css">
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="풍선을 불며 붙임딱지 사이의 거리를 재고, 여러 은하에서 본 우주 팽창을 견주고, 시간을 거꾸로 돌려 보는 3D 장면. 딱지·펌프·조절 단추·카드를 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
+  <div id="labels"></div>
+  <div class="note" id="note" hidden></div>
+</main>
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

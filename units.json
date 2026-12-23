@@ -2398,7 +2398,7 @@
     "summary": "전기 그네로 코일이 받는 힘의 방향과 크기를 재고, 정류자를 바꾸어 끼우며 전동기를 돌리고, 스피커로 소리 내기",
     "path": "sims/22-2-7-3-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
