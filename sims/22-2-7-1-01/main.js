@@ -72,20 +72,20 @@ const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, SGC = ['(+)전하', '(
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), F = (f, b, p, tp = T ? 56 : 4, r = 0) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - r, h: h - t - b - tp }, { snap, pitch: p }), q = Q(), qb = q ? (T ? (q[0] === 'pd' || q[0] === 'dq' ? 330 : 430) : 145) : 0, sl = prw() || gsw();
   if (S.g === 'g1' || (S.g === 'g3' && g3s())) return F({ x: 0, y: 2.35, z: 0, w: T ? 9 : 10.4, h: 6 }, qb || (sl ? (T ? 430 : 210) : T ? 250 : 10), .05, T ? 60 : 36, T ? 0 : w * .2);
-  if (S.g === 'g2') return F({ x: 0, y: .95, z: 0, w: T ? 11.4 : 12.2, h: 6.5 }, qb || (pcw() ? (T ? 300 : 215) : T ? 150 : 14), .62, T ? 60 : 8);
+  if (S.g === 'g2') return F({ x: 0, y: .95, z: 0, w: T ? 12 : 12.2, h: 6.5 }, qb || (pcw() ? (T ? 300 : 215) : T ? 150 : 14), .62, T ? 60 : 8);
   F({ x: 0, y: 2.2, z: 0, w: T ? 8.8 : 9.6, h: 6 }, qb || (wtS() ? (T ? 330 : 110) : T ? 250 : 12), .07, T ? 60 : 8, T ? 0 : w * .2);
 }
 W.onSize = () => { frame(true); lab.touch(600); };
 
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
-const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), rubH = (k) => () => H(fuP, () => stP(k), '빨대 위로 가져가 좌우로 문질러요');
+const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), tbl = (text) => ({ ...look(() => (tall() ? { x: W.W / 2, y: W.H - (Q() ? 446 : 357) } : { x: W.W * .87, y: W.H * .3 - 12 }), text), bubble: 'above' }), rubH = (k) => () => H(fuP, () => stP(k), '빨대 위로 가져가 좌우로 문질러요');
 const MISSIONS = [
   { id: 'pred', tab: 'g1', label: '예상', text: '털가죽으로 빨대를 문지르면 무엇이 옮겨 갈까요? 예상 카드를 놓아 보세요', ok: () => S.pd >= 0, hint: () => look(() => stP(0), '예상이니 틀려도 괜찮아요. 카드를 골라 놓아 봐요') },
   { id: 'rubA', tab: 'g1', label: '㉠문지름', text: '털가죽을 끌어 빨대 ㉠을 여러 번 문질러 보세요', ok: () => S.q[0] >= 4, hint: rubH(0) },
-  { id: 'who', tab: 'g1', label: '옮겨감', text: '문지를 때 무엇이 어디로 옮겨 갔나요?', ok: () => S.wq === 2, hint: () => look(() => (tall() ? { x: W.W / 2, y: W.H - 420 } : at(...lnL())), '표에서 문지르기 전과 수가 달라진 것을 찾아봐요') },
-  { id: 'sign', tab: 'g1', label: '띤전하', text: '문지른 뒤 털가죽과 빨대는 어떤 전하를 띨까요? 카드를 놓아 보세요', ok: () => full(S.sg), hint: () => look(() => (tall() ? { x: W.W / 2, y: W.H - 420 } : at(...lnL())), '표에서 (+)전하의 수와 전자의 수를 견주어 봐요') },
-  { id: 'sum', tab: 'g1', label: '전하의합', text: '문지르기 전과 후에 털가죽과 빨대의 전하를 모두 더하면 어떻게 될까요?', ok: () => S.uq === 0, hint: () => look(() => (tall() ? { x: W.W / 2, y: W.H - 420 } : at(...lnL())), '표에서 전자의 수를 모두 더해 봐요') },
+  { id: 'who', tab: 'g1', label: '옮겨감', text: '문지를 때 무엇이 어디로 옮겨 갔나요?', ok: () => S.wq === 2, hint: () => tbl('표에서 문지르기 전과 수가 달라진 것을 찾아봐요') },
+  { id: 'sign', tab: 'g1', label: '띤전하', text: '문지른 뒤 털가죽과 빨대는 어떤 전하를 띨까요? 카드를 놓아 보세요', ok: () => full(S.sg), hint: () => tbl('표에서 (+)전하의 수와 전자의 수를 견주어 봐요') },
+  { id: 'sum', tab: 'g1', label: '전하의합', text: '문지르기 전과 후에 털가죽과 빨대의 전하를 모두 더하면 어떻게 될까요?', ok: () => S.uq === 0, hint: () => tbl('표에서 전자의 수를 모두 더해 봐요') },
   { id: 'rubB', tab: 'g1', label: '㉡문지름', text: '다음 실험에 쓸 빨대 ㉡도 털가죽으로 문질러 보세요', ok: () => S.q[1] >= 4, hint: rubH(1) },
   { id: 'mount', tab: 'g2', label: '받침대', text: '문지른 빨대 ㉠을 받침대의 기둥 위에 올려놓으세요', ok: () => !!S.mt, hint: () => H(sa0P, pinP, '기둥 위로 끌어요') },
   { id: 'nearB', tab: 'g2', label: '㉡가까이', text: '문지른 빨대 ㉡을 빨대 ㉠의 끝에 가까이 가져가 보세요', ok: () => !!S.pu, hint: () => H(() => obP(0), () => obT(0), '빨대 ㉠의 끝 옆으로 끌어요') },
@@ -96,8 +96,8 @@ const MISSIONS = [
   { id: 'hair', tab: 'g3', label: '곤두선털', text: '빗을수록 고양이 털이 곤두서는 까닭은 무엇일까요?', ok: () => S.hq === 2, hint: () => look(() => bkP(0), '털이 띤 전하의 종류를 살펴봐요') },
   { id: 'humid', tab: 'g3', label: '습한날', text: '손잡이를 습한 날로 옮기고 다시 여러 번 빗겨 보세요', ok: () => S.ws >= 4, hint: () => (S.wt ? H(cbP, () => bkP(.4), '등 위에서 좌우로 빗어요') : H(wtP, () => wtP(1), '습한 날로 끌어요')) },
   { id: 'glass', tab: 'g3', label: '유리막대', text: '다른 물체도 해 봐요. 명주 헝겊으로 유리 막대를 여러 번 문질러 보세요', ok: () => S.v >= 4, hint: () => H(fuP, () => glP(), '유리 막대 위에서 좌우로 문질러요') },
-  { id: 'gsign', tab: 'g3', label: '유리전하', text: '유리 막대와 명주 헝겊은 어떤 전하를 띨까요? 카드를 놓아 보세요', ok: () => full(S.gs), hint: () => look(() => (tall() ? { x: W.W / 2, y: W.H - 420 } : at(...lnL())), '이번에는 전자가 어느 쪽에서 줄었는지 표를 봐요') },
-  { id: 'life', tab: 'g3', label: '생활속', text: '마찰 전기 때문에 생기는 일이 아닌 것은 무엇일까요?', ok: () => S.lq === 1, hint: () => look(() => (tall() ? { x: W.W / 2, y: W.H - 420 } : glP()), '두 물체를 마찰해서 생긴 일인지 생각해 봐요') },
+  { id: 'gsign', tab: 'g3', label: '유리전하', text: '유리 막대와 명주 헝겊은 어떤 전하를 띨까요? 카드를 놓아 보세요', ok: () => full(S.gs), hint: () => tbl('이번에는 전자가 어느 쪽에서 줄었는지 표를 봐요') },
+  { id: 'life', tab: 'g3', label: '생활속', text: '마찰 전기 때문에 생기는 일이 아닌 것은 무엇일까요?', ok: () => S.lq === 1, hint: () => look(() => qS(), '두 물체를 마찰해서 생긴 일인지 생각해 봐요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 문지르기', name: '문지르면 옮겨 가는 것 알아보기' }, { id: 'g2', tab: '2 전기력', name: '전하를 띤 물체 사이의 힘 알아보기' }, { id: 'g3', tab: '3 여러 물체', name: '여러 물체를 마찰해 보기' }];
 const shell = new StageShell({
@@ -113,7 +113,7 @@ function push() {
 }
 function go(g) { kit.end_(true); S.g = g; enter(); }
 /** ②에서는 문지른 빨대가 꼭 있어야 함([실험만 처음으로] 뒤에 바로 왔을 때) */
-function ready() { if (S.g === 'g2' && S.q.some((v) => v < 4)) { S.qx = S.wq === 2 ? 0 : 1; S.q = S.q.map((v) => Math.max(v, 4)); } else if (S.g === 'g1' && S.qx) { S.qx = 0; S.q = [0, 0]; } }
+function ready() { if (S.g === 'g2' && S.q.some((v) => v < 4)) { S.qx = S.wq === 2 ? 0 : S.q.map((v) => (v < 4 ? v : -1)); S.q = S.q.map((v) => Math.max(v, 4)); } else if (S.g === 'g1' && S.qx) { S.q = S.q.map((v, i) => (S.qx[i] >= 0 ? S.qx[i] : v)); S.qx = 0; } }
 function enter() { ready(); W.size(); lab.home(); A = fr(); [FUR, SLK, CMB, SA, SB, F2].forEach((g) => { g.p = null; }); ELE.forEach((e) => { e.p = null; }); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); lab.R.shadowMap.needsUpdate = true; }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
@@ -156,7 +156,7 @@ function rubAt(d) {
 }
 function move(d) {
   live = .3; const n = d.n[0]; if ('fbv'.includes(n)) { const r = rubAt(d); A.on = r.k; if (r.k >= 0 && A.px !== null && A.ok === r.k) rub(r.k, r.x - A.px); A.px = r.k >= 0 ? r.x : null; A.ok = r.k; }
-  else if (n === 'o') { const k = +d.n[1], [x, z] = pk(d.x, d.y); A.h = k; A.hp = [clamp(x - obX(k), -5.4, tall() ? 2.6 : 4.4), clamp(z, -3.4, 3.6)]; const c = [Math.cos(A.th) * L2 / 2, -Math.sin(A.th) * L2 / 2]; if (A.t0 === null) A.t0 = A.th; }
+  else if (n === 'o') { const k = +d.n[1], [x, z] = pk(d.x, d.y); A.h = k; A.hp = [clamp(x - obX(k), -5.4, tall() ? 2.2 : 4.4), clamp(z, -3.4, 3.6)]; const c = [Math.cos(A.th) * L2 / 2, -Math.sin(A.th) * L2 / 2]; if (A.t0 === null) A.t0 = A.th; }
 }
 function drop(d, cancel) {
   const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.replace(/\D+/, ''); live = .5; A.on = -1; A.px = null; A.rb = 0;
