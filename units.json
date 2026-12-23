@@ -493,7 +493,8 @@
     "summary": "재결정 실험실 — 순수한 질산 칼륨 분리하기",
     "web": [
       "recryst"
-    ]
+    ],
+    "group": "22-2-1-2-02"
   },
   {
     "id": "chat-mix-sep",
@@ -509,7 +510,8 @@
     "summary": "혼합물 분리 실험실 — 다양한 방법으로 분리하기",
     "web": [
       "mix_sep"
-    ]
+    ],
+    "group": "22-2-1-2-03"
   },
   {
     "id": "chat-earth-layers",
@@ -1336,7 +1338,7 @@
     "path": "sims/22-2-1-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
