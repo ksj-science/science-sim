@@ -544,7 +544,8 @@
     "summary": "광물 실험대 — 광물의 특성 관찰하기",
     "web": [
       "minerals"
-    ]
+    ],
+    "group": "22-2-2-2-01"
   },
   {
     "id": "chat-rocks",
@@ -1370,7 +1371,7 @@
     "summary": "3D 지구를 갈라 탐사선을 중심까지 내려 보내고, 대륙과 바다의 지각을 뚫어 두께를 견주고, 네 층을 꺼내 부피를 비교해요",
     "path": "sims/22-2-2-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1379,6 +1380,24 @@
     ],
     "page": 52,
     "lesson": "02차시"
+  },
+  {
+    "id": "22-2-2-2-01",
+    "grade": 2,
+    "chapter": "Ⅱ. 지권의 변화 · 2. 지각의 구성 물질",
+    "title": "2-2-2. 암석을 이루는 광물_v3",
+    "summary": "광물을 조흔판에 문지르고, 서로 긁고, 클립과 묽은 염산으로 실험해 정체 모를 광물 6가지의 이름을 알아내요",
+    "path": "sims/22-2-2-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-2-2-01"
+    ],
+    "page": 57,
+    "lesson": "01차시"
   },
   {
     "id": "15-3-3-1-01",
