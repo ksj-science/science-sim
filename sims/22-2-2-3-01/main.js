@@ -19,7 +19,7 @@ const QZ = {
 const TK = { f: '화석', i: '빙하의 흔적' }, TH2 = { f: 'fossil', i: 'ice' };
 const fresh = () => ({ g: 'g1', ps: {}, ft: {}, ev: '', gt: 0, fd: 0, id: 0, qf: -1, tm: 1, mt: 0, bk: 0, ts: 0, qs: -1, qw: -1 });
 /* ps: 조각 자리, ft: 맞춘 조각, ev: 판에 놓은 증거(f·i), gt: 모은 정도, fd·id: 이은 증거, tm: 시각(0 판게아~1 지금), mt: 산맥 이음, bk: 판게아까지 되돌림, ts: 지금까지 흘려보냄 */
-let S = fresh(), spoken = '', live = 0; const fr = () => ({ gz: { x: 0, y: 0 }, back: 0 }); let A = fr();
+let S = fresh(), spoken = '', live = 0; const fr = () => ({ gz: { x: 0, y: 0 }}); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, at = (x, y, z = 0) => lab.px(x, y, z), LEN = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), fitN = () => MV.filter((k) => S.ft[k]).length;
 
 /* ───────── 3D ───────── */
@@ -53,8 +53,8 @@ const Q = () => (S.g === 'g2' && S.fd && S.id && S.qf !== QZ.fos.a ? ['fos', 'qf
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), F = (f, b, p) => lab.frame(f, { x: 8, y: t + 6, w: w - 16, h: h - t - b }, { snap, pitch: p });
   if (S.g === 'g1') F(T ? { x: 0, y: 0, z: 0, w: 9.5, h: 6 } : { x: 0, y: 0, z: 0, w: 8.8, h: 5.1 }, T ? 130 : 46, .92);
-  if (S.g === 'g2') { const q = Q() || done2(); F(T ? { x: 0, y: 0, z: q ? 0 : .8, w: 9.5, h: q ? 5.6 : 7.2 } : { x: 0, y: 0, z: 0, w: 12.4, h: 5.1 }, q ? (T ? 330 : 160) : T ? 120 : 124, .92); }
-  if (S.g === 'g3') { const q = Q() || done3(); F({ x: 0, y: 2.35, z: 0, w: 5.2, h: 4.7 }, q ? (T ? 330 : 172) : T ? 260 : 166, .16); }
+  if (S.g === 'g2') { const q = Q(); F(T ? { x: 0, y: 0, z: q ? 0 : .8, w: 9.5, h: q ? 5.6 : 7.2 } : { x: 0, y: 0, z: 0, w: 12.4, h: 5.1 }, q ? (T ? 330 : 160) : T ? 120 : 124, .92); }
+  if (S.g === 'g3') { const q = Q(); F({ x: 0, y: 2.35, z: 0, w: 5.2, h: 4.7 }, q ? (T ? 330 : 172) : T ? 260 : 166, .16); }
 }
 W.onSize = () => { frame(true); lab.touch(600); };
 
@@ -82,7 +82,7 @@ const shell = new StageShell({
 });
 shell.onLock = () => kit.end_(true);
 function push() {
-  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, fitted: MV.filter((k) => S.ft[k]).map((k) => N[k]).join(', '), evidence: TK[S.ev] || '', gathered: Math.round(S.gt * 100), fossilJoined: !!S.fd, iceJoined: !!S.id, millionYearsAgo: Math.round(AGE * (1 - S.tm)), atlanticKm: gap(S.tm), mountainsJoined: !!S.bk });
+  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, fitted: MV.filter((k) => S.ft[k]).map((k) => N[k]).join(', '), evidence: TK[S.ev] || '', gathered: Math.round(S.gt * 100), fossilJoined: !!S.fd, iceJoined: !!S.id, millionYearsAgo: Math.round(AGE * (1 - S.tm)), atlanticKm: S.tm > 0 ? gap(S.tm) : 0, mountainsJoined: !!S.bk });
   lab.touch(600); shell.check();
 }
 const KEYS = { g1: ['ps', 'ft'], g2: ['ev', 'gt', 'fd', 'id', 'qf'], g3: ['tm', 'bk', 'ts', 'qs', 'qw'] };
@@ -90,9 +90,9 @@ function go(g) { kit.end_(true); const f = fresh(); if (shell.groupDone(g)) KEYS
 function enter() { W.size(); lab.home(); frame(true); A = fr(); if (S.qf !== QZ.fos.a) S.qf = -1; if (S.g === 'g2' && !S.ev && S.fd && S.id) S.ev = 'f'; Object.values(P).forEach((m) => { m.p = null; }); Object.values(T0).forEach((m) => { m.fresh = true; }); GL.ball.rotation.set(0, 0, 0); A.yaw = S.g === 'g3' && !S.bk ? -.95 : -1.35; A.pit = S.bk ? .15 : .62; spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  if (S.g === 'g1' && fitN() >= 4) return say('g1', '멀리 떨어진 대륙의 <b>해안선</b>이 퍼즐처럼 맞아요. 옛날에 대륙이 붙어 있었다는 증거의 하나예요', '다음', () => go('g2'));
+  if (S.g === 'g1' && fitN() >= 4) return say('g1', '멀리 떨어진 대륙의 <b>해안선</b>이 퍼즐처럼 맞아요. 과학자 베게너는 대륙이 붙어 있다가 갈라졌다고 주장했어요', '다음', () => go('g2'));
   if (S.g === 'g2' && done2()) return say('g2', '<b>화석</b>이 나온 곳과 <b>빙하의 흔적</b>이 대륙을 모으면 이어져요. 대륙이 움직였다는 증거예요', '다음', () => go('g3'));
-  if (S.g === 'g3' && done3()) return say('g3', '하나로 모여 있던 큰 대륙 <b>판게아</b>가 갈라져 지금처럼 되었다는 것이 <b>대륙 이동설</b>이에요. 움직이는 힘은 나중에 밝혀졌어요', '처음 장면으로', () => go('g1'));
+  if (S.g === 'g3' && done3()) return say('g3', '하나로 모여 있던 큰 대륙 <b>판게아</b>가 갈라져 지금처럼 되었다는 것이 <b>대륙 이동설</b>이에요. 대륙은 지금도 1년에 몇 cm씩 움직여요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 2800) => { shell.clearBubbles(); shell.bubble(p.x, Math.max(p.y, W.top + 60), t, ms); };
@@ -101,18 +101,18 @@ const ageT = (u) => { const m = Math.round(AGE * (1 - u) / 5) * 5; return !m ? '
 
 /* ───────── 사건 ───────── */
 function fit(k) { S.ft[k] = 1; delete S.ps[k]; sound[fitN() >= 4 ? 'chime' : 'ding'](); if (k === 'sa') hi(low(), '해안선이 꼭 맞아요!', 1800); }
-function gather(v) { S.gt = v; if (v >= 1 && !(S.ev === 'f' ? S.fd : S.id)) { S[S.ev === 'f' ? 'fd' : 'id'] = 1; kit.end_(true); sound.chime(); hi(low(), S.ev === 'f' ? '흩어져 있던 화석 산지가 한곳으로 이어져요' : '빙하의 흔적이 한곳에서 사방으로 뻗어 나가요', 3000); A.back = S.fd && S.id ? 0 : 4; talk(); push(); } }
-function time(u) { S.tm = u; if (u <= 0 && !S.bk) { S.bk = 1; kit.end_(true); sound.chime(); hi(glL(), '떨어져 있던 두 산맥이 하나로 이어져요', 2800); push(); } if (u >= 1 && S.bk && !S.ts) { S.ts = 1; kit.end_(true); sound.ding(); push(); } }
+function gather(v) { S.gt = v; if (v >= 1 && !(S.ev === 'f' ? S.fd : S.id)) { S[S.ev === 'f' ? 'fd' : 'id'] = 1; kit.end_(true); sound.chime(); hi(low(), S.ev === 'f' ? '흩어져 있던 화석 산지가 한곳으로 이어져요' : '빙하의 흔적이 한곳에서 뻗어 나가요. 이곳은 그때 남극 가까이였어요', 4200); talk(); push(); } }
+function time(u) { S.tm = u; if (u <= 0 && !S.bk) { S.bk = 1; kit.end_(true); sound.chime(); hi(glL(), '모든 대륙이 모인 판게아예요. 애팔래치아산맥과 칼레도니아산맥이 이어지는 자리에 놓여요', 4200); push(); } if (u >= 1 && S.bk && !S.ts) { S.ts = 1; kit.end_(true); sound.ding(); push(); } }
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
 
 /* ───────── 끌기 ───────── */
-const slider = () => (S.g === 'g2' ? S.ev && !Q() && !done2() && !A.back && 1 - S.gt : S.g === 'g3' ? !Q() && !done3() && S.tm : false);
+const slider = () => (S.g === 'g2' ? S.ev && !Q() && 1 - S.gt : S.g === 'g3' ? !Q() && S.tm : false);
 function pick(x, y) {
   const it = (n, p, r) => (Math.hypot(x - p.x, y - p.y) < r ? { n, x: p.x, y: p.y } : null), box = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(y - q.y) < q.h / 2 + 6 ? { n, x: q.x, y: q.y } : null);
   if (Q()) for (let i = 0; i < 3; i++) { const r = box('q' + i, qH(i)); if (r) return r; }
   const u = slider(); if (u !== false && u !== 0 && u !== '' || u === 0) { const r = it('tl', tP(u), 46); if (r) return r; }
   if (S.g === 'g1') { const b = board(x, y); for (const k of ['ind', 'aus', 'sa', 'ant']) { if (S.ft[k]) continue; const t = S.ps[k] || nowP(k), c = Math.cos(-t.r), s = Math.sin(-t.r), a = b[0] - t.x, d = b[1] - t.y; if (inside(k, c * a - s * d, s * a + c * d) || (k === 'ind' && Math.hypot(x - cen(k).x, y - cen(k).y) < 40)) { const p = cen(k); return { n: 'p' + k, x: p.x, y: p.y }; } } return null; }
-  if (S.g === 'g2' && !Q() && !done2() && !A.back) for (const k of ['f', 'i']) if (S.ev !== k && !S[k + 'd'] && (k === 'f' || S.fd)) { const r = it('t' + k, at(tH(k).x, .3, tH(k).z), 62); if (r) return r; }
+  if (S.g === 'g2' && !Q() && !done2()) for (const k of ['f', 'i']) if (S.ev !== k && !S[k + 'd'] && (k === 'f' || S.fd)) { const r = it('t' + k, at(tH(k).x, .3, tH(k).z), 62); if (r) return r; }
   if (S.g === 'g3' && Math.hypot(x - glP().x, y - glP().y) < glR()) return { n: 'gl', x, y };
   return null;
 }
@@ -129,7 +129,7 @@ function drop(d, cancel) {
   talk(); push();
 }
 function key() {
-  if (A.back) return; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
   else if (S.g === 'g1') { const k = MV.find((q) => !S.ft[q]); if (k) fit(k); }
   else if (S.g === 'g2') { const k = !S.fd ? 'f' : !S.id ? 'i' : ''; if (k && S.ev !== k) { S.ev = k; S.gt = 0; sound.ding(); } else if (k) gather(Math.min(1, S.gt + .5)); }
   else if (!S.bk) time(Math.max(0, S.tm - .5)); else if (!S.ts) time(Math.min(1, S.tm + .5));
@@ -145,25 +145,25 @@ function scene(V, d, dt) {
   const g = S.g, idle = !shell.locked && !d, map = g !== 'g3'; TR.visible = map; Object.values(P).forEach((m) => { m.visible = map; m.edge.visible = false; }); GL.visible = !map; Object.values(T0).forEach((m) => { m.visible = false; }); MF.forEach((m) => { m.visible = g === 'g2' && S.ev === 'f'; }); MI.forEach((m) => { m.visible = g === 'g2' && S.ev === 'i'; });
   if (map) { lay('africa', { x: 0, y: 0, r: 0 }, .1, 99, dt); lay('mad', { x: 0, y: 0, r: 0 }, .1, 99, dt); }
   ({ g1: s1, g2: s2, g3: s3 })[g](V, d, dt, idle);
-  const q = Q(), dn = g === 'g2' ? done2() && 'fos' : g === 'g3' && done3() ? 'why' : null; if (q || dn) { const Z = QZ[q ? q[0] : dn], i = d && d.n[0] === 'q' ? +d.n[1] : -1, b0 = V.back; V.back = (c) => { if (b0) b0(c); if (!q) card(W, c, qS(), Z.t[Z.a], true); else { slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; if (q && i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); }
+  const q = Q(); if (q) { const Z = QZ[q[0]], i = d && d.n[0] === 'q' ? +d.n[1] : -1, b0 = V.back; V.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (q && i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); }
 }
 function s1(V, d, dt, idle) {
   MV.forEach((k) => { const h = d && d.n === 'p' + k; lay(k, S.ft[k] ? { x: 0, y: 0, r: 0 } : S.ps[k] || nowP(k), h ? .42 : .1, h ? 24 : 9, dt); P[k].edge.visible = !S.ft[k] && !shell.locked && (k === 'sa' || !!S.ft.sa || h); if (!h) tag('n' + k, cen(k), 'name', N[k], k === 'ind' ? 14 : -12); });
   tag('naf', w2(-.05, .5), 'name', '아프리카', -12); kit.note(fitN() >= 4 ? '' : '조각은 제자리에 가까워지면 저절로 돌아가요');
 }
-function sliderDraw(V, u, a, b, lab_) { const t = TL(), p = tP(u); V.back = (c) => { c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w, t.y); c.stroke(); c.strokeStyle = '#2C7A63'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(p.x, t.y); c.stroke(); c.lineCap = 'butt'; c.fillStyle = '#F2B138'; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = INK; c.font = W.font(20, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', p.x, p.y + 1); }; kit.label('sa', t.x, t.y + 24, 'name', a); kit.label('sb', t.x + t.w, t.y + 24, 'name', b); if (lab_) kit.label('sl', clamp(p.x, 110, W.W - 110), t.y - 62, 'pill', lab_); }
+function sliderDraw(V, u, a, b, lab_) { const t = TL(), p = tP(u); V.back = (c) => { c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w, t.y); c.stroke(); c.strokeStyle = '#2C7A63'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(p.x, t.y); c.stroke(); c.lineCap = 'butt'; c.fillStyle = '#F2B138'; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = INK; c.font = W.font(20, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', p.x, p.y + 1); }; kit.label('sa', t.x, t.y + 24, 'name', a); kit.label('sb', t.x + t.w, t.y + 24, 'name', b); if (lab_) kit.label('sl', clamp(p.x, tall() ? 150 : 110, W.W - 110), t.y - 62, 'pill', lab_); }
 function s2(V, d, dt, idle) {
-  if (A.back && !d) { A.back -= dt; live = .2; if (A.back <= 0) { A.back = 0; S.gt = 0; S.ev = ''; talk(); push(); } } const u = 1 - S.gt;
+  const u = 1 - S.gt;
   MV.forEach((k) => { const q = nowP(k); lay(k, { x: q.x * u, y: q.y * u, r: q.r * u }, .1, d && d.n === 'tl' ? 30 : 6, dt); }); const nq = !Q() && !done2();
-  ['f', 'i'].forEach((k) => { const on = nq && S.ev !== k && !S[k + 'd'] && !A.back && (k === 'f' || S.fd), m = T0[k], held = d && d.n === 't' + k; m.visible = !!on; if (!on) { m.fresh = true; return; } m.ring.visible = idle; if (held) { const q = onDesk(d.x, d.y, 1); go3(m, q.x, .8, q.z, 24, dt); } else { go3(m, tH(k).x, 0, tH(k).z, 9, dt); tag('t' + k, at(tH(k).x, 0, tH(k).z + .62), 'name', TK[k], 2); } });
-  if (S.ev && nq && !A.back) sliderDraw(V, u, '모으기', '지금 자리', '');
-  if (S.ev === 'f') { const p = at(-3.95, .2, tall() ? 1.15 : 1.75); kit.label('l1', p.x + 104, p.y, 'name', '<span style="color:#7A4FB0">●</span> 메소사우루스 화석'); kit.label('l2', p.x + 104, p.y + 34, 'name', '<span style="color:#3F8A4A">●</span> 글로소프테리스 화석'); } if (S.ev === 'i') { const p = at(-3.95, .2, tall() ? 1.5 : 1.95); kit.label('l1', p.x + 104, p.y, 'name', '<span style="color:#1F6FB2">➡</span> 빙하가 움직인 방향'); }
+  ['f', 'i'].forEach((k) => { const on = nq && S.ev !== k && !S[k + 'd'] && (k === 'f' || S.fd), m = T0[k], held = d && d.n === 't' + k; m.visible = !!on; if (!on) { m.fresh = true; return; } m.ring.visible = idle; if (held) { const q = onDesk(d.x, d.y, 1); go3(m, q.x, .8, q.z, 24, dt); } else { go3(m, tH(k).x, 0, tH(k).z, 9, dt); tag('t' + k, at(tH(k).x, 0, tH(k).z + .62), 'name', TK[k], 2); } });
+  if (S.ev && !Q()) sliderDraw(V, u, '모으기', '지금 자리', '');
+  if (S.ev === 'f') { const p = at(-3.95, .2, tall() ? 1.15 : 1); kit.label('l1', p.x + 128, p.y, 'name', '<span style="color:#7A4FB0">●</span> 메소사우루스 <small>강·호수에 살던 파충류</small>'); kit.label('l2', p.x + 90, p.y + 34, 'name', '<span style="color:#3F8A4A">●</span> 글로소프테리스 <small>식물</small>'); } if (S.ev === 'i') { const p = at(-3.95, .2, tall() ? 1.5 : 1.3); kit.label('l1', p.x + 104, p.y, 'name', '<span style="color:#1F6FB2">➡</span> 빙하가 움직인 방향'); }
   MV.concat('africa').forEach((k) => { if (S.ev) return; const m = k === 'africa' ? [-.05, .5] : tr2(nowP(k), ...mid(k)); tag('n' + k, w2(...m), 'name', N[k], -12); });
 }
 function s3(V, d, dt, idle) {
   A.u = d && d.n === 'tl' ? damp(A.u ?? S.tm, S.tm, 24, dt) : damp(A.u ?? S.tm, S.tm, 5, dt); if (Math.abs(A.u - S.tm) > .001) live = .15; else A.u = S.tm; GL.time(A.u); GL.mount(S.g === 'g3' && !S.ts ? 1 : .0);
   A.y2 = damp(A.y2 ?? A.yaw, A.yaw, 14, dt); A.p2 = damp(A.p2 ?? A.pit, A.pit, 14, dt); if (Math.abs(A.y2 - A.yaw) + Math.abs(A.p2 - A.pit) > .002) live = .15; GL.ball.rotation.set(A.p2, A.y2, 0, 'XYZ');
-  if (!Q() && !done3()) sliderDraw(V, S.tm, '옛날', '지금', ageT(S.tm)); const c = glP(); const lo = tall() ? c.y + glR() * 1.62 : c.y - 30; kit.label('gp', tall() ? W.W - 120 : c.x + glR() * 1.12 + 110, tall() && (Q() || done3()) ? W.top + 40 : lo, 'name', `<b>대서양의 너비</b><br>약 ${gap(S.tm).toLocaleString()} km<br><small>브라질과 카메룬 사이</small>`); kit.note(''); if (!tall() || !(Q() || done3())) tag('gt', { x: tall() ? 110 : c.x - glR() * 1.12 - 110, y: lo }, 'name', '<small>지구본을 끌면<br>돌려 볼 수 있어요</small>');
+  if (!Q()) sliderDraw(V, S.tm, '옛날', '지금', (S.tm > 0 ? '' : '판게아 · ') + ageT(S.tm)); const c = glP(); const lo = tall() ? W.top + 44 : c.y - 30; kit.label('gp', tall() ? W.W - 120 : c.x + glR() * 1.12 + 110, lo, 'name', S.tm > 0 ? `<b>대서양의 너비</b><br>약 ${gap(S.tm).toLocaleString()} km<br><small>브라질과 카메룬 사이</small>` : '<b>대서양</b><br>아직 없어요<br><small>두 대륙이 붙어 있어요</small>'); kit.note(Q() ? '' : '땅 색과 얼음은 지금 모습이에요. 움직인 때와 빠르기는 어림한 거예요'); tag('gt', { x: tall() ? 110 : c.x - glR() * 1.12 - 110, y: lo }, 'name', '<small>지구본을 끌면<br>돌려 볼 수 있어요</small>');
 }
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
