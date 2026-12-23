@@ -1427,7 +1427,7 @@
     "summary": "바위틈의 물을 얼리고 씨앗을 심어 바위를 가르고, 시간을 흘려보내며 토양의 층이 생기는 차례를 봐요",
     "path": "sims/22-2-2-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
