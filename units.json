@@ -2259,7 +2259,7 @@
     "summary": "반으로 자른 3D 눈에서 구조를 찾고, 홍채와 동공, 섬모체와 수정체의 조절을 직접 움직여 알아보기",
     "path": "sims/15-3-4-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
