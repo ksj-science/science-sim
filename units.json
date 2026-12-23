@@ -578,7 +578,8 @@
     "summary": "토양 생성 시간 여행 — 풍화와 토양의 생성",
     "web": [
       "soil"
-    ]
+    ],
+    "group": "22-2-2-2-03"
   },
   {
     "id": "chat-continental-drift",
@@ -1417,6 +1418,24 @@
     ],
     "page": 62,
     "lesson": "03차시"
+  },
+  {
+    "id": "22-2-2-2-03",
+    "grade": 2,
+    "chapter": "Ⅱ. 지권의 변화 · 2. 지각의 구성 물질",
+    "title": "2-2-2. 토양의 생성_v3",
+    "summary": "바위틈의 물을 얼리고 씨앗을 심어 바위를 가르고, 시간을 흘려보내며 토양의 층이 생기는 차례를 봐요",
+    "path": "sims/22-2-2-2-03/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-2-2-03"
+    ],
+    "page": 68,
+    "lesson": "04차시"
   },
   {
     "id": "15-3-3-1-01",
