@@ -1,4 +1,4 @@
-/* 22-2-7-1-02 정전기 유도 — 밝은 실험실 무대 + 오른쪽 조작 패널 (lib/sim.css 위에 덧씀) */
+/* 22-2-7-1-02-old 정전기 유도 — 밝은 실험실 무대 + 오른쪽 조작 패널 (lib/sim.css 위에 덧씀) */
 :root {
   --bg: #eef1f5; --panel: #fff; --ink: #1b2533; --muted: #566274; --line: #d6dde6;
   --accent: #2563c9; --accent-soft: #e5eefc; --plus: #d23b2f; --minus: #1f63d6; --mint: #3fb59b;
