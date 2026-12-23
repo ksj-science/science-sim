@@ -1465,7 +1465,7 @@
     "summary": "실제 지진·화산 자료를 지구본에 찍고 돋보기로 세며, 판의 경계를 직접 그어 견주어 봐요",
     "path": "sims/22-2-2-3-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
