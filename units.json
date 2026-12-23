@@ -1006,7 +1006,7 @@
     "path": "sims/22-2-5-1-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1023,7 +1023,7 @@
     "summary": "BTB 용액의 색 변화와 하루 동안 드나드는 기체로 호흡과 광합성을 견주기",
     "path": "sims/22-2-5-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1031,6 +1031,42 @@
       "22-2-5-2-01"
     ],
     "page": 173,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-5-2-02",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 2. 식물의 호흡과 에너지",
+    "title": "2-5-2. 광합성으로 만들어진 양분의 저장과 이용_v3",
+    "summary": "감자밭의 하루를 따라가며 양분이 이동하고 저장되는 과정과 저장 기관을 알아보기",
+    "path": "sims/22-2-5-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-2-02"
+    ],
+    "page": 176,
+    "lesson": "02차시"
+  },
+  {
+    "id": "22-2-6-1-01",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 1. 소화와 순환",
+    "title": "2-6-1. 영양소_v3",
+    "summary": "시약의 색 변화로 음식 속 영양소를 찾고, 수수께끼 음식과 영양소가 하는 일 알아보기",
+    "path": "sims/22-2-6-1-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-1-01"
+    ],
+    "page": 189,
     "lesson": "01차시"
   },
   {
