@@ -2285,7 +2285,7 @@
     "summary": "전구를 직렬과 병렬로 연결해 밝기와 전체 전류를 견주고, 장식용 전구와 멀티탭에서 연결 방법 찾기",
     "path": "sims/22-2-7-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
