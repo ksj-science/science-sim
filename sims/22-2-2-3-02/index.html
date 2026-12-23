@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>화산과 지진의 분포</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
+<link rel="stylesheet" href="../../lib/stage.css">
+<style>
+  body.stage { background: #DCE9E6; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="지구본에 지진과 화산 자료를 놓고, 돋보기로 세어 보고, 판의 경계를 따라 선을 긋는 실험대. 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
+  <div id="labels"></div>
+  <div class="note" id="note" hidden></div>
+</main>
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
