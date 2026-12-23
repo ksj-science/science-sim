@@ -97,7 +97,7 @@ const BT = () => { if (shell.locked) return []; if (S.g === 'g1') { if (cm_() ||
 const bP = (n) => { const l = BT(), i = Math.max(0, l.findIndex((b) => b[0] === n)), k = l.length; if (S.g === 'g3') { const r = RR(); return { x: r.x + r.w / 2 + (i - .5) * 130, y: r.y + 24, w: 120, h: 44 }; } if (S.g === 'g4') { const r = RR(); if (S.ck) return PC() || !tall() ? (tall() ? { x: W.W / 2 + (i - 1) * 170, y: r.y + 26, w: 160, h: 44 } : { x: r.x + r.w / 2 + (i - 1) * 158, y: r.y + 26, w: 150, h: 44 }) : { x: W.W / 2 + (i - 1) * 170, y: r.y + 26, w: 160, h: 44 }; return { x: r.x + r.w / 2, y: r.y + r.h - 26, w: 190, h: 46 }; } const w = tall() ? 176 : 200; return { x: W.W / 2 + (i - (k - 1) / 2) * (w + 14), y: W.H - 38, w, h: 46 }; };
 function frame(snap) {
   const T = tall(), F = (f, pi = .1) => lab.frame(f, SR(), { snap, pitch: pi });
-  if (S.g === 'g1') F(S.vw === 1 ? { x: 0, y: 2.35, z: 0, w: T ? 11.4 : 12.4, h: 6 } : { x: 0, y: 2.65, z: 0, w: T ? 12.6 : 14, h: 7.6 }); else if (S.g === 'g2') F({ x: 0, y: 1.55, z: 0, w: 11, h: 4.9 }, .24); else if (S.g === 'g3') F({ x: 0, y: 0, z: -.45, w: T ? 9 : 9.4, h: 7.4 }, .95); else F({ x: T ? 0 : -.3, y: 0, z: -.5, w: T ? 11 : 11.4, h: 8.5 }, .95);
+  if (S.g === 'g1') F(S.vw === 1 ? { x: 0, y: T ? 2.35 : 1.95, z: 0, w: T ? 11.4 : 12.4, h: T ? 6 : 6.9 } : { x: 0, y: 2.65, z: 0, w: T ? 12.6 : 14, h: 7.6 }); else if (S.g === 'g2') F({ x: 0, y: 1.55, z: 0, w: 11, h: 4.9 }, .24); else if (S.g === 'g3') F({ x: 0, y: 0, z: -.45, w: T ? 9 : 9.4, h: 7.4 }, .95); else F({ x: T ? 0 : -.3, y: 0, z: -.5, w: T ? 11 : 11.4, h: 8.5 }, .95);
 }
 W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
