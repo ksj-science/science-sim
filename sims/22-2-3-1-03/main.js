@@ -57,10 +57,10 @@ const fish = (o) => { const g = new THREE.Group(), m = new THREE.MeshStandardMat
 /* ───────── 학생 눈 카메라(작은 창) ───────── */
 const EC_ = new THREE.PerspectiveCamera(48, 1.35, .05, 60), pip = () => { const T = tall(), w = T ? 230 : clamp(W.W * .17, 180, 236), h = w / 1.35; return { x: W.W - w - 18, y: W.top + (T ? 12 : 16), w, h }; };
 lab.after = (R) => {
-  if (S.g === 'g3') return; const p = pip(), e = EYE(), f = A.f ?? .5; EC_.position.set(e.x, e.y, 0); EC_.fov = S.g === 'g1' ? 52 : 48; EC_.lookAt(e.x - 2.6, e.y - 1, S.g === 'g1' && S.mk ? .5 : 0); EC_.aspect = p.w / p.h; EC_.updateProjectionMatrix(); dim(S.on ? .07 : .004); const v = BO.edge.visible, L = [BO.edge, BO.ring, ...TK_.map((k) => TH[k].ring)].map((m) => { const q = m.visible; m.visible = false; return [m, q]; }), mk = MASK.visible; MASK.visible = false; BOY.visible = false;
+  if (S.g === 'g3') return; const p = pip(), e = EYE(), f = A.f ?? .5; EC_.position.set(e.x, e.y, 0); EC_.fov = S.g === 'g1' ? (S.mk ? 64 : 52) : 48; EC_.lookAt(e.x - 2.6, e.y - 1, S.g === 'g1' && S.mk ? .8 : 0); EC_.aspect = p.w / p.h; EC_.updateProjectionMatrix(); dim(S.on ? .07 : .004); const v = BO.edge.visible, L = [BO.edge, BO.ring, ...TK_.map((k) => TH[k].ring)].map((m) => { const q = m.visible; m.visible = false; return [m, q]; }), mk = MASK.visible; MASK.visible = false; BOY.visible = false;
   R.shadowMap.autoUpdate = false; R.setScissorTest(true); R.setScissor(p.x, W.H - p.y - p.h, p.w, p.h); R.setViewport(p.x, W.H - p.y - p.h, p.w, p.h); const bg = lab.scene.background; lab.scene.background = BK; if (S.mask) { SPOT.visible = false; TK_.forEach((k) => { TH[k].wv = TH[k].visible; TH[k].visible = false; }); LAMP.visible = false; dim(0); }
-  R.render(lab.scene, EC_); if (S.mask) { SPOT.visible = true; LAMP.visible = true; TK_.forEach((k) => { TH[k].visible = TH[k].wv; }); } lab.scene.background = bg; R.setScissorTest(false); R.setViewport(0, 0, W.W, W.H); R.shadowMap.autoUpdate = true; L.forEach(([m, q]) => { m.visible = q; }); BO.edge.visible = v; MASK.visible = mk; BOY.visible = true; dim(f);
-}; const BK = new THREE.Color(0x020303);
+  R.render(S.mask || (!S.on && !(S.g === 'g1' && S.mk)) ? DARK : lab.scene, EC_); if (S.mask) { SPOT.visible = true; LAMP.visible = true; TK_.forEach((k) => { TH[k].visible = TH[k].wv; }); } lab.scene.background = bg; R.setScissorTest(false); R.setViewport(0, 0, W.W, W.H); R.shadowMap.autoUpdate = true; L.forEach(([m, q]) => { m.visible = q; }); BO.edge.visible = v; MASK.visible = mk; BOY.visible = true; dim(f);
+}; const BK = new THREE.Color(0x020303), DARK = new THREE.Scene(); DARK.background = BK;
 
 /* ───────── 자리·계산 ───────── */
 const thP = (k) => { if (S.src[k]) { const t = TR(); return { x: t.x + (k === 'candle' ? -.45 : .45), y: .08, z: t.z }; } return { x: HOME[k][0], y: 0, z: HOME[k][1] }; }, P = (o, dy = 0) => at(o.x, o.y + dy, o.z || 0);
@@ -85,17 +85,17 @@ W.onSize = () => { frame(true); lab.touch(600); };
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), pc = () => { const p = pip(); return { x: p.x + p.w / 2, y: p.y + p.h / 2 }; }, cordH = (t) => H(() => P(cordP()), () => P(cordP(.55)), t), nd = (k) => () => P(ND()[k]);
 const MISSIONS = [
-  { id: 'lamp', tab: 'g1', label: '불켜기', text: '방이 깜깜해서 아무것도 안 보여요. 전등 줄을 아래로 당겨 불을 켜 보세요', ok: () => !!S.lit, hint: () => cordH('노란 줄 손잡이를 아래로 당겨요') },
+  { id: 'lamp', tab: 'g1', label: '불켜기', text: '깜깜해서 학생 눈에는 아무것도 안 보여요. 전등 줄을 아래로 당겨 불을 켜 보세요', ok: () => !!S.lit, hint: () => cordH('노란 줄 손잡이를 아래로 당겨요') },
   { id: 'mask', tab: 'g1', label: '눈가리기', text: '불을 켠 채로 학생에게 눈가리개를 씌워, 무엇이 보이는지 보세요', ok: () => !!S.mk, hint: () => (S.on ? H(() => P(maskH()), () => P(headP()), '눈가리개를 학생의 눈으로 끌어요') : cordH('먼저 불을 켜요')) },
-  { id: 'source', tab: 'g1', label: '광원찾기', text: '불을 끄고, 깜깜해도 보이는 물체를 모두 찾아 초록 판 위에 놓아 보세요', ok: () => !!SRC2(), hint: () => (S.on ? cordH('줄을 당겨 불을 꺼요') : S.mask ? H(() => P(headP()), () => P(maskH()), '눈가리개를 벗겨요') : look(pc, '학생 눈에 보이는 모습에서 아직 보이는 물체를 찾아 판으로 끌어요')) },
+  { id: 'source', tab: 'g1', label: '광원찾기', text: '눈가리개를 벗기고 불을 꺼요. 작은 창에서 그래도 보이는 물체를 모두 초록 판에 놓아 보세요', ok: () => !!SRC2(), hint: () => (S.on ? cordH('줄을 당겨 불을 꺼요') : S.mask ? H(() => P(headP()), () => P(maskH()), '눈가리개를 벗겨요') : look(pc, '학생 눈에 보이는 모습에서 아직 보이는 물체를 찾아 판으로 끌어요')) },
   { id: 'pathlamp', tab: 'g2', label: '전등의길', text: '전등이 보일 때 빛은 어디에서 어디로 갈까요? 빛이 지나가는 차례대로 선을 그어 보세요', ok: () => !!S.pL, hint: () => look(nd('L'), '빛이 나오는 곳에서 시작해 끝나는 곳까지 끌어요') },
   { id: 'pathbook', tab: 'g2', label: '책과컵의길', text: '책이 보일 때, 그리고 컵이 보일 때 빛이 지나가는 길을 하나씩 그어 보세요', ok: () => !!(S.pB && S.pC), hint: () => look(nd(S.pB ? 'C' : 'B'), '이 물체는 스스로 빛을 내지 않아요. 빛이 어디에서 왔는지부터 그어요') },
   { id: 'spread', tab: 'g2', label: '자리옮기기', text: '학생을 다른 자리 두 곳으로 옮겨, 어디에서나 책이 보이는지 살펴보세요', ok: () => S.sp.length >= 2, hint: () => H(() => P(headP()), () => at(S.sp.length ? 2.1 : 1.3, HY, 0), '학생을 왼쪽이나 오른쪽으로 끌어요') },
   { id: 'block', tab: 'g2', label: '빛막기', text: '가림판으로 빛을 막아 책이 안 보이게 해 보세요. 막는 곳 두 군데를 찾아요', ok: () => !!blk(), hint: () => H(() => P(boX(), .9), () => at(S.b1 ? .95 : -.95, .9, 0), S.b1 ? '책과 눈 사이에 판을 세워요' : '화살표가 지나는 길에 판을 세워요') },
   { id: 'see', tab: 'g2', label: '보이는까닭', text: '물체가 보이려면 어떤 일이 일어나야 할까요? 카드를 놓아 보세요', ok: () => S.qs === QZ.see.a, hint: () => look(nd('E'), '화살표가 마지막에 어디로 들어가는지 봐요') },
   { id: 'fish', tab: 'g3', label: '물고기의길', text: '물속의 물고기가 보일 때 빛이 지나가는 길을 그어 보세요', ok: () => !!S.pF, hint: () => H(nd('F'), nd('P'), '물고기에서 시작해 물 표면을 지나 눈까지 끌어요') },
-  { id: 'where', tab: 'g3', label: '보이는자리', text: '눈은 빛이 곧게 왔다고 여겨요. 흐린 물고기를 물고기가 보이는 자리에 놓아 보세요', ok: () => !!S.wh, hint: () => look(() => P(water().ap), '눈으로 들어온 빛을 곧게 이은 두 점선을 거꾸로 따라가요') },
-  { id: 'deep', tab: 'g3', label: '깊이견주기', text: '물고기를 위아래로 옮겨, 실제 깊이와 보이는 깊이를 두 번 견주어 보세요', ok: () => S.rec.length >= 2, hint: () => H(() => P({ x: FX, y: fy() }), () => at(FX, fy(S.dep > 32 ? 20 : 45)), '물고기를 위나 아래로 끌어요') },
+  { id: 'where', tab: 'g3', label: '보이는자리', text: '눈은 빛이 곧게 왔다고 여겨요. 흐린 물고기를 물고기가 보이는 자리에 놓아 보세요', ok: () => !!S.wh, hint: () => look(() => P(water().ap), '눈으로 들어온 빛을 거꾸로 곧게 이은 점선의 끝을 찾아가요') },
+  { id: 'deep', tab: 'g3', label: '깊이견주기', text: '물고기를 위나 아래로 많이 옮겨, 실제 깊이와 보이는 깊이를 다시 견주어 보세요', ok: () => S.rec.length >= 2, hint: () => H(() => P({ x: FX, y: fy() }), () => at(FX, fy(S.dep > 32 ? 20 : 45)), '물고기를 위나 아래로 끌어요') },
   { id: 'aim', tab: 'g3', label: '물고기잡기', text: '물고기를 막대로 건드리려면 어디를 겨누어야 할까요? 카드를 놓아 보세요', ok: () => S.qa === QZ.aim.a, hint: () => look(() => P({ x: FX, y: fy() }), '진짜 물고기와 흐린 물고기의 자리를 견주어 봐요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 빛과 광원', name: '빛이 있어야 보여요' }, { id: 'g2', tab: '2 빛이 지나가는 길', name: '빛이 지나가는 길 긋기' }, { id: 'g3', tab: '3 물속의 물고기', name: '물속의 물고기 보기' }];
@@ -114,9 +114,9 @@ function go(g) { kit.end_(true); S.g = g; S.mask = 0; S.bx = null; S.hx = 2.6; i
 function enter() { W.size(); lab.home(); A = fr(); A.x = S.hx; A.d = S.dep; frame(true); [...Object.values(TH), MASK, BO, FI, FG].forEach((m) => { m.fresh = true; }); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  if (S.g === 'g1' && done.g1()) return say('g1', '스스로 빛을 내는 물체를 <b>광원</b>이라고 해요. 빛이 없거나 빛이 눈에 들어오지 않으면 물체를 볼 수 없어요', '다음', () => go('g2'));
-  if (S.g === 'g2' && done.g2()) return say('g2', '광원은 스스로 낸 빛이, 다른 물체는 <b>광원에서 온 빛을 반사한 빛</b>이 <b>눈에 들어와서</b> 보여요', '다음', () => go('g3'));
-  if (S.g === 'g3' && done.g3()) return say('g3', '물속에서 온 빛은 물 표면에서 <b>굴절</b>해 눈에 들어와요. 그래서 실제보다 <b>얕은 곳</b>에 있는 것처럼 보여요', '처음 장면으로', () => go('g1'));
+  if (S.g === 'g1' && done.g1()) return say('g1', '켜진 전등이나 촛불처럼 스스로 빛을 내는 물체를 <b>광원</b>이라고 해요. 빛이 없거나 빛이 눈에 들어오지 않으면 물체를 볼 수 없어요', '다음', () => go('g2'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '광원은 스스로 낸 빛이 눈에 들어와 보여요. 다른 물체는 <b>광원의 빛을 반사</b>하고, 그 빛이 <b>눈에 들어와</b> 보여요', '다음', () => go('g3'));
+  if (S.g === 'g3' && done.g3()) return say('g3', '물속에서 온 빛은 물 표면에서 <b>굴절</b>해 눈에 들어와요. 보이는 깊이는 보는 방향에 따라 다르지만, 늘 실제보다 <b>얕아</b> 보여요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 170, W.W - 170), Math.max(p.y, W.top + 60), t, ms); }, mid = () => { const p = at(.2, 2.15, 0); return p; };
@@ -125,15 +125,15 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 function toggle() { S.on = S.on ? 0 : 1; if (S.on) S.lit = 1; sound.tick?.(); sound.ding(); }
 function place(k) { if (SRC[k]) { S.src[k] = 1; sound.ding(); } else { wrong(); hi(P(thP(k), 1), S.on ? '불을 끄고도 보이는지 먼저 살펴봐요' : `불을 끄니 ${k === 'book' ? '책은' : '컵은'} 안 보여요. 다른 물체를 찾아봐요`); } }
 function judge(s) {
-  const t = goal(), w = WANT[t], n = ND(); if (s.length < 2) return; if (s === w) { S['p' + t] = 1; A.t = 0; sound.chime(); hi(t === 'F' ? at(-.4, -.05) : mid(), t === 'L' ? '맞아요! 전등이 낸 빛이 바로 눈에 들어와요' : t === 'F' ? '맞아요! 빛이 물 표면에서 굴절해 눈에 들어와요' : `맞아요! 전등의 빛이 ${n[t].n}에서 반사되어 눈에 들어와요`); return; }
-  wrong(); const e = P(n[t === 'F' ? 'F' : t]), m = (x) => hi({ x: e.x, y: e.y - 60 }, x, 3400); if (s[0] === 'E') return m('빛이 눈에서 나갈까요? 깜깜한 방을 떠올려 봐요'); if (s[s.length - 1] !== 'E') return m('물체를 보려면 빛이 마지막에 어디로 가야 할까요?'); if (!s.includes(t)) return m(`이번에는 ${n[t].n}${t === 'B' ? '을' : t === 'L' ? '을' : t === 'C' ? '을' : '를'} 보는 길이에요`); if (t === 'F') return m('물고기에서 온 빛은 물 표면을 지나야 밖으로 나와요'); if (t !== 'L' && s[0] === t) return m(`${n[t].n}은 스스로 빛을 내지 않아요. 빛은 어디에서 왔을까요?`); if (t === 'L') return m('전등은 스스로 빛을 내요. 더 짧은 길을 생각해 봐요'); m(`${n[t].n}에만 들르는 가장 간단한 길을 그어 봐요`);
+  const t = goal(), w = WANT[t], n = ND(); if (s.length < 2) { const p = P(n[s]); hi({ x: p.x, y: p.y - 60 }, '누른 채로 다음 곳까지 끌어요', 2200); return; } if (s === w) { S['p' + t] = 1; A.t = 0; sound.chime(); hi(t === 'F' ? at(-.4, -.05) : mid(), t === 'L' ? '맞아요! 전등이 낸 빛이 바로 눈에 들어와요' : t === 'F' ? '맞아요! 빛이 물 표면에서 굴절해 눈에 들어와요' : `맞아요! 전등의 빛이 ${n[t].n}에서 반사되어 눈에 들어와요`); return; }
+  wrong(); const e = P(n[t]), m = (x) => hi({ x: e.x, y: e.y - 60 }, x, 3400); if (s[0] === 'E') return m('빛이 눈에서 나갈까요? 깜깜한 방을 떠올려 봐요'); if (s[s.length - 1] !== 'E') return m('물체를 보려면 빛이 마지막에 어디로 가야 할까요?'); if (!s.includes(t)) return m(`이번에는 ${n[t].n}${t === 'B' ? '을' : t === 'L' ? '을' : t === 'C' ? '을' : '를'} 보는 길이에요`); if (t === 'F') return m('물고기에서 온 빛은 물 표면을 지나야 밖으로 나와요'); if (t !== 'L' && s[0] === t) return m(`${n[t].n}은 스스로 빛을 내지 않아요. 빛은 어디에서 왔을까요?`); if (t === 'L') return m('전등은 스스로 빛을 내요. 더 짧은 길을 생각해 봐요'); m(`${n[t].n}에만 들르는 가장 간단한 길을 그어 봐요`);
 }
 function board(x) {
   if (S.hx < 2.5) S.hx = 2.6;
   if (x > -1.3 && x < -.4) { S.bx = x; if (!S.b1) { S.b1 = 1; sound.ding(); hi(mid(), '전등의 빛이 책에 닿지 않아 책이 안 보여요', 3400); } } else if (x > .42 && x < 1.5) { S.bx = x; if (!S.b2) { S.b2 = 1; sound.ding(); hi(mid(), '책에서 반사된 빛이 눈에 들어오지 못해요', 3400); } } else { S.bx = null; wrong(); hi(mid(), '빛이 지나는 길을 막지 못했어요. 화살표 가운데쯤에 세워요'); }
 }
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); S.bx = null; } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
-function dive(d, end) { S.dep = Math.round(clamp(d, 10, 50)); if (end && S.wh && !S.rec.some((r) => Math.abs(r[0] - S.dep) < 8) && S.rec.length < 4) { S.rec.push([S.dep, seenD()]); sound.ding(); } }
+function dive(d, end) { S.dep = Math.round(clamp(d, 10, 50)); if (end && S.wh && !S.rec.some((r) => Math.abs(r[0] - S.dep) < 8) && S.rec.length < 4) { S.rec.push([S.dep, seenD()]); sound.ding(); } else if (end && S.wh && S.rec.length < 2) hi(P({ x: FX, y: fy() + .5 }), '깊이가 더 많이 달라지게 옮겨 봐요', 2400); }
 
 /* ───────── 끌기 ───────── */
 const boOn = () => S.g === 'g2' && S.sp.length >= 2 && !Q(), boyOn = () => S.g === 'g2' && S.pB && S.pC && !Q() && S.bx === null, maskOn = () => S.g === 'g1' && S.lit && !(S.mk && SRC2()), boX = () => (S.bx === null ? boH() : { x: S.bx, y: 0, z: 0 });
@@ -155,12 +155,12 @@ function move(d, x, y) {
 function drop(d, cancel) {
   const n = d.n, D = (p, r) => Math.hypot(d.x - p.x, d.y - p.y) < r; if (n === 'cord') { if (A.pull > .22) toggle(); A.pull = 0; talk(); push(); return; } if (cancel) { talk(); return; }
   if (/^c\d$/.test(n)) { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(+n[1]); }
-  else if (n === 'mask') { if (D(P(headP()), 90)) { if (S.on) { S.mask = 1; if (!S.mk) { S.mk = 1; sound.ding(); hi(pc(), '눈을 가리니 아무것도 안 보여요'); } } else { wrong(); hi(P(headP()), '먼저 불을 켜고 씌워 봐요'); } } else S.mask = 0; }
+  else if (n === 'mask') { if (D(P(headP()), 90)) { if (S.on) { S.mask = 1; if (!S.mk) { S.mk = 1; sound.ding(); hi({ x: pc().x, y: pip().y + pip().h + 92 }, '눈을 가리니 아무것도 안 보여요'); } } else { wrong(); hi(P(headP()), '먼저 불을 켜고 씌워 봐요'); } } else S.mask = 0; }
   else if (n[0] === 't') { const t = TR(); if (D(at(t.x, .1, t.z), lab.u * 1.15)) place(n.slice(1)); }
   else if (n[0] === 'n') judge(d.s || n[1]);
   else if (n === 'boy') { if ([2.6, ...S.sp].every((x) => Math.abs(x - S.hx) > .3) && S.sp.length < 4) { S.sp.push(S.hx); sound.ding(); if (S.sp.length === 2) hi(mid(), '책에서 반사된 빛은 여러 방향으로 나아가요. 그래서 어디에서나 보여요', 3800); } }
   else if (n === 'bo') board(lab.pick(d.x, d.y, 0).x);
-  else if (n === 'fg') { const a = P(water().ap); if (D(a, 46)) { S.wh = 1; S.rec = [[S.dep, seenD()]]; sound.chime(); } else { wrong(); hi({ x: a.x + 150, y: a.y }, '두 점선이 만나는 곳을 찾아봐요', 2600); } }
+  else if (n === 'fg') { const a = P(water().ap); if (D(a, 46)) { S.wh = 1; S.rec = [[S.dep, seenD()]]; sound.chime(); } else { wrong(); hi({ x: a.x + 150, y: a.y }, '점선의 끝을 찾아봐요. 두 점선이 만나는 곳이에요', 2600); } }
   else if (n === 'fi') dive(S.dep, 1);
   talk(); push();
 }
@@ -187,7 +187,7 @@ function scene(V, d, dt) {
 function s1(V, d, dt, idle) {
   const pu = d && d.n === 'cord' ? A.pull : 0, c = cordP(pu), top = LP.y + .1; CORD.ball.position.set(c.x, c.y, c.z); CORD.line.scale.y = top - c.y; CORD.line.position.set(c.x, (top + c.y) / 2, c.z); if (!S.lit || (S.on && S.mk && !SRC2())) tag('cd', at(c.x, c.y - .3, c.z), 'name', '당기는 줄'); TH.candle.flame.scale.x = 1 + Math.sin(W.t * 9) * .06; if (S.on === 0) live = Math.max(live, .05);
   TK_.forEach((k) => { const m = TH[k], h = d && d.n === 't' + k, p = thP(k); m.ring.visible = !!(idle && S.mk && !SRC2() && !S.src[k]); if (h) { const r = lab.pick(d.x, d.y, 1.4); go3(m, r.x, Math.max(0, r.y - .35), 1.4, 26, dt); } else go3(m, p.x, p.y, p.z, 11, dt); m.position.y = m.p.y; if (!h && S.lit && m.visible) tag('n' + k, at(m.p.x, m.p.y, m.p.z + .3), 'name', TN[k], 14); });
-  if (S.mk) { const t = TR(); TRAY.position.set(t.x, 0, t.z); if (TK_.some((k) => !S.src[k])) tag('tr', at(t.x + 1.05, .05, t.z), 'name', '← 깜깜해도<br>보이는 물체'); }
+  if (S.mk) { const t = TR(); TRAY.position.set(t.x, 0, t.z); if (!SRC2()) tag('tr', at(t.x + 1.05, .05, t.z), 'name', '← 깜깜해도<br>보이는 물체'); }
   if (maskOn()) { const h = d && d.n === 'mask'; MASK.visible = true; if (h) { const r = lab.pick(d.x, d.y, .5); go3(MASK, r.x + .3, r.y, .5, 30, dt); } else if (S.mask) go3(MASK, A.x, HY + .07, 0, 14, dt); else { const m = maskH(); go3(MASK, m.x + .2, m.y, m.z, 11, dt); tag('mk', at(m.x, m.y, m.z), 'name', '눈가리개', -34); } }
 }
 /* 빛이 지나가는 길: 화살표 */
@@ -203,10 +203,10 @@ function s2(V, d, dt, idle) {
     else if (show) { const cutA = (a, b, x) => ({ x, y: a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x), z: 0 }); if (!on1) for (const a of [20, 55, 90, 125, 160]) { const r = a * Math.PI / 180; arrow(c, N.B, { x: N.B.x + Math.cos(r) * 1.25, y: N.B.y + Math.sin(r) * 1.25, z: 0 }, { w: 2.5, c: '#E9A27F', g: 0 }); } arrow(c, N.L, on1 ? cutA(N.L, N.B, bd) : N.B, { g: on1 ? 4 : 16 }); if (!on1) { arrow(c, N.B, on2 ? cutA(N.B, N.E, bd) : N.E, { g: on2 ? 4 : 16 }); if (!on2) run(c, [N.L, N.B, N.E]); } }
   };
   if (t) { for (const k of Object.keys(N)) tag('nd' + k, k === t && t === 'B' ? { x: P(N[k]).x + 80, y: P(N[k]).y } : P(N[k]), k === t ? 'pill' : 'name', k === t ? `${N[k].n}${k === 'L' || k === 'B' || k === 'C' ? '이' : ''} 보이는 까닭은?` : N[k].n, k === 'L' ? -46 : k === 'E' ? -44 : 40); }
-  else { tag('ndB', P(N.B), 'name', '책', 44); if (boyOn() && S.sp.length < 2) { const h = P(headP()); if (idle) { const b0 = V.back; V.back = (c) => { b0(c); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.ellipse(h.x, h.y, lab.u * .68, lab.u * .72, 0, 0, 7); c.stroke(); }; } tag('bm', { x: h.x, y: h.y - lab.u * .72 - 20 }, 'name', '← 옮기기 →'); } }
+  else { if (!Q()) tag('ndB', P(N.B), 'name', '책', 44); if (boyOn() && S.sp.length < 2) { const h = P(headP()); if (idle) { const b0 = V.back; V.back = (c) => { b0(c); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.ellipse(h.x, h.y, lab.u * .68, lab.u * .72, 0, 0, 7); c.stroke(); }; } tag('bm', { x: h.x, y: h.y - lab.u * .72 - 20 }, 'name', '← 옮기기 →'); } }
 }
 function s3(V, d, dt, idle) {
-  A.d = damp(A.d ?? S.dep, S.dep, d && d.n === 'fi' ? 40 : 8, dt); if (Math.abs(A.d - S.dep) > .02) live = .15; const w = water(A.d), N = ND(), T = tall(); FI.visible = true; FI.fresh = true; go3(FI, FX, fy(A.d), 0, 9, dt); live = Math.max(live, .05); const hd = d && d.n === 'fg', gh = S.pF; FG.visible = !!gh; if (hd) { const r = lab.pick(d.x, d.y, 0); go3(FG, r.x, r.y, .1, 30, dt); } else if (S.wh) { FG.fresh = true; go3(FG, w.ap.x, w.ap.y, 0, 9, dt); } else { const p = FGP(); go3(FG, p.x, p.y, 0, 11, dt); if (gh) tag('fg', P(p), 'name', '보이는 물고기', -40); }
+  A.d = damp(A.d ?? S.dep, S.dep, d && d.n === 'fi' ? 40 : 8, dt); if (Math.abs(A.d - S.dep) > .02) live = .15; const w = water(A.d), N = ND(), T = tall(); FI.visible = true; FI.fresh = true; go3(FI, FX, fy(A.d), 0, 9, dt); live = Math.max(live, .05); const hd = d && d.n === 'fg', gh = S.pF; FG.visible = !!gh; if (hd) { const r = lab.pick(d.x, d.y, 0); go3(FG, r.x, r.y, .1, 30, dt); } else if (S.wh) { FG.fresh = true; go3(FG, w.ap.x, w.ap.y, 0, 9, dt); } else { const p = FGP(); go3(FG, p.x, p.y, 0, 11, dt); if (gh) tag('fg', P(p), 'name', '흐린 물고기', -40); }
   V.back = (c) => {
     if (!S.pF) { nodes(c, N, d); return; } const E = { ...EYE() }, pf = { ...w.F, z: 0 }; for (const [s, e] of [[w.a, -1], [w.b, 1]]) { const o = { x: E.x + e * .085, y: E.y - e * .085, z: .1 }, m = { x: s.x, y: WY, z: 0 }; const L = (a, b, dash, col) => { const p = P(a), q = P(b); c.setLineDash(dash); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 6; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); c.strokeStyle = col; c.lineWidth = 3; c.stroke(); c.setLineDash([]); }; L(pf, m, [], EC); L(m, o, [], EC); L(m, { ...w.ap, z: 0 }, [9, 7], '#2F5FB3'); }
     run(c, [pf, { x: w.m.x, y: WY, z: 0 }, E]);

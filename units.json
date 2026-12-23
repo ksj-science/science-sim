@@ -48,7 +48,7 @@
     "summary": "레이저를 거울과 물·유리·다이아몬드에 비추어 반사와 굴절을 재고, 숨은 동전이 보이는 까닭을 알아봐요",
     "path": "sims/22-2-3-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "web": [
       "22-2-3-1-01"
@@ -83,7 +83,7 @@
     "summary": "전등을 켜고 끄며 학생 눈에 보이는 모습을 살피고, 물체를 볼 때 빛이 지나가는 길을 직접 그어 봐요",
     "path": "sims/22-2-3-1-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -92,6 +92,24 @@
     ],
     "page": 94,
     "lesson": "02차시"
+  },
+  {
+    "id": "22-2-3-1-04",
+    "grade": 2,
+    "chapter": "Ⅲ. 빛과 파동 · 1. 빛",
+    "title": "2-3-1. 평면거울이 만드는 상_v3",
+    "summary": "반투명 거울 뒤에 말을 놓아 상과 겹쳐 보고, 반사된 빛의 길과 거울 속 글자를 살펴봐요",
+    "path": "sims/22-2-3-1-04/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-3-1-04"
+    ],
+    "page": 96,
+    "lesson": "03차시"
   },
   {
     "id": "22-2-3-1-02",
@@ -700,7 +718,8 @@
     "summary": "반투명 거울 실험 — 평면거울이 만드는 상",
     "web": [
       "plane_mirror"
-    ]
+    ],
+    "group": "22-2-3-1-04"
   },
   {
     "id": "chat-mirror-lens",
