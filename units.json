@@ -1353,7 +1353,7 @@
     "summary": "소금물로 볍씨를 고르고 분별 깔때기로 물과 식용유를 나눈 뒤, 물질 카드로 만든 나만의 혼합물을 3D 실험대에서 직접 설계한 순서로 분리해요",
     "path": "sims/22-2-1-2-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
