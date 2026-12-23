@@ -35,6 +35,8 @@ const TRAY = KS.map((k, i) => { const g = new THREE.Group(), b = mesh(lathe([[0,
 const STD = new THREE.Group(); STD.add(mesh(lathe([[0, .16], [1.5, .16], [1.56, .12], [1.6, 0]], 72), mat(0xF3F6F2, { roughness: .4 })), mesh(new THREE.TorusGeometry(1.52, .02, 8, 80).rotateX(Math.PI / 2), mat(0x1F6F5C), 0, .165)); sh(STD); STD.add(blob(2)); BE.add(STD);
 const POOL = {}; KS.forEach((k) => { POOL[k] = Array.from({ length: 8 }, () => { const m = atom(k); m.visible = false; lab.add(m); return m; }); }); const HELD = {}; KS.forEach((k) => { HELD[k] = atom(k); HELD[k].visible = false; lab.add(HELD[k]); });
 
+const DG = new THREE.Group(); lab.add(DG); DG.visible = false; [['O2', -1.5], ['O3', 1.3]].forEach(([k, x0]) => MOL[k].at.forEach(([e, x, y, z]) => { const m = atom(e); m.position.set(x0 + x * .74, CY + y * .74, z * .74); m.scale.setScalar(.85); DG.add(m); }));
+
 /* ───────── ③ 물질과 확대 장면 ───────── */
 const TB = new THREE.Group(); lab.add(TB); const OB = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); TB.add(g); return g; }), CUP = beaker(.62, 1.35, { marks: null, liquid: 0x74BCE0 }); TB.add(CUP); lab.vessels.includes(CUP) || lab.vessels.push(CUP); if (CUP.blob) TB.add(CUP.blob);
 { const pr = [[0, 0], [.56, 0], [.62, .06], [.62, .95], [.4, 1.2], [.36, 1.42]]; for (const s of [THREE.BackSide, THREE.FrontSide]) { const m = mesh(lathe(pr, 48), glassMat({ side: s, min: .07, edge: .9 })); m.renderOrder = s === THREE.BackSide ? 2 : 8; OB[1].add(m); } const lid = mesh(new THREE.CylinderGeometry(.42, .42, .2, 40), mat(0x9A6B43, { roughness: .8 }), 0, 1.48); OB[1].add(sh(lid), blob(.95)); }
@@ -44,7 +46,7 @@ const ZG = new THREE.Group(); lab.add(ZG); const ZY = 2.6, NB = 420, ZI = {}; KS
 let ZM = [], zk = -2;
 /** 물질마다 분자를 놓음 */
 function fill(v) {
-  if (zk === v) return; zk = v; const r = rnd(21 + v), L = []; if (v === 0) { for (let i = -5; i <= 5; i++) for (let j = -3; j <= 3; j++) for (let q = -1; q <= 0; q++) L.push({ k: 'H2O', x: i * .98 + (j & 1) * .49 + q * .45 + (r() - .5) * .3, y: j * .9 + q * .4 + (r() - .5) * .26, z: q * .95 + (r() - .5) * .2 }); }
+  if (zk === v) return; zk = v; const r = rnd(21 + v), L = []; if (v === 0) { for (let i = -5; i <= 5; i++) for (let j = -3; j <= 3; j++) for (let q = 0; q <= 0; q++) L.push({ k: 'H2O', x: i * 1.3 + (j & 1) * .65 + (r() - .5) * .22, y: j * 1.12 + (r() - .5) * .2, z: (r() - .5) * .5 }); }
   else if (v === 2) { for (let i = -3; i <= 3; i++) for (let j = -4; j <= 4; j++) for (let q = -1; q <= 0; q++) L.push({ k: 'CO2', x: i * 1.42 + q * .71, y: j * .92 + q * .46, z: q * .95, a: i & 1 ? .6 : -.6 }); }
   else for (let i = 0; i < 10; i++) { const a = i * 2.4, d = Math.sqrt((i + .5) / 10) * 2.5; L.push({ k: v === 3 ? 'He' : i % 5 === 2 ? 'O2' : 'N2', x: Math.cos(a) * d * 1.25, y: Math.sin(a) * d * .8, z: (r() - .5) * 1.2, vx: (r() - .5), vy: (r() - .5) }); L[i].s = .8 / (Math.hypot(L[i].vx, L[i].vy) || 1); }
   L.forEach((m) => { m.q = new THREE.Quaternion().setFromEuler(m.a !== undefined ? new THREE.Euler(0, 0, m.a) : new THREE.Euler(r() * 6, r() * 6, r() * 6)); m.w = new V3(r() - .5, r() - .5, r() - .5).normalize(); m.h = r() * 6.28; }); ZM = L;
@@ -73,19 +75,19 @@ const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move,
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), btnH = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'click', text }), nOf = (L, k) => L.filter((a) => a === k).length, offP = () => ({ x: ctr().x - Rpx() * 1.5, y: ctr().y });
 /** 만들 분자에 맞추는 힌트 */
 const toward = (k, t) => { const f = Object.fromEntries(MOL[k].f), x = S.L.findIndex((a) => nOf(S.L, a) > (f[a] || 0)); if (x >= 0) return H(() => atP(Math.min(x, S.L.length - 1)), offP, '남는 원자를 잡아 바깥으로 끌어내요'); const n = KS.findIndex((a) => nOf(S.L, a) < (f[a] || 0)); return n < 0 ? look(ctr, '만든 분자를 살펴봐요') : H(() => trP(n), ctr, t || `${AT[KS[n]][0]} 원자를 가운데로 끌어요`); };
-const fillH = () => { const i = Math.max(0, S.fa.findIndex((v) => !v)); return H(() => nH(i ? 0 : 2), () => numP(i), `모형에서 ${AT[MOL[FQ()].f[i][0]][0]} 원자를 세어, 알맞은 조각을 점선 칸에 놓아요`); }, seeH = (i) => () => (S.vi >= 0 ? btnH(swP, '돌아가서 다른 물질도 봐요') : H(lnP, () => obP(i), '돋보기를 끌어 물질 위에 놓아요'));
+const fillH = () => { const i = Math.max(0, S.fa.findIndex((v) => !v)); return look(() => numP(i), `모형에서 ${AT[MOL[FQ()].f[i][0]][0]} 원자를 세어, 알맞은 조각을 이 칸으로 끌어요`); }, seeH = (i) => () => (S.vi >= 0 ? btnH(swP, '돌아가서 다른 물질도 봐요') : H(lnP, () => obP(i), '돋보기를 끌어 물질 위에 놓아요'));
 const MISSIONS = [
   { id: 'h2o', tab: 'g1', label: '물만들기', text: '수소 원자 2개와 산소 원자 1개를 가운데로 끌어 결합해 보세요', ok: () => !!S.h2, hint: () => toward('H2O') },
   { id: 'split', tab: 'g1', label: '쪼개기', text: '물 분자가 됐어요! 이번에는 원자 하나를 떼어 내 보세요', ok: () => !!S.sp, hint: () => (match(S.L) === 'H2O' ? H(() => atP(Math.max(0, S.L.indexOf('H'))), offP, '원자 하나를 잡아 바깥으로 끌어내요') : toward('H2O')) },
-  { id: 'prop', tab: 'g1', label: '분자성질', text: '물 분자가 쪼개졌어요. 물의 성질은 어떻게 될까요? 카드를 놓아 보세요', ok: () => S.pr === 1, hint: () => look(ctr, '남은 조각이 물 분자와 같은지 견주어 봐요') },
+  { id: 'prop', tab: 'g1', label: '분자성질', text: '물 분자가 쪼개졌어요. 물의 성질은 어떻게 될까요? 카드를 끌어 놓아 보세요', ok: () => S.pr === 1, hint: () => look(ctr, '남은 조각이 물 분자와 같은지 견주어 봐요') },
   { id: 'o2', tab: 'g1', label: '산소만들기', text: '산소 원자 2개를 결합해 보세요. 우리가 숨 쉴 때 쓰는 산소 분자예요', ok: () => !!S.o2, hint: () => toward('O2') },
   { id: 'o3', tab: 'g1', label: '오존만들기', text: '산소 원자를 하나 더 결합해 보세요. 어떤 분자가 될까요?', ok: () => !!S.o3, hint: () => toward('O3') },
   { id: 'diff', tab: 'g1', label: '다른까닭', text: '산소와 오존은 서로 다른 물질이에요. 왜 다를까요? 카드를 놓아 보세요', ok: () => S.df === 2, hint: () => look(ctr, '산소 분자와 오존 분자를 만들 때 무엇이 달랐는지 떠올려 봐요') },
-  { id: 'f1', tab: 'g2', label: '물분자식', text: '분자식은 원소 기호와 원자의 수로 분자를 나타내요. 물의 분자식을 완성해 보세요', ok: () => !!S.f1, hint: fillH },
+  { id: 'f1', tab: 'g2', label: '물분자식', text: '분자식은 원소 기호와 원자의 수로 분자를 나타내요. 숫자 조각을 끌어 물의 분자식을 완성해 보세요', ok: () => !!S.f1, hint: fillH },
   { id: 'f2', tab: 'g2', label: '메테인식', text: '도시가스의 주성분인 메테인이에요. 모형을 보고 분자식을 완성해 보세요', ok: () => !!S.f2, hint: fillH },
   { id: 'm1', tab: 'g2', label: 'CO₂만들기', text: '이번에는 거꾸로! 분자식 CO₂를 보고 이산화 탄소 분자를 만들어 보세요', ok: () => !!S.m1, hint: () => toward('CO2', '기호 옆의 작은 수가 원자의 수예요. 수가 없으면 1개예요') },
   { id: 'm2', tab: 'g2', label: 'NH₃만들기', text: '분자식 NH₃를 보고 암모니아 분자를 만들어 보세요', ok: () => !!S.m2, hint: () => toward('NH3', '기호 옆의 작은 수가 원자의 수예요. 수가 없으면 1개예요') },
-  { id: 'read', tab: 'g2', label: '식읽기', text: '분자식이 N₂H₄인 분자 하나는 원자 몇 개로 이루어져 있을까요? 카드를 놓아 보세요', ok: () => S.rd === 2, hint: () => look(ctr, '두 원소의 원자 수를 모두 더해 봐요') },
+  { id: 'read', tab: 'g2', label: '식읽기', text: '분자식이 N₂H₄인 분자 하나는 원자 몇 개로 이루어져 있을까요? 카드를 놓아 보세요', ok: () => S.rd === 2, hint: () => look(() => at(0, CY + 1.55), '두 원소의 원자 수를 모두 더해 봐요') },
   { id: 'water', tab: 'g3', label: '물보기', text: '돋보기를 물이 든 컵으로 끌어, 물이 무엇으로 이루어져 있는지 들여다보세요', ok: () => !!(S.vz & 1), hint: seeH(0) },
   { id: 'air', tab: 'g3', label: '공기보기', text: '공기가 든 병을 들여다보고, 몇 가지 분자가 있는지 찾아보세요', ok: () => !!(S.vz & 2), hint: seeH(1) },
   { id: 'dry', tab: 'g3', label: '드라이아이스', text: '하얀 드라이아이스는 어떤 분자로 이루어져 있을까요? 돋보기로 들여다보세요', ok: () => !!(S.vz & 4), hint: seeH(2) },
@@ -131,7 +133,7 @@ function quiz(i) {
 /** 작업대가 바뀐 뒤 판정(was: 바뀌기 전 분자) */
 function judge(was, inn) {
   const k = match(S.L), N = k && MOL[k], ne = k && DEX.includes(k) && !S.dx.includes(k); if (ne) S.dx.push(k);
-  if (S.g === 'g1') { if (!S.h2 && k === 'H2O') S.h2 = 1; else if (S.h2 && !S.sp && was === 'H2O' && !inn) { S.sp = 1; hi(upP(), k === 'H2' ? '산소 원자를 떼어 내니 수소 분자가 됐어요' : '수소 원자를 떼어 내니 물 분자가 아니에요', 3000); sound.softLow(); return; } else if (S.pr === 1) { const f = !(S.o2 && S.o3); if (k === 'O2') S.o2 = 1; if (k === 'O3') S.o3 = 1; if (f && S.o2 && S.o3) A.jt = A.t + 2.4; } }
+  if (S.g === 'g1') { if (!S.h2 && k === 'H2O') S.h2 = 1; else if (S.h2 && !S.sp && was === 'H2O' && !inn) { S.sp = 1; hi(upP(), k === 'H2' ? '산소 원자를 떼어 내니 수소 분자가 됐어요' : '물 분자에서 원자 하나가 떨어졌어요', 3000); sound.softLow(); return; } else if (S.pr === 1) { const f = !(S.o2 && S.o3); if (k === 'O2') S.o2 = 1; if (k === 'O3') S.o3 = 1; if (f && S.o2 && S.o3) A.jt = A.t + 2.4; } }
   if (S.g === 'g2' && S.f2) { if (!S.m1 && k === 'CO2') { S.m1 = 1; A.jt = A.t + 2.4; } else if (S.m1 && !S.m2 && k === 'NH3') { S.m2 = 1; A.jt = A.t + 2.4; } }
   if (k && inn) { sound.chime(); hi(upP(), `${N.nm} 분자가 됐어요!`, 2200); } else if (inn) sound.ding(); else sound.tap();
 }
@@ -156,10 +158,10 @@ function grab(d) { live = .3; if (d.n[0] === 'a') { if (A.jt) settle(); d.was = 
 function move(d) { live = .3; if (d.n === 'ln') A.lx = { x: d.x, y: d.y }; }
 function drop(d, cancel) {
   const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.replace(/\D+/, '');
-  if (d.k) { if (d.gone) return; const c = ctr(), q = lab.pick(d.x, d.y, 0), f = { x: q.x, y: q.y, z: .3 }, inn = Math.hypot(d.x - c.x, d.y - c.y) < Rpx() * 1.12, out = n[0] === 'a'; if (out) { if (cancel || inn) { S.L.push(d.k); sync(f); } else judge(d.was, false); } else if (!cancel) { if (inn) addA(d.k, f); else hi({ x: d.x, y: d.y - 70 }, '받침대 위 가운데로 끌어요', 1800); } talk(); push(); return; }
+  if (d.k) { if (d.gone) return; const c = ctr(), q = lab.pick(d.x, d.y, 0), f = { x: q.x, y: q.y, z: .3 }, inn = Math.hypot(d.x - c.x, d.y - c.y) < Rpx() * 1.12, out = n[0] === 'a'; if (out) { if (cancel || inn) { S.L.push(d.k); sync(f); } else judge(d.was, false); } else if (!cancel) { if (inn) addA(d.k, f); else hi({ x: d.x, y: d.y - 70 }, '가운데 점선 동그라미 안으로 끌어요', 1800); } talk(); push(); return; }
   if (cancel) { A.lx = null; talk(); return; }
-  if (n[0] === 'c' && n !== 'cl') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); }
-  else if (n[0] === 'n') { let b = -1, m = 90; fS().forEach((_, k) => { const p = numP(k), q = Math.hypot(d.x - p.x, d.y - p.y); if (!S.fa[k] && q < m) { m = q; b = k; } }); if (b >= 0) num(b, i + 1); else if (!still) hi({ x: d.x, y: d.y - 60 }, '원소 기호 옆의 점선 칸에 놓아요', 1800); }
+  if (n[0] === 'c' && n !== 'cl') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 76 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') { let b = -1, m = 90; fS().forEach((_, k) => { const p = numP(k), q = Math.hypot(d.x - p.x, d.y - p.y); if (!S.fa[k] && q < m) { m = q; b = k; } }); if (b >= 0) num(b, i + 1); else hi({ x: d.x, y: d.y - 60 }, '원소 기호 옆의 점선 칸으로 끌어 놓아요', 1800); }
   else if (n === 'ln') { let b = -1, m = lab.u * 1.25; for (let k = 0; k < 4; k++) { const p = obP(k), q = Math.hypot(d.x - p.x, d.y - p.y); if (q < m) { m = q; b = k; } } if (b >= 0) see(b); else { A.lx = null; if (!still) hi({ x: d.x, y: d.y - 80 }, '들여다볼 물질 위에 놓아요', 1800); } }
   else if (n.startsWith('ob')) { if (still) see(i); } else if (n === 'sw') { if (still) { S.vi = -1; sound.tap(); shell.clearBubbles(); frame(true); } } else if (n === 'cl') { if (still) { S.L = []; sync(); sound.tap(); } }
   talk(); push();
@@ -174,19 +176,19 @@ function key() {
 
 /* ───────── 그림 ───────── */
 const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
-const big = (k) => `<span style="font-size:32px;font-weight:700;line-height:1.25">${html(k)}</span>`, dexHtml = () => `<div style="line-height:1.55"><b>만든 분자 ${S.dx.filter((k) => DEX.includes(k)).length}/10</b><br>${DEX.map((k, i) => `<span style="font-size:17px;font-weight:700;color:${S.dx.includes(k) ? '#1F6F5C' : '#9AA8A1'}">${S.dx.includes(k) ? html(k) : '?'}</span>${tall() ? ' ' : i % 2 ? '<br>' : ' &nbsp; '}`).join('')}</div>`;
+const big = (k) => `<span style="font-size:32px;font-weight:700;line-height:1.25">${html(k)}</span>`, dexHtml = () => `<div style="line-height:1.55"><b>만든 분자 ${S.dx.filter((k) => DEX.includes(k)).length}/10</b><br>${DEX.map((k) => `<span style="font-size:17px;font-weight:700;color:${S.dx.includes(k) ? '#1F6F5C' : '#9AA8A1'}">${S.dx.includes(k) ? html(k) : '?'}</span>${tall() ? ' ' : `${S.dx.includes(k) ? ` <small>${MOL[k].nm}</small>` : ''}<br>`}`).join('')}</div>`;
 const parts = (L) => KS.filter((k) => L.includes(k)).map((k) => `${AT[k][0]} 원자 ${nOf(L, k)}개`).join(' + ');
 function sBench(V_, d, dt, idle) {
   const T = tall(), q = Q(), fo = fillOn(), fk = fo ? FQ() : null; TRAY.forEach((g, i) => { g.visible = !q && !fo; if (!g.visible) return; g.y.visible = idle || !!(d && d.n === 't' + i); g.L.forEach((m) => faceCam(m)); const p = g.position; tag('t' + i, at(p.x, 0, p.z + .95 * g.scale.x), 'name', T ? AT[KS[i]][0] : `${AT[KS[i]][0]} 원자`, -2); });
   if (fo && A.fk !== fk) { A.fk = fk; S.L = MOL[fk].at.map((a) => a[0]); sync(); } else if (!fo && A.fk) { A.fk = null; S.L = []; sync(); }
-  STD.visible = !q && !fo; A.rot += dt * (A.k ? .55 : 0); const c = Math.cos(A.rot), s = Math.sin(A.rot), cn = {}; if (A.mv > 0) A.mv -= dt; if (A.k) { A.rt = (A.rt || 0) + 1; if (A.rt % (W.low ? 3 : 2) === 0 || A.mv > 0) live = Math.max(live, .001); } else if (A.mv > 0) live = Math.max(live, .1);
+  STD.visible = !q && !fo; A.rot += dt; const up3 = A.k === 'CH4' || A.k === 'NH3', ro = (up3 ? 1.75 : 0) + .3 * Math.sin(A.rot * .8), c = Math.cos(ro), s = Math.sin(ro), tc = up3 ? .82 : 1, ts = up3 ? .57 : 0, cn = {}, two = !!q && q[0] === 'diff'; DG.visible = two; if (two) { DG.children.forEach(faceCam); tag('d2', at(-1.5, CY - 1.05), 'pill', '산소 분자', 0); tag('d3', at(1.3, CY - 1.05), 'pill', '오존 분자', 0); } if (A.mv > 0) A.mv -= dt; if (A.k) { A.rt = (A.rt || 0) + 1; if (A.rt % (W.low ? 3 : 2) === 0 || A.mv > 0) live = Math.max(live, .001); } else if (A.mv > 0) live = Math.max(live, .1);
   KS.forEach((k) => { cn[k] = 0; POOL[k].forEach((m) => { m.visible = false; }); HELD[k].visible = false; });
-  A.P.forEach((p) => { const [x, y, z] = p.t, b = A.k ? BS * 1.12 : 1, X = A.k ? (x * c + z * s) * b : x, Z = A.k ? (-x * s + z * c) * b : z; p.x = damp(p.x, X, 9, dt); p.y = damp(p.y, CY + y * b, 9, dt); p.z = damp(p.z, Z, 9, dt); const m = POOL[p.k][cn[p.k]++]; m.visible = true; m.position.set(p.x, p.y, p.z); m.scale.setScalar(A.k ? 1.12 : 1); faceCam(m); });
+  A.P.forEach((p) => { const [x, y, z] = p.t, b = A.k ? BS * 1.12 : 1, X = A.k ? (x * c + z * s) * b : x, Z0 = -x * s + z * c, Y = A.k ? (y * tc + Z0 * ts) * b : y, Z = A.k ? (Z0 * tc - y * ts) * b : z; p.x = damp(p.x, X, 9, dt); p.y = damp(p.y, CY + Y, 9, dt); p.z = damp(p.z, Z, 9, dt); if (two) return; const m = POOL[p.k][cn[p.k]++]; m.visible = true; m.position.set(p.x, p.y, p.z); m.scale.setScalar(A.k ? 1.12 : 1); faceCam(m); });
   if (d && d.k && !d.gone) { const m = HELD[d.k], p = lab.pick(d.x, d.y, 1); m.visible = true; m.position.set(p.x, p.y, 1); faceCam(m); }
-  const N = A.k && MOL[A.k], up = at(0, CY + 1.72); if (q && q[0] === 'read') tag('nm', up, 'name', big('N2H4'), 0); else if (N && !(q && q[0] === 'diff')) tag('nm', up, 'pill', S.g === 'g2' && !fo ? `${N.nm} ${html(A.k)}` : `${N.nm} 분자${fo || q ? '' : ` <small>${parts(S.L)}</small>`}`, -10); else if (q && q[0] === 'diff') tag('nm', up, 'name', '산소 <b>원자 2개</b> · 오존 <b>원자 3개</b>', -6); else if (S.L.length && !d) tag('nm', up, 'name', q ? '쪼개진 조각' : S.L.length === 1 ? `${AT[S.L[0]][0]} 원자` : `${parts(S.L)}<small>분자 도감에 없는 조합이에요</small>`, -10);
+  const N = A.k && MOL[A.k], up = at(0, CY + 1.72); if (q && q[0] === 'read') tag('nm', up, 'name', big('N2H4'), 0); else if (N && !(q && q[0] === 'diff')) tag('nm', up, 'pill', S.g === 'g2' && !fo ? `${N.nm} ${html(A.k)}` : `${N.nm} 분자${fo || q ? '' : ` <small>${parts(S.L)}</small>`}`, -10); else if (two) { /* 이름은 모형 아래에 */ } else if (S.L.length && !d) tag('nm', up, 'name', q ? '쪼개진 조각' : S.L.length === 1 ? `${AT[S.L[0]][0]} 원자` : `${parts(S.L)}<small>분자 도감에 없는 조합이에요</small>`, -10);
   if (S.g === 'g2' && !fo && !q && !done.g2()) tag('fm', T ? { x: W.W / 2, y: W.top + 74 } : { x: W.W / 2 - Math.min(430, W.W * .32), y: W.top + 60 }, 'name', `<small style="margin:0">만들 분자</small><br>${big(!S.m1 || (A.jt && !S.m2) ? 'CO2' : 'NH3')}`);
   if (dexOn()) tag('dx', T ? { x: W.W / 2, y: W.top + 70 } : { x: 92, y: W.top + 26 }, 'name', dexHtml());
-  V_.back = (c) => { if (d && d.k) { const p = ctr(); c.setLineDash([12, 9]); c.strokeStyle = '#1F6F5C'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, Rpx(), 0, 7); c.stroke(); c.setLineDash([]); } if (dexOn() && S.L.length) btn(c, clP(), '비우기'); if (fo) formula(c, d); };
+  V_.back = (c) => { if ((d && d.k) || (!S.L.length && !q && !fo)) { const p = ctr(); c.globalAlpha = d ? 1 : .45; c.setLineDash([12, 9]); c.strokeStyle = '#1F6F5C'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, Rpx(), 0, 7); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; } if (dexOn() && S.L.length) btn(c, clP(), '비우기'); if (fo) formula(c, d); };
   if (fo && d && d.n[0] === 'n') V_.front = (c) => card(W, c, { ...nH(0), x: d.x, y: d.y }, NT[+d.n[1]]);
 }
 function faceCam(m) { m.getWorldPosition(v0); cd.copy(lab.cam.position).sub(v0).normalize().multiplyScalar(m.r * 1.02); m.s.position.copy(cd); }
