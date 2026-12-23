@@ -48,11 +48,11 @@ const QZ = {
   eq: { t: ['증발이 멈추었다', '증발하는 양과 응결하는 양이 같다', '증발하는 양이 응결하는 양보다 많다'], a: 1, w: ['물의 표면을 봐요. 물 분자가 계속 나오고 있어요', '', '두 막대의 길이를 견주어 봐요'] },
   sa: { t: JT, a: 0, w: ['', JW, JW] }, un: { t: JT, a: 1, w: [JW, '', JW] },
   cg: { t: ['14.0 g', '21.0 g', '7.0 g'], a: 2, w: ['14.0 g은 처음에 공기 속에 있던 수증기의 양이에요', '맺힌 물은 처음 수증기의 양보다 많을 수 없어요', ''] },
-  cn: { t: ['공기 속의 수증기', '캔 속의 음료', '캔의 겉면이 녹은 것'], a: 0, w: ['', '캔은 막혀 있어요. 25 °C 캔에도 음료는 들어 있었어요', '캔은 금속이라 이 온도에서 녹지 않아요'] },
+  cn: { t: ['캔에서 새어 나온 음료', '캔 속의 차가운 공기', '캔 주위 공기 속의 수증기'], a: 2, w: ['캔은 막혀 있어요. 25 °C 캔에도 음료는 들어 있었어요', '캔 속의 공기는 밖으로 나오지 못해요', ''] },
 };
 const fresh = () => ({ g: 'g1', dm: 0, T: 20, w: W0, dn: 0, sr: [], up: 0, cl: 0, eq: -1, j: 0, jp: 0, jv: -1, px: 0, pw: 1, a0: 30, W: 14, t3: 30, mk: 0, log: [], dS: 0, dT: 0, cg: -1, dc: [0, 0], cs: -1, cd: [0, 0, 0], cn: -1, lf: [0, 0] });
 /* ① dm: 덮개를 씌움, T: 기온, w: 수증기량, dn: 기온을 내려 응결하는 중, sr: 포화된 기온들, up·cl: 다시 포화시킴·응결을 봄 / ② j: 판정할 공기, jp: 점을 맞게 놓음, jv: 고른 답, px·pw: 점 / ③ a0·W: 처음 기온·수증기량, t3: 지금 기온, mk: 이슬점에 닿음, log: 이슬점 기록, dS·dT: 처음 기온만·수증기량을 바꾸어 찾음 / ④ cs: 쟁반의 캔, cd: 살펴본 캔 */
-let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, cg: 0, fg: 0, dx: S.dm ? 0 : DX, nw: 0 }); const DX = 5.1; let A = fr();
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, cg: 0, fg: 0, dx: S.dm ? 0 : DX, nw: 0, M: [], ev: 0, cn: 0, mi: 0 }); const DX = 5.1; let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
 const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
@@ -62,8 +62,8 @@ const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0
 const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
 const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), vap3 = () => Math.min(S.W, ws(S.t3)), con3 = () => Math.max(0, S.W - ws(S.t3)), jk = () => (S.j < 5 ? (Math.abs(ws(JC[S.j][1]) - JC[S.j][2]) < .01 ? 'sa' : 'un') : ''), jok = () => S.j < 5 && !!S.jp && S.jv === QZ[jk()].a, nJ = () => S.j + (jok() ? 1 : 0), satd = () => !!S.dm && Math.abs(S.w - ws(S.T)) < 1e-9;
 const PCS = { dc: { N: ['수증기량이 같고 처음 기온이 다르면 이슬점은', '수증기량이 많을수록 이슬점은'], C: ['높다', '낮다', '같다'], a: [2, 0], w: ['기록에서 수증기량이 같은 두 줄을 견주어 봐요', '기록에서 수증기량이 다른 두 줄을 견주어 봐요'] }, lf: { N: ['새벽 풀잎 주위의 기온이 이슬점보다', '그래서 공기 속의 수증기가'], C: ['증발한다', '낮아진다', '응결한다', '높아진다'], a: [1, 2], w: ['새벽에는 낮보다 기온이 낮아요', '수증기가 물방울로 변하는 현상이에요'] } };
-const PCk = () => (S.g === 'g3' && S.dS && S.dT && S.cg === 2 && !full(S.dc) ? 'dc' : S.g === 'g4' && S.cn === 0 && !full(S.lf) ? 'lf' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
-const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; if (S.g === 'g1') return S.sr.length && S.eq !== 1 && satd() ? ['eq', 'eq'] : null; if (S.g === 'g2') return S.jp && !jok() ? [jk(), 'jv'] : null; if (S.g === 'g3') return S.mk && S.W === 14 && Math.abs(S.t3 - 10) < .01 && S.cg !== 2 ? ['cg', 'cg'] : null; return full([S.cd[0] || S.cd[1], S.cd[2]]) && S.cn !== 0 ? ['cn', 'cn'] : null; }, done = { g1: () => !!S.cl && !!S.up && S.eq === 1, g2: () => nJ() >= 5, g3: () => full(S.dc), g4: () => full(S.lf) };
+const PCk = () => (S.g === 'g3' && S.dS && S.dT && S.cg === 2 && !full(S.dc) ? 'dc' : S.g === 'g4' && S.cn === 2 && !full(S.lf) ? 'lf' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; if (S.g === 'g1') return S.sr.length && S.eq !== 1 && satd() ? ['eq', 'eq'] : null; if (S.g === 'g2') return S.jp && !jok() ? [jk(), 'jv'] : null; if (S.g === 'g3') return S.mk && S.W === 14 && Math.abs(S.t3 - 10) < .01 && S.cg !== 2 ? ['cg', 'cg'] : null; return full([S.cd[0] || S.cd[1], S.cd[2]]) && S.cn !== 2 ? ['cn', 'cn'] : null; }, done = { g1: () => !!S.cl && !!S.up && S.eq === 1, g2: () => nJ() >= 5, g3: () => full(S.dc), g4: () => full(S.lf) };
 const qH = (i) => { const w = tall() ? 480 : 370; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 184 : 236) : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
 const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
@@ -117,7 +117,7 @@ const MISSIONS = [
   { id: 'satEq', tab: 'g1', label: '증발응결', text: '수증기량이 더 늘지 않을 때 물의 표면에서는 어떤 일이 일어날까요?', ok: () => S.eq === 1, hint: () => wait1(() => brH('증발하는 양과 응결하는 양의 막대를 봐요')) },
   { id: 'satTwo', tab: 'g1', label: '기온올림', text: '기온을 올리면 수증기량이 어떻게 변할까요? 다시 일정해질 때까지 지켜보세요', ok: () => !!S.up, hint: () => wait1(() => (!satd() && S.w < ws(S.T) ? brH('수증기량이 다시 일정해질 때까지 봐요') : slH(S.T > 28 ? 10 : S.T + 8, S.T > 28 ? '기온을 내렸다가 다시 올려 봐요' : '손잡이를 오른쪽으로 끌어 기온을 올려요'))) },
   { id: 'coolSat', tab: 'g1', label: '기온내림', text: '이번에는 기온을 내려 덮개 안에서 일어나는 일을 살펴보세요', ok: () => !!S.cl, hint: () => wait1(() => (S.w > ws(S.T) + .05 ? look(() => at(1.6, 2.2, 1.4), '덮개 안쪽 면을 봐요') : !satd() ? brH('수증기량이 일정해질 때까지 기다려요') : slH(S.T > 0 ? S.T - 10 : TMIN, '손잡이를 왼쪽으로 끌어 기온을 내려요'))) },
-  { id: 'judgeA', tab: 'g2', label: '공기가', text: '그래프의 곡선은 기온에 따른 포화 수증기량이에요. 공기 (가)의 자리에 점을 놓고 상태를 판정해 보세요', ok: () => nJ() >= 1, hint: j2(0) },
+  { id: 'judgeA', tab: 'g2', label: '공기가', text: '그래프의 곡선은 기온에 따른 포화 수증기량이에요. 수증기를 더 포함할 수 있는 공기는 불포화 상태예요. 공기 (가)는 어떤 상태일까요?', ok: () => nJ() >= 1, hint: j2(0) },
   { id: 'judgeB', tab: 'g2', label: '공기나', text: '공기 (나)는 (가)와 수증기량이 같고 기온이 달라요. 상태도 같을까요?', ok: () => nJ() >= 2, hint: j2(1) },
   { id: 'judgeP', tab: 'g2', label: '판정연습', text: '나머지 세 공기도 그래프에 놓고 판정해 보세요', ok: () => nJ() >= 5, hint: j2(4) },
   { id: 'dewReach', tab: 'g3', label: '이슬점', text: '기온 30 °C, 수증기량 14 g/kg인 공기를 냉각해 보세요. 몇 °C에서 물방울이 맺히기 시작할까요?', ok: () => S.log.length > 0, hint: () => slH(-4, '손잡이를 왼쪽으로 천천히 끌어 공기를 냉각해요') },
@@ -127,7 +127,7 @@ const MISSIONS = [
   { id: 'dewCmp', tab: 'g3', label: '정리', text: '이슬점을 정하는 것은 무엇일까요? 기록을 견주어 정리해 보세요', ok: () => full(S.dc), hint: () => (PCk() ? look(tbP, '기록에서 두 줄씩 견주어 봐요') : S.cg !== 2 ? brH('먼저 10 °C에서 맺힌 물의 양을 구해요') : null) },
   { id: 'canPut', tab: 'g4', label: '차가운캔', text: '더운 날 냉장고에서 꺼낸 캔이에요. 차가운 캔을 쟁반에 올려 겉면을 살펴보세요', ok: () => !!(S.cd[0] || S.cd[1]), hint: () => (S.cs >= 0 && S.cs < 2 ? look(trP, '캔의 겉면을 봐요') : H(() => caP(0), trP, '캔을 쟁반으로 끌어요')) },
   { id: 'canTwo', tab: 'g4', label: '캔비교', text: '물방울이 맺히지 않는 캔도 있을까요? 다른 온도의 캔을 올려 찾아보세요', ok: () => full([S.cd[0] || S.cd[1], S.cd[2]]), hint: () => { const i = S.cd.indexOf(0); return S.cs >= 0 && !S.cd[S.cs] ? look(trP, '캔의 겉면을 봐요') : i < 0 ? null : H(() => caP(i), trP, '다른 캔을 쟁반으로 끌어요'); } },
-  { id: 'canQ', tab: 'g4', label: '물의정체', text: '캔의 겉면에 맺힌 물은 어디에서 왔을까요?', ok: () => S.cn === 0, hint: () => look(trP, '③에서 공기를 냉각했을 때를 떠올려 봐요') },
+  { id: 'canQ', tab: 'g4', label: '물의정체', text: '캔의 겉면에 맺힌 물은 어디에서 왔을까요?', ok: () => S.cn === 2, hint: () => look(trP, '③에서 공기를 냉각했을 때를 떠올려 봐요') },
   { id: 'dewLife', tab: 'g4', label: '이슬', text: '새벽 풀잎에 이슬이 맺히는 까닭을 정리해 보세요', ok: () => full(S.lf), hint: () => look(() => at(4.1, 1.8, .2), '새벽에 풀잎 주위의 공기가 어떻게 되는지 생각해 봐요') },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 포화 상태', name: '포화 상태 만들기' }, { id: 'g2', tab: '2 곡선', name: '포화 수증기량 곡선 읽기' }, { id: 'g3', tab: '3 이슬점', name: '이슬점과 응결량' }, { id: 'g4', tab: '4 생활', name: '생활 속의 응결' }];
@@ -154,17 +154,17 @@ function talk() {
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
 /* ───────── 사건 ───────── */
-function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); if (S.g === 'g2' && S.j === 4 && jok()) { S.j = 5; S.jp = 0; S.jv = -1; } }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); if (q === 'eq') hi(topP(), '이렇게 공기가 수증기를 최대한 포함하고 있는 상태를 <b>포화 상태</b>, 이때의 수증기량을 <b>포화 수증기량</b>이라고 해요', 5200); if (S.g === 'g2' && S.j === 4 && jok()) { S.j = 5; S.jp = 0; S.jv = -1; } }
 function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 /* ① 증발하는 양은 포화 수증기량에, 응결하는 양은 지금 수증기량에 비례 */
 function vapor(dt) {
   if (!S.dm) return; const s = ws(S.T), d0 = s - S.w; if (d0 !== 0) { run = .1; if (d0 < -.05) S.dn = 1; S.w += d0 * (1 - Math.exp(-KE * dt)); if (Math.abs(s - S.w) < .05) S.w = s; A.nw += dt; if (A.nw > .4) { A.nw = 0; push(); } }
-  if (satd() && !(kit.d && kit.d.n === 's0') && S.sr[S.sr.length - 1] !== S.T) { if (S.sr.length) { if (S.dn) S.cl = 1; else S.up = 1; } S.dn = 0; S.sr.push(S.T); if (S.sr.length > 8) S.sr.splice(1, 1); sound.chime(); talk(); push(); }
+  if (satd() && !(kit.d && kit.d.n === 's0') && S.sr[S.sr.length - 1] !== S.T) { const la = S.sr[S.sr.length - 1]; if (S.sr.length) { if (S.T < la) S.cl = 1; else S.up = 1; } S.dn = 0; S.sr.push(S.T); if (S.sr.length > 8) S.sr.splice(1, 1); sound.chime(); talk(); push(); }
 }
 function dewLog() { S.mk = 1; const Td = dewPoint(S.W), o = S.log.filter((l) => l[1] === S.W); if (o.some((l) => l[0] !== S.a0)) S.dS = 1; if (S.log.some((l) => l[1] !== S.W)) S.dT = 1; if (!o.some((l) => l[0] === S.a0)) { S.log.push([S.a0, S.W, Td]); if (S.log.length > 5) S.log.shift(); } sound.chime(); hi(topP(), '물방울이 맺히기 시작했어요. 이때의 기온을 그래프에서 확인해요', 3200); }
 function cool(v, x) { const Td = dewPoint(S.W); if (A.hx !== undefined && A.hx !== null) { if (Math.abs(x - A.hx) < 24) return; A.hx = null; } v = clamp(Math.round(v), TMIN, S.a0); if (!S.mk && v < Td + .5) { S.t3 = Td; A.hx = x; dewLog(); return; } if (Math.abs(v - Td) < .5) v = Td; if (v !== S.t3) { S.t3 = v; sound.tap(); } }
 function air0(T, w) { T = clamp(Math.round(T), 5, 35); w = clamp(Math.round(w), 4, Math.min(30, Math.ceil(ws(T) - .01) - 1)); if (T !== S.a0 || w !== S.W) { S.a0 = S.t3 = T; S.W = w; S.mk = 0; sound.tap(); } }
-function bt(n) { const i = +n[1]; if (i === 1) { S.dm = 0; S.w = W0; S.dn = 0; A.fg = 0; } else if (i === 2) { S.j++; S.jp = 0; S.jv = -1; } else if (i === 3) S.t3 = S.a0; else if (i === 4) { S.a0 = S.t3 = 30; S.W = 14; S.mk = 0; } else if (i === 5) { S.cs = -1; } sound.tock(); live = 1.2; }
+function bt(n) { const i = +n[1]; if (i === 1) { S.dm = 0; S.w = W0; S.dn = 0; A.fg = 0; A.M = []; A.mi = 0; } else if (i === 2) { S.j++; S.jp = 0; S.jv = -1; } else if (i === 3) S.t3 = S.a0; else if (i === 4) { S.a0 = S.t3 = 30; S.W = 14; S.mk = 0; } else if (i === 5) { S.cs = -1; } sound.tock(); live = 1.2; }
 
 /* ───────── 끌기 ───────── */
 function pick(x, y) {
@@ -175,10 +175,10 @@ function pick(x, y) {
   if (S.g === 'g1' && !S.dm) return best([nr('d0', doP(), 2.4, 2.5)]);
   if (S.g === 'g4') return best([0, 1, 2].map((i) => nr('k' + i, caP(i), .85, 1.4))); return null;
 }
-function grab() { live = .3; A.hx = null; }
+function grab() { live = .3; A.hx = null; A.ax = 0; }
 function move(d) {
   live = .3; if (d.n === 's0') { const g = slG(), v = ((d.x - g.x) / g.w + .5) * 45 + TMIN; if (S.g === 'g3') cool(v, d.x); else { const t = clamp(Math.round(v), TMIN, TMAX); if (t !== S.T) { S.T = t; sound.tap(); } } }
-  else if (d.n === 'g0') { if (S.g === 'g3') air0(iX(d.x), iY(d.y)); else { const T = clamp(Math.round(iX(d.x)), TMIN, TMAX), w = clamp(Math.round(iY(d.y)), 0, 35); if (T !== S.px || w !== S.pw) { S.px = T; S.pw = w; sound.tap(); } } }
+  else if (d.n === 'g0') { if (S.g === 'g3') { const p = Math.abs(d.x - d.x0), q = Math.abs(d.y - d.y0); if (!A.ax && Math.max(p, q) > 14) A.ax = p >= q ? 1 : 2; if (A.ax) air0(A.ax === 1 ? iX(d.x) : S.a0, A.ax === 1 ? S.W : iY(d.y)); } else { const T = clamp(Math.round(iX(d.x)), TMIN, TMAX), w = clamp(Math.round(iY(d.y)), 0, 35); if (T !== S.px || w !== S.pw) { S.px = T; S.pw = w; sound.tap(); } } }
   else if (d.n === 'd0') A.dx = lab.pick(d.x, d.y, 0).x;
 }
 function drop(d, cancel) {
@@ -228,20 +228,32 @@ function graph(V_, d, o) {
     if (o.pt) { c.fillStyle = '#20312A'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(gX(o.pt[0]), gY(o.pt[1]), 6.5, 0, 7); c.fill(); c.stroke(); }
     if (hdl() && !Q() && !PC() && !shell.locked) { const p = hP(); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, d && d.n === 'g0' ? 18 : 14 + Math.sin(A.u * 3) * 1, 0, 7); c.stroke(); run = .1; } c.restore();
   });
-  const T = tall(), sm = (t) => `<small>${t}</small>`; nm('cv', { x: gX(T ? 9 : 17), y: gY(27) }, sm('포화 수증기량 곡선'), 0);
+  const T = tall(), sm = (t) => `<small>${t}</small>`; nm('cv', { x: gX(T ? 9 : 17), y: gY(27) }, sm(S.g === 'g1' && S.eq !== 1 ? '기온에 따른 최대 수증기량' : '포화 수증기량 곡선'), 0);
 }
 const hide = () => { [DOM, BWL, THM, PLT, CGP].forEach((m) => { m.visible = false; }); };
 /* 덮개 안쪽 면에 맺힌 물방울 */
 const wall = (n, y0, k = 1) => { for (let i = 0; i < n; i++) { const u = U_[i + 20], an = u[0] * 6.283, y = y0 + u[1] * 2.6; DRP.put(Math.cos(an) * 2.24, y, Math.sin(an) * 2.24, (.03 + u[2] * .05) * k, (.04 + u[2] * .07) * k); } };
+/* 덮개 속 물 분자: 수면에서 튀어나와(증발) 공기 속을 돌아다니다가 수면에 닿아 물로 돌아감(응결). 기온이 높을수록 빠름. 1개 = 1 g/kg */
+function mols(dt, sf) {
+  const M = A.M, n = Math.round(S.w), v0 = .75 + (S.T + 10) * .022, R = R_, dir = (m, v) => { const a = R() * 6.283, e = R() * 1.6 - .8, c = Math.sqrt(1 - e * e); m.v = [Math.cos(a) * c * v, e * v, Math.sin(a) * c * v]; };
+  if (!A.mi) { A.mi = 1; while (M.length < n) { const p = airP(M.length, sf + .3), m = { p: [...p], k: 0, t: 0 }; dir(m, v0); M.push(m); } }
+  if (!shell.locked) { A.ev += dt * KE * ws(S.T); A.cn += dt * KE * S.w; const f = M.filter((m) => m.k !== 2).length; if (f < n - 1) A.ev += dt * 3; if (f > n + 1) A.cn += dt * 3; }
+  while (A.ev >= 1) { A.ev--; const a = R() * 6.283, r = Math.sqrt(R()) * .95; if (M.length < 78) M.push({ p: [Math.cos(a) * r, sf, Math.sin(a) * r], k: 1, t: 0, v: [(R() - .5) * .5, v0 * 1.1, (R() - .5) * .5] }); }
+  while (A.cn >= 1) { A.cn--; const c = M.filter((m) => m.k === 0).sort((a, b) => a.p[1] + Math.hypot(a.p[0], a.p[2]) - b.p[1] - Math.hypot(b.p[0], b.p[2]))[0]; if (c) { c.k = 2; const a = R() * 6.283, r = Math.sqrt(R()) * .9, q = [Math.cos(a) * r - c.p[0], sf - c.p[1], Math.sin(a) * r - c.p[2]], l = Math.hypot(...q) || 1; c.v = q.map((e) => e / l * v0 * 1.2); } }
+  for (const m of M) { m.t += dt; const l = Math.hypot(...m.v) || 1, k = (m.k === 2 ? 1.2 : 1) * v0 / l; for (let i = 0; i < 3; i++) m.p[i] += m.v[i] * k * dt; const p = m.p, y = p[1], Rm = y > 2.9 ? 1.95 - (y - 2.9) : 2.02, r = Math.hypot(p[0], p[2]); if (m.k === 1 && m.t > 1) m.k = 0;
+    if (r > Rm) { const nx = p[0] / r, nz = p[2] / r, vn = m.v[0] * nx + m.v[2] * nz; if (vn > 0) { m.v[0] -= 2 * vn * nx; m.v[2] -= 2 * vn * nz; } p[0] = nx * Rm; p[2] = nz * Rm; } if (y > 3.65) { p[1] = 3.65; m.v[1] = -Math.abs(m.v[1]); } if (m.k !== 2 && m.k !== 1 && y < sf + .2) { p[1] = sf + .2; m.v[1] = Math.abs(m.v[1]) + .1; }
+    MOL.put(p[0], p[1], p[2], .105); if (m.k === 1) UPA.put(p[0], p[1] + .27, p[2], .075, .09); if (m.k === 2) DNA.put(p[0], p[1] - .27, p[2], .075, .09, Math.PI); }
+  A.M = M.filter((m) => !(m.k === 2 && m.p[1] <= sf + .02));
+}
 function s1(V_, d, dt) {
   const T = tall(); if (!shell.locked) vapor(dt); hide(); DOM.visible = BWL.visible = THM.visible = true; if (!(d && d.n === 'd0')) { const t = S.dm ? 0 : DX; if (Math.abs(A.dx - t) > .01) { A.dx = damp(A.dx, t, 9, dt); live = Math.max(live, .1); } } const lift = d && d.n === 'd0' ? clamp(3.6 - Math.abs(A.dx) * .2, .3, 1.4) * 0 + .9 : 0; A.ly = damp(A.ly || 0, lift, 10, dt); if (Math.abs((A.ly || 0) - lift) > .005) live = Math.max(live, .1); DOM.position.set(A.dx, .02 + A.ly, 0); DOM.y.visible = !S.dm && !Q() && !shell.locked; THM.set(clamp((S.T + 15) / 55, 0, 1));
-  BWL.lv = .62 - (S.w - W0) * .006; const s = ws(S.T), sf = .05 + BWL.lv, nE = Math.max(1, Math.round(s / 2.4)), nC = S.dm ? Math.round(S.w / 2.4) : 1, k = A.dx * 0; if (S.dm) for (let i = 0, n = Math.round(S.w); i < n; i++) { const p = airP(i, sf + .25); MOL.put(p[0], p[1], p[2], .105); }
-  for (let i = 0; i < nE; i++) { const u = U_[i + 60], ph = A.u * .42 + i * .618, t = ph % 1, c = Math.floor(ph), an = (u[0] + c * .381) * 6.283, r = Math.sqrt((u[1] + c * .271) % 1) * .98, x = Math.cos(an) * r + k, z = Math.sin(an) * r, y = sf + t * 1.15, q = Math.min(1, t * 6, (1 - t) * 6); MOL.put(x, y, z, .105 * q); UPA.put(x, y + .27, z, .075 * q, .09 * q); }
-  for (let i = 0; i < nC; i++) { const u = U_[i + 100], ph = A.u * .42 + i * .618 + .3, t = ph % 1, c = Math.floor(ph), an = (u[0] + c * .381) * 6.283, r = Math.sqrt((u[1] + c * .271) % 1) * .98, x = Math.cos(an) * r, z = Math.sin(an) * r, y = sf + (1 - t) * 1.15, q = Math.min(1, t * 6, (1 - t) * 6); MOL.put(x, y, z, .105 * q); DNA.put(x, y - .27, z, .075 * q, .09 * q, Math.PI); } run = .1;
+  BWL.lv = .62 - (S.w - W0) * .006; const s = ws(S.T), sf = .05 + BWL.lv, nE = Math.max(1, Math.round(s / 2.4)), nC = S.dm ? Math.round(S.w / 2.4) : 1, k = A.dx * 0; if (S.dm) { mols(dt, sf); if (S.w > s + .3) nm('ov', at(0, 4.75, 0), '수증기가 물로 변해 수증기량이 줄어들고 있어요', 0); }
+  if (!S.dm) for (let i = 0; i < nE; i++) { const u = U_[i + 60], ph = A.u * .42 + i * .618, t = ph % 1, c = Math.floor(ph), an = (u[0] + c * .381) * 6.283, r = Math.sqrt((u[1] + c * .271) % 1) * .98, x = Math.cos(an) * r + k, z = Math.sin(an) * r, y = sf + t * 1.15, q = Math.min(1, t * 6, (1 - t) * 6); MOL.put(x, y, z, .105 * q); UPA.put(x, y + .27, z, .075 * q, .09 * q); }
+  if (!S.dm) for (let i = 0; i < nC; i++) { const u = U_[i + 100], ph = A.u * .42 + i * .618 + .3, t = ph % 1, c = Math.floor(ph), an = (u[0] + c * .381) * 6.283, r = Math.sqrt((u[1] + c * .271) % 1) * .98, x = Math.cos(an) * r, z = Math.sin(an) * r, y = sf + (1 - t) * 1.15, q = Math.min(1, t * 6, (1 - t) * 6); MOL.put(x, y, z, .105 * q); DNA.put(x, y - .27, z, .075 * q, .09 * q, Math.PI); } run = .1;
   const ov = S.dm ? Math.max(0, S.w - s) : 0; A.fg = damp(A.fg, clamp(ov / 5, 0, 1), ov > .3 ? 2.5 : .35, dt); if (A.fg > .02) wall(Math.round(A.fg * 130), .7, .6 + A.fg * .5);
   nm('T', at(-1.62, 2.75, -.55), `<b style="font-size:18px">${tS(S.T)} °C</b>`, -16); if (!S.dm && !d) nm('dm', at(DX, 0, 2.4), '유리 덮개', 12); if (!S.dm) nm('bw', at(0, 0, 1.4), '물이 담긴 그릇', 12);
-  if (S.dm && !Q()) { nm('up', at(1.35, sf + 1.5, .9), '<span style="color:#C2402D">↑ 증발</span>', 0); nm('dn', at(1.35, sf + .75, .9), '<span style="color:#2A6FC4">↓ 응결</span>', 0); }
-  bars([['지금 수증기량', S.w, 36, BLU, gk(S.w)], ['포화 수증기량', s, 36, RED, gk(s)], ['증발하는 양', s, 36, '#E2503C', '&nbsp;'], ['응결하는 양', S.w, 36, '#2A6FC4', '&nbsp;']]);
+  if (S.dm && !Q()) { nm('up', at(1.7, sf + 1.5, .9), '<span style="color:#C2402D">↑ 증발(물 → 수증기)</span>', 0); nm('dn', at(1.7, sf + .75, .9), '<span style="color:#2A6FC4">↓ 응결(수증기 → 물)</span>', 0); }
+  bars([['지금 수증기량', S.w, 36, BLU, gk(S.w)], [S.eq === 1 ? '포화 수증기량' : '최대 수증기량', s, 36, RED, gk(s)], ['증발하는 양', s, 36, '#E2503C', f1(KE * s) + '개/초'], ['응결하는 양', S.w, 36, '#2A6FC4', f1(KE * S.w) + '개/초']]);
   graph(V_, d, { pt: [S.T, S.w] }); if (slOn()) { slid(V_, '−10 °C', '35 °C'); nm('sl', { x: slG().x, y: slG().y - 50 }, `기온 <b>${tS(S.T)} °C</b>`, 0); } btns(V_);
 }
 function s2(V_, d) {
@@ -253,7 +265,7 @@ function s2(V_, d) {
 }
 function s3(V_, d) {
   const T = tall(), w = vap3(), c = con3(), Td = dewPoint(S.W); hide(); DOM.visible = PLT.visible = THM.visible = true; DOM.position.set(0, PLH, 0); DOM.y.visible = false; THM.position.y = .34; THM.set(clamp((S.t3 + 15) / 55, 0, 1)); for (let i = 0, n = Math.round(w); i < n; i++) { const p = airP(i, .6); MOL.put(p[0], p[1], p[2], .105); } run = .1;
-  if (S.mk) { const n = Math.round(8 + c * 9); wall(n, .5, .75 + c * .025); for (let i = 0; i < n * .5; i++) { const u = U_[i + 200], r = Math.sqrt(u[0]) * 2.1, an = u[1] * 6.283; DRP.put(Math.cos(an) * r, PLH + .02, Math.sin(an) * r, (.06 + u[2] * .08) * (.7 + c * .03), .035); } }
+  if (S.mk && S.t3 <= Td + 1e-6) { const n = Math.round(8 + c * 9); wall(n, .5, .75 + c * .025); for (let i = 0; i < n * .5; i++) { const u = U_[i + 200], r = Math.sqrt(u[0]) * 2.1, an = u[1] * 6.283; DRP.put(Math.cos(an) * r, PLH + .02, Math.sin(an) * r, (.06 + u[2] * .08) * (.7 + c * .03), .035); } }
   nm('T', at(-1.62, 2.95, -.55), `<b style="font-size:18px">${tS(S.t3)} °C</b>`, -16); nm('kg', at(0, 4.75, 0), '공기 1 kg', 0); if (!Q() && !PC()) nm('pl', at(2.5, .1, 1.9), '냉각 판', 0);
   const pa = []; for (let t = S.a0; t > S.t3; t -= .5) pa.push([t, Math.min(S.W, ws(t))]); pa.push([S.t3, w]); graph(V_, d, { pt: [S.t3, w], path: pa, vl: [S.t3, S.W], ...(S.mk ? { dew: Td } : {}) }); if (gfP().h) { if (S.mk) nm('dw', { x: clamp(gX(Td), gfP().x + 90, gfP().x + gfP().w - 90), y: gY(0) - 24 }, `<small>이슬점 <b>${f1(Td)} °C</b></small>`, 0); if (!Q()) { const p = hP(); nm('pt', { x: clamp(p.x, gfP().x + 120, gfP().x + gfP().w - 120), y: p.y - 44 }, `<small>처음 공기 <b>${S.a0} °C, ${S.W} g/kg</b></small>`, 0); } }
   if (!PC()) bars([['공기 속 수증기', w, S.W, BLU, `${f1(w)} g`], ['맺힌 물', S.cg === 2 ? c : 0, S.W, '#8CC7EA', S.cg === 2 ? `${f1(S.W - +w.toFixed(1))} g` : c > .05 ? '? g' : '0.0 g']], `<div style="font-size:15px;color:#54655D;padding-top:4px;border-top:1px solid #DCE5E0">두 양의 합 <b style="color:#20312A">${f1(S.W)} g</b>(처음 수증기량)</div>`);
@@ -267,7 +279,7 @@ function s4(V_, d, dt) {
   if (lf) { LFS.forEach((c, i) => [.45, .66, .85].forEach((t, k) => { const p = c.getPoint(t + U_[i][k] * .1), q = .05 + U_[i][3 + k] * .05; DRP.put(4.1 + p.x, p.y + .05, .2 + p.z, q); })); nm('gr', at(4.1, 0, 1.4), '새벽의 풀잎', 12); }
   nm('ai', tall() ? { x: W.W / 2, y: at(0, 4.35, 0).y } : { x: 270, y: 200 }, '캔 주위의 공기: 기온 <b>30 °C</b> · 수증기량 <b>14 g/kg</b>', 0);
   const t = S.cs >= 0 ? 30 - (30 - CT[S.cs]) * A.cg : 30, pa = []; for (let q = 30; q > t; q -= .5) pa.push([q, Math.min(14, ws(q))]); pa.push([t, Math.min(14, ws(t))]); graph(V_, d, { pt: pa[pa.length - 1], path: pa, dew: 20 }); if (gfP().h) nm('dw', { x: gX(20), y: gY(0) - 24 }, '<small>이슬점 <b>20.0 °C</b></small>', 0);
-  if (S.cs >= 0 && !tall() && !PC()) nm('cx', { x: W.W - 241, y: gfP().y + gfP().h + 40 }, '캔에 닿은 공기는 캔의 온도까지 냉각돼요', 0); btns(V_);
+  if (S.cs >= 0 && !PC() && !(tall() && Q())) nm('cx', tall() ? { x: W.W / 2, y: at(0, 4.35, 0).y + 38 } : { x: W.W - 241, y: gfP().y + gfP().h + 40 }, '캔에 닿은 공기는 캔의 온도까지 냉각돼요', 0); btns(V_);
 }
 function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
 function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }

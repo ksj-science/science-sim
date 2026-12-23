@@ -1,357 +1,366 @@
-// ③ 전선 만들기 — 조작·이름표·날씨 카드·비교 표·소리 (3D 장면은 fronts3d.js를 처음 열 때 불러옴)
-import { sound } from '../../lib/sound.js';
-import { FpsMonitor } from '../../lib/utils.js';
-import { X_MIN, X_MAX, frontX, growth, rainAmt, develop, villageWeather } from './fronts-model.js';
+// 한랭 전선·온난 전선 3D 장면 — 땅 덩어리, 반투명 기단, 전선면, 전선 기호, 따뜻한 공기 흐름, 구름, 비, 관측 마을
+import { THREE } from '../../lib/lab3d.js';
+import { X_MIN, X_MAX, Z_HALF, TOP, FRONT, frontX, develop, growth, rainAmt, surfH, baseSlope, bands } from './fronts-model.js';
 
-const $ = s => document.querySelector(s);
-const setT = (sel, t) => { const e = $(sel); if (e.textContent !== t) e.textContent = t; };
-const NAME = { cold: '한랭 전선', warm: '온난 전선' };
-const TAG_OK = { cold: '적운형', warm: '층운형' };   // 교과서 개념(한랭 → 적운형, 온난 → 층운형): 이름표 피드백용
-const SHORT = { cold: '한랭', warm: '온난' };
-// 비교 표 칸(각 전선을 끝까지 만들어 보면 채워짐 — 교과서 77쪽 내용)
-const TABLE = {
-  cold: { mass: '찬 기단', slope: '급함', rise: '빠름', rain: '좁은 지역에 소나기' },
-  warm: { mass: '따뜻한 기단', slope: '완만함', rise: '느림', rain: '넓은 지역에 지속적인 비' },
-};
-const SKY_ICON = { '맑음': '☀️', '흐림': '☁️', '적운형 구름·소나기': '⛈️', '층운형 구름·지속적인 비': '🌧️' };
-const PUSH_SEC = 9;        // [기단 밀기]로 0 → 100 %까지 걸리는 화면 시간(초)
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const GROUND_D = 4.6, COLD_COL = 0x3f8cff, WARM_COL = 0xff8c42;
+export const VILLAGE_Z = -6.5;
 
-export function createFrontsUI(ctx) {
-  const { app, mark, sfx, onEvent } = ctx;
-  const F = {
-    type: 'cold', prog: { cold: 0, warm: 0 }, pushing: false, cut: false, vx: 22,
-    done: new Set(), labels: {}, correct: {}, tries: 0,
-    seen: { cold: {}, warm: {} },   // 활동 순서 확인용: cut(단면으로 경사 봄), rain(마을에서 비 봄)
-  };
-  let eng = null, loading = false, failed = false, active = false, lastNow = 0;
-  // 3D가 계속 느리면(평균 22 fps 미만, 4초) 한 번만 품질을 낮춤
-  const fpsMon = new FpsMonitor(fps => { if (app.quality === 'high' && ctx.onLowFps) ctx.onLowFps(fps); }, { threshold: 22, window: 4 });
-  const host = $('#fHost');
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
-  /* ───── 소리 (바람 '우웅', 빗소리 고리) ───── */
-  function loop(freq, q, type = 'bandpass') {
-    if (!sound.ctx) return null;
-    const c = sound.ctx, len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
-    const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-    const g = c.createGain(); g.gain.value = 0.0001;
-    src.connect(f).connect(g).connect(sound.master); src.start();
-    return { g, f, level: 0, set(v) { if (Math.abs(v - this.level) > 0.002) { this.level = v; g.gain.setTargetAtTime(Math.max(0.0001, v), c.currentTime, 0.15); } } };
-  }
-  let windL = null, rainL = null;
-  function syncLoops() {
-    const run = active && !app.paused && !app.locked;
-    if (!windL) windL = loop(260, 0.9, 'lowpass');
-    if (!rainL) rainL = loop(3000, 0.6);
-    const amt = rainAmt(p());
-    if (windL) windL.set(run && F.pushing ? 0.11 : 0);
-    if (rainL) {
-      rainL.f.frequency.setTargetAtTime(F.type === 'cold' ? 1700 : 4200, sound.ctx.currentTime, 0.2);
-      rainL.set(run && amt > 0.05 ? amt * (F.type === 'cold' ? 0.075 : 0.03) : 0);
+/* 단면 모양(x마다 아래·위 높이)을 앞뒤(z)로 늘인 판 — 기단 부피와 전선면에 씀. 정점 수는 고정, 위치만 바꿈 */
+class Slab {
+  constructor(n, material) {
+    this.n = n;
+    const nv = 8 * n + 8;
+    this.pos = new Float32Array(nv * 3);
+    const idx = [];
+    const F = 0, B = 2 * n, T = 4 * n, U = 6 * n, C = 8 * n;
+    for (let i = 0; i < n - 1; i++) {
+      const a = 2 * i, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(F + a, F + c, F + b, F + b, F + c, F + d);
+      idx.push(B + a, B + b, B + c, B + b, B + d, B + c);
+      idx.push(T + a, T + b, T + c, T + b, T + d, T + c);
+      idx.push(U + a, U + c, U + b, U + b, U + c, U + d);
     }
+    idx.push(C + 0, C + 2, C + 1, C + 1, C + 2, C + 3, C + 4, C + 5, C + 6, C + 5, C + 7, C + 6);
+    const g = this.geo = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, material);
+    this.mesh.frustumCulled = false;
   }
-  const sfxF = {
-    grow() { sound._tone({ freq: 392, freq2: 784, type: 'sine', dur: 0.9, vol: 0.1 }); sound._tone({ freq: 587, freq2: 1175, type: 'sine', dur: 0.9, vol: 0.05, delay: 0.1 }); },
-    shower() { sound._noise({ dur: 1.4, from: 2200, to: 700, vol: 0.16 }); sound._tone({ freq: 90, freq2: 55, type: 'sine', dur: 0.8, vol: 0.12 }); },
-    drizzle() { sound._noise({ dur: 1.2, from: 5000, to: 3500, vol: 0.05 }); },
-    push() { sound._noise({ dur: 0.6, from: 200, to: 600, vol: 0.14 }); sound._tone({ freq: 110, freq2: 160, type: 'sine', dur: 0.5, vol: 0.1 }); },
-    sky() { sound._tone({ freq: 1046, type: 'sine', dur: 0.18, vol: 0.06 }); },
-    cam() { sound.whoosh(); sound._tone({ freq: 520, freq2: 780, type: 'sine', dur: 0.25, vol: 0.06 }); },
-    cut(on) { on ? sound.swishDown() : sound.swishUp(); sound._tone({ freq: on ? 900 : 600, freq2: on ? 500 : 900, type: 'triangle', dur: 0.16, vol: 0.08 }); },
-    type(t) { sound.whoosh(); sound._tone({ freq: t === 'cold' ? 660 : 440, type: 'sine', dur: 0.2, vol: 0.09 }); },
-  };
+  update(xs, bot, top, zA, zB) {
+    const n = this.n, p = this.pos;
+    const put = (vi, x, y, z) => { p[vi * 3] = x; p[vi * 3 + 1] = y; p[vi * 3 + 2] = z; };
+    for (let i = 0; i < n; i++) {
+      const x = xs[i], lo = bot[i], hi = Math.max(top[i], lo);
+      put(2 * i, x, lo, zB); put(2 * i + 1, x, hi, zB);
+      put(2 * n + 2 * i, x, lo, zA); put(2 * n + 2 * i + 1, x, hi, zA);
+      put(4 * n + 2 * i, x, hi, zA); put(4 * n + 2 * i + 1, x, hi, zB);
+      put(6 * n + 2 * i, x, lo, zA); put(6 * n + 2 * i + 1, x, lo, zB);
+    }
+    const C = 8 * n, L = 0, R = n - 1;
+    put(C, xs[L], bot[L], zA); put(C + 1, xs[L], Math.max(top[L], bot[L]), zA); put(C + 2, xs[L], bot[L], zB); put(C + 3, xs[L], Math.max(top[L], bot[L]), zB);
+    put(C + 4, xs[R], bot[R], zA); put(C + 5, xs[R], Math.max(top[R], bot[R]), zA); put(C + 6, xs[R], bot[R], zB); put(C + 7, xs[R], Math.max(top[R], bot[R]), zB);
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.computeVertexNormals();
+  }
+}
 
-  /* ───── 상태 도우미 ───── */
-  const p = () => F.prog[F.type];
-  const weather = () => villageWeather(F.type, p(), F.vx);
-  function bridge() {
-    const w = weather();
-    return {
-      frontType: F.type, frontProgress: Math.round(p() * 100),
-      frontsDone: ['cold', 'warm'].filter(k => F.done.has(k)).join(','),
-      villageAir: w.air, villageWeather: w.sky,
-      cloudLabels: ['cold', 'warm'].filter(k => F.labels[k]).map(k => `${SHORT[k]}:${F.labels[k]}`).join(','),
-      cloudLabelTries: F.tries,
+export class Fronts {
+  constructor(k) {
+    this.hq = true; this.state = { type: 'cold', p: 0, cut: false, vx: 22 }; this.key = ''; this.t = 0;
+    this.scene = new THREE.Group(); this.scene.scale.setScalar(k);
+    this._buildGround(); this._buildAir(); this._buildSymbols(); this._buildVillage(); this._buildClouds(); this._buildRain(); this._buildFlow();
+  }
+
+  _buildGround() {
+    const W = X_MAX - X_MIN, D = 2 * Z_HALF;
+    const grass = canvasTex(1024, 512, (g, w, h) => {
+      g.fillStyle = '#6fae4f'; g.fillRect(0, 0, w, h);
+      const R = rng(11);
+      for (let i = 0; i < 9000; i++) {
+        const x = R() * w, y = R() * h, k = R();
+        g.fillStyle = k < 0.5 ? `rgba(60,120,40,${0.25 + R() * 0.3})` : `rgba(170,210,110,${0.15 + R() * 0.25})`;
+        g.fillRect(x, y, 2 + R() * 3, 2 + R() * 3);
+      }
+      for (let i = 0; i < 40; i++) { // 들판 얼룩
+        const x = R() * w, y = R() * h, rr = 30 + R() * 80;
+        const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+        gr.addColorStop(0, R() < 0.5 ? 'rgba(130,180,80,.35)' : 'rgba(70,130,50,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+      }
+    });
+    const soil = canvasTex(1024, 128, (g, w, h) => {
+      const bandsC = [['#5e8f3c', 0.09], ['#7a5634', 0.22], ['#8d6640', 0.2], ['#6f4b2c', 0.2], ['#9a7652', 0.16], ['#5f4128', 0.13]];
+      let y = 0; for (const [c, f] of bandsC) { g.fillStyle = c; g.fillRect(0, y, w, f * h + 1); y += f * h; }
+      const R = rng(5);
+      for (let i = 0; i < 2600; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '40,25,10' : '200,170,120'},${0.15 + R() * 0.25})`; g.fillRect(R() * w, 0.1 * h + R() * 0.9 * h, 2 + R() * 3, 1.5 + R() * 2); }
+      for (let i = 0; i < 70; i++) { g.fillStyle = 'rgba(160,150,140,.8)'; g.beginPath(); g.ellipse(R() * w, 0.3 * h + R() * 0.7 * h, 3 + R() * 5, 2 + R() * 3, 0, 0, 7); g.fill(); }
+    });
+    const soilSide = soil.clone(); soilSide.repeat.set(0.4, 1); soilSide.wrapS = THREE.RepeatWrapping; soilSide.needsUpdate = true;
+    const mSide = new THREE.MeshStandardMaterial({ map: soil, roughness: 1 });
+    const mSide2 = new THREE.MeshStandardMaterial({ map: soilSide, roughness: 1 });
+    const mTop = new THREE.MeshStandardMaterial({ map: grass, roughness: 0.95 });
+    const mBot = new THREE.MeshStandardMaterial({ color: 0x4a3420, roughness: 1 });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(W, GROUND_D, D), [mSide2, mSide2, mTop, mBot, mSide, mSide]);
+    box.position.y = -GROUND_D / 2; box.receiveShadow = true;
+    this.ground = new THREE.Group(); this.ground.add(box);
+    // 뒤쪽 가장자리 나무
+    const R = rng(21);
+    const trunkM = new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 1 });
+    const leafM = new THREE.MeshStandardMaterial({ color: 0x3f8a3a, roughness: 0.9, flatShading: true });
+    const trunkG = new THREE.CylinderGeometry(0.12, 0.16, 0.9, 6), leafG = new THREE.ConeGeometry(0.75, 1.9, 7);
+    for (let i = 0; i < 14; i++) {
+      const t = new THREE.Group(), s = 0.7 + R() * 0.6;
+      const tr = new THREE.Mesh(trunkG, trunkM); tr.position.y = 0.45; const lf = new THREE.Mesh(leafG, leafM); lf.position.y = 1.7;
+      tr.castShadow = lf.castShadow = true; t.add(tr, lf); t.scale.setScalar(s);
+      t.position.set(X_MIN + 2 + i * ((W - 4) / 13) + (R() - 0.5) * 2, 0, -Z_HALF + 1.2 + R() * 1.6);
+      this.ground.add(t);
+    }
+    this.scene.add(this.ground);
+  }
+  _buildAir() {
+    const N = this.N = 141;
+    this.xs = new Float32Array(N); this.b0 = new Float32Array(N); this.b1 = new Float32Array(N); this.b2 = new Float32Array(N); this.b3 = new Float32Array(N);
+    const mk = (col, op) => new THREE.MeshLambertMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
+    this.coldM = mk(COLD_COL, 0.3); this.warmM = mk(WARM_COL, 0.2);
+    this.cold = new Slab(N, this.coldM); this.warm = new Slab(N, this.warmM);
+    this.warm.mesh.renderOrder = 1; this.cold.mesh.renderOrder = 2;
+    const NS = this.NS = 70; this.sx = new Float32Array(NS); this.s0 = new Float32Array(NS); this.s1 = new Float32Array(NS);
+    this.sheetM = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    this.sheet = new Slab(NS, this.sheetM); this.sheet.mesh.renderOrder = 3;
+    this.scene.add(this.warm.mesh, this.cold.mesh, this.sheet.mesh);
+    // 전선면 앞 테두리·단면의 경사 호
+    this.edgeM = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }); this.edge = new Slab(NS, this.edgeM); this.edge.mesh.renderOrder = 5;
+    this.arc = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x20312A, depthTest: false, transparent: true })); this.arc.renderOrder = 6; this.scene.add(this.edge.mesh, this.arc);
+    // 공기 상자 테두리
+    const eg = new THREE.EdgesGeometry(new THREE.BoxGeometry(X_MAX - X_MIN, TOP, 2 * Z_HALF));
+    this.boxLine = new THREE.LineSegments(eg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45 }));
+    this.boxLine.position.y = TOP / 2; this.scene.add(this.boxLine);
+  }
+  _updateAir() {
+    const { type, p, cut } = this.state, xf = frontX(type, p), N = this.N;
+    const zA = -Z_HALF, zB = cut ? 0 : Z_HALF;
+    const nL = Math.max(2, Math.round((N - 1) * (xf - X_MIN) / (X_MAX - X_MIN))), nR = N - 1 - nL;
+    for (let i = 0; i <= nL; i++) { const u = 1 - i / nL; this.xs[i] = xf - (xf - X_MIN) * Math.pow(u, 1.7); }
+    for (let j = 1; j <= nR; j++) this.xs[nL + j] = xf + (X_MAX - xf) * Math.pow(j / nR, 1.7);
+    for (let i = 0; i < N; i++) {
+      const h = surfH(type, p, this.xs[i]);
+      const hh = Math.max(0.04, h);             // 땅 윗면과 겹쳐 깜빡이지 않게 살짝 띄움
+      this.b0[i] = 0.04; this.b1[i] = hh;       // 찬 기단: 땅 ~ 전선면
+      this.b2[i] = hh; this.b3[i] = TOP;        // 따뜻한 기단: 전선면 ~ 위
+    }
+    this.cold.update(this.xs, this.b0, this.b1, zA, zB);
+    this.warm.update(this.xs, this.b2, this.b3, zA, zB);
+    // 전선면 판 (찬 공기 쪽, 면이 솟는 부분)
+    const NS = this.NS, f = FRONT[type];
+    let xa, xb;
+    if (type === 'cold') { const L = 0.22 + (f.L - 0.22) * develop(p); xa = Math.max(X_MIN, xf - Math.min(3.6 * L + 0.3, 12)); xb = xf; }
+    else { xa = xf; xb = X_MAX; }
+    const pts = [];
+    for (let i = 0; i < NS; i++) {
+      const u = i / (NS - 1), x = type === 'cold' ? xb - (xb - xa) * Math.pow(1 - u, 1.6) : xa + (xb - xa) * Math.pow(u, 1.6);
+      const h = surfH(type, p, x); this.sx[i] = x; this.s0[i] = h - 0.02; this.s1[i] = h + 0.04;
+      pts.push(x, h + 0.05, zB + 0.03);
+    }
+    this.sheet.update(this.sx, this.s0, this.s1, zA, zB);
+    const col = type === 'cold' ? 0x1d5fe0 : 0xe0432a;
+    this.sheetM.color.setHex(col); this.sheetM.emissive.setHex(col);
+    this.edgeM.color.setHex(type === 'cold' ? 0x0b3fb0 : 0xc0271a);
+    for (let i = 0; i < NS; i++) { this.s0[i] = pts[i * 3 + 1] - .13; this.s1[i] = pts[i * 3 + 1] + .13; } this.edge.update(this.sx, this.s0, this.s1, zB, zB + .06);
+    // 경사 호
+    const ang = Math.atan(baseSlope(type, p)), rA = 4, ap = [];
+    for (let i = 0; i <= 20; i++) {
+      const a = (ang * i) / 20, dx = (type === 'cold' ? -1 : 1) * Math.cos(a) * rA;
+      ap.push(new THREE.Vector3(xf + dx, Math.sin(a) * rA + 0.08, zB + 0.1));
+    }
+    this.arc.geometry.dispose(); this.arc.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ap), 20, .14, 8);
+    this.arc.visible = cut && develop(p) > 0.85;
+    this.slopeAnchor = new THREE.Vector3(xf + (type === 'cold' ? -9 : 9), -1.6, zB);
+    // 상자 테두리·땅 (단면이면 뒤 절반만)
+    const zs = cut ? 0.5 : 1, zc = cut ? -Z_HALF / 2 : 0;
+    this.boxLine.scale.z = zs; this.boxLine.position.z = zc;
+    this.ground.children[0].scale.z = zs; this.ground.children[0].position.z = zc;
+  }
+  _buildSymbols() {
+    this.symG = new THREE.Group();
+    const lineGeo = new THREE.BoxGeometry(0.28, 0.1, 2 * Z_HALF);
+    this.symLineM = new THREE.MeshBasicMaterial({ color: 0x1e5ae0 });
+    this.symLine = new THREE.Mesh(lineGeo, this.symLineM); this.symLine.position.y = 0.06;
+    const tri = [], semi = [];
+    for (let z = -Z_HALF + 1.5; z <= Z_HALF - 1; z += 3) {
+      tri.push(0, 0.07, z - 0.85, 1.35, 0.07, z, 0, 0.07, z + 0.85);
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const a0 = -Math.PI / 2 + (Math.PI * i) / n, a1 = -Math.PI / 2 + (Math.PI * (i + 1)) / n, r = 0.85;
+        semi.push(0, 0.07, z, Math.cos(a1) * r, 0.07, z + Math.sin(a1) * r, Math.cos(a0) * r, 0.07, z + Math.sin(a0) * r);
+      }
+    }
+    const mk = (arr, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide })); };
+    this.symTri = mk(tri, 0x1e5ae0); this.symSemi = mk(semi, 0xe0321e);
+    this.symG.add(this.symLine, this.symTri, this.symSemi);
+    this.scene.add(this.symG);
+  }
+  _buildVillage() {
+    const v = this.village = new THREE.Group();
+    const wallM = new THREE.MeshStandardMaterial({ color: 0xf3e6cf, roughness: 0.8 });
+    const roofs = [0xc8452c, 0x2f6fb0, 0xd08a2a];
+    const spots = [[-0.9, 0.2, 1], [0.8, -0.5, 0.85], [0.2, 0.9, 0.75]];
+    spots.forEach(([x, z, s], i) => {
+      const h = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.85, 1), wallM); body.position.y = 0.42;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(0.98, 0.75, 4), new THREE.MeshStandardMaterial({ color: roofs[i], roughness: 0.6 }));
+      roof.position.y = 1.2; roof.rotation.y = Math.PI / 4;
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.02), new THREE.MeshStandardMaterial({ color: 0x6b4a2e })); door.position.set(0, 0.21, 0.51);
+      body.castShadow = roof.castShadow = true; body.receiveShadow = true;
+      h.add(body, roof, door); h.position.set(x, 0, z); h.scale.setScalar(s); h.rotation.y = (i - 1) * 0.3;
+      v.add(h);
+    });
+    const ring = this.vRing = new THREE.Mesh(new THREE.RingGeometry(1.9, 2.3, 40), new THREE.MeshBasicMaterial({ color: 0xF2B138, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; v.add(ring);
+    this.vHit = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 3.2, 12), new THREE.MeshBasicMaterial({ visible: false }));
+    this.vHit.position.y = 1.4; v.add(this.vHit);
+    v.position.set(this.state.vx, 0, VILLAGE_Z);
+    this.scene.add(v);
+  }
+  _buildClouds() {
+    const geo = this.cloudGeoHi = new THREE.IcosahedronGeometry(1, 2);
+    this.cloudGeoLo = new THREE.IcosahedronGeometry(1, 1);   // 품질 낮음: 면 수 1/4
+    // 투명 기단 부피 뒤에 그려 기단 색이 구름에 덧칠되지 않게(transparent + renderOrder)
+    const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xc4ccd8, emissiveIntensity: 0.5, transparent: true, opacity: 1 });
+    const R = rng(7);
+    // 적운형: 앞뒤로 늘어선 탑 4개 + 밑동 띠. (dx: 전선 기준 x, 높이 y, z, 반지름 r, 납작함 fy, 자라는 순서 thr)
+    const cold = [];
+    const towers = [[-8.6, 14.6], [-3.0, 12.6], [2.7, 14.2], [8.4, 11.8]];
+    for (const [zc, topY] of towers) {
+      const base = 4.6, n = 44;
+      for (let i = 0; i < n; i++) {
+        const u = Math.pow(R(), 0.85), y = base + (topY - base) * u;
+        const anvil = y > topY - 2.2 ? 1 : 0;
+        const rad = 1.5 + 0.5 * Math.sin(u * 3) + anvil * 2.6;
+        const dx = -1.5 + (R() - 0.5) * 2 * rad * 0.75 + anvil * 1.4;
+        const dz = zc + (R() - 0.5) * 2 * (2.1 + anvil * 0.9);
+        const r = (anvil ? 1.05 : 1.15) + R() * 0.8;
+        cold.push({ dx, y, z: clamp(dz, -Z_HALF + 1, Z_HALF - 1), r, fy: anvil ? 0.6 : 0.95, thr: u * 0.82 + R() * 0.06, ph: R() * 6, shade: u });
+      }
+    }
+    for (let i = 0; i < 26; i++) {
+      const z = -Z_HALF + 1 + (2 * Z_HALF - 2) * (i / 25) + (R() - 0.5);
+      cold.push({ dx: -1.4 + (R() - 0.5) * 3.2, y: 4.8 + R() * 0.8, z, r: 1.2 + R() * 0.6, fy: 0.7, thr: R() * 0.15, ph: R() * 6, shade: 0 });
+    }
+    // 층운형: 전선면 위로 길고 넓게 (dy: 전선면 위 높이)
+    const warm = [];
+    for (let i = 0; i < 260; i++) {
+      const u = Math.pow(R(), 1.25), dx = 0.9 + 25 * u, th = 3.0 * (1 - u) + 0.8;
+      warm.push({ dx, dy: 1.0 + R() * th, z: -Z_HALF + 1 + R() * (2 * Z_HALF - 2), r: 1.5 + R() * 1.1, fy: 0.5, thr: u * 0.9, ph: R() * 6, shade: 1 - u });
+    }
+    const mk = list => {
+      const m = new THREE.InstancedMesh(geo, mat, list.length); m.castShadow = true; m.frustumCulled = false; m.renderOrder = 10;
+      list.forEach((c, i) => { const g = c.shade, col = new THREE.Color().setRGB(0.78 + 0.22 * g, 0.8 + 0.2 * g, 0.84 + 0.16 * g); m.setColorAt(i, col); });
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.scene.add(m); return m;
     };
+    // 층운형은 앞쪽(전선 가까이)이 짙은 회색 비구름
+    warm.forEach(c => { c.shade = 0.45 + 0.55 * (1 - c.shade); });
+    cold.forEach(c => { c.shade = 0.5 + 0.5 * c.shade; });
+    this.cloudSets = { cold: { list: cold, mesh: mk(cold) }, warm: { list: warm, mesh: mk(warm) } };
+    this._m4 = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._v = new THREE.Vector3();
+    this.cloudBox = new THREE.Box3();
   }
-
-  /* ───── 활동 순서 (지금 전선) ───── */
-  const STEPS = [
-    ['full', '[기단 밀기]로 전선을 끝까지(100 %) 만들기'],
-    ['cut', '[단면 자르기]로 전선면 경사 살펴보기'],
-    ['rain', '마을을 옮겨 비가 내리는 곳 찾기'],
-    ['tag', '구름에 알맞은 이름표 붙이기'],
-  ];
-  function stepDone(k, t = F.type) {
-    if (ctx.missionDone && ctx.missionDone(t, k)) return true;
-    if (k === 'full') return F.done.has(t);
-    if (k === 'tag') return !!F.correct[t];
-    return !!F.seen[t][k];
-  }
-  function trackSeen() {
-    const t = F.type, pp = p(), sn = F.seen[t];
-    if (!sn.cut && F.cut && develop(pp) > 0.85) { sn.cut = true; sound.pling(2); mark(); }
-    if (!sn.rain && /비|소나기/.test(weather().sky)) { sn.rain = true; sound.pling(3); mark(); }
-  }
-  let stepsKey = '';
-  function renderSteps() {
-    const key = F.type + STEPS.map(([k]) => +stepDone(k)).join('');
-    if (key === stepsKey) return; stepsKey = key;
-    const next = STEPS.find(([k]) => !stepDone(k));
-    $('#fStepsName').textContent = NAME[F.type];
-    $('#fSteps').innerHTML = STEPS.map(([k, txt], i) => {
-      const d = stepDone(k), nx = next && next[0] === k;
-      return `<li class="${d ? 'done' : nx ? 'now' : ''}"><i>${d ? '✓' : i + 1}</i>${txt}</li>`;
-    }).join('');
-  }
-
-  /* ───── 화면 갱신 ───── */
-  const elProg = $('#fProg'), elVil = $('#fVillage');
-  const paint = el => el.style.setProperty('--fill', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`);
-  let lastSky = '', lastG = 0, lastRain = 0;
-  function renderUI() {
-    const pc = Math.round(p() * 100);
-    if (+elProg.value !== pc && document.activeElement !== elProg) { elProg.value = pc; }
-    paint(elProg);
-    setT('#fProgOut', `${pc} %`);
-    $('#fTypeCold').setAttribute('aria-pressed', F.type === 'cold'); $('#fTypeWarm').setAttribute('aria-pressed', F.type === 'warm');
-    const btn = $('#btnPush');
-    setT('#btnPush', F.pushing ? '⏸ 멈추기' : p() >= 1 ? '↺ 다시 밀기' : '▶ 기단 밀기');
-    btn.setAttribute('aria-pressed', F.pushing);
-    $('#btnCut').setAttribute('aria-pressed', F.cut);
-    setT('#fNow', F.type === 'cold' ? '찬 기단이 따뜻한 기단 쪽으로 움직여요' : '따뜻한 기단이 찬 기단 쪽으로 움직여요');
-    setT('#fNowName', NAME[F.type]);
-    $('#fNowName').className = 'fname ' + F.type;
-    // 날씨 카드
-    const w = weather();
-    setT('#vAir', w.air); $('#vAir').className = w.air === '찬 기단' ? 'c' : 'w';
-    setT('#vSky', w.sky); setT('#vIcon', SKY_ICON[w.sky]);
-    if (w.sky !== lastSky) { if (lastSky) sfxF.sky(); lastSky = w.sky; }
-    // 이름표 판
-    const showTray = p() >= 1 && !F.correct[F.type] && !failed;
-    $('#tagTray').hidden = !showTray;
-    renderTable(); renderSteps();
-  }
-  function renderTable() {
+  _updateClouds() {
+    const { type, p } = this.state, xf = frontX(type, p), g = growth(p), hq = this.hq;
     for (const k of ['cold', 'warm']) {
-      const seen = F.done.has(k);
-      for (const row of ['mass', 'slope', 'rise', 'rain']) {
-        const td = $(`#cmp-${k}-${row}`), v = seen ? TABLE[k][row] : '?';
-        if (td.textContent !== v) { td.textContent = v; td.classList.toggle('empty', !seen); if (seen) flash(td); }
+      const set = this.cloudSets[k], m = set.mesh, show = k === type && g > 0.001;
+      m.visible = show; if (!show) continue;
+      const n = hq ? set.list.length : Math.ceil(set.list.length / 2);
+      m.count = n;
+      const box = this.cloudBox.makeEmpty();
+      for (let i = 0; i < n; i++) {
+        const c = set.list[hq ? i : i * 2] || set.list[i];
+        const s = (this.state.cut && c.z > 0.3 ? 0 : 1) * smooth(c.thr, c.thr + 0.16, g) * (1 + 0.035 * Math.sin(this.t * 0.9 + c.ph)) * (hq ? 1 : 1.2);
+        const x = xf + c.dx, y = k === 'cold' ? c.y : surfH(k, p, x) + c.dy;
+        this._v.set(x, y, c.z); this._qI = this._qI || new THREE.Quaternion(); this._s.set(c.r * s * (k === 'warm' ? 1.6 : 1), c.r * s * c.fy, c.r * s * (k === 'warm' ? 1.45 : 1));
+        this._m4.compose(this._v, this._qI, this._s); m.setMatrixAt(i, this._m4);
+        if (s > 0.3) box.expandByPoint(this._v);
       }
-      const td = $(`#cmp-${k}-cloud`), v = F.correct[k] ? `${F.labels[k]} 구름` : '?';
-      if (td.textContent !== v) { td.textContent = v; td.classList.toggle('empty', !F.correct[k]); if (F.correct[k]) flash(td); }
+      m.instanceMatrix.needsUpdate = true;
+      this.cloudBoxValid = !box.isEmpty();
+      if (this.cloudBoxValid) box.expandByScalar(1.2);
     }
+    if (g <= 0.001) this.cloudBoxValid = false;
   }
-  const flash = el => { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); };
-  let bubbleT = 0;
-  function bubble(txt, cls = '', ms = 4000) {
-    const b = $('#fBubble'); b.textContent = txt; b.className = 'bubble ' + cls; b.hidden = false;
-    clearTimeout(bubbleT); bubbleT = setTimeout(() => { b.hidden = true; }, ms);
+  _buildRain() {
+    const N = this.rainN = 760, R = rng(3);
+    this.drops = Array.from({ length: N }, () => ({ u: R(), z: -Z_HALF + 0.6 + R() * (2 * Z_HALF - 1.2), y: R() * 12, sp: 0.8 + R() * 0.4 }));
+    this.rainPos = new Float32Array(N * 6);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.rainM = new THREE.LineBasicMaterial({ color: 0x7fb0ea, transparent: true, opacity: 0.8 });
+    this.rain = new THREE.LineSegments(g, this.rainM); this.rain.frustumCulled = false; this.rain.renderOrder = 9; this.scene.add(this.rain);
   }
-
-  /* ───── 진행 ───── */
-  function setProg(v, fromUser) {
-    const old = p(); v = Math.max(0, Math.min(1, v));
-    F.prog[F.type] = v;
-    const g0 = growth(old), g1 = growth(v), r0 = rainAmt(old), r1 = rainAmt(v);
-    if (g0 < 0.12 && g1 >= 0.12) sfxF.grow();
-    if (r0 < 0.3 && r1 >= 0.3) (F.type === 'cold' ? sfxF.shower : sfxF.drizzle)();
-    if (v >= 1 && old < 1) reachFull();
-    if (fromUser && Math.abs(v - old) > 0.004) sound.tick(v);
-    mark();
+  _updateRain(dt) {
+    const { type, p } = this.state, amt = rainAmt(p), b = bands(type, p), hq = this.hq;
+    const cold = type === 'cold', N = Math.round((cold ? 520 : this.rainN) * (hq ? 1 : 0.5) * amt);
+    this.rain.visible = N > 0; if (!N) return;
+    const len = cold ? 1.0 : 0.5, sp = cold ? 24 : 12, slant = cold ? 0.25 : 0.08, R = Math.random;
+    this.rainM.opacity = cold ? 0.85 : 0.65; this.rainM.color.setHex(cold ? 0x6f9fe0 : 0x93bce8);
+    const P = this.rainPos;
+    for (let i = 0; i < N; i++) {
+      const d = this.drops[i];
+      const x = b.rain[0] + (b.rain[1] - b.rain[0]) * d.u;
+      const top = cold ? 5.2 : Math.max(1.2, surfH(type, p, x) + 0.8);
+      d.y -= sp * d.sp * dt;
+      if (d.y < 0 || d.y > top) { d.y = top * (0.6 + 0.4 * R()); d.u = R(); }
+      const o = i * 6;
+      const z = this.state.cut ? -Math.abs(d.z) : d.z;
+      P[o] = x; P[o + 1] = d.y; P[o + 2] = z; P[o + 3] = x + slant; P[o + 4] = Math.min(top, d.y + len); P[o + 5] = z;
+    }
+    this.rain.geometry.setDrawRange(0, N * 2);
+    this.rain.geometry.attributes.position.needsUpdate = true;
   }
-  function reachFull() {
-    F.pushing = false;
-    const first = !F.done.has(F.type);
-    F.done.add(F.type);
-    sound.chime();
-    if (!F.correct[F.type]) bubble(`${NAME[F.type]}이 다 만들어졌어요. 마을을 옮겨 비가 내리는 곳을 찾고, 이름표를 구름에 붙여 보세요.`, '', 5500);
-    if (first) onEvent('frontDone', F.type);
-    mark();
+  _buildFlow() {
+    const N = this.flowN = 72, R = rng(9);
+    const geo = new THREE.ConeGeometry(0.36, 1.15, 10); geo.translate(0, 0.25, 0);
+    this.flowM = new THREE.MeshBasicMaterial({ color: 0xE2622F, transparent: true, opacity: 1 });
+    this.flow = new THREE.InstancedMesh(geo, this.flowM, N); this.flow.frustumCulled = false; this.flow.renderOrder = 11;
+    this.flow.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.parts = Array.from({ length: N }, (_, i) => ({ s: i / N, z: -Z_HALF + 1.2 + R() * (2 * Z_HALF - 2.4), j: (R() - 0.5) * 0.7 }));
+    this.scene.add(this.flow);
+    this.path = []; this.pathLen = 1;
   }
-  function togglePush() {
-    if (F.pushing) { F.pushing = false; sound.softLow(); mark(); return; }
-    if (p() >= 1) F.prog[F.type] = 0;
-    F.pushing = true; sfxF.push();
-    if (app.paused) ctx.setPaused(false);
-    mark();
-  }
-  function setType(t) {
-    if (t === F.type) return;
-    F.type = t; F.pushing = false; sfxF.type(t); lastSky = '';
-    $('#fBubble').hidden = true; mark();
-  }
-
-  /* ───── 이름표 ───── */
-  let justDragged = false;
-  function applyTag(tag) {
-    if (app.locked || p() < 1 || F.correct[F.type]) return;
-    F.tries++; F.labels[F.type] = tag;
-    if (tag === TAG_OK[F.type]) {
-      F.correct[F.type] = true; sfx.right();
-      bubble(`맞아요! ${NAME[F.type]}의 구름에 '${tag} 구름' 이름표를 붙였어요.`, 'ok', 4500);
-      onEvent('label', F.type);
+  _buildPath() {
+    const { type, p } = this.state, xf = frontX(type, p), f = FRONT[type], pts = [];
+    if (type === 'cold') {
+      const L = 0.22 + (f.L - 0.22) * develop(p);
+      pts.push([xf + 9, 0.7], [xf + 1.2, 0.75]);
+      let lastX = xf + 1;
+      for (let y = 1.2; y <= 5.4; y += 0.6) { const d = -L * Math.log(1 - Math.min(y, f.H * 0.97) / f.H); lastX = xf + 0.9 - d; pts.push([lastX, y]); }
+      pts.push([lastX - 0.2, 9], [lastX - 0.3, 14]);
     } else {
-      sfx.wrong();
-      bubble('따뜻한 공기가 얼마나 빨리, 어느 방향으로 올라가는지 다시 보세요. 구름이 위로 솟나요, 옆으로 넓게 퍼지나요?', 'no', 6000);
+      pts.push([xf - 9, 0.7], [xf - 0.4, 0.75]);
+      for (let x = xf + 0.6; x <= Math.min(X_MAX - 1.2, xf + 27); x += 1.2) pts.push([x, surfH(type, p, x) + 0.85]);
     }
-    mark();
+    const acc = [0];
+    for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    this.path = pts; this.pathAcc = acc; this.pathLen = acc[acc.length - 1];
   }
-  document.querySelectorAll('#tagTray .tag').forEach(el => {
-    let st = null;
-    el.addEventListener('pointerdown', e => {
-      if (app.locked) return;
-      st = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId }; el.setPointerCapture(e.pointerId);
-    });
-    el.addEventListener('pointermove', e => {
-      if (!st) return;
-      const dx = e.clientX - st.x, dy = e.clientY - st.y;
-      if (!st.moved && Math.hypot(dx, dy) > 6) { st.moved = true; el.classList.add('dragging'); $('#dropZone').hidden = false; sound.soft(); }
-      if (st.moved) el.style.transform = `translate(${dx}px, ${dy}px) scale(1.06)`;
-    });
-    const end = e => {
-      if (!st) return;
-      const moved = st.moved; st = null;
-      el.classList.remove('dragging'); el.style.transform = ''; $('#dropZone').hidden = true;
-      if (!moved) return;
-      justDragged = true; setTimeout(() => { justDragged = false; }, 50);
-      const r = eng && eng.cloudRect(), hr = host.getBoundingClientRect();
-      const x = e.clientX - hr.left, y = e.clientY - hr.top, pad = 40;
-      if (r && x > r.x0 - pad && x < r.x1 + pad && y > r.y0 - pad && y < r.y1 + pad) applyTag(el.dataset.tag);
-      else { sound.softLow(); bubble('이름표를 구름 위에 놓아 주세요. (눌러서 골라도 돼요)', '', 3000); }
-    };
-    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-    el.addEventListener('click', () => { if (!justDragged) applyTag(el.dataset.tag); });
-  });
-
-  /* ───── 이름표(3D 위 글자) 배치 ───── */
-  const labs = {};
-  document.querySelectorAll('#fOverlay [data-k]').forEach(el => { labs[el.dataset.k] = el; });
-  const PRI = ['village', 'cloud', 'front', 'slope', 'arrow', 'cold', 'warm', 'surface'];
-  function placeLabels() {
-    if (!eng) return;
-    const A = eng.anchors(), cold = F.type === 'cold', pp = p();
-    const text = {
-      cold: '찬 기단', warm: '따뜻한 기단', surface: '전선면', front: NAME[F.type],
-      arrow: cold ? '찬 기단이 이동 ➜' : '따뜻한 기단이 이동 ➜',
-      slope: F.cut && develop(pp) > 0.85 ? (cold ? '경사 급함' : '경사 완만함') : '',
-      cloud: F.correct[F.type] && A.cloud ? `${F.labels[F.type]} 구름` : '',
-    };
-    if (develop(pp) < 0.15) text.surface = '';
-    // 장면 위 단추·안내 글과 겹치지 않게 미리 자리 차지
-    const hr = host.getBoundingClientRect(), placed = [];
-    for (const sel of ['.fnote', '.camBtns', '#tagTray', '#fBubble']) {
-      const e = document.querySelector('#stage3d ' + sel); if (!e || e.hidden) continue;
-      const r = e.getBoundingClientRect(); placed.push({ x0: r.left - hr.left, y0: r.top - hr.top, x1: r.right - hr.left, y1: r.bottom - hr.top });
-    }
-    for (const k of PRI) {
-      const el = labs[k]; if (!el) continue;
-      if (k !== 'village') { if (el.textContent !== (text[k] || '')) el.textContent = text[k] || ''; }
-      const a = A[k];
-      if (!a || (k !== 'village' && !text[k])) { el.classList.add('off'); continue; }
-      const q = eng.project(a[0], a[1], a[2]);
-      const w = el.offsetWidth, h = el.offsetHeight;
-      let x = q.x - w / 2, y = (k === 'village' ? q.y - h : q.y - h / 2);
-      x = Math.max(4, Math.min(eng.w - w - 4, x)); y = Math.max(4, Math.min(eng.h - h - 4, y));
-      const rect = { x0: x, y0: y, x1: x + w, y1: y + h };
-      const hit = !q.ok || placed.some(r => rect.x0 < r.x1 + 3 && rect.x1 > r.x0 - 3 && rect.y0 < r.y1 + 3 && rect.y1 > r.y0 - 3);
-      if (hit) { el.classList.add('off'); continue; }
-      placed.push(rect);
-      el.classList.remove('off');
-      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-    }
-    if (!$('#dropZone').hidden) {
-      const r = eng.cloudRect(), dz = $('#dropZone');
-      if (r) Object.assign(dz.style, { left: `${r.x0 - 10}px`, top: `${r.y0 - 10}px`, width: `${r.x1 - r.x0 + 20}px`, height: `${r.y1 - r.y0 + 20}px` });
-    }
+  _pathAt(s, out) {
+    const L = s * this.pathLen, A = this.pathAcc, P = this.path;
+    let i = 1; while (i < A.length - 1 && A[i] < L) i++;
+    const t = clamp((L - A[i - 1]) / Math.max(1e-6, A[i] - A[i - 1]), 0, 1);
+    out[0] = P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t; out[1] = P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t;
+    out[2] = P[i][0] - P[i - 1][0]; out[3] = P[i][1] - P[i - 1][1];
   }
-
-  /* ───── 3D 불러오기 ───── */
-  function load() {
-    if (eng || loading || failed) return;
-    loading = true; $('#fLoad').hidden = false;
-    import('./fronts3d.js').then(m => {
-      eng = new m.Fronts3D(host, {
-        quality: app.quality,
-        onVillage: (x, phase) => {
-          if (app.locked) return;
-          if (phase === 'start') sound.soft();
-          if (phase === 'move') { if (Math.abs(x - F.vx) > 0.4) sound.tick((x - X_MIN) / (X_MAX - X_MIN)); F.vx = Math.round(x * 2) / 2; elVil.value = F.vx; paint(elVil); mark(); }
-          if (phase === 'end') { sound.softLow(); mark(); onEvent('village'); }
-        },
-      });
-      if (app.locked) eng.setLocked(true);
-      window.__fronts3d = eng;   // 검수용 손잡이(정답 없음)
-      $('#fLoad').hidden = true; loading = false;
-    }).catch(err => {
-      console.warn('3D 장면을 만들지 못함', err);
-      failed = true; loading = false;
-      $('#fLoad').textContent = '이 기기에서는 3D 장면을 열 수 없어요. 아래 조작과 비교 표는 그대로 쓸 수 있어요.';
-    });
+  _updateFlow(dt) {
+    const { type, p } = this.state, hq = this.hq;
+    const on = smooth(0.05, 0.2, p), n = hq ? this.flowN : this.flowN / 2;
+    this.flow.visible = on > 0.01; if (!this.flow.visible) return;
+    this.flow.count = n;
+    const speed = type === 'cold' ? 7.5 : 2.2;           // 화면용 빠르기 (한랭: 빠름, 온난: 느림)
+    const ds = (speed * dt) / this.pathLen, o = [0, 0, 0, 0], up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+    for (let i = 0; i < n; i++) {
+      const q = this.parts[i]; q.s = (q.s + ds) % 1;
+      this._pathAt(q.s, o);
+      const fade = smooth(0, 0.06, q.s) * (1 - smooth(0.9, 1, q.s)) * on;
+      dir.set(o[2], o[3], 0).normalize(); this._q.setFromUnitVectors(up, dir);
+      this._v.set(o[0] + q.j * 0.4, o[1] + q.j * 0.5, this.state.cut ? -Math.abs(q.z) : q.z); this._s.setScalar(fade);
+      this._m4.compose(this._v, this._q, this._s); this.flow.setMatrixAt(i, this._m4);
+    }
+    this.flow.instanceMatrix.needsUpdate = true;
   }
-
-  /* ───── 조작 연결 ───── */
-  const guard = fn => (...a) => { if (!app.locked) fn(...a); };
-  $('#fTypeCold').addEventListener('click', guard(() => setType('cold')));
-  $('#fTypeWarm').addEventListener('click', guard(() => setType('warm')));
-  $('#btnPush').addEventListener('click', guard(togglePush));
-  elProg.addEventListener('input', guard(() => { F.pushing = false; setProg(+elProg.value / 100, true); }));
-  elVil.addEventListener('input', guard(() => { F.vx = +elVil.value; sound.tick((F.vx - X_MIN) / (X_MAX - X_MIN)); paint(elVil); mark(); }));
-  elVil.addEventListener('change', guard(() => onEvent('village')));
-  $('#camFront').addEventListener('click', guard(() => { eng && eng.camTo('front'); sfxF.cam(); }));
-  $('#camOblique').addEventListener('click', guard(() => { eng && eng.camTo('oblique'); sfxF.cam(); }));
-  $('#btnCut').addEventListener('click', guard(() => {
-    F.cut = !F.cut; sfxF.cut(F.cut);
-    if (F.cut && eng) eng.camTo('front');
-    mark();
-  }));
-
-  /* ───── 밖에서 부르는 것 ───── */
-  return {
-    F, bridge,
-    activate() { active = true; load(); if (eng) eng.resize(); renderUI(); },
-    deactivate() { active = false; lastNow = 0; F.pushing = false; syncLoops(); },
-    frame(dt, run) {
-      if (run && F.pushing) setProg(p() + dt / PUSH_SEC, false);
-      if (eng) {
-        eng.set({ type: F.type, p: p(), cut: F.cut, vx: F.vx });
-        eng.frame(dt, run);
-        const now = performance.now(), rdt = lastNow ? Math.min(1, (now - lastNow) / 1000) : 0; lastNow = now;
-        if (rdt > 0) fpsMon.update(rdt);
-        placeLabels();
-      }
-      if (!app.locked) trackSeen();
-      renderUI(); syncLoops();
-      void lastG; void lastRain; void frontX;
-    },
-    reset() {
-      F.prog = { cold: 0, warm: 0 }; F.pushing = false; F.cut = false; F.vx = 22; elVil.value = 22; paint(elVil);
-      $('#fBubble').hidden = true; if (eng) eng.camTo('oblique'); mark();
-    },
-    setQuality(q) { if (eng) eng.setQuality(q); },
-    setLocked(on) { if (on) F.pushing = false; if (eng) eng.setLocked(on); syncLoops(); },
-    snapshot() {
-      return { type: F.type, prog: F.prog, vx: F.vx, done: [...F.done], labels: F.labels, correct: F.correct, tries: F.tries, seen: F.seen };
-    },
-    restore(d) {
-      if (!d) return;
-      if (d.type === 'cold' || d.type === 'warm') F.type = d.type;
-      if (d.prog) F.prog = { cold: +d.prog.cold || 0, warm: +d.prog.warm || 0 };
-      if (Number.isFinite(d.vx)) F.vx = d.vx;
-      F.done = new Set(d.done || []); F.labels = d.labels || {}; F.correct = d.correct || {}; F.tries = d.tries || 0;
-      if (d.seen) F.seen = { cold: d.seen.cold || {}, warm: d.seen.warm || {} };
-      elVil.value = F.vx; paint(elVil); renderUI();
-    },
-    init() { paint(elVil); renderUI(); },
-    stepDone(t, k) { return stepDone(k, t); },
-    refreshSteps() { stepsKey = ''; renderSteps(); },
-    /** 힌트용: 구름 가운데의 화면 좌표(없으면 null) */
-    cloudPoint() {
-      const r = eng && active && eng.cloudRect(); if (!r) return null;
-      const hr = host.getBoundingClientRect();
-      return { x: hr.left + (r.x0 + r.x1) / 2, y: hr.top + (r.y0 + r.y1) / 2 };
-    },
-  };
+  frame(dt, st) {
+    Object.assign(this.state, st); this.t += dt; const { type, p, cut, vx } = this.state, key = `${type}|${p.toFixed(4)}|${cut}`;
+    if (key !== this.key) { this.key = key; this._updateAir(); this._buildPath(); }
+    this.symG.position.x = frontX(type, p); this.symTri.visible = type === 'cold'; this.symSemi.visible = type === 'warm'; this.symLineM.color.setHex(type === 'cold' ? 0x1e5ae0 : 0xe0321e);
+    this.symLine.scale.z = cut ? .5 : 1; this.symLine.position.z = cut ? -Z_HALF / 2 : 0; for (const m of [this.symTri, this.symSemi]) m.geometry.setDrawRange(0, cut ? m.geometry.attributes.position.count / 2 : Infinity);
+    this.village.position.x += (vx - this.village.position.x) * (1 - Math.exp(-dt * 18));
+    this._updateClouds(); this._updateRain(dt); this._updateFlow(dt);
+  }
 }
