@@ -1124,6 +1124,24 @@
     "lesson": "01차시"
   },
   {
+    "id": "22-2-6-2-02",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 2. 호흡과 배설",
+    "title": "2-6-2. 배설계_v3",
+    "summary": "노폐물을 알맞은 기관으로 보내고, 네프론에서 직접 걸러 오줌이 만들어지는 과정 알아보기",
+    "path": "sims/22-2-6-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-2-02"
+    ],
+    "page": 210,
+    "lesson": "02차시"
+  },
+  {
     "id": "chat-photo-product",
     "grade": 2,
     "chapter": "Ⅴ. 식물과 에너지 · 1. 광합성",
