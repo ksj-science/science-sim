@@ -1,1566 +1,254 @@
-// 15-3-3-1-02 떨어지는 물체의 빠르기는 (자유 낙하 운동)
-import { sound } from '../../lib/sound.js';
-import { clamp, ease, toast, FpsMonitor } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
+// 자유 낙하 운동 — ① 1초 간격 기록 ② 시간-속력 그래프 ③ 등속 운동과 비교 ④ 질량이 다른 두 물체 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-3-1-02';
-const G = 9.8;                 // 중력 가속도 상수 — 1초마다 속력 9.8 m/s 증가
-const T_MAX = 5;               // s
-const RULER = 130;             // m
-const V_UNI = 24.5;            // 등속 공 속력(m/s) — 5 s에 122.5 m (자유 낙하 공과 같은 끝 위치)
-const H0 = 3.969;              // [질량 비교] 처음 높이(m) — 진공에서 0.9 s에 지면
-const DT_AIR = 1 / 240;        // 공기 있음 수치 계산 간격(s)
-const EPS = 1e-6;
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 
-const pos = t => 0.5 * G * t * t;      // 진공 자유 낙하 위치(m) — 화면에 식은 쓰지 않음
-const vel = t => G * t;                // 진공 자유 낙하 속력(m/s)
 
-const $ = s => document.querySelector(s);
-const r1 = v => Math.round(v * 10) / 10;
-const r2 = v => Math.round(v * 100) / 100;
-const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
-const f2 = v => (Math.round(v * 100) / 100).toFixed(2);
-const tStr = v => (Number.isInteger(r1(v)) ? String(r1(v)) : f1(v));   // 0.5, 1, 1.5 …
-const isLocked = () => document.documentElement.classList.contains('sim-locked');
-const FONT = '"Pretendard", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
-const font = (px, w = 600) => `${w} ${px}px ${FONT}`;
 
-// 물체 (교과서 값: 볼링공 5 kg, 쇠공 3 kg, 농구공 0.6 kg, 야구공 0.15 kg / 구슬·깃털은 정한 값)
-// vmax: 공기 있음 계산에만 쓰는 최대 속력(화면에 보이지 않음)
-const OBJ = {
-  구슬: { kg: 0.02, r: 8, vmax: 20 },
-  깃털: { kg: 0.001, r: 14, vmax: 0.8 },
-  볼링공: { kg: 5, r: 18, vmax: 100 },
-  쇠공: { kg: 3, r: 13, vmax: 90 },
-  농구공: { kg: 0.6, r: 17, vmax: 20 },
-  야구공: { kg: 0.15, r: 9, vmax: 33 },
+/* ①~③ 진공 낙하 탑: 1칸 = 10 m, 이동 거리 4.9t² m, 속력 9.8t m/s. 등속 공 24.5 m/s */
+const D = (t) => 4.9 * t * t, VC = 24.5, IV = [4.9, 14.7, 24.5, 34.3, 44.1], Y0 = 12.6, yD = (m) => Y0 - m / 10, f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
+/* ④ 진공 용기: 1칸 = 0.5 m, 떨어지는 거리 3.969 m(진공에서 0.9초). 공기가 있을 때는 물체마다 정한 끝속력으로 저항을 계산(1/240초 간격) */
+const HM = 3.969, OB = [['볼링공', 5, 100], ['깃털', .001, .8], ['야구공', .15, 33], ['쇠공', 3, 90], ['구슬', .02, 20], ['농구공', .6, 20]], NMo = (k) => OB[k][0], CUR = {}, curve = (k, air) => { const id = air ? k : 'v'; if (CUR[id]) return CUR[id]; const q = [[0, 0]]; let s = 0, v = 0, t = 0; if (!air) { for (let i = 0; i <= 216; i++) { t = i / 240; q[i] = [4.9 * t * t, 9.8 * t]; } q.end = .9; q.ve = 8.82; return (CUR[id] = q); } while (s < HM && t < 8) { v += (9.8 - 9.8 * v * v / OB[k][2] ** 2) / 240; s += v / 240; t += 1 / 240; q.push([Math.min(HM, s), v]); } q.end = t; q.ve = v; return (CUR[id] = q); }, sAt = (q, t) => q[clamp(Math.floor(t * 240 + 1e-6), 0, q.length - 1)][0], vAt = (q, t) => q[clamp(Math.floor(t * 240 + 1e-6), 0, q.length - 1)][1];
+const PT = ['왼쪽이 먼저', '동시에', '오른쪽이 먼저'], QZ = {
+  gn: { t: ['4.9 m/s', '9.8 m/s', '14.7 m/s'], a: 1, w: ['표에서 이웃한 두 구간의 속력을 빼 봐요', '', '표에서 이웃한 두 구간의 속력을 빼 봐요'] },
+  v4: { t: ['34.3 m/s', '49.0 m/s', '39.2 m/s'], a: 2, w: ['그래프에서 4초인 곳의 높이를 읽어 봐요', '그래프에서 4초인 곳의 높이를 읽어 봐요', ''] },
+  pr: { t: PT, a: -1, w: [] }, pf: { t: PT, a: -1, w: [] },
 };
-const OBJ_ORDER = ['구슬', '깃털', '볼링공', '쇠공', '농구공', '야구공'];
-const weightN = kg => Number((kg * G).toPrecision(4));      // 49, 29.4, 5.88, 1.47, 0.196, 0.0098
-const kgStr = kg => String(kg);
+const fresh = () => ({ g: 'g1', d5: 0, nd: 0, t2: [0, 0, 0, 0, 0], mc: 0, gn: -1, p2: [0, 0, 0, 0, 0], mi: 0, T: 2, st: [2], v4: -1, cp: 0, gv: 0, cc: [0, 0], ob: [-1, -1], air: 0, fl: 0, pr: -1, pf: -1, pk: '', dr: [], mq: [0, 0] });
+/* ① d5: 5초까지 떨어뜨림, nd: 떨어뜨린 횟수, t2: 구간 이동 거리, mc: 이웃하지 않은 점을 이은 횟수, gn: 고른 답 / ② p2: 찍은 점, mi: 정수 시각에 찍은 횟수, T: 1초 계단의 시작, st: 살펴본 시작 시각, v4: 고른 답 / ③ cp: 비교함, gv: 중력 방향을 그음 / ④ ob: 왼쪽·오른쪽 물체, air: 공기, fl: 섬광 간격(0 = 0.3초, 1 = 0.1초), pr·pf: 예상, dr: 기록 [왼, 오른, 공기, 도착 시간 둘] */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, on: 0, up: [0, 0], t: S.g === 'g3' ? (S.cp ? (S.gv ? 5 : 2.5) : -1) : S.d5 ? 5 : -1, m: 0, mo: 0, lv: 0, md: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), busy = () => A.on || A.mo, two = () => S.ob[0] >= 0 && S.ob[1] >= 0, hasF = (o = S.ob) => o.includes(1) && o[0] !== o[1], sm2 = (p, q) => [...p].sort().join() === [...q].sort().join(), vacP = () => S.dr.some((r) => !r[2] && r[0] !== r[1]), airF = () => S.dr.find((r) => r[2] && hasF([r[0], r[1]])), vacF = () => S.dr.some((r) => !r[2] && hasF([r[0], r[1]]) && S.dr.some((q) => q[2] && sm2([q[0], q[1]], [r[0], r[1]])));
+const PCS = { cc: { N: ['자유 낙하 운동을 하는 공의 속력은', '등속 운동을 하는 공의 속력은'], C: ['일정하다', '일정하게 감소한다', '일정하게 증가한다'], a: [2, 0], w: ['그래프에서 빨간 선이 어떻게 변하는지 봐요', '그래프에서 파란 선이 어떻게 변하는지 봐요'] }, mq: { N: ['진공 중에서 질량이 다른 두 물체는', '공기 중에서 깃털이 늦게 떨어지는 까닭은'], C: ['무거운 것이 먼저 떨어진다', '공기와의 마찰', '동시에 떨어진다', '질량이 작아서'], a: [2, 1], w: ['표에서 진공일 때의 도착 시간을 견주어 봐요', '질량은 그대로인데 진공에서는 결과가 달랐어요. 무엇이 달라졌나요?'] } };
+const PCk = () => (S.g === 'g3' ? (S.cp && S.gv && !A.on && !full(S.cc) ? 'cc' : '') : S.g === 'g4' ? (vacP() && vacF() && !A.mo && !full(S.mq) ? 'mq' : '') : ''), PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; if (S.g === 'g1') return full(S.t2) && S.gn !== 1 ? ['gn', 'gn'] : null; if (S.g === 'g2') return full(S.p2) && S.st.length > 1 && S.v4 !== 2 ? ['v4', 'v4'] : null; if (S.g === 'g4' && two() && !A.mo && !A.md && S.ob[0] !== S.ob[1]) return S.air ? (hasF() && S.pf < 0 ? ['pf', 'pf'] : null) : S.pr < 0 ? ['pr', 'pr'] : null; return null; }, done = { g1: () => S.gn === 1, g2: () => S.v4 === 2, g3: () => full(S.cc), g4: () => full(S.mq) };
+const qH = (i) => { const w = tall() ? 480 : 370; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 270, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 188 : 236) : n > 3 ? 280 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - (tall() && n > 3 ? 10 : 26), h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
+const bxm = (w, h, d, m, x = 0, y = 0, z = 0) => sh(mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z));
 
-// ── 상태 ─────────────────────────────────────────────
-const S = { mode: 'record', quality: 'high', step: 1 };
-const R = {                                   // 자유 낙하 기록
-  t: 0, playing: false, stopAt: T_MAX, rate: 1, drops: 0, reached5: false,
-  gravityOn: false, gravityShown: false, compareOn: false, compareDone: false,
-  dist: Array(5).fill(''), spd: Array(5).fill(''),
-  mD: Array(5).fill(null), mS: Array(5).fill(null),
-  tableCorrect: 0, tableChecks: 0, cumMist: 0, brackets: new Set(),
-  pts: [], ptMarks: null, vtCorrect: false, vtIntMist: 0, graphChecks: 0, lineAnim: 1, bands: false,
-  erase: false, hover: null, cursor: null,
-  stair: { on: false, start: 2, shown: 2, used: false, tries: new Set(), drag: false, anim: 0 },
-  flashes: [], lineTag: null, meterV: 0,
-};
-const M = {                                   // 질량 비교
-  L: '구슬', R: '깃털', air: false, flash: 0.3, rate: 0.25, pred: null,
-  t: 0, playing: false, run: null, landed: [false, false],
-  landTimes: [null, null], landSpeeds: [null, null], lastPred: null,
-  drops: [], vacPairs: 0, airFeather: false, flashes: [], lastAirResult: null, message: null,
-  flash01Done: false, airFeatherPairs: [], vacAfterAir: false,   // 미션 판정용
-};
+/* ───────── ①~③ 진공 낙하 탑 ───────── */
+const TWR = GP(); lab.add(TWR); const STM = fl(0x8D9AA1, { metalness: .6, roughness: .35 }), DKM = fl(0x37434A, { roughness: .5 });
+{ const f = mesh(new THREE.CylinderGeometry(6, 6, .1, 64), fl(0xDDE5E3, { roughness: .9, clearcoat: 0 }), 0, -.28, 0); f.receiveShadow = true; TWR.add(f, sh(mesh(new THREE.CylinderGeometry(2.5, 2.7, .22, 48), DKM, 0, -.12, 0)), sh(mesh(new THREE.CylinderGeometry(2.1, 2.1, .1, 48), fl(0xC9764A, { roughness: .95, clearcoat: 0 }), 0, .03, 0)));
+  for (const s of [THREE.BackSide, THREE.FrontSide]) { const m = mesh(new THREE.CylinderGeometry(2.35, 2.35, 13.7, 64, 1, true), glassMat({ side: s, min: .05, edge: .5 }), 0, 6.85, 0); m.renderOrder = s === THREE.BackSide ? 2 : 8; TWR.add(m); } TWR.add(sh(mesh(new THREE.CylinderGeometry(2.45, 2.45, .3, 48), STM, 0, 13.85, 0))); for (let i = 1; i < 4; i++) { const r = mesh(new THREE.TorusGeometry(2.37, .045, 8, 64), STM, 0, i * 3.4, 0); r.rotation.x = Math.PI / 2; TWR.add(r); } }
+const RUL = mesh(new THREE.BoxGeometry(1, 13, .06), new THREE.MeshStandardMaterial({ map: tex(160, 2080, (c, w, h) => { c.fillStyle = '#FBF6E2'; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#20312A'; c.textAlign = 'left'; c.textBaseline = 'middle'; for (let i = 0; i <= 125; i += 5) { const y = (i / 10 + .3) * 160; c.lineWidth = i % 10 ? 4 : 7; c.beginPath(); c.moveTo(w, y); c.lineTo(w - (i % 10 ? 26 : 44), y); c.stroke(); if (i % 10 === 0) { c.font = FN(50, 700); c.fillText(i, 10, y); } } }), roughness: .6 }), -3.4, Y0 + .3 - 6.5, 0); TWR.add(sh(RUL));
+const ballG = (c, t, o) => { const g = GP(), m = new THREE.MeshPhysicalMaterial({ map: tex(512, 256, (x, w, h) => { x.fillStyle = c; x.fillRect(0, 0, w, h); if (!t) return; x.fillStyle = '#fff'; x.font = FN(64, 700); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w * .25, h / 2); }), roughness: .25, metalness: .25, clearcoat: 1, ...(o ? { transparent: true, opacity: o } : {}) }); const s = mesh(new THREE.SphereGeometry(.42, 36, 26), m); s.castShadow = !o; g.add(s); TWR.add(g); return g; };
+const BL = [ballG('#6B7780', '1 kg'), ballG('#2F7FC4', '')], GH = [[0, 1, 2, 3, 4, 5].map(() => ballG('#6B7780', '', .34)), [0, 1, 2, 3, 4, 5].map(() => ballG('#2F7FC4', '', .34))]; BL.forEach((g) => { g.y = ring(.62, .06); g.add(g.y); });
+const HOL = [0, 1].map(() => { const g = GP(), r = rod(.07, .9, STM); r.position.y = .85; for (const k of [-1, 1]) { const f = rod(.05, .5, STM); f.position.set(k * .36, .3, 0); f.rotation.z = k * -.35; g.add(f); } g.add(r); TWR.add(sh(g)); return g; });
+const arw = (c, l, w = .13) => { const g = GP(), m = fl(c, { emissive: c, emissiveIntensity: .25 }), s = mesh(new THREE.CylinderGeometry(w, w, l - w * 3.6, 18), m, 0, (l - w * 3.6) / 2), h = mesh(new THREE.ConeGeometry(w * 2.3, w * 4, 24), m, 0, l - w * 2); g.add(sh(s), sh(h)); return g; };
+const VAR = [arw(0xC93A2E, 1, .08), arw(0x2F7FC4, 1, .08)], GRA = arw(0x7A55B5, 1.5, .12); VAR.forEach((g) => TWR.add(g)); TWR.add(GRA); GRA.rotation.x = Math.PI;
 
-let dirty = true, needPush = true;
-const mark = () => { dirty = true; };
-const push = () => { needPush = true; };
+/* ───────── ④ 진공 용기와 여섯 가지 물체 ───────── */
+const CHM = GP(); lab.add(CHM); const yT = 8.6, yB = yT - HM * 2, lX = (i) => (i ? 1.15 : -1.15);
+{ const f = mesh(new THREE.PlaneGeometry(40, 16), fl(0xE4E9E6, { roughness: .9, clearcoat: 0 }), 0, -.3, 0); f.rotation.x = -Math.PI / 2; f.receiveShadow = true; CHM.add(f, bxm(5.6, .5, 3, DKM, 0, -.05, 0), bxm(5, .3, 2.4, fl(0xD9B98A, { roughness: 1, clearcoat: 0 }), 0, .3, 0), bxm(5.4, .35, 2.8, STM, 0, 9.85, 0));
+  const g = glassMat({ min: .05, edge: .5 }); for (const z of [-1.3, 1.3]) { const m = mesh(new THREE.BoxGeometry(5.2, 9.5, .05), g, 0, 4.95, z); m.renderOrder = z > 0 ? 8 : 2; CHM.add(m); } for (const x of [-2.6, 2.6]) { const m = mesh(new THREE.BoxGeometry(.05, 9.5, 2.6), g, x, 4.95, 0); m.renderOrder = 7; CHM.add(m); for (const z of [-1.3, 1.3]) { const r = rod(.07, 9.5, STM); r.position.set(x, 4.95, z); CHM.add(sh(r)); } }
+  for (const [y, w] of [[-.05, .2], [2.95, .14], [5.95, .14]]) CHM.add(bxm(4.6, w, 1.7, WOOD, 5.6, y, .2)); for (const x of [3.4, 7.8]) CHM.add(bxm(.14, 8.2, 1.6, WOOD, x, 3.9, .1)); }
+const RU2 = mesh(new THREE.BoxGeometry(.62, 8.3, .05), new THREE.MeshStandardMaterial({ map: tex(120, 1660, (c, w, h) => { c.fillStyle = '#FBF6E2'; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#20312A'; c.textAlign = 'left'; c.textBaseline = 'middle'; for (let i = 0; i <= 40; i++) { const y = (i / 5 + .15) * 200; c.lineWidth = i % 5 ? 3 : 6; c.beginPath(); c.moveTo(w, y); c.lineTo(w - (i % 5 ? 18 : 34), y); c.stroke(); if (i % 5 === 0) { c.font = FN(44, 700); c.fillText((i / 10).toFixed(1), 8, y); } } }), roughness: .6 }), -3.02, yT + .15 - 4.15, 0); CHM.add(RU2);
+const FE = tex(256, 512, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#C9DDE8'); c.fillStyle = g; c.beginPath(); c.moveTo(w / 2, 8); c.bezierCurveTo(w * 1.02, h * .2, w * .92, h * .62, w * .54, h * .8); c.lineTo(w * .46, h * .8); c.bezierCurveTo(w * .05, h * .62, 0, h * .2, w / 2, 8); c.fill(); c.strokeStyle = 'rgba(110,140,155,.55)'; c.lineWidth = 2; for (let i = 0; i < 30; i++) { const y = h * (.12 + i * .022); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(w / 2, y + 26); c.quadraticCurveTo(w / 2 + s * w * .2, y + 4, w / 2 + s * w * .4, y - 14); c.stroke(); } } c.strokeStyle = '#7B8F99'; c.lineWidth = 6; c.beginPath(); c.moveTo(w / 2, 20); c.lineTo(w / 2, h - 6); c.stroke(); });
+const SZo = [.55, .55, .32, .42, .2, .6], objG = (k, o) => { const g = GP(), t = o ? { transparent: true, opacity: o, depthWrite: false } : {}, r = SZo[k], S_ = (m, q = r) => { const e = mesh(new THREE.SphereGeometry(q, 40, 28), m); g.add(e); return e; };
+  if (k === 0) { S_(fl(0x24386B, { roughness: .12, clearcoat: 1, side: THREE.FrontSide, ...t })); if (!o) for (const [x, y] of [[-.09, .3], [.09, .32], [0, .14]]) { const e = mesh(new THREE.SphereGeometry(.05, 12, 10), MM(0x0B1226), x, y, Math.sqrt(r * r - x * x - y * y) - .01); g.add(e); } }
+  else if (k === 1) { const p = new THREE.PlaneGeometry(.62, 1.3, 1, 12), a_ = p.attributes.position; for (let i = 0; i < a_.count; i++) a_.setZ(i, .12 * Math.cos(a_.getY(i) * 1.6)); p.computeVertexNormals(); const e = mesh(p, new THREE.MeshStandardMaterial({ map: FE, transparent: true, alphaTest: .2, side: THREE.DoubleSide, roughness: .9, opacity: o || 1 })); e.rotation.z = .5; g.add(e); }
+  else if (k === 2) { S_(new THREE.MeshStandardMaterial({ map: tex(512, 256, (c, w, h) => { c.fillStyle = '#F6F3EA'; c.fillRect(0, 0, w, h); c.strokeStyle = '#C2322A'; c.lineWidth = 5; for (const s of [0, 1]) { c.beginPath(); for (let i = 0; i <= 80; i++) { const x = w * i / 80, y = h / 2 + (s ? -1 : 1) * h * (.2 + .12 * Math.cos(i / 80 * 12.57)); c.lineTo(x, y); } c.stroke(); for (let i = 0; i < 70; i++) { const x = w * i / 70, y = h / 2 + (s ? -1 : 1) * h * (.2 + .12 * Math.cos(i / 70 * 12.57)); c.beginPath(); c.moveTo(x - 4, y - 8); c.lineTo(x + 4, y + 8); c.stroke(); } } }), roughness: .7, ...t })); }
+  else if (k === 3) S_(new THREE.MeshStandardMaterial({ color: 0xA9B2B8, metalness: 1, roughness: .18, ...t })); else if (k === 4) S_(new THREE.MeshPhysicalMaterial({ color: 0x35A07A, roughness: .05, clearcoat: 1, emissive: 0x0F5A40, emissiveIntensity: .4, ...t }));
+  else S_(new THREE.MeshStandardMaterial({ map: tex(512, 256, (c, w, h) => { c.fillStyle = '#D9722B'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2B1C12'; c.lineWidth = 6; for (const x of [0, .25, .5, .75, 1]) { c.beginPath(); c.moveTo(w * x, 0); c.lineTo(w * x, h); c.stroke(); } c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2); c.stroke(); for (const s of [0, .5]) { c.beginPath(); c.ellipse(w * (s + .125), h / 2, w * .07, h * .32, 0, 0, 7); c.stroke(); } }), roughness: .75, ...t }));
+  if (!o) sh(g); g.visible = false; CHM.add(g); return g; };
+const SHF = OB.map((_, k) => { const g = objG(k); g.y = ring(k === 1 ? .72 : SZo[k] + .16, .05); g.add(g.y); g.visible = true; return g; }), oX = (k) => (k % 2 ? 6.75 : 4.5), oY = (k) => [6.02, 3.02, .05][Math.floor(k / 2)] + (k === 1 ? .62 : SZo[k]), LNO = OB.map((_, k) => [objG(k), objG(k)]), GHC = {}, ghost = (k, l, i) => (GHC[`${k}${l}${i}`] ??= objG(k, .5));
+const HO2 = [0, 1].map((i) => { const g = GP(), r = rod(.06, .7, STM); r.position.y = .62; for (const k of [-1, 1]) { const f = rod(.045, .5, STM); f.position.set(k * .24, .12, 0); f.rotation.z = k * -.5; g.add(f); } g.add(r); g.position.set(lX(i), yT + .55, 0); CHM.add(sh(g)); return g; });
+const LEV = GP(); { LEV.add(bxm(.5, 1.6, .4, DKM, 0, 0, 0)); LEV.h = GP(); const r = rod(.08, 1.1, STM), k = mesh(new THREE.SphereGeometry(.24, 24, 18), yel(), 0, 1.15, 0); r.position.y = .55; LEV.h.add(sh(r), sh(k)); LEV.h.position.set(-.2, 0, .3); LEV.add(LEV.h); LEV.position.set(-3.85, 5.2, .8); CHM.add(LEV); }
+const AIR = (() => { const e = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 8, 6), MM(0x4F8FC9, { transparent: true, opacity: .55, depthWrite: false }), 130), r = rnd(12), m = new THREE.Matrix4(); e.p = Array.from({ length: 130 }, () => [(r() * 2 - 1) * 2.4, .6 + r() * 8.9, (r() * 2 - 1) * 1.1, r() * 9]); e.up = (u) => { e.p.forEach((q, i) => { m.makeTranslation(q[0] + Math.sin(u + q[3]) * .1, q[1] + Math.cos(u * .8 + q[3] * 2) * .1, q[2]); e.setMatrixAt(i, m); }); e.instanceMatrix.needsUpdate = true; }; e.frustumCulled = false; CHM.add(e); return e; })();
+const FRI = arw(0x2F8F7B, .9, .07), GRV = [0, 1].map(() => { const g = arw(0x7A55B5, 1, .07); g.rotation.x = Math.PI; CHM.add(g); return g; }); CHM.add(FRI);
 
-// ── 캔버스 크기 맞추기 ────────────────────────────────
-function fit(canvas) {
-  const r = canvas.getBoundingClientRect();
-  const dpr = S.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { ctx, W: r.width, H: r.height };
+/* ───────── 자리 ───────── */
+const cb = () => (PC() ? (tall() ? 262 : 206) : Q() ? (tall() ? (S.g === 'g4' ? 336 : 300) : S.g === 'g4' ? 206 : 142) : S.g === 'g4' ? (tall() ? 90 : 66) : 14), SR = () => { const T = tall(), h = W.H - W.top - cb(); return S.g === 'g4' ? (T ? { x: 8, y: W.top, w: W.W - 16, h: h * .56 } : { x: 8, y: W.top - 8, w: W.W * .5, h: h + 4 }) : { x: 8, y: W.top - (T ? 0 : 8), w: T ? 306 : Math.max(400, W.W * .34), h }; }, RR = () => { const T = tall(), s = SR(), h = W.H - W.top - cb(); return S.g === 'g4' && T ? { x: 12, y: s.y + s.h + 6, w: W.W - 24, h: h - s.h - 10 } : { x: s.x + s.w + 10, y: W.top + 4, w: W.W - s.x - s.w - 22, h: h - 8 }; };
+const gR = () => { const r = RR(), T = tall(); if (S.g === 'g4') return T ? { x: r.x, y: r.y, w: r.w * .47, h: r.h } : { x: r.x, y: r.y, w: r.w, h: Math.max(170, r.h - 200) }; return { x: r.x, y: r.y + (T ? 40 : 0), w: r.w, h: Math.min(T ? 470 : 540, r.h - (T ? 40 : 0)) }; }, AX = () => (S.g === 'g4' ? [slow4() ? 6 : 1, slow4() ? 1 : .1, slow4() ? 1 : .2, 10, 1, 2] : [5, .5, 1, 49, 4.9, 9.8]), slow4 = () => S.air && hasF(), gx = (t) => { const g = gR(); return g.x + 52 + t / AX()[0] * (g.w - 80); }, gy = (v) => { const g = gR(); return g.y + g.h - 40 - v / AX()[3] * (g.h - 76); }, ig = (p) => [(p.x - gx(0)) / (gx(5) - gx(0)) * 5, (p.y - gy(0)) / (gy(49) - gy(0)) * 49], gp = (t, v) => ({ x: gx(t), y: gy(v) }), tyP = () => gp(.7, 45);
+const bX = (i) => (S.g === 'g3' ? (i ? .95 : -.95) : 0), pos0 = (i) => (S.g === 'g3' && i ? VC : 0), bM = (i) => (A.up[i] === 1 ? 0 : A.t < 0 ? 122.5 : i ? VC * A.t : D(A.t)), blP = (i = 0) => at(bX(i), yD(bM(i)), 0), tpP = (i = 0) => at(bX(i), yD(0), 0), dtP = (i) => at(1.2, yD(D(i)), 0), topP = () => { const r = RR(); return { x: r.x + r.w / 2, y: W.top + 90 }; }, shP = (k) => at(oX(k), oY(k), .5), laP = (i) => at(lX(i), yT, 0), lvP = () => at(-4.05, 5.2 + 1.15 * Math.cos(A.lv * 2.2), 1.1 + 1.15 * Math.sin(A.lv * 2.2)), stP = (t = S.T) => gp(t, 9.8 * t);
+const BT = () => { if (S.g !== 'g4' || shell.locked || Q() || PC() || A.mo) return []; return [['n1', S.air ? '공기 빼기' : '공기 넣기'], ['n2', S.fl ? '간격: 0.1초' : '간격: 0.3초']]; };
+const bP = (n) => { const i = n === 'n2' ? 1 : 0; return { x: (tall() ? W.W / 2 : SR().w / 2) + (i - .5) * 200, y: W.H - (tall() ? 44 : 34), w: 184, h: 44 }; };
+function frame(snap) {
+  const F = (f, pi) => lab.frame(f, SR(), { snap, pitch: pi }); if (S.g === 'g4') return F({ x: 1.7, y: tall() ? 4.35 : 4.75, z: 0, w: 13.1, h: tall() ? 11.7 : 10.9 }, .08); F({ x: S.g === 'g1' && !tall() || S.g === 'g2' && !tall() ? .1 : tall() ? -.5 : -.2, y: 6.75, z: 0, w: tall() ? 9.2 : 8.4, h: 14.6 }, .06);
 }
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
-}
-function arrow(ctx, x1, y1, x2, y2, color, w = 3, head = 9) {
-  const a = Math.atan2(y2 - y1, x2 - x1);
-  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - Math.cos(a) * head * 0.6, y2 - Math.sin(a) * head * 0.6); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - Math.cos(a - 0.45) * head, y2 - Math.sin(a - 0.45) * head);
-  ctx.lineTo(x2 - Math.cos(a + 0.45) * head, y2 - Math.sin(a + 0.45) * head);
-  ctx.closePath(); ctx.fill();
-}
-function tag(ctx, text, x, y, { bg = 'rgba(255,255,255,.92)', fg = '#1d2433', px = 12, align = 'left', border = null } = {}) {
-  ctx.font = font(px, 700);
-  const w = ctx.measureText(text).width + 10, h = px + 8;
-  let x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
-  ctx.fillStyle = bg; roundRect(ctx, x0, y - h / 2, w, h, 5); ctx.fill();
-  if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, x0 + 5, y + 0.5);
-  return w;
-}
-function ball(ctx, x, y, r, c1, c2, c3, alpha = 1) {
-  ctx.save(); ctx.globalAlpha = alpha;
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-  g.addColorStop(0, c1); g.addColorStop(0.55, c2); g.addColorStop(1, c3);
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-}
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
-// ═════════════════════ 자유 낙하 기록 — 장면 ═════════════════════
-const cvRec = $('#recScene');
-function recGeom(W, H) {
-  const top = 80, bot = 22;
-  const ppm = (H - top - bot) / RULER;
-  const xF = Math.round(W * 0.4), xC = Math.round(W - 64);
-  return { W, H, top, ppm, xF, xC, Y: m => top + m * ppm };
-}
-function drawRecScene() {
-  const { ctx, W, H } = fit(cvRec);
-  const g = recGeom(W, H), { Y, xF, xC } = g;
-  const hi = S.quality === 'high';
-  // 탑 안쪽 배경
-  let gr = ctx.createLinearGradient(0, 0, W, 0);
-  gr.addColorStop(0, '#e9eef6'); gr.addColorStop(0.5, '#f6f8fc'); gr.addColorStop(1, '#e4eaf3');
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
-  // 유리벽 반짝임
-  if (hi) {
-    ctx.fillStyle = 'rgba(255,255,255,.65)'; ctx.fillRect(W - 10, 46, 3, H - 60);
-    ctx.fillStyle = 'rgba(160,185,220,.25)'; ctx.fillRect(W - 6, 46, 6, H - 46);
-  }
-  // 머리글
-  ctx.fillStyle = '#26324a'; ctx.font = font(14, 800); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText('진공 낙하 탑', 10, 21);
-  tag(ctx, '진공 — 공기 없음', 104, 16, { bg: '#e2ecff', fg: '#1f4fa8', px: 12 });
-  // 범례
-  ball(ctx, 16, 37, 6, '#f2f2f2', '#9aa0a8', '#5a6068');
-  ctx.fillStyle = '#2c3547'; ctx.font = font(12, 700); ctx.textBaseline = 'middle';
-  ctx.fillText('1 kg 공 (자유 낙하)', 26, 37);
-  if (R.compareOn) {
-    ball(ctx, W - 112, 37, 6, '#cfe2ff', '#4f8de8', '#1f4fa8');
-    ctx.fillStyle = '#1f4fa8'; ctx.fillText('등속 공', W - 102, 37);
-    ctx.font = font(11, 600); ctx.fillStyle = '#4d6a99'; ctx.fillText('24.5 m/s', W - 58, 37);
-  }
-  // 자 (이동 거리, 아래로)
-  const rx = 6, rw = 36;
-  ctx.save();
-  if (hi) { ctx.shadowColor = 'rgba(40,40,60,.25)'; ctx.shadowBlur = 5; ctx.shadowOffsetX = 2; }
-  gr = ctx.createLinearGradient(rx, 0, rx + rw, 0);
-  gr.addColorStop(0, '#fff8d9'); gr.addColorStop(0.6, '#f8e7a6'); gr.addColorStop(1, '#e6cb74');
-  ctx.fillStyle = gr; roundRect(ctx, rx, Y(0) - 8, rw, Y(RULER) - Y(0) + 16, 4); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#3a3324'; ctx.lineWidth = 1;
-  for (let m = 0; m <= RULER; m += 5) {
-    const y = Math.round(Y(m)) + 0.5, big = m % 10 === 0;
-    ctx.beginPath(); ctx.moveTo(rx + rw, y); ctx.lineTo(rx + rw - (big ? 9 : 5), y); ctx.stroke();
-    if (big) {
-      ctx.fillStyle = '#3a3324'; ctx.font = font(11, 600); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(m), rx + rw - 11, y);
-    }
-  }
-  ctx.font = font(11, 700); ctx.textAlign = 'center'; ctx.fillStyle = '#5b4a1c';
-  ctx.fillText('(m)', rx + rw / 2, Y(RULER) + 13 > H - 2 ? H - 6 : Y(RULER) + 13);
-  ctx.font = font(12, 700); ctx.fillStyle = '#5b4a1c'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText('이동 거리(m) ↓', 6, Y(0) - 20);
-
-  // 바닥 완충 매트
-  gr = ctx.createLinearGradient(0, Y(126), 0, Y(RULER) + 8);
-  gr.addColorStop(0, '#8fa6c8'); gr.addColorStop(1, '#5d7396');
-  ctx.fillStyle = gr; roundRect(ctx, xF - 28, Y(126), W - xF + 18, Y(RULER) - Y(126) + 8, 6); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(xF - 24, Y(126) + 2, W - xF + 10, 2);
-  ctx.fillStyle = '#fff'; ctx.font = font(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('완충 매트', (xF - 28 + W - 10) / 2, (Y(126) + Y(RULER) + 8) / 2);
-  // 맨 위 손잡이(전자석)
-  ctx.fillStyle = '#56607a'; roundRect(ctx, xF - 14, Y(0) - 20, 28, 8, 3); ctx.fill();
-  if (R.compareOn) { roundRect(ctx, xC - 13, Y(0) - 20, 26, 8, 3); ctx.fill(); }
-
-  const t = R.t;
-  const kMax = Math.floor(t + EPS);
-  // 정수 초 잔상 — 빨간 점선, 'n초', 위치 값
-  for (let k = 0; k <= kMax; k++) {
-    const y = Y(pos(k));
-    ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(214,48,49,.75)'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(rx + rw + 38, y); ctx.lineTo(xF + 14, y); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = '#b3261e'; ctx.font = font(12, 800); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText(`${k}초`, rx + rw + 34, y);
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#26324a'; ctx.font = font(12, 700);
-    ctx.fillText(`${f1(pos(k))} m`, xF + 16, y);
-    if (k < kMax || Math.abs(t - k) > 0.02) ball(ctx, xF, y, 9, '#f5f5f5', '#a7adb6', '#646a73', 0.4);
-  }
-  // 누적 실수 괄호 (두 잔상 사이)
-  for (const i of R.brackets) {
-    if (i + 1 > kMax) continue;
-    const y1 = Y(pos(i)), y2 = Y(pos(i + 1)), x = xF - 17;
-    ctx.strokeStyle = '#e07a1f'; ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.moveTo(x + 5, y1 + 1); ctx.lineTo(x, y1 + 1); ctx.lineTo(x, y2 - 1); ctx.lineTo(x + 5, y2 - 1); ctx.stroke();
-    ctx.fillStyle = '#c0620c'; ctx.font = font(12, 800); ctx.textAlign = 'right';
-    ctx.fillText('?', x - 3, (y1 + y2) / 2);
-  }
-  // 등속 공
-  if (R.compareOn) {
-    for (let k = 0; k <= kMax; k++) {
-      const y = Y(V_UNI * k);
-      ctx.save(); ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(47,111,219,.6)'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(xC - 16, y); ctx.lineTo(xC + 12, y); ctx.stroke(); ctx.restore();
-      ctx.fillStyle = '#1f4fa8'; ctx.font = font(12, 700); ctx.textAlign = 'left';
-      ctx.fillText(`${f1(V_UNI * k)} m`, xC + 13, y);
-      if (k < kMax || Math.abs(t - k) > 0.02) ball(ctx, xC, y, 8, '#e2eeff', '#6a9fee', '#2a5cb8', 0.38);
-    }
-    const yc = Y(V_UNI * t);
-    if (hi && t > 0 && t < T_MAX) trail(ctx, xC, yc, V_UNI, g.ppm, 8, '79,141,232');
-    ball(ctx, xC, yc, 8, '#e2eeff', '#4f8de8', '#1f4fa8');
-  }
-  // 떨어지는 1 kg 공
-  const y = Y(pos(t));
-  if (hi && t > 0 && t < T_MAX) trail(ctx, xF, y, vel(t), g.ppm, 9, '120,128,140');
-  ctx.save();
-  if (hi) { ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
-  ball(ctx, xF, y, 9, '#ffffff', '#9aa0a8', '#50565e');
-  ctx.restore();
-  // 찰칵 섬광
-  for (const f of R.flashes) {
-    const a = 1 - f.age / 0.4;
-    ctx.strokeStyle = `rgba(255,190,40,${a})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(xF, Y(pos(f.k)), 12 + f.age * 40, 0, Math.PI * 2); ctx.stroke();
-  }
-  // 첫 안내
-  if (R.drops === 0 && t === 0) {
-    tag(ctx, '▶ 떨어뜨리기를 눌러 보세요', (rx + rw + W) / 2, Y(45), { bg: 'rgba(31,111,235,.92)', fg: '#fff', px: 13, align: 'center' });
-    tag(ctx, '1초마다 잔상과 위치 값이 남아요', (rx + rw + W) / 2, Y(45) + 26, { bg: 'rgba(255,255,255,.9)', fg: '#3c4658', px: 12, align: 'center' });
-  }
-  // 중력 화살표
-  if (R.gravityOn) {
-    arrow(ctx, xF, y + 11, xF, y + 46, '#d63031', 3.2, 10);
-    tag(ctx, '중력', xF + 7, y + 34, { bg: 'rgba(255,240,240,.95)', fg: '#b3261e', px: 12, border: '#f3b2b2' });
-  }
-}
-function trail(ctx, x, y, v, ppm, r, rgb) {
-  const len = Math.min(v * 0.09 * ppm + 4, 70);
-  const gr = ctx.createLinearGradient(0, y - len, 0, y);
-  gr.addColorStop(0, `rgba(${rgb},0)`); gr.addColorStop(1, `rgba(${rgb},.45)`);
-  ctx.fillStyle = gr; ctx.beginPath();
-  ctx.moveTo(x - r * 0.8, y); ctx.lineTo(x - r * 0.3, y - len); ctx.lineTo(x + r * 0.3, y - len); ctx.lineTo(x + r * 0.8, y);
-  ctx.closePath(); ctx.fill();
-}
-
-// ── 속력계 ───────────────────────────────────────────
-const cvMeter = $('#meter');
-function drawMeter() {
-  const { ctx, W, H } = fit(cvMeter);
-  ctx.clearRect(0, 0, W, H);
-  const open = R.vtCorrect;
-  const cx = W / 2, rad = Math.max(30, Math.min(W * 0.4, H - 46, 170)), cy = Math.round((H + rad) / 2) - 6;
-  const VMAX = 50;
-  const ang = v => Math.PI + (clamp(v, 0, VMAX) / VMAX) * Math.PI;
-  // 바탕
-  ctx.save();
-  if (S.quality === 'high') { ctx.shadowColor = 'rgba(20,30,60,.18)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 2; }
-  const gr = ctx.createLinearGradient(0, cy - rad, 0, cy);
-  gr.addColorStop(0, '#2b3550'); gr.addColorStop(1, '#1b2236');
-  ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, rad + 8, Math.PI, 0); ctx.lineTo(cx + rad + 8, cy + 6); ctx.lineTo(cx - rad - 8, cy + 6); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  // 눈금
-  for (let v = 0; v <= VMAX; v += 2.5) {
-    const a = ang(v), big = v % 10 === 0, mid = v % 5 === 0;
-    const r0 = rad - (big ? 13 : mid ? 9 : 5);
-    ctx.strokeStyle = big ? '#fff' : 'rgba(255,255,255,.6)'; ctx.lineWidth = big ? 2 : 1;
-    ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * rad, cy + Math.sin(a) * rad); ctx.stroke();
-    if (big) {
-      ctx.fillStyle = '#e8eefc'; ctx.font = font(12, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(v), cx + Math.cos(a) * (rad - 26), cy + Math.sin(a) * (rad - 26));
-    }
-  }
-  // 바늘
-  if (open) {
-    const a = ang(R.meterV);
-    ctx.strokeStyle = '#ff6b4a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * (rad - 10), cy + Math.sin(a) * (rad - 10)); ctx.stroke();
-  }
-  ctx.fillStyle = '#c9d3ea'; ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
-  // 숫자
-  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-  if (open) {
-    ctx.fillStyle = '#fff'; ctx.font = font(Math.round(clamp(rad * 0.26, 16, 26)), 800);
-    ctx.fillText(`${f1(vel(R.t))} m/s`, cx, cy - rad * 0.3);
-  } else {
-    ctx.fillStyle = 'rgba(20,26,40,.55)'; ctx.beginPath(); ctx.arc(cx, cy, rad + 8, Math.PI, 0); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = font(14, 700);
-    ctx.fillText('🔒 그래프를 완성하면 열려요', cx, cy - rad * 0.35);
-  }
-}
-
-// ═════════════════════ 시간-속력 그래프 ═════════════════════
-const cvVT = $('#vtGraph');
-let GG = null;     // 그래프 기하
-const VT_YMAX = 49;
-function vtGeom(W, H) {
-  const L = 50, Rr = 16, T = 16, B = 38;
-  const pw = W - L - Rr, ph = H - T - B;
-  return { W, H, L, T, pw, ph, X: t => L + (t / T_MAX) * pw, Y: v => T + ph - (v / VT_YMAX) * ph,
-    tAt: x => ((x - L) / pw) * T_MAX, vAt: y => ((T + ph - y) / ph) * VT_YMAX };
-}
-const ptT = p => p[0] * 0.5, ptV = p => r1(p[1] * 4.9);
-const isRight = p => p[0] === p[1] && p[0] % 2 === 1;   // 시간 구간 가운데이면서 그 구간 평균 속력
-function drawVT() {
-  const { ctx, W, H } = fit(cvVT);
-  const g = GG = vtGeom(W, H), { X, Y, L, T, pw, ph } = g;
-  ctx.clearRect(0, 0, W, H);
-  ctx.fillStyle = '#fff'; ctx.fillRect(L, T, pw, ph);
-  // 구간 띠 (가운데에 찍기 안내)
-  if (R.bands && !R.vtCorrect) {
-    for (let k = 0; k < 5; k++) {
-      ctx.fillStyle = k % 2 ? 'rgba(31,111,235,.05)' : 'rgba(31,111,235,.1)';
-      ctx.fillRect(X(k), T, X(k + 1) - X(k), ph);
-      ctx.save(); ctx.setLineDash([2, 3]); ctx.strokeStyle = 'rgba(31,111,235,.55)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(X(k + 0.5), T); ctx.lineTo(X(k + 0.5), T + ph); ctx.stroke(); ctx.restore();
-    }
-    ctx.fillStyle = '#1f4fa8'; ctx.font = font(12, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText('구간 가운데', X(0.5), T + 3);
-  }
-  // 격자
-  for (let i = 0; i <= 10; i++) {
-    const x = Math.round(X(i * 0.5)) + 0.5;
-    ctx.strokeStyle = i % 2 ? '#eef1f5' : '#dfe4ec'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
-  }
-  for (let j = 0; j <= 10; j++) {
-    const y = Math.round(Y(j * 4.9)) + 0.5;
-    ctx.strokeStyle = j % 2 ? '#eef1f5' : '#dfe4ec';
-    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
-  }
-  // 축
-  ctx.strokeStyle = '#2c3547'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(L, T - 6); ctx.lineTo(L, T + ph); ctx.lineTo(L + pw + 6, T + ph); ctx.stroke();
-  ctx.fillStyle = '#2c3547'; ctx.font = font(12, 600); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (let s = 0; s <= T_MAX; s++) ctx.fillText(String(s), X(s), T + ph + 5);
-  ctx.fillText('시간(s)', L + pw - 22, T + ph + 20);
-  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let j = 2; j <= 10; j += 2) ctx.fillText(f1(j * 4.9), L - 6, Y(j * 4.9));
-  ctx.fillText('0', L - 6, T + ph);
-  ctx.save(); ctx.translate(12, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
-  ctx.fillText('속력(m/s)', 0, 0); ctx.restore();
-
-  // 등속 운동 가로선
-  if (R.compareOn) {
-    ctx.strokeStyle = '#2f6fdb'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(X(0), Y(V_UNI)); ctx.lineTo(X(T_MAX), Y(V_UNI)); ctx.stroke();
-    tag(ctx, '등속 운동', X(0.08), Y(V_UNI) - 14, { bg: 'rgba(230,239,255,.95)', fg: '#1f4fa8', px: 12 });
-  }
-  // 자유 낙하 직선 (그래프가 맞은 뒤)
-  if (R.vtCorrect) {
-    const k = ease.outCubic(R.lineAnim), tEnd = T_MAX * k;
-    ctx.strokeStyle = '#d63031'; ctx.lineWidth = 2.8; ctx.lineCap = 'round';
-    const seg = (a, b, dash) => {
-      if (tEnd <= a) return;
-      const e = Math.min(b, tEnd);
-      ctx.save(); if (dash) ctx.setLineDash([6, 5]);
-      ctx.beginPath(); ctx.moveTo(X(a), Y(vel(a))); ctx.lineTo(X(e), Y(vel(e))); ctx.stroke(); ctx.restore();
-    };
-    seg(0, 0.5, true); seg(0.5, 4.5, false); seg(4.5, 5, true);
-    if (k >= 1) tag(ctx, '자유 낙하 운동', X(3.9), Y(vel(4.6)) + 4, { bg: 'rgba(255,236,236,.95)', fg: '#b3261e', px: 12, align: 'right' });
-  }
-  // 지금 시각
-  if (R.t > 0) {
-    const x = X(R.t);
-    ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(90,100,120,.7)'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = '#5b6577'; ctx.font = font(11, 700); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillText('지금', clamp(x, L + 14, L + pw - 14), T + ph - 3);
-    if (R.vtCorrect) { ctx.fillStyle = '#d63031'; ctx.beginPath(); ctx.arc(x, Y(vel(R.t)), 4.5, 0, Math.PI * 2); ctx.fill(); }
-  }
-  // 1초 계단
-  if (R.stair.on && R.vtCorrect) {
-    const s = R.stair.shown, a = ease.outCubic(R.stair.anim);
-    const xA = X(s), yA = Y(vel(s)), xB = X(s + 1), yC = Y(vel(s) + G * a);
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,196,0,.12)'; ctx.beginPath(); ctx.moveTo(xA, yA); ctx.lineTo(xB, yA); ctx.lineTo(xB, yC); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#e08a00'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(xA, yA); ctx.lineTo(xB, yA); ctx.stroke();
-    if (a > 0.05) arrow(ctx, xB, yA, xB, yC, '#e08a00', 3, 9);
-    ctx.restore();
-    tag(ctx, '1 s', (xA + xB) / 2, yA + 13, { bg: '#fff4d6', fg: '#7a5200', px: 12, align: 'center' });
-    if (a > 0.5) tag(ctx, `${f1(vel(s + 1) - vel(s))} m/s`, xB + 6, (yA + yC) / 2, { bg: '#fff4d6', fg: '#7a5200', px: 12 });
-    // 손잡이
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#e08a00'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(xA, yA, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#e08a00'; ctx.beginPath(); ctx.arc(xA, yA, 3, 0, Math.PI * 2); ctx.fill();
-  }
-  // 학생 점
-  R.pts.forEach((p, n) => {
-    const x = X(ptT(p)), y = Y(p[1] * 4.9);
-    const m = R.ptMarks && R.ptMarks[n];
-    const col = m === 'ok' ? '#1a8f5a' : m === 'fix' ? '#e07a1f' : '#2c3547';
-    ctx.save();
-    if (S.quality === 'high') { ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1; }
-    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.stroke();
-  });
-  // 미리보기(마우스·키보드)
-  const hv = R.hover || R.cursor;
-  if (hv && !R.vtCorrect && !isLocked()) {
-    const x = X(hv[0] * 0.5), y = Y(hv[1] * 4.9);
-    const has = R.pts.some(p => p[0] === hv[0] && p[1] === hv[1]);
-    ctx.strokeStyle = R.erase || has ? '#c0392b' : '#1f6feb'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
-    const txt = `(${tStr(hv[0] * 0.5)} s, ${f1(hv[1] * 4.9)} m/s)`;
-    const right = x < L + pw - 130;
-    tag(ctx, txt, right ? x + 12 : x - 12, y - 16 < T + 10 ? y + 18 : y - 16, { bg: 'rgba(29,36,51,.88)', fg: '#fff', px: 12, align: right ? 'left' : 'right' });
-  }
-  // 직선 위 순간 속력 꼬리표
-  if (R.lineTag != null && R.vtCorrect) {
-    const t = R.lineTag, x = X(t), y = Y(vel(t));
-    ctx.fillStyle = '#d63031'; ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
-    const right = x < L + pw - 120;
-    tag(ctx, `${f1(t)} s: ${f1(vel(t))} m/s`, right ? x + 10 : x - 10, y - 15 < T + 10 ? y + 16 : y - 15, { bg: 'rgba(179,38,30,.92)', fg: '#fff', px: 12, align: right ? 'left' : 'right' });
-  }
-}
-
-// 그래프 조작
-function gridAt(e) {
-  const r = cvVT.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  if (!GG) return null;
-  const t = GG.tAt(x), v = GG.vAt(y);
-  if (t < -0.25 || t > T_MAX + 0.25 || v < -2.45 || v > VT_YMAX + 2.45) return { x, y, inside: false, t, v };
-  return { x, y, inside: true, t, v, i: clamp(Math.round(t / 0.5), 0, 10), j: clamp(Math.round(v / 4.9), 0, 10) };
-}
-function togglePoint(i, j) {
-  if (R.vtCorrect) { setGMsg('그래프가 완성되었어요. 직선 위에 마우스를 대 보거나 [1초 계단]을 써 보세요.', ''); return; }
-  const n = R.pts.findIndex(p => p[0] === i && p[1] === j);
-  if (n >= 0) { R.pts.splice(n, 1); sound.softLow(); }
-  else if (R.erase) { sound.softLow(); return; }
-  else if (R.pts.length >= 10) { toast('점은 10개까지 찍을 수 있어요.'); sound.soft(); return; }
-  else { R.pts.push([i, j]); sound.soft(); }
-  R.ptMarks = null; push(); mark();
-}
-function setStair(s, final = false) {
-  s = clamp(Math.round(s * 2) / 2, 0, 4);
-  if (s !== R.stair.start) { R.stair.start = s; R.stair.anim = 0; sound.tick(s / 4); }
-  if (final) placeStair();
-  mark();
-}
-function placeStair() {
-  R.stair.used = true;
-  const before = R.stair.tries.size;
-  R.stair.tries.add(R.stair.start);
-  sound.rise();
-  stairMsg();
-  if (R.stair.tries.size !== before) updateSteps();
-  push();
-}
-function stairMsg() {
-  const s = R.stair.start;
-  setGMsg(`${tStr(s)} s → ${tStr(s + 1)} s: 속력 ${f1(vel(s))} m/s → ${f1(vel(s + 1))} m/s, 증가 ${f1(vel(s + 1) - vel(s))} m/s`, 'good');
-}
-cvVT.addEventListener('pointerdown', e => {
-  if (isLocked()) return;
-  const p = gridAt(e); if (!p) return;
-  cvVT.focus({ preventScroll: true });
-  if (R.stair.on && R.vtCorrect) {
-    cvVT.setPointerCapture(e.pointerId);
-    const off = p.t - R.stair.start;
-    R.stair.off = off >= -0.25 && off <= 1.1 ? off : 0.5;
-    R.stair.drag = true; setStair(p.t - R.stair.off);
-    return;
-  }
-  if (!p.inside) return;
-  R.cursor = null;
-  togglePoint(p.i, p.j);
-});
-cvVT.addEventListener('pointermove', e => {
-  const p = gridAt(e); if (!p) return;
-  if (R.stair.drag) { setStair(p.t - R.stair.off); return; }
-  const hv = p.inside && e.pointerType !== 'touch' ? [p.i, p.j] : null;
-  if (String(hv) !== String(R.hover)) { R.hover = hv; mark(); }
-  // 직선 위 순간 속력 꼬리표
-  let lt = null;
-  if (R.vtCorrect && p.t >= 0 && p.t <= T_MAX) {
-    const yLine = GG.Y(vel(p.t));
-    if (Math.abs(p.y - yLine) < 14) lt = r1(clamp(p.t, 0, T_MAX));
-  }
-  if (lt !== R.lineTag) { R.lineTag = lt; mark(); }
-});
-const endStair = () => { if (R.stair.drag) { R.stair.drag = false; placeStair(); mark(); } };
-cvVT.addEventListener('pointerup', endStair);
-cvVT.addEventListener('pointercancel', endStair);
-cvVT.addEventListener('pointerleave', () => { R.hover = null; if (!R.stair.drag) R.lineTag = null; mark(); });
-cvVT.addEventListener('keydown', e => {
-  if (isLocked()) return;
-  if (R.stair.on && R.vtCorrect) {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault(); setStair(R.stair.start + (e.key === 'ArrowRight' ? 0.5 : -0.5), true);
-    }
-    return;
-  }
-  const c = R.cursor || [1, 1];
-  let [i, j] = c;
-  if (e.key === 'ArrowLeft') i--; else if (e.key === 'ArrowRight') i++;
-  else if (e.key === 'ArrowUp') j++; else if (e.key === 'ArrowDown') j--;
-  else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePoint(i, j); R.cursor = [i, j]; return; }
-  else return;
-  e.preventDefault();
-  R.cursor = [clamp(i, 0, 10), clamp(j, 0, 10)]; sound.tick(R.cursor[0] / 10); mark();
-});
-cvVT.addEventListener('blur', () => { R.cursor = null; mark(); });
-
-const gMsg = $('#gMsg');
-function setGMsg(html, cls) { gMsg.innerHTML = html; gMsg.className = 'gmsg' + (cls ? ' ' + cls : ''); }
-function setPressed(a, b, onA) { a.setAttribute('aria-pressed', String(onA)); b.setAttribute('aria-pressed', String(!onA)); }
-$('#vtDraw').addEventListener('click', () => { if (isLocked()) return; R.erase = false; setPressed($('#vtDraw'), $('#vtErase'), true); sound.click(); mark(); });
-$('#vtErase').addEventListener('click', () => { if (isLocked()) return; R.erase = true; setPressed($('#vtDraw'), $('#vtErase'), false); sound.click(); mark(); });
-$('#vtCheck').addEventListener('click', () => {
-  if (isLocked()) return;
-  if (R.vtCorrect) { setGMsg('그래프가 이미 완성되었어요. [1초 계단]으로 속력이 얼마씩 늘어나는지 확인해 보세요.', 'good'); sound.soft(); return; }
-  R.graphChecks++;
-  if (!R.pts.length) { setGMsg('먼저 그래프에 점을 찍어 보세요.', 'fix'); sound.soft(); push(); return; }
-  R.ptMarks = R.pts.map(p => (isRight(p) ? 'ok' : 'fix'));
-  const okN = R.ptMarks.filter(m => m === 'ok').length;
-  const intN = R.pts.filter(p => p[0] % 2 === 0).length;
-  R.vtIntMist += intN;
-  if (okN === 5 && R.pts.length === 5) {
-    R.vtCorrect = true; R.lineAnim = 0; R.bands = false;
-    sound.ding(); setTimeout(() => sound.swish(0.6), 150);
-    setGMsg('그래프 완성! 점들이 원점을 지나는 한 직선 위에 있어요. 속력계가 열렸어요. 이제 [1초 계단]을 눌러 보세요.', 'good');
-    updateTools(); updateSteps();
-  } else {
-    sound.soft();
-    let h;
-    if (intN > 0) { R.bands = true; h = `주황 점 중 ${intN}개가 정수 시각(0 s, 1 s …)에 있어요. 평균 속력은 <b>시간 구간의 가운데</b>(0.5 s, 1.5 s …)에 찍어요.`; }
-    else if (R.pts.length > 5) h = '점이 너무 많아요. 시간 구간 하나에 점 하나씩, 모두 5개예요.';
-    else if (R.pts.length - okN > 0) h = `주황 점 ${R.pts.length - okN}개의 높이를 표의 속력 값과 비교해 보세요.`;
-    else h = `맞는 점 ${okN}개 — 아직 찍지 않은 시간 구간이 있어요.`;
-    setGMsg(h, 'fix');
-  }
-  push(); mark();
-});
-const confirmVT = $('#confirmVT');
-$('#vtClear').addEventListener('click', () => { if (isLocked()) return; if (R.vtCorrect) { toast('완성한 그래프는 지우지 않아요.'); return; } confirmVT.hidden = false; sound.click(); });
-$('#noVT').addEventListener('click', () => { confirmVT.hidden = true; sound.click(); });
-$('#yesVT').addEventListener('click', () => {
-  if (isLocked()) return;
-  R.pts = []; R.ptMarks = null; confirmVT.hidden = true; sound.softLow();
-  setGMsg('점을 모두 지웠어요.', ''); push(); mark();
-});
-$('#btnStair').addEventListener('click', () => {
-  if (isLocked() || !R.vtCorrect) return;
-  R.stair.on = !R.stair.on; R.stair.anim = 0;
-  if (R.stair.on) { placeStair(); toast('계단 손잡이를 끌거나 그래프를 눌러 옮겨 보세요.'); }
-  else { sound.click(); setGMsg('직선 위에 마우스를 대면 그 순간의 속력이 보여요.', ''); }
-  updateTools(); mark();
-});
-$('#btnCompare').addEventListener('click', () => {
-  if (isLocked()) return;
-  R.compareOn = !R.compareOn;
-  $('#btnCompare').setAttribute('aria-pressed', String(R.compareOn));
-  R.compareOn ? sound.on() : sound.off();
-  if (R.compareOn) toast('파란 등속 공도 5초에 122.5 m에 닿아요. 떨어뜨려서 두 공을 비교해 보세요.', 3000);
-  push(); mark();
-});
-
-function updateTools() {
-  const b = $('#btnStair');
-  b.disabled = !R.vtCorrect;
-  b.title = R.vtCorrect ? '1초 동안 속력이 얼마나 늘어나는지 보여 줘요' : '그래프를 맞게 그리면 열려요';
-  b.setAttribute('aria-pressed', String(R.stair.on && R.vtCorrect));
-  $('#vtDraw').disabled = $('#vtErase').disabled = R.vtCorrect;
-}
-
-// ═════════════════════ 표 ═════════════════════
-const cells = [...document.querySelectorAll('.cell')];
-const cellOf = (k, i) => cells.find(c => c.dataset.k === k && +c.dataset.i === i);
-const num = s => (s === '' || s == null || s === '.' ? null : Number(s));
-cells.forEach((c, n) => {
-  c.addEventListener('input', () => {
-    if (isLocked()) return;
-    let v = c.value.replace(/[^0-9.]/g, '');
-    const d = v.indexOf('.');
-    if (d >= 0) v = v.slice(0, d + 1) + v.slice(d + 1).replace(/\./g, '').slice(0, 1);
-    v = v.slice(0, 5);
-    if (v !== c.value) c.value = v;
-    const i = +c.dataset.i;
-    (c.dataset.k === 'd' ? R.dist : R.spd)[i] = v;
-    (c.dataset.k === 'd' ? R.mD : R.mS)[i] = null;
-    c.classList.remove('ok', 'fix');
-    push();
-  });
-  c.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const next = cells[(n + 1) % cells.length];
-      next.focus(); next.select(); sound.record();
-    }
-  });
-  c.addEventListener('focus', () => sound.tick(0.4));
-});
-const tblMsg = $('#tblMsg');
-function setTMsg(html, cls) { tblMsg.innerHTML = html; tblMsg.className = 'tmsg' + (cls ? ' ' + cls : ''); }
-$('#btnTblCheck').addEventListener('click', () => {
-  if (isLocked()) return;
-  R.tableChecks++;
-  let ok = 0, cum = 0, empty = 0, badS = 0, badD = 0;
-  R.brackets.clear();
-  for (let i = 0; i < 5; i++) {
-    const d = num(R.dist[i]), s = num(R.spd[i]);
-    const real = pos(i + 1) - pos(i);
-    let md;
-    if (d == null) { md = 'fix'; empty++; }
-    else if (Math.abs(d - real) <= 0.1 + EPS) md = 'ok';
-    else if (Math.abs(d - pos(i + 1)) <= 0.1 + EPS) { md = 'fix'; cum++; R.brackets.add(i); }
-    else { md = 'fix'; badD++; }
-    let ms;
-    if (s == null) { ms = 'fix'; empty++; }
-    else if (d != null && Math.abs(s - d / 1) <= 0.1 + EPS) ms = 'ok';
-    else { ms = 'fix'; badS++; }
-    R.mD[i] = md; R.mS[i] = ms;
-    ok += (md === 'ok') + (ms === 'ok');
-  }
-  R.tableCorrect = ok; R.cumMist += cum;
-  cells.forEach(c => {
-    const m = (c.dataset.k === 'd' ? R.mD : R.mS)[+c.dataset.i];
-    c.classList.toggle('ok', m === 'ok'); c.classList.toggle('fix', m === 'fix');
-  });
-  if (ok === 10) {
-    sound.ding();
-    setTMsg('표를 모두 맞게 채웠어요! 이제 그래프에 속력을 점으로 찍어 보세요.', 'good');
-  } else {
-    sound.soft();
-    const hints = [];
-    if (cum) hints.push('잔상 옆 숫자는 처음 위치에서 잰 거리예요. <b>구간 이동 거리 = 나중 위치 − 처음 위치</b> (장면의 주황 괄호)');
-    if (empty) hints.push('빈칸이 있어요.');
-    if (badD && !cum) hints.push('두 잔상 위치 값의 차이를 다시 계산해 보세요.');
-    if (badS) hints.push('속력 = 이동 거리 ÷ 걸린 시간(1 s)');
-    setTMsg(`고칠 칸 ${10 - ok}개 — ${hints.join(' ')}`, 'fix');
-  }
-  updateSteps(); push(); mark();
-});
-const confirmTbl = $('#confirmTbl');
-$('#btnTblClear').addEventListener('click', () => { if (isLocked()) return; confirmTbl.hidden = false; sound.click(); });
-$('#noTbl').addEventListener('click', () => { confirmTbl.hidden = true; sound.click(); });
-$('#yesTbl').addEventListener('click', () => {
-  if (isLocked()) return;
-  cells.forEach(c => { c.value = ''; c.classList.remove('ok', 'fix'); });
-  R.dist.fill(''); R.spd.fill(''); R.mD.fill(null); R.mS.fill(null); R.brackets.clear();
-  confirmTbl.hidden = true; sound.softLow();
-  setTMsg('표를 비웠어요.', ''); push(); mark();
-});
-
-// ═════════════════════ 자유 낙하 기록 — 시간 조작 ═════════════════════
-const btnDrop = $('#btnDrop'), timeRange = $('#timeRange'), timeOut = $('#timeOut');
-let tone = null;
-function startTone(level) { stopTone(); tone = sound.engine(level); }
-function stopTone() { if (tone) { tone.stop(); tone = null; } }
-function startRec(stopAt) {
-  if (R.t >= T_MAX - EPS) { R.t = 0; R.flashes = []; }
-  if (R.t < EPS) { R.drops++; sound.click(); sound._tone({ freq: 240, freq2: 120, type: 'triangle', dur: 0.08, vol: 0.18 }); }
-  R.stopAt = stopAt; R.playing = true; R.runCompare = R.compareOn;
-  startTone(vel(R.t) / 49);
-  updateCtrl(); push();
-}
-function pauseRec() { R.playing = false; stopTone(); sound.soft(); updateCtrl(); push(); }
-btnDrop.addEventListener('click', () => {
-  if (isLocked()) return;
-  if (R.playing) pauseRec(); else startRec(T_MAX);
-});
-$('#btnStep1').addEventListener('click', () => {
-  if (isLocked()) return;
-  if (R.playing) { R.stopAt = Math.min(T_MAX, Math.floor(R.t + EPS) + 1); return; }
-  const base = R.t >= T_MAX - EPS ? 0 : R.t;
-  startRec(Math.min(T_MAX, Math.floor(base + EPS) + 1));
-});
-timeRange.addEventListener('input', () => {
-  if (isLocked()) { timeRange.value = R.t; return; }
-  if (R.playing) { R.playing = false; stopTone(); }
-  R.t = clamp(+timeRange.value, 0, T_MAX);
-  sound.tick(R.t / T_MAX);
-  updateCtrl(); push(); mark();
-});
-for (const [id, rate] of [['#rate1', 1], ['#rate2', 0.5]]) {
-  $(id).addEventListener('click', () => {
-    if (isLocked()) return;
-    R.rate = rate; setPressed($('#rate1'), $('#rate2'), rate === 1); sound.click();
-  });
-}
-$('#btnGravity').addEventListener('click', () => {
-  if (isLocked()) return;
-  R.gravityOn = !R.gravityOn; if (R.gravityOn) R.gravityShown = true;
-  $('#btnGravity').setAttribute('aria-pressed', String(R.gravityOn));
-  R.gravityOn ? sound.rise() : sound.softLow();
-  push(); mark();
-});
-function updateCtrl() {
-  const end = R.t >= T_MAX - EPS;
-  btnDrop.textContent = R.playing ? '⏸ 일시정지' : end ? '▶ 다시 떨어뜨리기' : R.t > EPS ? '▶ 이어 떨어뜨리기' : '▶ 떨어뜨리기';
-  timeRange.value = r1(R.t);
-  timeOut.textContent = `${f1(R.t)} s`;
-  $('#roTime').textContent = `${f1(R.t)} s`;
-  $('#roDist').textContent = `${f1(pos(R.t))} m`;
-}
-function onRecFrame(dt) {
-  if (!R.playing) return;
-  const prev = R.t;
-  R.t = Math.min(R.stopAt, R.t + dt * R.rate);
-  for (let k = 1; k <= T_MAX; k++) if (prev < k - EPS && R.t >= k - EPS) { R.flashes.push({ k, age: 0 }); sound.shutter(); }
-  if (tone) tone.set(vel(R.t) / 49);
-  if (R.t >= R.stopAt - EPS) {
-    R.t = R.stopAt; R.playing = false; stopTone();
-    if (R.t >= T_MAX - EPS) {
-      sound.thud(0.55);
-      if (!R.reached5) { R.reached5 = true; toast('5초 동안의 기록이 끝났어요. 잔상 옆 위치 값으로 표를 채워 보세요.', 3000); }
-      if (R.compareOn && R.runCompare) R.compareDone = true;
-      updateSteps();
-    }
-  }
-  updateCtrl(); push(); mark();
-}
-
-// ═════════════════════ 질량 비교 ═════════════════════
-const cvMass = $('#massScene'), cvMG = $('#massGraph');
-const selL = $('#selL'), selR = $('#selR');
-for (const sel of [selL, selR]) {
-  for (const n of OBJ_ORDER) {
-    const o = document.createElement('option');
-    o.value = n; o.textContent = `${n} (${kgStr(OBJ[n].kg)} kg)`;
-    sel.appendChild(o);
-  }
-}
-selL.value = M.L; selR.value = M.R;
-
-// 궤적 계산: 진공은 정확한 식, 공기 있음은 작은 시간 간격 수치 계산
-function trajectory(name, air) {
-  const o = OBJ[name];
-  if (!air) {
-    const land = Math.sqrt(H0 / (0.5 * G));
-    return { land, vLand: vel(land), x: t => pos(Math.min(t, land)), v: t => (t >= land ? vel(land) : vel(t)) };
-  }
-  const xs = [0], vs = [0];
-  let x = 0, v = 0, land = null, vLand = null;
-  for (let n = 1; n < 240 * 30; n++) {
-    const a = G * (1 - (v / o.vmax) ** 2);
-    const v2 = v + a * DT_AIR, x2 = x + (v + v2) / 2 * DT_AIR;
-    if (x2 >= H0) {
-      const f = (H0 - x) / (x2 - x);
-      land = (n - 1 + f) * DT_AIR; vLand = v + (v2 - v) * f;
-      xs.push(H0); vs.push(vLand);
-      break;
-    }
-    x = x2; v = v2; xs.push(x); vs.push(v);
-  }
-  const look = (arr, t) => {
-    if (t >= land) return arr === xs ? H0 : vLand;
-    const k = t / DT_AIR, i = Math.floor(k), f = k - i;
-    return arr[i] + ((arr[i + 1] ?? arr[i]) - arr[i]) * f;
-  };
-  return { land, vLand, x: t => look(xs, t), v: t => look(vs, t) };
-}
-function massRun() {
-  if (!M.run) M.run = [trajectory(M.L, M.air), trajectory(M.R, M.air)];
-  return M.run;
-}
-const massTEnd = () => { const r = massRun(); return Math.max(r[0].land, r[1].land); };
-
-function massGeom(W, H) {
-  const top = 78, ground = H - 64;
-  const ppm = (ground - top) / H0;
-  const xs = [Math.round(68 + (W - 68) * 0.3), Math.round(68 + (W - 68) * 0.72)];
-  return { W, H, top, ground, ppm, xs, Y: m => top + m * ppm };
-}
-let particles = null;
-function drawObject(ctx, name, x, y, alpha = 1, t = 0) {
-  const o = OBJ[name], r = o.r;
-  ctx.save(); ctx.globalAlpha = alpha;
-  const hi = S.quality === 'high' && alpha === 1;
-  if (hi) { ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
-  if (name === '깃털') {
-    ctx.translate(x, y); ctx.rotate(Math.sin(t * 5) * (M.air ? 0.35 : 0) - 0.5);
-    ctx.fillStyle = '#fbfbf7'; ctx.strokeStyle = '#b9b39a'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, -r * 1.1);
-    ctx.bezierCurveTo(r * 0.75, -r * 0.6, r * 0.55, r * 0.5, 0, r * 0.95);
-    ctx.bezierCurveTo(-r * 0.55, r * 0.5, -r * 0.75, -r * 0.6, 0, -r * 1.1);
-    ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke();
-    ctx.strokeStyle = '#8f8670'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(0, -r * 1.05); ctx.quadraticCurveTo(r * 0.08, 0, 0, r * 1.35); ctx.stroke();
-    ctx.strokeStyle = 'rgba(150,140,110,.45)'; ctx.lineWidth = 0.8;
-    for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(0, k * r * 0.25); ctx.lineTo(r * 0.5, k * r * 0.25 - r * 0.2); ctx.moveTo(0, k * r * 0.25); ctx.lineTo(-r * 0.5, k * r * 0.25 - r * 0.2); ctx.stroke(); }
-    ctx.restore(); return;
-  }
-  const pal = {
-    구슬: ['#e9fbff', '#5fc2e0', '#1d6f8e'], 볼링공: ['#7f8cff', '#2c3aa8', '#121a5c'], 쇠공: ['#ffffff', '#a6adb7', '#4c525b'],
-    농구공: ['#ffc58a', '#e8741c', '#93400a'], 야구공: ['#ffffff', '#f1efe8', '#b8b2a2'],
-  }[name];
-  ball(ctx, x, y, r, ...pal, alpha);
-  ctx.shadowColor = 'transparent';
-  if (name === '볼링공') {
-    ctx.fillStyle = '#0b1030';
-    for (const [dx, dy, rr] of [[-0.28, -0.35, 0.13], [0.05, -0.45, 0.13], [-0.05, -0.1, 0.15]]) { ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, rr * r, 0, Math.PI * 2); ctx.fill(); }
-  } else if (name === '농구공') {
-    ctx.strokeStyle = 'rgba(60,25,5,.8)'; ctx.lineWidth = 1.3;
-    ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x - r * 1.25, y, r * 0.85, -0.75, 0.75); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x + r * 1.25, y, r * 0.85, Math.PI - 0.75, Math.PI + 0.75); ctx.stroke();
-  } else if (name === '야구공') {
-    ctx.strokeStyle = '#d33'; ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.arc(x - r * 1.05, y, r * 0.72, -0.8, 0.8); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x + r * 1.05, y, r * 0.72, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
-  } else if (name === '구슬') {
-    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.arc(x, y, r * 0.55, 2.2, 4.4); ctx.stroke();
-  }
-  ctx.restore();
-}
-function drawMassScene() {
-  const { ctx, W, H } = fit(cvMass);
-  const g = massGeom(W, H), { Y, xs, ground } = g;
-  const hi = S.quality === 'high';
-  // 하늘
-  let gr = ctx.createLinearGradient(0, 0, 0, ground);
-  gr.addColorStop(0, '#bfe3ff'); gr.addColorStop(1, '#e9f6ff');
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
-  // 공기 입자
-  if (M.air) {
-    if (!particles) particles = Array.from({ length: 90 }, (_, i) => ({ x: Math.random(), y: Math.random(), s: 0.6 + Math.random() * 1.4, p: i }));
-    ctx.fillStyle = 'rgba(80,120,170,.28)';
-    const now = performance.now() / 1000;
-    for (const p of particles) {
-      const px = ((p.x + (hi ? Math.sin(now * 0.4 + p.p) * 0.01 : 0)) % 1) * W;
-      const py = top0(g) + ((p.y + (hi ? now * 0.004 * p.s : 0)) % 1) * (ground - top0(g));
-      ctx.beginPath(); ctx.arc(px, py, p.s * 1.2, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-  // 지면 (모래)
-  gr = ctx.createLinearGradient(0, ground, 0, H);
-  gr.addColorStop(0, '#e2c58f'); gr.addColorStop(1, '#bf9a5c');
-  ctx.fillStyle = gr; ctx.fillRect(0, ground, W, H - ground);
-  if (hi) {
-    ctx.fillStyle = 'rgba(120,85,40,.25)';
-    for (let i = 0; i < 70; i++) { const x = (i * 97.13) % W, y = ground + 4 + ((i * 37.7) % (H - ground - 6)); ctx.fillRect(x, y, 2, 1.5); }
-  }
-  ctx.strokeStyle = '#a7834a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, ground); ctx.lineTo(W, ground); ctx.stroke();
-  ctx.fillStyle = '#6b4f22'; ctx.font = font(13, 800); ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  ctx.fillText('지면', W - 10, ground + (H - ground) / 2);
-  // 진공 유리 덮개
-  if (!M.air) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.strokeStyle = 'rgba(70,110,160,.55)'; ctx.lineWidth = 2;
-    roundRect(ctx, 60, 8, W - 70, ground - 8 + 1, 18); ctx.fill(); ctx.stroke();
-    if (hi) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.fillRect(W - 30, 30, 4, ground - 70); ctx.fillRect(W - 40, 30, 2, ground - 120); }
-    ctx.restore();
-    tag(ctx, '진공 — 공기와의 마찰 없음', W - 22, 22, { bg: '#e2ecff', fg: '#1f4fa8', px: 12, align: 'right' });
-  } else {
-    tag(ctx, '공기 있음 — 공기와의 마찰 있음', W - 22, 22, { bg: '#fff4d6', fg: '#7a5200', px: 12, align: 'right' });
-  }
-  // 자
-  const rx = 8, rw = 38;
-  gr = ctx.createLinearGradient(rx, 0, rx + rw, 0);
-  gr.addColorStop(0, '#fff8d9'); gr.addColorStop(0.6, '#f8e7a6'); gr.addColorStop(1, '#e6cb74');
-  ctx.fillStyle = gr; roundRect(ctx, rx, Y(0) - 8, rw, ground - Y(0) + 8, 4); ctx.fill();
-  ctx.strokeStyle = '#3a3324'; ctx.lineWidth = 1;
-  for (let k = 0; k <= 40; k++) {
-    const m = k / 10, y = Math.round(Y(m)) + 0.5, big = k % 5 === 0;
-    if (m > H0 + 0.001) break;
-    ctx.beginPath(); ctx.moveTo(rx + rw, y); ctx.lineTo(rx + rw - (big ? 9 : 4), y); ctx.stroke();
-    if (big) { ctx.fillStyle = '#3a3324'; ctx.font = font(11, 600); ctx.textAlign = 'right'; ctx.fillText(m.toFixed(1), rx + rw - 11, y); }
-  }
-  ctx.fillStyle = '#5b4a1c'; ctx.font = font(11, 700); ctx.textAlign = 'center'; ctx.fillText('(m)', rx + rw / 2, Y(0) - 16);
-  // 레인 머리글
-  ctx.textBaseline = 'middle';
-  ['왼쪽', '오른쪽'].forEach((side, n) => {
-    const name = n ? M.R : M.L;
-    tag(ctx, `${side}: ${name} ${kgStr(OBJ[name].kg)} kg`, xs[n], 44, { bg: n ? '#e6efff' : '#fff0e0', fg: n ? '#1f4fa8' : '#9a4a00', px: 12, align: 'center' });
-  });
-  ctx.fillStyle = '#3c4658'; ctx.font = font(12, 700); ctx.textAlign = 'left';
-  ctx.fillText('처음 높이 약 4.0 m', 54, ground + 16);
-
-  const run = massRun(), t = M.t;
-  const fl = M.flash;
-  // 섬광 잔상과 시각 점선
-  const nMax = Math.floor(Math.min(t, massTEnd()) / fl + EPS);
-  let lastLabelY = [-99, -99];
-  for (let k = 0; k <= nMax; k++) {
-    const tk = r2(k * fl);
-    const ys = [0, 1].map(n => (tk <= run[n].land + EPS ? Y(run[n].x(tk)) : null));
-    const same = ys[0] != null && ys[1] != null && Math.abs(ys[0] - ys[1]) < 1.5;
-    ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(214,48,49,.6)'; ctx.lineWidth = 1.2;
-    if (same) { ctx.beginPath(); ctx.moveTo(rx + rw + 4, ys[0]); ctx.lineTo(W - 16, ys[0]); ctx.stroke(); }
-    else ys.forEach((y, n) => { if (y != null) { ctx.beginPath(); ctx.moveTo(xs[n] - 34, y); ctx.lineTo(xs[n] + 34, y); ctx.stroke(); } });
-    ctx.restore();
-    ctx.font = font(12, 800); ctx.fillStyle = '#b3261e'; ctx.textBaseline = 'middle';
-    ys.forEach((y, n) => {
-      if (y == null || (same && n === 1)) return;
-      if (Math.abs(y - lastLabelY[n]) < 14) return;
-      lastLabelY[n] = y;
-      const lab = `${tStr(tk)}초`;
-      if (n === 0) { ctx.textAlign = 'right'; ctx.fillText(lab, xs[0] - 38, y - 7); }
-      else { ctx.textAlign = 'left'; ctx.fillText(lab, xs[1] + 38, y - 7); }
-    });
-    [0, 1].forEach(n => {
-      if (ys[n] == null) return;
-      if (Math.abs(tk - t) < 0.004 && tk < run[n].land) return;
-      drawObject(ctx, n ? M.R : M.L, xs[n], ys[n], 0.35, tk);
-    });
-  }
-  // 물체와 화살표
-  [0, 1].forEach(n => {
-    const name = n ? M.R : M.L, x = xs[n], y = Y(run[n].x(t)), o = OBJ[name];
-    drawObject(ctx, name, x, y, 1, t);
-    const wN = weightN(o.kg);
-    const len = 12 + (Math.log10(wN) + 2.1) * 8;
-    const y0 = y + (name === '깃털' ? 10 : o.r + 2);
-    arrow(ctx, x, y0, x, y0 + len, '#d63031', 2.6, 8);
-    tag(ctx, '중력', x + 6, y0 + len * 0.6, { bg: 'rgba(255,240,240,.92)', fg: '#b3261e', px: 12 });
-    const moving = t > 0 && t < run[n].land;
-    if (M.air && name === '깃털' && moving) {
-      const vv = run[n].v(t), f = clamp((vv / o.vmax) ** 2, 0, 1);
-      if (f > 0.04) {
-        arrow(ctx, x, y - 14, x, y - 14 - (8 + f * 22), '#2f6fdb', 2.4, 7);
-        tag(ctx, '공기와의 마찰', x - 8, y - 22 - f * 12, { bg: 'rgba(230,239,255,.95)', fg: '#1f4fa8', px: 12, align: 'right' });
-      }
-    }
-  });
-  for (const f of M.flashes) {
-    const a = 1 - f.age / 0.35;
-    ctx.fillStyle = `rgba(255,255,255,${a * 0.35})`; ctx.fillRect(0, 0, W, ground);
-  }
-}
-const top0 = g => g.top - 30;
-
-function drawMassGraph() {
-  const { ctx, W, H } = fit(cvMG);
-  ctx.clearRect(0, 0, W, H);
-  const run = massRun();
-  const tEnd = massTEnd();
-  const xMax = tEnd > 1.0001 ? Math.ceil(tEnd) : 1, yMax = 10;
-  const L = 46, Rr = 16, T = 12, B = 36, pw = W - L - Rr, ph = H - T - B;
-  const X = t => L + (t / xMax) * pw, Y = v => T + ph - (v / yMax) * ph;
-  ctx.fillStyle = '#fff'; ctx.fillRect(L, T, pw, ph);
-  const xStep = xMax === 1 ? 0.1 : 0.5;
-  for (let t = 0; t <= xMax + EPS; t += xStep) {
-    const x = Math.round(X(t)) + 0.5; ctx.strokeStyle = '#e6eaf0'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
-  }
-  for (let v = 0; v <= yMax; v += 1) {
-    const y = Math.round(Y(v)) + 0.5; ctx.strokeStyle = v % 2 ? '#eef1f5' : '#dfe4ec';
-    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
-  }
-  ctx.strokeStyle = '#2c3547'; ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(L, T - 4); ctx.lineTo(L, T + ph); ctx.lineTo(L + pw + 4, T + ph); ctx.stroke();
-  ctx.fillStyle = '#2c3547'; ctx.font = font(12, 600); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  const lStep = xMax === 1 ? 0.1 : 1;
-  for (let t = 0; t <= xMax + EPS; t += lStep) {
-    if (xMax === 1 && pw < 420 && Math.round(t * 10) % 2) continue;
-    ctx.fillText(xMax === 1 ? (Math.round(t * 10) / 10).toString() : String(Math.round(t)), X(t), T + ph + 4);
-  }
-  ctx.textAlign = 'right'; ctx.fillText('시간(s)', L + pw, T + ph + 19);
-  ctx.textBaseline = 'middle';
-  for (let v = 0; v <= yMax; v += 2) ctx.fillText(String(v), L - 6, Y(v));
-  ctx.save(); ctx.translate(12, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center';
-  ctx.fillText('속력(m/s)', 0, 0); ctx.restore();
-  // 두 선
-  const cols = ['#e07a1f', '#2f6fdb'];
-  [0, 1].forEach(n => {
-    const tt = Math.min(M.t, run[n].land);
-    if (tt <= 0) return;
-    ctx.save(); ctx.strokeStyle = cols[n]; ctx.lineWidth = n ? 2.4 : 4; ctx.lineCap = 'round';
-    if (n) ctx.setLineDash([7, 6]);
-    ctx.beginPath();
-    const steps = Math.max(8, Math.ceil(tt / 0.01));
-    for (let k = 0; k <= steps; k++) { const s = tt * k / steps; const x = X(s), y = Y(run[n].v(s)); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-    ctx.stroke(); ctx.restore();
-    ctx.fillStyle = cols[n]; ctx.beginPath(); ctx.arc(X(tt), Y(run[n].v(tt)), 4, 0, Math.PI * 2); ctx.fill();
-  });
-  // 범례
-  ctx.font = font(12, 700); ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  let lx = L + 10; const ly = T + 12;
-  [0, 1].forEach(n => {
-    const label = `${n ? '오른쪽' : '왼쪽'}: ${n ? M.R : M.L}`;
-    ctx.save(); ctx.strokeStyle = cols[n]; ctx.lineWidth = n ? 2.4 : 4; if (n) ctx.setLineDash([6, 4]);
-    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 24, ly); ctx.stroke(); ctx.restore();
-    ctx.fillStyle = '#2c3547'; ctx.fillText(label, lx + 30, ly);
-    lx += 30 + ctx.measureText(label).width + 18;
-  });
-}
-
-function massCards() {
-  const run = massRun();
-  [0, 1].forEach(n => {
-    const name = n ? M.R : M.L, o = OBJ[name], el = n ? $('#cardR') : $('#cardL');
-    const landed = M.t >= run[n].land - EPS && M.t > 0;
-    const t = Math.min(M.t, run[n].land);
-    el.className = 'panel card' + (n ? ' r' : '');
-    el.innerHTML = `<h3>${name} <small>${n ? '오른쪽' : '왼쪽'}</small></h3>
-      <dl>
-        <dt>질량</dt><dd>${kgStr(o.kg)} kg</dd>
-        <dt>무게 <span class="f">= 질량 × 9.8</span></dt><dd>${weightN(o.kg)} N</dd>
-        <dt>${landed ? '도착 순간 속력' : '지금 속력'}</dt><dd>${f2(run[n].v(t))} m/s</dd>
-        <dt>이동 거리</dt><dd>${f2(run[n].x(t))} m</dd>
-        <dt>지면 도착 시간</dt><dd>${landed ? f2(run[n].land) + ' s' : '—'}</dd>
-      </dl>`;
-  });
-}
-const resultLine = $('#resultLine');
-const predText = p => ({ left: '왼쪽 먼저', right: '오른쪽 먼저', same: '동시에' }[p] || '고르지 않음');
-function setMassBtn() {
-  const b = $('#btnMassDrop');
-  const done = M.run && M.t >= massTEnd() - EPS && M.t > 0;
-  b.textContent = M.playing ? '⏸ 일시정지' : done ? '▶ 다시 떨어뜨리기' : M.t > 0 ? '▶ 이어 떨어뜨리기' : '▶ 동시에 떨어뜨리기';
-}
-function setupChanged() {
-  M.playing = false; stopTone(); M.t = 0; M.run = null; M.flashes = [];
-  M.landed = [false, false]; M.landTimes = [null, null]; M.landSpeeds = [null, null];
-  M.pred = null; paintPred();
-  resultLine.className = 'rline';
-  resultLine.textContent = M.message || '어느 것이 먼저 지면에 닿을지 예상을 고른 뒤 떨어뜨려 보세요.';
-  M.message = null;
-  setMassBtn(); massCards(); push(); mark();
-}
-function paintPred() {
-  for (const [id, p] of [['#prL', 'left'], ['#prR', 'right'], ['#prS', 'same']]) $(id).setAttribute('aria-pressed', String(M.pred === p));
-}
-selL.addEventListener('change', () => { if (isLocked()) { selL.value = M.L; return; } M.L = selL.value; sound.click(); setupChanged(); });
-selR.addEventListener('change', () => { if (isLocked()) { selR.value = M.R; return; } M.R = selR.value; sound.click(); setupChanged(); });
-for (const [id, air] of [['#airVac', false], ['#airOn', true]]) {
-  $(id).addEventListener('click', () => {
-    if (isLocked() || M.air === air) return;
-    M.air = air; setPressed($('#airVac'), $('#airOn'), !air);
-    air ? sound.airIn() : sound.hissOut();
-    setupChanged();
-  });
-}
-for (const [id, fl] of [['#fl3', 0.3], ['#fl1', 0.1]]) {
-  $(id).addEventListener('click', () => {
-    if (isLocked()) return;
-    M.flash = fl; setPressed($('#fl3'), $('#fl1'), fl === 0.3); sound.shutter(); push(); mark();
-  });
-}
-for (const [id, rate] of [['#mr1', 1], ['#mr4', 0.25], ['#mr10', 0.1]]) {
-  $(id).addEventListener('click', () => {
-    if (isLocked()) return;
-    M.rate = rate;
-    for (const [i2, r2v] of [['#mr1', 1], ['#mr4', 0.25], ['#mr10', 0.1]]) $(i2).setAttribute('aria-pressed', String(r2v === rate));
-    sound.click();
-  });
-}
-for (const [id, p] of [['#prL', 'left'], ['#prR', 'right'], ['#prS', 'same']]) {
-  $(id).addEventListener('click', () => {
-    if (isLocked()) return;
-    M.pred = p; paintPred(); sound.record();
-    resultLine.className = 'rline';
-    resultLine.textContent = `예상: ${predText(p)} — 이제 [동시에 떨어뜨리기]를 눌러 보세요.`;
-    push();
-  });
-}
-$('#btnMassDrop').addEventListener('click', () => {
-  if (isLocked()) return;
-  if (M.playing) { M.playing = false; stopTone(); sound.soft(); setMassBtn(); return; }
-  const end = M.run && M.t >= massTEnd() - EPS && M.t > 0;
-  if (end || M.t === 0) {
-    M.t = 0; M.landed = [false, false]; M.landTimes = [null, null]; M.landSpeeds = [null, null]; M.flashes = [];
-    massRun();
-    M.lastPred = M.pred;
-    if (!M.pred) toast('먼저 예상해 보세요! (이번에는 예상 없이 떨어뜨려요)', 2600);
-    sound._tone({ freq: 240, freq2: 120, type: 'triangle', dur: 0.08, vol: 0.18 });
-    sound.shutter();
-    resultLine.className = 'rline';
-    resultLine.textContent = `예상: ${predText(M.pred)} → 결과: 떨어지는 중…`;
-  }
-  M.playing = true;
-  stopTone(); tone = M.air ? sound.sweep() : sound.engine(0);
-  setMassBtn(); push();
-});
-function onMassFrame(dt) {
-  if (M.flashes.length) { M.flashes.forEach(f => (f.age += dt)); M.flashes = M.flashes.filter(f => f.age < 0.35); mark(); }
-  if (M.air && S.quality === 'high' && S.mode === 'mass') mark();
-  if (!M.playing) return;
-  const run = massRun(), prev = M.t, tEnd = massTEnd();
-  M.t = Math.min(tEnd, M.t + dt * M.rate);
-  // 섬광
-  const kPrev = Math.floor(prev / M.flash + EPS), kNow = Math.floor(M.t / M.flash + EPS);
-  if (kNow > kPrev && M.t < tEnd - EPS) { M.flashes.push({ age: 0 }); sound.shutter(); }
-  if (tone) tone.set(clamp(Math.max(run[0].v(M.t), run[1].v(M.t)) / 9, 0, 1));
-  [0, 1].forEach(n => {
-    if (!M.landed[n] && M.t >= run[n].land - EPS) {
-      M.landed[n] = true;
-      M.landTimes[n] = r2(run[n].land); M.landSpeeds[n] = r2(run[n].vLand);
-      const name = n ? M.R : M.L;
-      if (name === '깃털') sound.rustle();
-      else sound.thud(clamp((Math.log10(OBJ[name].kg) + 2) / 2.7, 0, 1));
-    }
-  });
-  if (M.t >= tEnd - EPS) { M.playing = false; stopTone(); finishMass(); }
-  massCards(); setMassBtn(); push(); mark();
-}
-function finishMass() {
-  const [a, b] = M.landTimes;
-  const res = a < b ? 'left' : a > b ? 'right' : 'same';
-  const resText = { left: `왼쪽(${M.L})이 먼저`, right: `오른쪽(${M.R})이 먼저`, same: '동시에' }[res];
-  const kgDiff = OBJ[M.L].kg !== OBJ[M.R].kg;
-  if (!M.air && kgDiff) M.vacPairs++;
-  const hasFeather = M.L === '깃털' || M.R === '깃털';
-  if (M.air && hasFeather) M.airFeather = true;
-  if (M.flash === 0.1) M.flash01Done = true;
-  {
-    const pk = [M.L, M.R].sort().join('+');
-    if (M.air && hasFeather && kgDiff && !M.airFeatherPairs.includes(pk)) M.airFeatherPairs.push(pk);
-    if (!M.air && M.airFeatherPairs.includes(pk)) M.vacAfterAir = true;
-  }
-  M.drops.push({ objects: [M.L, M.R], air: M.air, prediction: M.lastPred, landTimesS: [...M.landTimes] });
-  if (M.drops.length > 10) M.drops.shift();
-  let extra = '';
-  const pairKey = [M.L, M.R].sort().join('+');
-  if (M.air && res !== 'same') { extra = ' 같은 두 물체를 [진공]으로 바꿔서도 떨어뜨려 보세요.'; M.lastAirResult = { pairKey, res }; }
-  else if (!M.air && M.lastAirResult && M.lastAirResult.pairKey === pairKey && M.lastAirResult.res !== res) extra = ' 질량은 바뀌지 않았는데 결과가 달라졌어요. 무엇이 달라졌을까요?';
-  if (!M.air && res === 'same' && kgDiff) extra = extra || ' 질량이 달라도 속력이 똑같이 늘어나요 — 두 선이 겹쳐요.';
-  resultLine.textContent = `예상: ${predText(M.lastPred)} → 결과: ${resText} 닿았어요 (${f2(a)} s, ${f2(b)} s).${extra}`;
-  const match = M.lastPred === res;
-  resultLine.className = 'rline ' + (match ? 'good' : M.lastPred ? 'diff' : '');
-  setTimeout(() => (match ? sound.ding() : M.lastPred ? sound.curious() : sound.arrive()), 250);
-  updateSteps(); push();
-}
-
-// ═════════════════════ 탭·단계·공통 ═════════════════════
-function setMode(m, quiet = false) {
-  if (S.mode === m) return;
-  if (R.playing) { R.playing = false; }
-  if (M.playing) { M.playing = false; }
-  stopTone();
-  S.mode = m;
-  $('#viewRecord').hidden = m !== 'record'; $('#viewMass').hidden = m !== 'mass';
-  document.body.className = 'mode-' + m;
-  setPressed($('#tabRecord'), $('#tabMass'), m === 'record');
-  const b = m === 'record' ? $('#tabRecord') : $('#tabMass');
-  if (!quiet) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); sound.whoosh(); }
-  updateCtrl(); setMassBtn(); massCards(); push(); mark();
-}
-$('#tabRecord').addEventListener('click', () => setMode('record'));
-$('#tabMass').addEventListener('click', () => setMode('mass'));
-
-function updateSteps() {
-  const done = [R.reached5, R.tableCorrect === 10, R.vtCorrect, R.stair.tries.size > 0, M.drops.length > 0];
-  let reach = 1;
-  while (reach < 5 && done[reach - 1]) reach++;
-  if (done[4]) reach = 5;
-  S.step = Math.max(S.step, reach);
-  push();    // 활동 순서 칩(✓)은 미션 목록과 같은 판정으로 renderSteps()가 그림
-}
-
-$('#btnReset').addEventListener('click', () => {
-  if (isLocked()) return;
-  R.playing = false; M.playing = false; stopTone();
-  R.t = 0; R.flashes = []; R.stair.start = 2; R.stair.shown = 2; R.stair.anim = 0; R.stair.drag = false;
-  M.t = 0; M.run = null; M.flashes = []; M.landed = [false, false]; M.landTimes = [null, null]; M.landSpeeds = [null, null];
-  confirmTbl.hidden = true; confirmVT.hidden = true;
-  resultLine.className = 'rline';
-  resultLine.textContent = '어느 것이 먼저 지면에 닿을지 예상을 고른 뒤 떨어뜨려 보세요.';
-  sound.whoosh();
-  toast('처음 상태로 돌렸어요. 표·그래프 점·실험 기록은 그대로예요.');
-  updateCtrl(); setMassBtn(); massCards(); push(); mark();
-});
-
-// 품질
-const btnQuality = $('#btnQuality');
-function setQuality(q) {
-  S.quality = q;
-  btnQuality.textContent = `품질: ${q === 'high' ? '높음' : '낮음'}`;
-  mark();
-}
-btnQuality.addEventListener('click', () => { if (isLocked()) return; setQuality(S.quality === 'high' ? 'low' : 'high'); sound.click(); });
-const fpsMon = new FpsMonitor(() => {
-  if (S.quality === 'high') { setQuality('low'); toast('화면이 느려서 그래픽 품질을 낮췄어요.'); }
-}, { threshold: 30, window: 4 });
-
-// 음소거
-const btnMute = $('#btnMute');
-const paintMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', String(sound.muted)); };
-btnMute.addEventListener('click', () => { sound.toggleMute(); paintMute(); if (!sound.muted) sound.click(); else stopTone(); });
-paintMute();
-
-// 스페이스바: 떨어뜨리기/일시정지
-window.addEventListener('keydown', e => {
-  if (e.key !== ' ' || isLocked()) return;
-  const t = e.target;
-  if (t && (['INPUT', 'BUTTON', 'SELECT', 'A', 'CANVAS', 'SUMMARY'].includes(t.tagName))) return;
-  e.preventDefault();
-  (S.mode === 'record' ? btnDrop : $('#btnMassDrop')).click();
-});
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { confirmTbl.hidden = true; confirmVT.hidden = true; } });
-
-// ── SimBridge ───────────────────────────────────────
-window.SimBridge.init(UNIT);
-let lockedNow = false;
-function lockStop() {
-  if (R.playing || M.playing) { R.playing = false; M.playing = false; stopTone(); updateCtrl(); setMassBtn(); needPush = false; sendState(); }
-  onLockChange(true);
-}
-function onLockChange(on) {
-  if (on === lockedNow) return;
-  if (on) { save.saveNow(snapshotSave); closeMissions(); closeRestart(); guide && guide.hide(); }
-  lockedNow = on;
-  save.paused = on;            // 잠근 뒤에는 저장 내용을 바꾸지 않음
-}
-window.SimBridge.onLock = lockStop;
-new MutationObserver(() => { if (isLocked()) lockStop(); else onLockChange(false); })
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-const numOrNull = s => { const v = num(s); return v == null || Number.isNaN(v) ? null : v; };
-function sendState() {
-  const kg = [OBJ[M.L].kg, OBJ[M.R].kg];
-  window.SimBridge.setState({
-    mode: S.mode,
-    step: S.step,
-    timeS: r1(R.t),
-    distanceM: r1(pos(R.t)),
-    speedMS: r1(vel(R.t)),
-    drops: R.drops,
-    tableDist: R.dist.map(numOrNull),
-    tableSpeed: R.spd.map(numOrNull),
-    tableCorrect: R.tableCorrect,
-    tableChecks: R.tableChecks,
-    cumulativeMistakes: R.cumMist,
-    vtPoints: R.pts.map(p => [ptT(p), ptV(p)]),
-    vtCorrect: R.vtCorrect,
-    vtIntegerMistakes: R.vtIntMist,
-    graphChecks: R.graphChecks,
-    stepStartS: R.stair.used ? R.stair.start : null,
-    stepGainMS: R.stair.used ? r1(vel(R.stair.start + 1) - vel(R.stair.start)) : null,
-    stepTriesCount: R.stair.tries.size,
-    compareOn: R.compareOn,
-    compareDone: R.compareDone,
-    gravityArrowShown: R.gravityShown,
-    massObjects: [M.L, M.R],
-    massKg: kg,
-    weightN: kg.map(weightN),
-    air: M.air,
-    flashS: M.flash,
-    prediction: M.run && M.t > 0 ? M.lastPred : M.pred,
-    landTimesS: [...M.landTimes],
-    landSpeedsMS: [...M.landSpeeds],
-    massDrops: M.drops.map(d => ({ ...d, objects: [...d.objects], landTimesS: [...d.landTimesS] })),
-    vacuumPairsTried: M.vacPairs,
-    airFeatherTried: M.airFeather,
-  });
-  if (!missionsReady) return;
-  checkMissions();
-  if (!isLocked()) save.saveSoon(snapshotSave);
-}
-
-// ── 미션 (학생용 진행 표시 + SimBridge.progress) ─────────
-var missionsReady = false;
-const sfxTone = o => sound._tone(o);
-const sfx = {
-  mission() { [880, 1319].forEach((f, i) => sfxTone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => sfxTone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sfxTone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sfxTone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
-};
-const tabs = { record: $('#tabRecord'), mass: $('#tabMass') };
-const GROUPS = [
-  { tab: 'record', name: '① 자유 낙하 기록' },
-  { tab: 'mass', name: '② 질량 비교' },
-];
-const TABNUM = { record: '①', mass: '②' };
-const pairDiff = () => OBJ[M.L].kg !== OBJ[M.R].kg;
-const hasFeather = () => M.L === '깃털' || M.R === '깃털';
-// step: 자유 낙하 기록 탭의 '활동 순서' 칩 이름 (칩 ✓ = 미션 ✓)
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' });
+const upH = (i = 0) => H(() => blP(i), () => tpP(i), '공을 탑의 꼭대기까지 끌어 올려 놓아요'), objH = (k, i) => H(() => shP(k), () => laP(i), '물체를 용기 속 집게로 끌어요'), levH = () => H(lvP, () => { const p = lvP(); return { x: p.x, y: p.y + 90 }; }, '노란 손잡이를 아래로 당겨요');
+const mH = (F, air) => () => { if (A.mo) return look(() => at(0, 4.5, 0), '두 물체가 떨어지는 모습을 봐요'); if (Q()) return look(qS, '예상한 카드를 이 빈칸으로 끌어요'); if (!two()) { const i = S.ob[0] < 0 ? 0 : 1; return objH(i ? (S.ob[0] === (F ? 1 : 2) ? 0 : F ? 1 : 2) : 0, i); } if (F && !hasF()) return objH(1, 1); if (!!S.air !== air) return btH('n1', '눌러서 공기를 바꿔요'); if (S.ob[0] === S.ob[1]) return objH(S.ob[0] ? 0 : 2, 1); return levH(); };
 const MISSIONS = [
-  { id: 'drop5', label: '떨어뜨림', tab: 'record', step: '떨어뜨리기', text: '1 kg 공을 5초까지 떨어뜨려 1초마다 잔상 남기기', ok: () => R.reached5 },
-  { id: 'table', label: '표', tab: 'record', step: '표', text: '구간 이동 거리·속력 표 10칸을 채우고 [표 확인]으로 완성하기', ok: () => R.tableCorrect === 10 },
-  { id: 'graph', label: '그래프', tab: 'record', step: '그래프', text: '속력을 점으로 찍고 [그래프 확인]으로 시간-속력 그래프 완성하기', ok: () => R.vtCorrect },
-  { id: 'stair', label: '1초계단', tab: 'record', step: '1초 계단', text: '[1초 계단]으로 1초 동안 속력이 얼마나 늘어나는지 보기', ok: () => R.stair.tries.size > 0 },
-  { id: 'compare', label: '등속비교', tab: 'record', step: '등속 비교', text: '[등속 운동과 비교]를 켠 채로 5초까지 떨어뜨리기', ok: () => R.compareDone },
-  { id: 'gravity', label: '중력', tab: 'record', step: '중력 방향', text: '[중력 화살표]를 켜서 공에 작용하는 중력의 방향 보기', ok: () => R.gravityShown },
-  { id: 'predict', label: '예상낙하', tab: 'mass', text: '어느 것이 먼저 닿을지 예상을 고른 뒤 두 물체를 동시에 떨어뜨리기', ok: () => M.drops.some(d => d.prediction) },
-  { id: 'vacPair', label: '진공비교', tab: 'mass', text: '[진공]에서 질량이 다른 두 물체를 떨어뜨려 도착 시간 비교하기', ok: () => M.vacPairs > 0 },
-  { id: 'flash01', label: '섬광간격', tab: 'mass', text: '섬광 간격을 [0.1초]로 바꿔 떨어뜨리고 잔상 간격 보기', ok: () => M.flash01Done },
-  { id: 'airFeather', label: '공기깃털', tab: 'mass', text: '[공기 있음]에서 깃털과 다른 물체를 함께 떨어뜨리기', ok: () => M.airFeatherPairs.length > 0 },
-  { id: 'vacFeather', label: '진공깃털', tab: 'mass', text: '공기 있음에서 떨어뜨린 두 물체 그대로 [진공]에서도 떨어뜨리기', ok: () => M.vacAfterAir },
+  { id: 'drop5', tab: 'g1', label: '낙하', text: '공기를 뺀 탑이에요. 공을 꼭대기까지 끌어 올렸다가 가만히 놓아 보세요', ok: () => !!S.d5, hint: () => (A.on ? look(() => blP(), '1초마다 남는 모습을 봐요') : upH()) },
+  { id: 'table', tab: 'g1', label: '표', text: '1초마다 이동한 거리를 구해요. 이웃한 두 위치의 노란 점을 이어 보세요', ok: () => full(S.t2), hint: () => { const i = Math.max(0, S.t2.lastIndexOf(0)); return H(() => dtP(i), () => dtP(i + 1), '노란 점에서 1초 뒤의 점까지 끌어요'); } },
+  { id: 'gain', tab: 'g1', label: '속력증가', text: '시간 구간이 하나 지날 때마다 평균 속력은 얼마씩 증가하나요?', ok: () => S.gn === 1, hint: () => look(tbP, '이웃한 두 구간의 속력을 견주어 봐요') },
+  { id: 'graph', tab: 'g2', label: '그래프', text: '구간의 평균 속력은 시간 구간의 가운데에 찍어요. 노란 점을 끌어 그래프를 완성하세요', ok: () => full(S.p2), hint: () => H(tyP, () => gp(2.2, 30), '점을 끌어 시간 구간의 가운데 시각과 표의 속력에 맞춰 놓아요') },
+  { id: 'stair', tab: 'g2', label: '1초계단', text: '그래프 위의 노란 점을 끌어, 1초 동안 속력이 얼마나 증가하는지 두 곳에서 견주어 보세요', ok: () => S.st.length > 1, hint: () => H(() => stP(), () => stP(S.T > 2 ? 1 : 3), '노란 점을 그래프를 따라 끌어요') },
+  { id: 'speed4', tab: 'g2', label: '4초속력', text: '그래프를 보고 4초일 때 공의 속력을 구해 보세요', ok: () => S.v4 === 2, hint: () => look(() => gp(4, 0), '4초에서 위로 올라가 그래프와 만나는 곳을 봐요') },
+  { id: 'compare', tab: 'g3', label: '등속비교', text: '파란 공은 장치가 일정한 속력으로 내려보내요. 두 공을 모두 꼭대기에 올려 함께 출발시켜 보세요', ok: () => !!S.cp, hint: () => (A.on ? look(() => blP(), '두 공의 간격이 어떻게 달라지는지 봐요') : upH(A.up[0] ? 1 : 0)) },
+  { id: 'gravity', tab: 'g3', label: '중력방향', text: '떨어지는 회색 공에 작용하는 중력의 방향을 화살표로 그어 보세요', ok: () => !!S.gv, hint: () => look(() => blP(), '공에서 중력이 작용하는 방향으로 길게 끌어요') },
+  { id: 'moveCmp', tab: 'g3', label: '운동비교', text: '두 공의 속력은 시간에 따라 어떻게 변했나요?', ok: () => full(S.cc), hint: () => look(() => gp(2.5, 24.5), '두 선의 모양을 견주어 봐요') },
+  { id: 'predict', tab: 'g4', label: '예상낙하', text: '진공이에요. 질량이 다른 두 물체를 집게로 끌어 놓고, 어느 것이 먼저 떨어질지 예상하세요', ok: () => S.pr >= 0, hint: mH(false, false) },
+  { id: 'vacPair', tab: 'g4', label: '진공비교', text: '공기를 뺀 진공에서 손잡이를 당겨 두 물체를 동시에 떨어뜨려 보세요', ok: vacP, hint: mH(false, false) },
+  { id: 'airFeather', tab: 'g4', label: '공기깃털', text: '이번에는 공기를 넣고, 깃털과 다른 물체를 함께 떨어뜨려 보세요', ok: () => !!airF(), hint: mH(true, true) },
+  { id: 'vacFeather', tab: 'g4', label: '진공깃털', text: '같은 두 물체를 진공 중에서도 떨어뜨려 견주어 보세요', ok: vacF, hint: mH(true, false) },
+  { id: 'massCmp', tab: 'g4', label: '낙하정리', text: '질량이 다른 물체의 낙하에 대해 알아낸 것을 정리해 보세요', ok: () => full(S.mq), hint: () => (PCk() ? look(tbP, '진공과 공기 중의 도착 시간을 견주어 봐요') : null) },
 ];
+const GROUPS = [{ id: 'g1', tab: '1 낙하 기록', name: '1초마다 기록하기' }, { id: 'g2', tab: '2 그래프', name: '시간-속력 그래프' }, { id: 'g3', tab: '3 등속과 비교', name: '등속 운동과 비교하기' }, { id: 'g4', tab: '4 질량', name: '질량이 다른 두 물체' }];
+const shell = new StageShell({
+  unit: '15-3-3-1-02', title: '자유 낙하 운동', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ predict: S.pr < 0 ? '' : PT[S.pr], feather: S.pf < 0 ? '' : PT[S.pf], massDrops: S.dr.length, vtMistakes: S.mi }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+function push() {
+  const t = Math.max(0, A.t), o = S.ob, l = S.dr[S.dr.length - 1], r1 = (v) => +v.toFixed(1), nk = o.map((k) => (k < 0 ? null : k)), pn = (v) => ['left', 'same', 'right'][v] || null;
+  if (!shell.locked) window.SimBridge.setState({ mode: S.g === 'g4' ? 'mass' : S.g === 'g3' ? 'compare' : 'record', timeS: r1(t), distanceM: r1(D(t)), speedMS: r1(9.8 * t), drops: S.nd, tableDist: S.t2.map((q, i) => (q ? IV[i] : null)), tableSpeed: S.t2.map((q, i) => (q ? IV[i] : null)), tableCorrect: S.t2.filter(Boolean).length * 2, cumulativeMistakes: S.mc, vtPoints: S.p2.flatMap((q, i) => (q ? [[i + .5, IV[i]]] : [])), vtCorrect: full(S.p2), vtIntegerMistakes: S.mi, stepStartS: shell.done('stair') || S.st.length > 1 ? S.T : null, stepGainMS: shell.done('stair') || S.st.length > 1 ? 9.8 : null, stepTriesCount: S.st.length > 1 ? S.st.length : 0, compareDone: !!S.cp, gravityArrowShown: !!S.gv, massObjects: nk.map((k) => (k === null ? null : NMo(k))), massKg: nk.map((k) => (k === null ? null : OB[k][1])), weightN: nk.map((k) => (k === null ? null : +(OB[k][1] * 9.8).toPrecision(4))), air: !!S.air, flashS: S.fl ? .1 : .3, prediction: pn(S.air && hasF() ? S.pf : S.pr), landTimesS: l ? [l[3], l[4]] : [null, null], landSpeedsMS: l ? [+f2(curve(l[0], l[2]).ve), +f2(curve(l[1], l[2]).ve)] : [null, null], massDrops: S.dr.map((r) => ({ objects: [NMo(r[0]), NMo(r[1])], air: !!r[2], landTimesS: [r[3], r[4]] })), vacuumPairsTried: S.dr.filter((r) => !r[2] && r[0] !== r[1]).length, airFeatherTried: !!airF() });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['공기와의 마찰을 무시할 때, 정지해 있던 물체가 중력만 받아 떨어지는 운동을 <b>자유 낙하 운동</b>이라고 해요. 1초마다 이동하는 거리가 점점 길어져요', 'g2'], g2: ['자유 낙하 운동을 하는 물체의 속력은 1초마다 9.8 m/s씩 증가해요. 4초일 때는 9.8 × 4 = 39.2 m/s예요', 'g3'], g3: ['등속 운동은 속력이 일정해요. 자유 낙하 운동은 물체가 운동 방향으로 중력만 계속 받으므로 속력이 일정하게 증가해요', 'g4'], g4: ['공기와의 마찰이 없는 진공 중에서는 질량과 관계없이 속력이 1초마다 9.8 m/s씩 증가해 동시에 떨어져요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
-// 힌트(교사가 웹앱 대시보드에서 켬) — 무엇을 어떻게만 알려 주고 값·결과는 말하지 않음 (lib/sim-guide.js)
-const firstCell = cls => cells.find(c => (cls ? c.classList.contains(cls) : !c.value));
-const dropHint = text => (R.playing
-  ? { target: '#recScene', action: 'look', text: '공이 떨어지는 동안 1초마다 잔상과 위치 값이 남는 것을 지켜봐요.' }
-  : { target: '#btnDrop', action: 'click', text });
-const massDone = () => M.run && M.t > 0 && M.t >= massTEnd() - EPS;
-const massDropHint = (text, needPred = false) => {
-  if (M.playing) return { target: '#massScene', action: 'look', text: '두 물체가 떨어지는 동안 잔상과 그래프를 지켜봐요.' };
-  if (needPred && !M.pred && (M.t === 0 || massDone())) return { target: () => $('#prL').parentElement, action: 'click', text: '어느 것이 먼저 지면에 닿을지 <b>예상</b> 하나를 골라요.' };
-  return { target: '#btnMassDrop', action: 'click', text };
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; if (S.g === 'g4') S.pk = `${S.ob}|${S.air}`; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function bt(n) { shell.clearBubbles(); if (n === 'n1') { S.air ^= 1; A.m = 0; A.md = 0; } else S.fl ^= 1; sound.tock(); live = 1.2; }
+const lift = (i) => { A.up[i] = 1; if (S.g !== 'g3' || (A.up[0] && A.up[1])) { A.up = [0, 0]; A.t = 0; A.on = 1; S.nd++; } sound.ding(); }, pull = () => { A.m = 0; A.mo = 1; A.md = 0; sound.ding(); };
+function tick(dt) {
+  if (A.on) { const o = A.t; A.t = Math.min(5, A.t + dt); run = .1; if (Math.floor(o + 1e-6) !== Math.floor(A.t + 1e-6)) sound.tap(); if (A.t >= 5) { A.on = 0; sound.tock(); if (S.g === 'g3') { S.cp = 1; if (!S.gv) A.t = 2.5; } else S.d5 = 1; talk(); push(); } }
+  if (A.mo) { const [p, q] = S.ob.map((k) => curve(k, S.air)), o = A.m, end = Math.max(p.end, q.end), f = S.fl ? .1 : .3; A.m = Math.min(end, A.m + dt * (slow4() ? 1 : 1 / 3)); run = .1; if (Math.floor(o / f + 1e-6) !== Math.floor(A.m / f + 1e-6) && A.m < .95) sound.tap(); [p, q].forEach((c) => { if (o < c.end && A.m >= c.end) sound.tock(); }); if (A.m >= end) { A.mo = 0; A.md = 1; const r = [S.ob[0], S.ob[1], S.air, +f2(p.end), +f2(q.end)], j = S.dr.findIndex((z) => z[0] === r[0] && z[1] === r[1] && z[2] === r[2]); if (j >= 0) S.dr.splice(j, 1); S.dr.push(r); if (S.dr.length > 40) { const keep = airF(), k = S.dr.findIndex((z) => z !== keep && z !== r); S.dr.splice(k, 1); } const d_ = p.end - q.end, w = Math.abs(d_) < .02 ? 1 : d_ < 0 ? 0 : 2, g = S.air && hasF() ? S.pf : S.pr; if (S.ob[0] !== S.ob[1]) hi({ x: at(0, 0, 0).x, y: W.top + 110 }, `${g < 0 || S.pk !== `${S.ob}|${S.air}` ? '' : `예상: ${PT[g]} → `}결과: <b>${w === 1 ? '거의 동시에' : PT[w]}</b> 떨어졌어요`, 4200); talk(); push(); } }
+}
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const near = (n, p, r = 30) => { const e = Math.hypot(x - p.x, y - p.y); return e < r ? { n, x: p.x, y: p.y, e } : null; };
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (busy()) return null;
+  if (S.g === 'g1') return best([...(S.d5 && !full(S.t2) ? [0, 1, 2, 3, 4, 5].map((k) => near('k' + k, dtP(k), 26)) : []), near('b0', blP(), 32)]);
+  if (S.g === 'g2') return best([!full(S.p2) ? near('t0', tyP(), 36) : near('h1', stP(), 34), near('b0', blP(), 32)]);
+  if (S.g === 'g3') return S.cp && !S.gv ? near('a0', blP(), 40) : best([near('b0', blP(0), 34), near('b1', blP(1), 34)]);
+  return best([two() ? near('l0', lvP(), 40) : null, ...OB.map((_, k) => near('o' + k, shP(k), Math.max(34, lab.u * .9)))]);
+}
+function grab(d) { live = .3; }
+function move(d) {
+  live = .3; const n = d.n;
+  if (n[0] === 'b') { const y = lab.pick(d.x, d.y, 0).y; A.dy = clamp(y, yD(122.5), Y0); if (S.g === 'g2') A.t = Math.sqrt(clamp((Y0 - y) * 10, 0, 122.5) / 4.9); }
+  else if (n === 'h1') { const t = clamp(Math.round(ig(d)[0] * 2) / 2, 0, 4); if (t !== S.T) { S.T = t; sound.tap(); } }
+  else if (n === 'l0') A.lv = clamp((d.y - d.y0) / 90, 0, 1);
+}
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n[1]; live = .8; if (cancel) { A.lv = 0; talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n[0] === 'b') { if (S.g !== 'g2') { if (A.dy > Y0 - .9) lift(i); else hi({ x: d.x + 60, y: d.y - 80 }, '탑의 꼭대기까지 끌어 올려요', 1800); } }
+  else if (n[0] === 'k') { const q = [0, 1, 2, 3, 4, 5].filter((k) => k !== i).map((k) => [k, Math.hypot(d.x - dtP(k).x, d.y - dtP(k).y)]).sort((p, r) => p[1] - r[1])[0], j = q[0]; if (still || q[1] > 40) hi({ x: d.x + 90, y: d.y - 70 }, '1초 뒤의 점까지 끌어요', 2000); else if (Math.abs(j - i) > 1) { S.mc++; wrong(); hi({ x: d.x + 90, y: d.y - 70 }, `${Math.abs(j - i)}초 동안의 거리예요. 이웃한 두 점을 이어요`, 2800); } else { S.t2[Math.min(i, j)] = 1; if (full(S.t2)) sound.chime(); else sound.ding(); } }
+  else if (n === 't0') { const [t, v] = ig(d), a_ = Math.round(t * 2) / 2, b = Math.round(v / 4.9), k = Math.floor(a_), u = { x: d.x, y: d.y - 70 }; if (still) hi({ x: d.x, y: d.y + 40 }, '그래프의 알맞은 자리로 끌어요', 2000); else if (t < -.3 || t > 5.3 || v < -4 || v > 53) hi(u, '그래프 안의 알맞은 자리로 끌어요', 2000); else if (Number.isInteger(a_)) { S.mi++; wrong(); hi(u, '구간의 평균 속력이므로 시간 구간의 가운데에 찍어요', 3000); } else if (b !== 2 * k + 1) { wrong(); hi(u, `표에서 ${k}초~${k + 1}초 구간의 속력을 다시 봐요`, 2600); } else if (S.p2[k]) hi(u, '이미 찍은 점이에요', 1800); else { S.p2[k] = 1; if (full(S.p2)) sound.chime(); else sound.ding(); } }
+  else if (n === 'h1') { if (still) hi({ x: d.x, y: d.y - 70 }, '그래프를 따라 끌어요', 1600); else if (!S.st.includes(S.T)) S.st.push(S.T); }
+  else if (n === 'a0') { const p = blP(), x = d.x - p.x, y = d.y - p.y; if (Math.hypot(x, y) < 40) hi({ x: p.x + 90, y: p.y - 70 }, '중력이 작용하는 방향으로 길게 끌어요', 2200); else if (y > Math.abs(x) * 2.2) { S.gv = 1; sound.chime(); } else { wrong(); hi({ x: p.x + 90, y: p.y - 70 }, '중력은 지구가 물체를 당기는 힘이에요', 3000); } }
+  else if (n === 'l0') { const v = A.lv; A.lv = 0; if (v > .5) pull(); else hi({ x: d.x + 60, y: d.y - 60 }, '아래로 당겨요', 1600); }
+  else if (n[0] === 'o') { const k = [0, 1].find((q) => Math.abs(d.x - laP(q).x) < lab.u * 1.2 && d.y < at(0, 3, 0).y); if (k === undefined) hi({ x: d.x, y: d.y - 80 }, '용기 속 집게까지 끌어요', 2000); else { S.ob[k] = i; A.m = 0; A.md = 0; sound.ding(); } }
+  talk(); push();
+}
+function key() {
+  const P = PC(); if (busy()) return; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { if (S.d5 && !full(S.t2)) { S.t2[S.t2.indexOf(0)] = 1; sound.ding(); } else lift(0); }
+  else if (S.g === 'g2') { if (!full(S.p2)) S.p2[S.p2.indexOf(0)] = 1; else { S.T = S.T >= 4 ? 0 : S.T + 1; if (!S.st.includes(S.T)) S.st.push(S.T); } sound.ding(); }
+  else if (S.g === 'g3') { if (S.cp && !S.gv) { S.gv = 1; sound.chime(); } else lift(A.up[0] ? 1 : 0); }
+  else { const f = vacP(); if (!two() || (f && !hasF())) { S.ob = f ? [0, 1] : [0, 2]; A.m = 0; A.md = 0; sound.ding(); } else if (f && !airF() && !S.air) bt('n1'); else if (airF() && S.air && !vacF()) bt('n1'); else pull(); }
+  live = 1.2; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const dot = (c, p, r = 14) => { c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+const hide = () => { TWR.visible = CHM.visible = false; }, tbP = () => { const r = RR(), T = tall(); return S.g === 'g4' ? (T ? { x: r.x + r.w * .74, y: r.y } : { x: r.x + r.w / 2, y: gR().y + gR().h + 8 }) : { x: r.x + r.w / 2, y: r.y + (T ? 90 : 26) }; };
+function chart(V_, f) {
+  const g = gR(), [xm, xs, xl, ym, ys, yl] = AX(); under(V_, (c) => {
+    c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(g.x, g.y, g.w, g.h, 14); c.fill(); c.lineJoin = c.lineCap = 'round'; c.font = FN(14, 600); c.textBaseline = 'middle'; const ln = (t, v, s, w, col = c.strokeStyle, k = 1) => { c.strokeStyle = col; c.lineWidth = k; c.beginPath(); c.moveTo(gx(t), gy(v)); c.lineTo(gx(s), gy(w)); c.stroke(); }, on = (v, l) => Math.abs(v / l - Math.round(v / l)) < 1e-6;
+    if (S.g === 'g2' && !full(S.p2)) for (let k = 0; k < 5; k += 2) { c.fillStyle = '#EEF6F2'; c.fillRect(gx(k), gy(49), gx(1) - gx(0), gy(0) - gy(49)); }
+    for (let t = 0; t <= xm + 1e-6; t += xs) { ln(t, 0, t, ym, on(t, xl) ? '#D6E0DB' : '#EDF1EF'); if (on(t, xl)) { c.fillStyle = '#54655D'; c.textAlign = 'center'; c.fillText(xl < 1 ? f1(t) : Math.round(t), gx(t), gy(0) + 18); } } for (let v = 0; v <= ym + 1e-6; v += ys) { ln(0, v, xm, v, on(v, yl) ? '#D6E0DB' : '#EDF1EF'); if (on(v, yl) && v) { c.fillStyle = '#54655D'; c.textAlign = 'right'; c.fillText(yl === 9.8 ? f1(v) : Math.round(v), gx(0) - 7, gy(v)); } }
+    ln(0, 0, xm, 0, '#54655D', 1.6); ln(0, 0, 0, ym, '#54655D', 1.6); c.fillStyle = '#20312A'; c.textAlign = 'left'; c.fillText('속력(m/s)', g.x + 10, g.y + 16); c.textAlign = 'right'; c.fillText('시간(s)', g.x + g.w - 12, g.y + g.h - 8); f(c, ln); c.restore();
+  });
+}
+const RED = '#C93A2E', BLU = '#2F7FC4', pt = (c, p, col = RED, r = 6) => { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); }, row5 = (f) => [0, 1, 2, 3, 4].map((i) => `<tr>${td(`${i}초~${i + 1}초`)}${f(i)}</tr>`).join('');
+const table = (p, sz) => tag('tb', p, 'name', tb(thd(['시간 구간', '구간 이동 거리(m)', '평균 속력(m/s)<br><small>= 이동 거리 ÷ 1 s</small>']) + row5((i) => td(S.g !== 'g1' ? B_(f1(IV[i])) : S.t2[i] ? `${f1(D(i + 1))} − ${f1(D(i))} = ${B_(f1(IV[i]))}` : '&nbsp;') + td(S.t2[i] || S.g !== 'g1' ? B_(f1(IV[i])) : '&nbsp;')), sz).replaceAll('padding:4px 9px', tall() ? 'text-align:center;padding:6px 9px' : 'text-align:center;padding:' + (W.H < 700 || cb() > 100 ? '4px 18px' : '12px 26px')));
+/* 탑 장면: n = 공의 수 */
+function tower(d, n, fre) {
+  TWR.visible = true; const T = tall(), t = Math.max(0, A.t), sh_ = A.t >= 0;
+  BL.forEach((g, i) => { g.visible = i < n; HOL[i].visible = i < n; if (i >= n) return; HOL[i].position.set(bX(i), Y0, 0); const dr = d && d.n === 'b' + i && S.g !== 'g2'; g.position.set(bX(i), dr ? A.dy : yD(bM(i)), 0); face(g.y); g.y.visible = !!(fre && !busy() && (!d || d.n === 'b' + i) && !A.up[i]); if (S.g === 'g3' && S.cp && !S.gv) g.y.visible = !!(fre && !A.on && !i); });
+  GH.forEach((q, i) => q.forEach((g, k) => { const m = i ? VC * k : D(k); g.visible = !!(i < n && sh_ && !A.up[i] && t > k + .01); g.position.set(bX(i), yD(m), -.02); }));
+  for (let k = 0; k <= 5; k++) if (sh_ && !A.up[0] && t >= k - .001) { const y = yD(D(k)); if (n === 1) { nm('s' + k, at(-1.55, y, 0), k + '초', [-24, -2][k] ?? -12); nm('m' + k, at(S.g === 'g1' && S.d5 && !A.on && !full(S.t2) ? 2.6 : 2, y, 0), `${f1(D(k))} m`, [-24, -2][k] ?? -12); } else { if (k) nm('s' + k, at(-2, y, 0), k + '초', -12); if (k) nm('c' + k, at(2, yD(VC * k), 0), `<span style="color:${BLU}">${k}초</span>`, -12); } }
+  nm('vc', at(0, 14.35, 0), '진공', -2); nm('ru', at(-3.4, Y0 + .5, 0), '이동 거리(m)', -26); VAR.forEach((g) => { g.visible = false; }); GRA.visible = false;
+}
+const varr = (i, v) => { const g = VAR[i]; if (v < 1) return; g.visible = true; const l = .25 + v / 49 * 1.9; g.rotation.x = Math.PI; g.scale.set(1, l, 1); g.position.set(bX(i) + (S.g === 'g3' ? .62 : -.72), yD(bM(i)) - .35 + l, .3); };
+function s1(V_, d, dt) {
+  hide(); const fre = !shell.locked && !Q(), jo = S.d5 && !busy() && !full(S.t2) && fre; tower(d, 1, fre); if (A.t < 0 && !d) nm('b', at(0, yD(122.5), .6), '1 kg 공', 26);
+  under(V_, (c) => { if (!S.d5 || busy()) return; S.t2.forEach((q, i) => { if (!q) return; const p = dtP(i), r = dtP(i + 1); c.strokeStyle = '#1F6F5C'; c.lineWidth = 5; c.beginPath(); c.moveTo(p.x, p.y + 2); c.lineTo(r.x, r.y - 2); c.moveTo(p.x - 8, p.y + 2); c.lineTo(p.x + 8, p.y + 2); c.moveTo(r.x - 8, r.y - 2); c.lineTo(r.x + 8, r.y - 2); c.stroke(); }); });
+  if (jo) V_.front = (c) => { if (d && d.n[0] === 'k') { const p = dtP(+d.n[1]); c.strokeStyle = '#F2B138'; c.lineWidth = 7; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x, d.y); c.stroke(); } for (let i = 0; i <= 5; i++) dot(c, dtP(i), 8.5); };
+  const p = tbP(), T = tall(); nm('ck', { x: p.x, y: p.y - (T ? 60 : 0) }, `시간 <b style="font-size:20px">${f1(Math.max(0, A.t))} s</b> &nbsp; 이동 거리 <b style="font-size:20px">${f1(D(Math.max(0, A.t)))} m</b>`, 0); table({ x: p.x, y: p.y + (T ? 0 : 52) }, T ? 16 : 19);
+}
+function s2(V_, d, dt) {
+  hide(); const fre = !shell.locked && !Q(), G_ = full(S.p2), t = Math.max(0, A.t < 0 ? 5 : A.t), T = tall(), g = gR(); if (A.t < 0) A.t = 5; tower(d, 1, fre); if (G_) { varr(0, 9.8 * t); nm('sp', at(0, yD(D(t)), .4), `속력 <b style="font-size:18px">${f1(9.8 * t)} m/s</b>`, t > 4.6 ? 20 : 24); }
+  chart(V_, (c, ln) => { if (G_) { const a_ = S.T; c.fillStyle = 'rgba(31,111,92,.14)'; c.beginPath(); c.moveTo(gx(a_), gy(9.8 * a_)); c.lineTo(gx(a_ + 1), gy(9.8 * a_)); c.lineTo(gx(a_ + 1), gy(9.8 * a_ + 9.8)); c.fill(); ln(a_, 9.8 * a_, a_ + 1, 9.8 * a_, '#1F6F5C', 3); ln(a_ + 1, 9.8 * a_, a_ + 1, 9.8 * a_ + 9.8, '#1F6F5C', 3); ln(0, 0, 5, 49, RED, 3.5); ln(t, 0, t, 9.8 * t, '#8FA39A', 1.6); pt(c, gp(t, 9.8 * t), '#20312A', 7); c.font = FN(16, 700); c.textBaseline = 'middle'; const lb = (x, y, s) => { const w = c.measureText(s).width; x = Math.min(x, g.x + g.w - w / 2 - 8); c.fillStyle = 'rgba(255,255,255,.92)'; c.fillRect(x - w / 2 - 5, y - 12, w + 10, 24); c.fillStyle = '#1F6F5C'; c.textAlign = 'center'; c.fillText(s, x, y); }; lb(gx(a_ + .5), gy(9.8 * a_) + 18, '1 s'); lb(gx(a_ + 1) + 52, gy(9.8 * a_ + 3.6), '9.8 m/s'); } S.p2.forEach((q, i) => { if (q) pt(c, gp(i + .5, IV[i])); }); if (fre && !G_ && !(d && d.n === 't0')) dot(c, tyP(), 14); if (fre && G_) dot(c, stP(), 13); });
+  if (d && d.n === 't0') V_.front = (c) => { const [u, v] = ig(d), a_ = Math.round(u * 2) / 2, b = Math.round(v / 4.9) * 4.9; if (a_ >= 0 && a_ <= 5 && b >= 0 && b <= 49.1) { const p = gp(a_, b); c.strokeStyle = '#1F6F5C'; c.lineWidth = 1.6; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(gx(0), p.y); c.lineTo(p.x, p.y); c.lineTo(p.x, gy(0)); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(p.x, p.y, 7, 0, 7); c.stroke(); } dot(c, d, 14); };
+  if (!G_) { if (T) table({ x: g.x + g.w / 2, y: g.y + g.h + 14 }, 15); else tag('tb', { x: g.x + g.w - 128, y: gy(18) - 40 }, 'name', tb(thd(['시간 구간', '평균 속력']) + row5((i) => td(B_(f1(IV[i])) + ' m/s')), 14).replaceAll('padding:4px 9px', 'padding:1px 8px')); }
+}
+function s3(V_, d, dt) {
+  hide(); const fre = !shell.locked && !PC(), t = Math.max(0, A.t), T = tall(), go_ = A.on || (S.cp && !A.up.some(Boolean)), g = gR(); tower(d, 2, fre); if (go_ && (A.on || S.gv)) { varr(0, 9.8 * t); varr(1, VC); if (t > .6) nm('v0', at(bX(0) + .62, yD(bM(0)) - .1 + 9.8 * t / 49 * 1.9, .3), '<small>속력</small>', -22); nm('v1', at(bX(1) + .62, yD(bM(1)) - .1 + VC / 49 * 1.9, .3), '<small>속력</small>', -22); } if (!go_ && !d) { if (!A.up[0]) nm('b0', at(-.95, yD(122.5), .6), '1 kg 공', 26); if (!A.up[1]) nm('b1', at(1.05, yD(122.5), .6), '등속 공', 26); }
+  if (S.gv && !A.on && !A.up.some(Boolean)) { GRA.visible = true; GRA.position.set(bX(0) - .55, yD(bM(0)) + .2, .4); nm('gr', at(-1.6, yD(bM(0)) - .4, .4), '중력', -34); }
+  if (S.cp && !S.gv && !A.on) { const p = blP(); V_.front = (c) => { if (d && d.n === 'a0') { const an = Math.atan2(d.y - p.y, d.x - p.x), h = 18; c.strokeStyle = c.fillStyle = '#F2B138'; c.lineWidth = 10; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(d.x - Math.cos(an) * h, d.y - Math.sin(an) * h); c.stroke(); c.save(); c.translate(d.x, d.y); c.rotate(an); c.beginPath(); c.moveTo(6, 0); c.lineTo(-20, -15); c.lineTo(-20, 15); c.fill(); c.restore(); } dot(c, p, 12); }; }
+  chart(V_, (c, ln) => { if (go_) { const e = S.cp && !A.on ? 5 : t; ln(0, VC, e, VC, BLU, 3.5); ln(0, 0, e, 9.8 * e, RED, 3.5); ln(t, 0, t, Math.max(VC, 9.8 * t), '#8FA39A', 1.6); pt(c, gp(t, VC), BLU, 7); pt(c, gp(t, 9.8 * t), '#20312A', 7); c.font = FN(16, 700); c.textAlign = 'left'; c.textBaseline = 'middle'; if (e > 1.6) { c.fillStyle = BLU; c.fillText('등속 운동', gx(.25), gy(VC) - 16); } if (e > 3.8) { c.fillStyle = RED; c.textAlign = 'right'; c.fillText('자유 낙하 운동', gx(3.5), gy(38)); } } });
+  if (T) nm('ck', { x: g.x + g.w / 2, y: W.top + 6 }, `시간 <b>${f1(t)} s</b>`, 0); else nm('ck', { x: g.x + g.w / 2, y: g.y + 8 }, `시간 <b style="font-size:19px">${f1(t)} s</b>`, 0);
+}
+const dsp = (k, l, t) => { const q = curve(k, S.air), s = sAt(q, t); return { y: yT - s * 2, x: lX(l) + (k === 1 && S.air ? Math.sin(t * 5) * .22 * Math.min(1, t * 2) : 0), rz: k === 1 && S.air ? Math.sin(t * 5 + 1) * .5 * Math.min(1, t * 2) : 0, v: t >= q.end ? 0 : vAt(q, t), ve: t >= q.end ? q.ve : vAt(q, t), s, end: q.end }; };
+function s4(V_, d, dt) {
+  hide(); CHM.visible = true; const fre = !shell.locked && !Q() && !PC(), T = tall(), g = gR(), F = S.fl ? .1 : .3, O = [0xD2603A, 0x2F7FC4], oc = ['#C2552A', BLU]; AIR.visible = !!S.air; if (S.air) { AIR.up(A.u); run = .1; }
+  LEV.h.rotation.x = A.lv * 2.2; SHF.forEach((m, k) => { const dr = d && d.n === 'o' + k; if (dr) { const p = lab.pick(d.x, d.y, .5); m.position.set(p.x, p.y, .5); } else m.position.set(oX(k), oY(k), .5); m.y.visible = !!(fre && !A.mo && (!d || dr)); if (!dr && !PC() && !(Q() && lab.u < 40)) nm('o' + k, at(oX(k), [5.95, 2.95, -.05][Math.floor(k / 2)], 1.05), `${NMo(k)}${lab.u < 46 ? '<br>' : ' '}${k === 1 ? '0.001' : OB[k][1]} kg`, 2); });
+  LNO.forEach((q) => q.forEach((m) => { m.visible = false; })); Object.values(GHC).forEach((m) => { m.visible = false; }); FRI.visible = false; GRV.forEach((m) => { m.visible = false; });
+  S.ob.forEach((k, i) => { if (k < 0) { if (fre) nm('e' + i, at(lX(i), yT - .3, 0), '여기에 놓기', 0); return; } const m = LNO[k][i], p = dsp(k, i, A.m), mv = A.mo && A.m < p.end; m.visible = true; m.position.set(p.x, p.y, 0); m.rotation.z = p.rz; for (let j = 0; j * F < Math.min(A.m, .95) - .004 && j < 10; j++) { const q = dsp(k, i, j * F), h = ghost(k, i, j); if (j * F >= p.end) break; h.visible = true; h.position.set(q.x, q.y, -.05); h.rotation.z = q.rz; }
+    if (mv || !A.m) { const l = .7 + .22 * Math.log10(OB[k][1] / .001); GRV[i].visible = true; GRV[i].scale.y = l * .8; GRV[i].position.set(p.x + (i ? .75 : -.75), p.y + .3, .5); if (S.air && k === 1 && mv && A.m > .05) { FRI.visible = true; FRI.scale.y = .8; FRI.position.set(p.x, p.y + .5, .5); nm('fr', at(p.x + (i ? -.3 : .3), p.y + 1.6, .5), '공기와의 마찰', -6); } } });
+  if (A.m > 0 && !S.fl && !(S.air && hasF())) for (let j = 1; j * F <= Math.min(A.m, .9) + .001; j++) nm('f' + j, at(0, yT - 9.8 * (j * F) ** 2, 0), `${f1(j * F)}초`, -12); nm('ar', at(0, 9.85, 1.4), S.air ? '공기 있음' : '진공', -12); if (!A.mo && two() && fre) nm('lv', at(-4, 4.2, .9), '손잡이', 8);
+  if (!A.m && two()) S.ob.forEach((k, i) => { if (!i || S.ob[0] !== S.ob[1]) void k; }); if (!A.m) S.ob.forEach((k, i) => { if (k >= 0) nm('w' + i, at(lX(i) * 1.22, yT - 1.9, .5), `${lab.u < 33 ? '' : '<span style="color:#7A55B5">중력</span> '}${+(OB[k][1] * 9.8).toPrecision(3)} N`, 0); });
+  chart(V_, (c, ln) => { if (!two()) return; S.ob.forEach((k, i) => { const q = curve(k, S.air), e = Math.min(A.m, q.end); c.strokeStyle = oc[i]; c.lineWidth = i ? 3 : 6; c.setLineDash(i ? [9, 8] : []); c.beginPath(); for (let j = 0; j <= 90; j++) c.lineTo(gx(e * j / 90), gy(vAt(q, e * j / 90))); c.stroke(); c.setLineDash([]); if (A.m) pt(c, gp(e, vAt(q, e)), oc[i], i ? 5 : 8); }); });
+  const ls = two() ? S.ob.map((k, i) => { const p = dsp(k, i, A.m), en = A.m >= p.end; return `<tr>${td(`<b style="color:${oc[i]}">${i ? '┅' : '━'} ${NMo(k)}</b>`)}${td(`${OB[k][1]} × 9.8 = ${B_(+(OB[k][1] * 9.8).toPrecision(3))}`)}${td(B_(f2(p.ve)) + ' m/s')}${td(en ? B_(f2(p.end)) + ' s' : '&nbsp;')}</tr>`; }).join('') : `<tr>${td('두 물체를 놓아 보세요')}</tr>`;
+  const cell = (r, i) => `${NMo(r[i])} ${B_(f2(r[3 + i]))} s`, n = T ? 4 : W.H < 700 ? 2 : cb() > 100 ? 4 : 4, R_ = S.dr.slice(-n), kp = airF(); if (kp && !R_.includes(kp)) R_[0] = kp; const p = tbP(), f = T ? 13 : 14, pad = (s) => s.replaceAll('padding:4px 9px', 'padding:' + (T || W.H < 700 || cb() > 100 ? 2 : 5) + 'px ' + (T ? 6 : 7) + 'px');
+  if (T) { tag('lv1', p, 'name', pad(tb(thd(['물체', '무게(N)', '속력', '도착 시간']) + ls, f))); tag('tb', { x: p.x, y: p.y + 92 }, 'name', pad(tb(thd(['공기', '왼쪽', '오른쪽']) + (R_.map((r) => `<tr>${td(r[2] ? '있음' : '진공')}${td(cell(r, 0))}${td(cell(r, 1))}</tr>`).join('') || `<tr>${td('&nbsp;')}</tr>`), f))); }
+  else { const r = RR(); tag('lv1', { x: r.x + r.w * .27, y: p.y }, 'name', pad(tb(thd(['물체', '무게(N)', '속력', '도착 시간']) + ls, f))); tag('tb', { x: r.x + r.w * .8, y: p.y }, 'name', pad(tb(thd(['공기', '왼쪽', '오른쪽']) + (R_.map((q) => `<tr>${td(q[2] ? '있음' : '진공')}${td(cell(q, 0))}${td(cell(q, 1))}</tr>`).join('') || `<tr>${td('&nbsp;')}${td('')}${td('')}</tr>`), f))); if (!cm_()) nm('nt', { x: r.x + r.w / 2, y: W.H - 44 }, `<small>${slow4() ? '실제 빠르기로 보여 줘요.' : '3배 느리게 보여 줘요.'} 물체의 크기는 실제와 달라요</small>`, 0); }
+  if (Q()) nm('pq', { x: qS().x, y: qS().y - 62 }, `${S.air ? '공기 중' : '진공'}에서 어느 것이 먼저 떨어질까요?`, 0); btns(V_);
+}
+const cm_ = () => !!(Q() || PC());
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; if (!shell.locked) tick(Math.min(.1, dt) * TS);
+  const md = S.g + (Q() || '') + (PC()?.k || '') + S.ob + S.air + S.fl; if (md !== mdk) { mdk = md; live = 1; } lab.scene.background.set(S.g === 'g4' ? 0xDCEAF3 : 0xE9EFF0);
+  frame(); ({ g1: s1, g2: s2, g3: s3, g4: s4 })[S.g](V_, d, Math.min(.1, dt * TS));
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-const HINTS = {
-  drop5: () => dropHint('<b>▶ 떨어뜨리기</b>를 눌러 5초까지 떨어뜨려요. (<b>1초씩 ▶</b>로 끊어 가도 돼요)'),
-  table: () => {
-    if (!R.reached5) return dropHint('먼저 <b>▶ 떨어뜨리기</b>로 5초까지의 잔상을 남겨요.');
-    const fix = firstCell('fix');
-    if (fix) return { target: fix, action: 'type', text: '주황 칸을 다시 계산해서 고쳐 써요. 장면의 위치 값을 다시 살펴봐요.' };
-    const c = firstCell();
-    if (c) return { target: c, action: 'type', text: c.dataset.k === 'd'
-      ? '구간 이동 거리 = <b>나중 위치 − 처음 위치</b>로 구해 써요. (Enter로 다음 칸)'
-      : '속력 = <b>구간 이동 거리 ÷ 걸린 시간(1 s)</b>으로 구해 써요.' };
-    return { target: '#btnTblCheck', action: 'click', text: '다 썼으면 <b>표 확인</b>을 눌러요.' };
-  },
-  graph: () => {
-    if (R.ptMarks && R.ptMarks.includes('fix')) return { target: '#vtGraph', at: [0.3, 0.25], action: 'click', text: '주황 점은 다시 눌러 지우고, 표의 속력을 <b>시간 구간의 가운데</b> 시각에 다시 찍어요.' };
-    if (R.pts.length < 5) return { target: '#vtGraph', at: [0.3, 0.25], action: 'click', text: '표의 속력을 <b>시간 구간의 가운데</b> 시각에 맞춰 그래프를 눌러 점으로 찍어요.' };
-    return { target: '#vtCheck', action: 'click', text: '점을 다 찍었으면 <b>그래프 확인</b>을 눌러요.' };
-  },
-  stair: () => (R.vtCorrect
-    ? { target: '#btnStair', action: 'click', text: '<b>1초 계단</b>을 눌러 1초 동안 속력이 얼마나 늘어나는지 봐요.' }
-    : { target: '#vtCheck', action: 'click', text: '먼저 그래프를 맞게 완성하면 <b>1초 계단</b>이 열려요.' }),
-  compare: () => (!R.compareOn
-    ? { target: '#btnCompare', action: 'click', text: '<b>등속 운동과 비교</b>를 눌러 켜요.' }
-    : dropHint('비교를 켠 채로 <b>▶ 떨어뜨리기</b>를 눌러 5초까지 두 공을 함께 떨어뜨려요.')),
-  gravity: { target: '#btnGravity', action: 'click', text: '<b>중력 화살표</b>를 눌러 공에 작용하는 중력의 방향을 봐요.' },
-  predict: () => massDropHint('예상을 골랐으면 <b>▶ 동시에 떨어뜨리기</b>를 눌러요.', true),
-  vacPair: () => {
-    if (M.air) return { target: '#airVac', action: 'click', text: '<b>진공</b>을 골라요.' };
-    if (!pairDiff()) return { target: '#selR', action: 'click', text: '두 물체의 <b>질량이 다르게</b> 골라요.' };
-    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 두 물체의 도착 시간을 비교해요.');
-  },
-  flash01: () => (M.flash !== 0.1
-    ? { target: '#fl1', action: 'click', text: '섬광 간격 <b>0.1초</b>를 골라요.' }
-    : massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 촘촘한 잔상의 간격을 살펴봐요.')),
-  airFeather: () => {
-    if (!M.air) return { target: '#airOn', action: 'click', text: '<b>공기 있음</b>을 골라요.' };
-    if (!hasFeather() || !pairDiff()) return { target: hasFeather() ? '#selL' : '#selR', action: 'click', text: '한쪽은 <b>깃털</b>, 다른 쪽은 다른 물체로 골라요.' };
-    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러요.');
-  },
-  vacFeather: () => {
-    if (!M.airFeatherPairs.length) return HINTS.airFeather();
-    if (M.air) return { target: '#airVac', action: 'click', text: '물체는 그대로 두고 <b>진공</b>을 골라요.' };
-    if (!M.airFeatherPairs.includes([M.L, M.R].sort().join('+'))) return { target: '#selR', action: 'click', text: '공기 있음에서 떨어뜨렸던 <b>같은 두 물체</b>를 골라요.' };
-    return massDropHint('<b>▶ 동시에 떨어뜨리기</b>를 눌러 공기 있음 때와 비교해요.');
-  },
-};
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-let guide = null;
-function progressExtra() {
-  return {
-    table: `${R.tableCorrect}/10`,
-    graph: R.vtCorrect ? '완성' : `점 ${R.pts.length}개`,
-    massDrops: M.drops.length,
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-  };
-}
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!isLocked()) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      window.SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    setTimeout(() => {
-      if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-      else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-      else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
-    }, 250);
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshotSave);
-  }
-}
-function renderSteps() {
-  const ms = MISSIONS.filter(m => m.tab === 'record');
-  const next = ms.find(m => !MDONE.has(m.id));
-  const num = '①②③④⑤⑥⑦⑧⑨';
-  $('#steps').innerHTML = ms.map((m, i) =>
-    `<span class="chip${MDONE.has(m.id) ? ' done' : ''}${next === m ? ' now' : ''}" data-step="${i + 1}">${num[i]} ${m.step}</span>`).join('');
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  for (const g of GROUPS) {
-    const d = groupDone(g);
-    tabs[g.tab].classList.toggle('done', d); tabs[g.tab].title = d ? '대미션 완료!' : '';
-  }
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-  guide && guide.refresh();
-}
-function placePop(pop, btn) {
-  const cr = btn.getBoundingClientRect();
-  pop.style.top = `${Math.round(cr.bottom + 6)}px`;
-}
-function openMissions() { renderMissions(); placePop($('#missionPop'), $('#btnMission')); $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b) return;
-  closeMissions();
-  setMode(b.dataset.tab);
-  guide && guide.refresh();
-});
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
-  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
-});
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
 
-// ── 이어 하기 (SimSave, 키 science-sim:save:15-3-3-1-02, version 1) ──
-const save = new SimSave(UNIT, { version: 1 });
-function snapshotSave() {
-  const finished = !M.playing && massDone();
-  return {
-    mode: S.mode, quality: S.quality, missions: [...MDONE], step: S.step,
-    R: {
-      t: R.playing ? r1(R.t) : R.t, rate: R.rate, drops: R.drops, reached5: R.reached5,
-      gravityOn: R.gravityOn, gravityShown: R.gravityShown, compareOn: R.compareOn, compareDone: R.compareDone,
-      dist: [...R.dist], spd: [...R.spd], mD: [...R.mD], mS: [...R.mS],
-      tableCorrect: R.tableCorrect, tableChecks: R.tableChecks, cumMist: R.cumMist, brackets: [...R.brackets],
-      pts: R.pts.map(p => [...p]), ptMarks: R.ptMarks ? [...R.ptMarks] : null, vtCorrect: R.vtCorrect,
-      vtIntMist: R.vtIntMist, graphChecks: R.graphChecks, bands: R.bands, erase: R.erase,
-      stair: { on: R.stair.on, start: R.stair.start, used: R.stair.used, tries: [...R.stair.tries] },
-    },
-    M: {
-      L: M.L, R: M.R, air: M.air, flash: M.flash, rate: M.rate, pred: M.pred, lastPred: M.lastPred,
-      drops: M.drops, vacPairs: M.vacPairs, airFeather: M.airFeather, lastAirResult: M.lastAirResult,
-      flash01Done: M.flash01Done, airFeatherPairs: [...M.airFeatherPairs], vacAfterAir: M.vacAfterAir,
-      finished, landTimes: finished ? [...M.landTimes] : null, landSpeeds: finished ? [...M.landSpeeds] : null,
-    },
-    msg: {
-      tbl: [tblMsg.innerHTML, tblMsg.className], g: [gMsg.innerHTML, gMsg.className],
-      res: M.playing || (M.t > 0 && !finished) ? null : [resultLine.textContent, resultLine.className],
-    },
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    if (!d.keepMissions) {
-      if (typeof d.step === 'number') S.step = d.step;
-      if (d.R) {
-        const { stair, brackets, ...r } = d.R;
-        Object.assign(R, r);
-        R.t = clamp(+R.t || 0, 0, T_MAX);
-        R.brackets = new Set(brackets || []);
-        if (stair) Object.assign(R.stair, { on: !!stair.on, start: stair.start ?? 2, shown: stair.start ?? 2, used: !!stair.used, tries: new Set(stair.tries || []), anim: 1 });
-        R.lineAnim = 1;
-      }
-      if (d.M) {
-        const { finished, landTimes, landSpeeds, ...m } = d.M;
-        Object.assign(M, m);
-        if (!OBJ[M.L]) M.L = '구슬';
-        if (!OBJ[M.R]) M.R = '깃털';
-        M.run = null; M.t = 0;
-        if (finished && landTimes) {
-          M.t = massTEnd(); M.landed = [true, true]; M.landTimes = landTimes; M.landSpeeds = landSpeeds;
-        }
-      }
-      if (d.msg) {
-        if (d.msg.tbl) { tblMsg.innerHTML = d.msg.tbl[0]; tblMsg.className = d.msg.tbl[1]; }
-        if (d.msg.g) { gMsg.innerHTML = d.msg.g[0]; gMsg.className = d.msg.g[1]; }
-        if (d.msg.res) { resultLine.textContent = d.msg.res[0]; resultLine.className = d.msg.res[1]; }
-      }
-      // 화면 단추·칸 맞추기
-      cells.forEach(c => {
-        const i = +c.dataset.i, dk = c.dataset.k === 'd';
-        c.value = (dk ? R.dist : R.spd)[i] || '';
-        const mk = (dk ? R.mD : R.mS)[i];
-        c.classList.toggle('ok', mk === 'ok'); c.classList.toggle('fix', mk === 'fix');
-      });
-      setPressed($('#rate1'), $('#rate2'), R.rate === 1);
-      $('#btnGravity').setAttribute('aria-pressed', String(R.gravityOn));
-      $('#btnCompare').setAttribute('aria-pressed', String(R.compareOn));
-      setPressed($('#vtDraw'), $('#vtErase'), !R.erase);
-      selL.value = M.L; selR.value = M.R;
-      setPressed($('#airVac'), $('#airOn'), !M.air);
-      setPressed($('#fl3'), $('#fl1'), M.flash !== 0.1);
-      for (const [i2, r2v] of [['#mr1', 1], ['#mr4', 0.25], ['#mr10', 0.1]]) $(i2).setAttribute('aria-pressed', String(r2v === M.rate));
-      paintPred();
-    }
-    if (d.mode === 'mass' || d.mode === 'record') setMode(d.mode, true);
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() { placePop($('#restartPop'), $('#btnRestart')); $('#restartPop').hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', () => {
-  if (isLocked()) return;
-  // 표·그래프 점·떨어뜨린 기록·도구만 지우고 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, mode: S.mode, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-$('#rsAll').addEventListener('click', () => {
-  if (isLocked()) return;
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-
-const restored = restoreSaved();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => S.mode,
-  tabButton: t => tabs[t], tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
-  onShow: () => { if (!isLocked()) window.SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-missionsReady = true;
-checkMissions(true);
-renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-
-// ── 반복 ────────────────────────────────────────────
-let last = performance.now(), lastPush = 0;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  fpsMon.update(dt);
-  onRecFrame(dt);
-  onMassFrame(dt);
-  if (R.flashes.length) { R.flashes.forEach(f => (f.age += dt)); R.flashes = R.flashes.filter(f => f.age < 0.4); mark(); }
-  if (R.lineAnim < 1) { R.lineAnim = Math.min(1, R.lineAnim + dt / 0.8); mark(); }
-  if (R.stair.on) {
-    if (R.stair.shown !== R.stair.start) {
-      const d = R.stair.start - R.stair.shown, st = dt * 6;
-      R.stair.shown = Math.abs(d) <= st ? R.stair.start : R.stair.shown + Math.sign(d) * st; mark();
-    }
-    if (R.stair.anim < 1) { R.stair.anim = Math.min(1, R.stair.anim + dt / 0.4); mark(); }
-  }
-  const vTarget = R.vtCorrect ? vel(R.t) : 0;
-  if (Math.abs(R.meterV - vTarget) > 0.01) { R.meterV += (vTarget - R.meterV) * (1 - Math.exp(-14 * dt)); mark(); }
-  if (dirty) {
-    dirty = false;
-    if (S.mode === 'record') { drawRecScene(); drawMeter(); drawVT(); }
-    else { drawMassScene(); drawMassGraph(); }
-  }
-  if (needPush && (now - lastPush > 120 || (!R.playing && !M.playing))) { needPush = false; lastPush = now; sendState(); }
-  requestAnimationFrame(frame);
-}
-
-const ro = new ResizeObserver(() => mark());
-[cvRec, cvMeter, cvVT, cvMass, cvMG].forEach(c => ro.observe(c));
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(mark);
-updateCtrl(); updateTools(); updateSteps(); setMassBtn(); massCards(); sendState();
-requestAnimationFrame(frame);
-
-// 콘솔·자동 점검 확인용 (모형 상태만)
-window.__sim = { S, R, M, missions: MDONE, guide };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, bP, blP, tpP, dtP, tyP, gp, stP, shP, laP, lvP, dx: (q, x, y = 0) => ({ x: q.x + x, y: q.y + y }) } };   // 자동 점검용
