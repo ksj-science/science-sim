@@ -95,7 +95,7 @@ W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; con
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
 const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), tiH = (t) => look(tbP, t), slH = (n, v, t) => H(() => slP(n), () => slP(n, v), t);
-const heatH = (df) => { const n = S.m; if (!hot()) { if (!n[0] || !n[1] || (n[0] !== n[1]) !== df) { const i = !n[0] ? 0 : 1, k = !n[0] ? 0 : df ? 2 - n[0] : n[0] - 1; return H(() => srP(k), () => dsP(i), '접시를 바람막이 안의 빈 자리로 끌어요'); } return S.lm ? look(() => tbP(), '10분이 될 때까지 온도의 변화를 봐요') : H(lmP, loP, '적외선등을 두 접시의 가운데 위로 끌어요'); } if ((n[0] !== n[1]) !== df) return H(() => srP(df ? 2 - n[0] : n[0] - 1), () => dsP(1), '다른 접시로 바꾸어 놓아요'); if (df && S.pd < 0) return look(() => qH(1), '예상한 카드를 위의 빈칸으로 끌어요'); return S.ic ? look(() => at(0, 1.6, 0), '향 연기가 어느 쪽으로 움직이는지 봐요') : H(inP, ioP, '향을 두 접시 사이로 끌어요'); };
+const heatH = (df) => { const n = S.m; if (!hot()) { if (!n[0] || !n[1] || (n[0] !== n[1]) !== df) { const i = !n[0] ? 0 : 1, k = !n[0] ? 0 : df ? 2 - n[0] : n[0] - 1; return H(() => srP(k), () => dsP(i), '접시를 바람막이 안의 빈 자리로 끌어요'); } return S.lm ? look(() => tbP(), '10분이 될 때까지 온도의 변화를 봐요') : H(lmP, loP, '적외선등을 두 접시의 가운데 위로 끌어요'); } if ((n[0] !== n[1]) !== df) return H(() => srP(df ? 2 - n[0] : n[0] - 1), () => dsP(1), '다른 접시로 바꾸어 놓아요'); if (df && S.pd < 0) return look(qS, '예상한 카드를 이 빈칸으로 끌어요'); return S.ic ? look(() => at(0, 1.6, 0), '향 연기가 어느 쪽으로 움직이는지 봐요') : H(inP, ioP, '향을 두 접시 사이로 끌어요'); };
 const stH = (f) => (!S.tb ? H(() => tuP(0), boP, '수은을 가득 채운 유리관을 그릇으로 끌어요') : f()), frH = (k, f) => () => (S.ft !== k ? btH4('n4', '눌러서 다른 전선으로 바꿔요') : f()), btH4 = (n, t) => clkH(() => bP(n), t);
 const MISSIONS = [
   { id: 'dishes', tab: 'g1', label: '접시', text: '땅과 바다를 흉내 내요. 물과 모래를 담은 접시를 바람막이 안에 하나씩 놓아 보세요', ok: () => !!S.pt, hint: () => heatH(true) },
@@ -110,22 +110,22 @@ const MISSIONS = [
   { id: 'calm', tab: 'g2', label: '바람없음', text: '이번에는 바람이 불지 않게 해 보세요', ok: () => !!S.cm, hint: () => look(() => slP('s1'), '두 지표의 온도를 바꾸며 바람이 언제 멈추는지 봐요') },
   { id: 'windCmp', tab: 'g2', label: '바람정리', text: '바람이 부는 까닭을 정리해 보세요', ok: () => full(S.wd), hint: () => (S.cm ? look(() => b2G(0), '알맞은 카드를 골라 빈칸에 놓아요') : null) },
   { id: 'stand', tab: 'g3', label: '유리관', text: '수은을 가득 채운 유리관을 수은 그릇에 거꾸로 세우면 어떻게 될까요?', ok: () => S.us.some(Boolean), hint: () => stH(() => null) },
-  { id: 'tilt', tab: 'g3', label: '기울기', text: '유리관을 30° 이상 기울이고 수은 기둥의 높이를 견주어 보세요', ok: () => !!S.tl, hint: () => stH(() => H(tipP, () => tiAt(35), '유리관의 끝을 옆으로 끌어 기울여요')) },
+  { id: 'tilt', tab: 'g3', label: '기울기', text: '해수면(0 km)에서 유리관을 30° 이상 기울이고 수은 기둥의 높이를 견주어 보세요', ok: () => !!S.tl, hint: () => stH(() => (S.h ? slH('s3', 0, '손잡이를 왼쪽 끝으로 끌어요') : H(tipP, () => tiAt(35), '유리관의 끝을 옆으로 끌어 기울여요'))) },
   { id: 'wide', tab: 'g3', label: '관굵기', text: '굵기가 다른 유리관을 쓰면 수은 기둥의 높이가 달라질까요?', ok: () => full(S.us), hint: () => (S.tb ? btH('n3', '눌러서 지금 관을 꺼내요') : H(() => tuP(S.us[0] ? 1 : 0), boP, '다른 유리관을 그릇으로 끌어요')) },
   { id: 'alt', tab: 'g3', label: '높이', text: '3 km보다 높은 곳으로 올라가면 기압과 수은 기둥은 어떻게 될까요?', ok: () => !!S.al, hint: () => stH(() => slH('s3', 5, '손잡이를 오른쪽으로 끌어 높은 곳으로 올라가요')) },
   { id: 'torCmp', tab: 'g3', label: '기압정리', text: '기압과 수은 기둥에 대해 알아낸 것을 정리해 보세요', ok: () => full(S.tc), hint: () => (PCk() ? tiH('표에서 두 줄씩 견주어 봐요') : null) },
   { id: 'coldFull', tab: 'g4', label: '한랭전선', text: '찬 기단이 따뜻한 기단 쪽으로 이동해요. 화살표를 끝까지 끌어 한랭 전선을 만들어 보세요', ok: () => S.fp[0] >= 1, hint: frH(0, () => H(psP, () => wv(AX()[1] + 4, PY(), 6), '화살표를 오른쪽 끝까지 끌어요')) },
-  { id: 'coldRain', tab: 'g4', label: '한랭비', text: '관측 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[0], hint: frH(0, () => (S.fp[0] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : H(viP, () => viP(4), '마을을 끌며 날씨를 살펴봐요'))) },
+  { id: 'coldRain', tab: 'g4', label: '한랭비', text: '관측 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[0], hint: frH(0, () => (S.fp[0] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : look(viP, '마을을 좌우로 끌며 날씨를 살펴봐요'))) },
   { id: 'coldTag', tab: 'g4', label: '한랭구름', text: '한랭 전선에서 생기는 구름과 비의 모습을 정리해 보세요', ok: () => full(S.k0), hint: frH(0, () => look(() => wv(4, 11, 0), '구름의 모양과 비가 내리는 곳의 넓이를 봐요')) },
   { id: 'warmFull', tab: 'g4', label: '온난전선', text: '이번에는 온난 전선이에요. 따뜻한 기단을 찬 기단 쪽으로 이동시켜 보세요', ok: () => S.fp[1] >= 1, hint: frH(1, () => H(psP, () => wv(AX()[1] + 4, PY(), 6), '화살표를 오른쪽 끝까지 끌어요')) },
-  { id: 'warmRain', tab: 'g4', label: '온난비', text: '온난 전선에서도 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[1], hint: frH(1, () => (S.fp[1] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : H(viP, () => viP(3), '마을을 끌며 날씨를 살펴봐요'))) },
+  { id: 'warmRain', tab: 'g4', label: '온난비', text: '온난 전선에서도 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[1], hint: frH(1, () => (S.fp[1] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : look(viP, '마을을 좌우로 끌며 날씨를 살펴봐요'))) },
   { id: 'warmTag', tab: 'g4', label: '온난구름', text: '온난 전선에서 생기는 구름과 비의 모습을 정리해 보세요', ok: () => full(S.k1), hint: frH(1, () => look(() => wv(4, 9, 0), '구름의 모양과 비가 내리는 곳의 넓이를 봐요')) },
   { id: 'frontCmp', tab: 'g4', label: '전선면', text: '두 전선의 전선면을 단면으로 견주어 보세요', ok: () => full(S.fc), hint: () => (S.ct ? clkH(() => bP('n4'), '눌러서 두 전선을 번갈아 봐요') : clkH(() => bP('n5'), '눌러서 전선의 단면을 봐요')) },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 물과 모래', name: '물과 모래 가열하기' }, { id: 'g2', tab: '2 바람', name: '바람이 부는 까닭' }, { id: 'g3', tab: '3 기압', name: '토리첼리 실험' }, { id: 'g4', tab: '4 전선', name: '한랭 전선과 온난 전선' }];
 const shell = new StageShell({
   unit: '15-3-2-3-01', title: '기압과 바람, 전선', version: 3, groups: GROUPS, missions: MISSIONS,
-  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || g === 'g4' || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], smokeDir: S.rec.filter((r) => r[2] !== 9).map((r) => recS(r)).join(', '), fronts: `${S.fp[0] >= 1 ? '한랭✓' : '한랭○'} ${S.fp[1] >= 1 ? '온난✓' : '온난○'}` }),
   snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
@@ -140,13 +140,13 @@ function go(g) { kit.end_(true); S.g = g; enter(); }
 function enter() { W.size(); A = fr(); A.lx = S.lm ? LON[0] : LOF[0]; A.ly = S.lm ? LON[1] : LOF[1]; yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  const nx = { g1: ['모래는 물보다 온도가 더 많이 올라가고, 지표 부근의 공기는 물 쪽에서 모래 쪽으로 움직여요. 온도 차이가 없으면 옆으로 움직이지 않아요', 'g2'], g2: ['두 지점의 기압 차이 때문에 공기가 이동하는 것이 <b>바람</b>이에요. 지표의 온도가 다르면 기압 차이가 생겨요', 'g3'], g3: ['수은 기둥 약 76 cm가 누르는 압력이 <b>1기압</b>(1013 hPa)이에요. 높이 올라갈수록 공기의 양이 줄어 기압이 낮아져요', 'g4'], g4: ['한랭 전선은 전선면의 경사가 급해 따뜻한 공기가 빠르게 상승하고, 온난 전선은 경사가 완만해 천천히 상승해요', 'g1'] }[S.g];
+  const nx = { g1: ['모래는 물보다 온도가 더 많이 올라가고, 지표 부근의 공기는 물 쪽에서 모래 쪽으로 움직여요. 온도 차이가 없으면 옆으로 움직이지 않아요', 'g2'], g2: ['따뜻한 지표 위의 공기는 팽창하며 올라가 퍼져 나가서 지표 부근의 기압이 낮아져요. 기압 차이 때문에 공기가 이동하는 것이 <b>바람</b>이에요', 'g3'], g3: ['수은 기둥 약 76 cm가 누르는 압력이 <b>1기압</b>(1013 hPa)이에요. 높이 올라갈수록 공기의 양이 줄어 기압이 낮아져요', 'g4'], g4: ['한랭 전선은 전선면의 경사가 급해 따뜻한 공기가 빠르게 상승하고, 온난 전선은 경사가 완만해 천천히 상승해요', 'g1'] }[S.g];
   if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
 /* ───────── 사건 ───────── */
-function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else { sound.chime(); hi(topP(), '따뜻한 공기는 팽창하며 올라가 주변으로 퍼져 나가요. 그래서 지표 부근의 기압이 낮아져요', 5200); } }
 function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 const cold1 = () => { S.t = 0; S.lm = 0; S.ic = 0; A.sm = []; A.ob = 0; };
 function heat(dt) {
@@ -154,8 +154,8 @@ function heat(dt) {
   if (S.ic) { run = .1; const s = sq(dT1()); smoke(dt, 0, s); A.ob += dt; const r = S.rec.find((q) => q[0] === S.m[0] && q[1] === S.m[1]); if (A.ob > 3.6 && r && r[2] === 9) { r[2] = Math.sign(s); sound.chime(); const e = S.pd < 0 || !dif() ? '' : (S.pd === 0 ? '예상과 같아요. ' : '예상과 달라요. '); hi(topP(), e + (s ? `지표 부근의 연기가 ${NMm[s > 0 ? S.m[0] : S.m[1]]} 쪽에서 ${NMm[s > 0 ? S.m[1] : S.m[0]]} 쪽으로 움직였어요` : '연기가 옆으로 움직이지 않고 곧게 올라갔어요'), 4200); talk(); push(); } } else if (A.sm.length) { smoke(dt, 99, 0); A.sm = []; }
 }
 function bt(n) { const i = +n[1]; if (i === 1) cold1(); else if (i === 3) { S.tb = 0; S.ti = 0; A.ti = 0; } else if (i === 4) { S.ft ^= 1; S.vx = 22; } else if (i === 5) { S.ct ^= 1; yaw0(); lab.home(); } sound.tock(); live = 1.2; }
-function setTube(i) { S.tb = i + 1; S.ti = 0; A.ti = 0; A.hh = 118; S.us[i] = 1; sound.ding(); }
-function setP(v) { const o = S.fp[S.ft]; v = clamp(v, 0, 1); if (v > .985) v = 1; S.fp[S.ft] = v; if (v >= 1 && o < 1) { sound.chime(); push(); } else if (Math.floor(v * 10) !== Math.floor(o * 10)) sound.tap(); }
+function setTube(i) { S.tb = i + 1; S.ti = 0; S.h = 0; A.ti = 0; A.hh = 118; S.us[i] = 1; sound.ding(); }
+function setP(v) { const o = S.fp[S.ft]; v = clamp(v, 0, 1); if (v > .985) v = 1; S.fp[S.ft] = v; if (v >= 1 && o < 1) { if (rainy()) S.fr[S.ft] = 1; sound.chime(); push(); } else if (Math.floor(v * 10) !== Math.floor(o * 10)) sound.tap(); }
 function rainy() { const w = villageWeather(ty(), S.fp[S.ft], S.vx); return S.fp[S.ft] >= 1 && /비|소나기/.test(w.sky); }
 
 /* ───────── 끌기 ───────── */
@@ -170,9 +170,9 @@ function pick(x, y) {
 function grab(d) { live = .3; if (d && d.n === 'f0') A.gx = 0; }
 function move(d) {
   live = .3; const n = d.n;
-  if (n[0] === 's') { const q = sls().find((s) => s[0] === n) || A.sl; if (!q) return; A.sl = q; let v = clamp(((d.x - q[1]) / q[3] + .5) * (q[6] - q[5]) + q[5], q[5], q[6]); v = n === 's3' ? Math.round(v * 2) / 2 : Math.round(v); if (n === 's3') { if (v !== S.h) { S.h = v; if (v >= 3) S.al = 1; sound.tap(); } } else { const i = +n[1] - 1; if (v !== S.T[i]) { S.T[i] = v; sound.tap(); } } }
+  if (n[0] === 's') { const q = sls().find((s) => s[0] === n) || A.sl; if (!q) return; A.sl = q; let v = clamp(((d.x - q[1]) / q[3] + .5) * (q[6] - q[5]) + q[5], q[5], q[6]); v = n === 's3' ? Math.round(v * 2) / 2 : Math.round(v); if (n === 's3') { if (v !== S.h) { S.h = v; if (v >= 3) S.al = 1; tilt2(); sound.tap(); } } else { const i = +n[1] - 1; if (v !== S.T[i]) { S.T[i] = v; sound.tap(); } } }
   else if (n === 'l0') { const p = lab.pick(d.x, d.y, 0); A.lx = p.x; A.ly = Math.max(1.6, p.y - .5); }
-  else if (n === 't9') { const p = lab.pick(d.x, d.y, 0), v = clamp(Math.round(Math.atan2(p.x, Math.max(.4, p.y - BOT)) / RD), 0, 45); if (v !== S.ti) { if (Math.floor(v / 5) !== Math.floor(S.ti / 5)) sound.tap(); S.ti = v; if (v >= 30) S.tl = 1; } }
+  else if (n === 't9') { const p = lab.pick(d.x, d.y, 0), v = clamp(Math.round(Math.atan2(p.x, Math.max(.4, p.y - BOT)) / RD), 0, 45); if (v !== S.ti) { if (Math.floor(v / 5) !== Math.floor(S.ti / 5)) sound.tap(); S.ti = v; tilt2(); } }
   else if (n === 'f0') { const p = lab.pick(d.x, d.y, (S.ct ? -1.2 : 6) * FK); setP((p.x / FK - 2.4 - AX()[0]) / (AX()[1] - AX()[0])); }
   else if (n === 'v0') { S.vx = clamp(lab.pick(d.x, d.y, VILLAGE_Z * FK).x / FK, -27, 27); const w = villageWeather(ty(), S.fp[S.ft], S.vx).sky; if (w !== A.wx) { A.wx = w; sound.tap(); } }
 }
@@ -186,19 +186,20 @@ function drop(d, cancel) {
   else if (n[0] === 'd') { const k = [0, 1].find((j) => Math.abs(d.x - dsP(j).x) < lab.u * 1.6 && Math.abs(d.y - dsP(j).y) < lab.u * 1.6); if (k === undefined) hi({ x: d.x, y: d.y - 90 }, '바람막이 안의 자리까지 끌어요', 2000); else { S.m[k] = i + 1; cold1(); if (dif()) S.pt = 1; sound.ding(); } }
   else if (n === 'i0') { const q = ioP(); if (Math.hypot(d.x - q.x, d.y - q.y) < lab.u * 1.6) { if (hot() && !(dif() && S.pd < 0)) { S.ic = 1; A.ob = 0; sound.ding(); } else hi(topP(), '먼저 두 접시를 10분 동안 가열해요', 2600); } else if (still) hi({ x: d.x, y: d.y - 80 }, '두 접시 사이로 끌어요', 2000); }
   else if (n === 'a0') { const dx = d.x - arP().x, s = Math.sign(dT2()); if (Math.abs(dx) < 40) hi({ x: d.x, y: d.y - 80 }, '바람이 부는 쪽으로 길게 끌어요', 2000); else if (Math.abs(dT2()) < 3) hi(topP(), '먼저 두 지표의 온도를 다르게 해요', 2600); else if (Math.sign(dx) !== s) { wrong(); hi(topP(), '지표 부근의 공기 알갱이가 어느 쪽으로 움직이는지 봐요', 3000); } else { S.ar = s; sound.chime(); } }
-  else if (n === 't9') { if (still) hi({ x: d.x, y: d.y + 80 }, '옆으로 끌어 기울여요', 1800); }
+  else if (n === 't9') { if (still) hi({ x: d.x, y: d.y + 80 }, '옆으로 끌어 기울여요', 1800); else if (S.ti >= 30 && !S.tl) hi(topP(), '장소의 높이를 0 km로 하고 견주어 봐요', 2800); }
   else if (n[0] === 't') { const q = boP(); if (Math.abs(d.x - at(0, 3, 1).x) < Math.max(80, lab.u * 1.8)) setTube(i); else hi({ x: d.x, y: d.y - 60 }, '수은 그릇 위로 끌어요', 1800); void q; }
   else if (n === 'f0') { if (still) hi({ x: d.x, y: d.y - 80 }, '오른쪽으로 끌어 기단을 이동시켜요', 2200); }
   else if (n === 'v0') { if (rainy()) { shell.clearBubbles(); if (!S.fr[S.ft]) { S.fr[S.ft] = 1; sound.chime(); } } else if (S.fp[S.ft] >= 1 && !S.fr[S.ft]) hi({ x: d.x, y: d.y + 90 }, '이곳에는 비가 내리지 않아요. 다른 곳으로 옮겨 봐요', 2400); }
   talk(); push();
 }
+function tilt2() { if (S.ti >= 30 && !S.h) S.tl = 1; }
 function wind2() { const D = dT2(); if (Math.abs(D) >= 8 && !S.wa) S.wa = 1; if (S.ar && Math.abs(D) >= 3 && Math.sign(D) === -S.ar) S.fl = 1; if (S.fl && Math.abs(D) < 1) S.cm = 1; }
 function key() {
   const P = PC(); if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
   else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
   else if (S.g === 'g1') { const df = !recO(true, 1); if (!hot() || (S.m[0] !== S.m[1]) !== df) { if (!S.m[0] || !S.m[1] || (S.m[0] !== S.m[1]) !== df) { S.m = df ? [1, 2] : [2, 2]; cold1(); if (df) S.pt = 1; sound.ding(); } else { S.lm = 1; sound.ding(); } } else if (!S.ic) { S.ic = 1; A.ob = 0; sound.ding(); } else bt('n1'); }
   else if (S.g === 'g2') { if (!S.wa || S.lo !== 1) S.T = [20, 34]; else if (!S.ar) S.ar = Math.sign(dT2()) || 1; else if (!S.fl) S.T = [S.T[1], S.T[0]]; else S.T = S.cm ? [20, 34] : [25, 25]; wind2(); sound.ding(); }
-  else if (S.g === 'g3') { if (!S.tb) setTube(S.us[0] ? 1 : 0); else if (!S.tl) { S.ti = 35; S.tl = 1; sound.tap(); } else if (!full(S.us)) bt('n3'); else { S.h = S.h ? 0 : 5; if (S.h) S.al = 1; sound.tap(); } }
+  else if (S.g === 'g3') { if (!S.tb) setTube(S.us[0] ? 1 : 0); else if (!S.tl) { S.h = 0; S.ti = 35; S.tl = 1; sound.tap(); } else if (!full(S.us)) bt('n3'); else { S.h = S.h ? 0 : 5; if (S.h) S.al = 1; sound.tap(); } }
   else { if (S.fp[S.ft] < 1) setP(1); else if (!S.fr[S.ft]) { S.vx = 4; S.fr[S.ft] = 1; sound.chime(); } else bt('n4'); }
   live = 1.2; talk(); push();
 }
@@ -240,19 +241,19 @@ function s2(V_, d, dt) {
   const sh1 = S.lo === 1 && !q; AWD.visible = !!S.ar && Math.abs(D) >= 3; AWD.rotation.z = -k * Math.PI / 2; AWD.position.set(-k * 1.3, .55, 1.5); AUP.visible = ADN.visible = full(S.wd) && Math.abs(D) >= 3; AUP.position.set(k * 3.1, .7, 1.2); ADN.position.set(-k * 3.1, 2.8, 1.2); ADN.rotation.z = Math.PI;
   [0, 1].forEach((i) => { const w = Math.abs(D) < 1 ? 0 : (i ? k : -k); if (sh1) nm('p' + i, at(i ? 2.9 : -2.9, .35, 1.75), `기압이 <b>${!w ? '같다' : w > 0 ? '낮다' : '높다'}</b>`, 0); if (q || p) nm('g' + i, at(i ? 2.06 : -2.06, -.4, 1.7), `${S.T[i]} °C`, 14); });
   if (AWD.visible) nm('wd', at(0, 1.05, 1.5), '지표 부근의 바람', -4); if (AUP.visible) { nm('u1', at(k * 3.1, 3.1, 1.2), '공기 상승', 0); nm('u2', at(-k * 3.1, 3.1, 1.2), '공기 하강', 0); }
-  if (S.wa) nm('ct', { x: W.W / 2, y: W.top + (T ? 24 : 14) }, `지표 부근의 공기 알갱이 &nbsp;왼쪽 <b>${A.nl ?? near(-1, s)}개</b> · 오른쪽 <b>${A.nr ?? near(1, s)}개</b>`, 0); A.wt -= dt; if (A.wt <= 0) { A.wt = .8; A.nl = near(-1, s); A.nr = near(1, s); }
+  if (S.wa) nm('ct', { x: W.W / 2, y: W.top + (T ? 24 : 14) }, `지표 부근의 공기 알갱이 &nbsp;왼쪽 <b>${A.nl ?? near(-1, s)}개</b> · 오른쪽 <b>${A.nr ?? near(1, s)}개</b> <small>(차이를 크게 나타냈어요)</small>`, 0); A.wt -= dt; if (A.wt <= 0) { A.wt = .8; A.nl = near(-1, s); A.nr = near(1, s); }
   if (S.lo === 1 && !p && !shell.locked && (!S.ar || (d && d.n === 'a0'))) { const a_ = arP(), on = d && d.n === 'a0'; V_.front = (c) => { c.save(); c.lineCap = 'round'; c.strokeStyle = c.fillStyle = '#F2B138'; if (on) { const x = d.x, y = a_.y, g = Math.sign(x - a_.x) || 1; c.lineWidth = 12; c.beginPath(); c.moveTo(a_.x, y); c.lineTo(x - g * 14, y); c.stroke(); c.beginPath(); c.moveTo(x + g * 12, y); c.lineTo(x - g * 16, y - 20); c.lineTo(x - g * 16, y + 20); c.fill(); } c.beginPath(); c.arc(a_.x, a_.y, on ? 12 : 17 + Math.sin(A.u * 3) * 1.5, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); c.restore(); }; if (!on) nm('ar', a_, '여기서 바람이 부는 쪽으로 긋기', 40); }
   sliders(V_, (g) => `${g[0] === 's1' ? '왼쪽' : '오른쪽'} 지표 <b>${g[4]} °C</b>`);
 }
 function s3(V_, d, dt) {
   hide(); TOR.visible = true; const T = tall(), P = pr(S.h), H_ = hg(S.h), fre = !PC() && !shell.locked; if (S.tb) { const o = A.hh; A.hh = damp(A.hh, H_, 3.2, dt); if (Math.abs(A.hh - H_) < .05) A.hh = H_; if (A.hh !== o) run = .1; } A.ti = damp(A.ti, S.ti, 14, dt); if (Math.abs(A.ti - S.ti) > .05) run = .1; else A.ti = S.ti;
   TUB.forEach((g, i) => { const on = S.tb === i + 1, dr = d && d.n === 't' + i; g.visible = on || !S.tb; if (on) { g.position.set(0, BOT, 0); g.rotation.z = -A.ti * RD; const L_ = Math.min(119, A.hh / Math.cos(A.ti * RD)) * CM; setHg(g, L_); g.y.position.y = g.T * .95; g.y.visible = fre && (!d || d.n === 't9'); } else { g.rotation.z = 0; setHg(g, 119.5 * CM); if (dr) { const p = lab.pick(d.x, d.y, 1); g.position.set(p.x, Math.max(.05, p.y - 3), 1); } else g.position.set(tHX(i), .03, 1); g.y.position.y = .12; g.y.visible = fre && (!d || dr); } });
-  PDN.forEach((g) => { g.scale.y = .3 + .7 * P / 1013; g.position.y = SUR + 1.3 * g.scale.y; }); HGA.visible = !!S.tb; HGA.rotation.x = Math.PI; HGA.scale.y = .3 + .7 * P / 1013; HGA.position.set(TUB[1].r + .3, SUR + 1.05 * HGA.scale.y, .9); HGA.visible = false;
-  if (S.tb) { const y = SUR + A.hh * CM, a_ = at(-2.3, y, 0), b = at(4.6, y, 0); under(V_, (c) => { c.save(); c.strokeStyle = '#C2402D'; c.lineWidth = 2.5; c.setLineDash([9, 7]); c.beginPath(); c.moveTo(a_.x, a_.y); c.lineTo(b.x, b.y); c.stroke(); c.restore(); }); nm('hh', at(-3.7, y, 0), `높이 <b style="font-size:18px">${f1(A.hh)} cm</b>`, -4); const g = TUB[S.tb - 1], m = (A.hh * CM + SUR - BOT) / Math.cos(A.ti * RD) + .55; if (Math.abs(A.hh - H_) < 1) nm('vc', at(Math.sin(A.ti * RD) * m + .75, BOT + Math.cos(A.ti * RD) * m, 0), '진공', 0); } else TUB.forEach((g, i) => { if (!(d && d.n === 't' + i)) nm('n' + i, at(tHX(i), 0, 1.5), i ? '굵은 관' : '가는 관', 12); });
+  PDN.forEach((g) => { g.scale.y = .3 + .7 * P / 1013; g.position.y = SUR + 1.3 * g.scale.y; }); HGA.rotation.x = Math.PI; HGA.scale.y = .3 + .7 * P / 1013; HGA.position.set(0, SUR + 1.05 * HGA.scale.y, .75); HGA.visible = !!S.tb && S.ti < 4; if (S.tb) nm('ha', at(3.2, SUR + .5, .75), '수은 기둥이<br>누르는 압력 = 기압', 0);
+  if (S.tb) { const y = SUR + A.hh * CM, a_ = at(-2.3, y, 0), b = at(4.6, y, 0); under(V_, (c) => { c.save(); c.strokeStyle = '#C2402D'; c.lineWidth = 2.5; c.setLineDash([9, 7]); c.beginPath(); c.moveTo(a_.x, a_.y); c.lineTo(b.x, b.y); c.stroke(); c.restore(); }); nm('hh', at(-3.7, y, 0), `수은 기둥 <b style="font-size:18px">${f1(A.hh)} cm</b>`, -4); const g = TUB[S.tb - 1], m = (A.hh * CM + SUR - BOT) / Math.cos(A.ti * RD) + .55; if (Math.abs(A.hh - H_) < 1) nm('vc', at(Math.sin(A.ti * RD) * m + .75, BOT + Math.cos(A.ti * RD) * m, 0), '진공', 0); } else TUB.forEach((g, i) => { if (!(d && d.n === 't' + i)) nm('n' + i, at(tHX(i), 0, 1.5), i ? '굵은 관' : '가는 관', 12); });
   nm('pa', at(1.1, SUR + 1.5, .5), '기압', -6); if (!S.tb) nm('hg', at(0, 0, 1.9), '수은', 12);
   chart(V_, [0, 1200, 400, '기압(hPa)', 0, 40, 10, '높이(km)'], (c, X, Y, ln) => { const r = rnd(3); c.fillStyle = 'rgba(62,142,219,.5)'; for (let i = 0; i < 420; i++) { const h = -7.5 * Math.log(1 - r() * .995); if (h < 40) { c.beginPath(); c.arc(X(900) + r() * (X(1200) - X(900)), Y(h), 1.4, 0, 7); c.fill(); } } c.fillStyle = '#54655D'; c.textAlign = 'center'; c.fillText('공기의 양', X(1050), Y(37)); c.strokeStyle = '#D2603A'; c.lineWidth = 3; c.beginPath(); for (let h = 0; h <= 40; h++) c.lineTo(X(pr(h)), Y(h)); c.stroke(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 1.6; c.setLineDash([5, 4]); ln(X(0), Y(S.h), X(1200), Y(S.h)); ln(X(P), Y(S.h), X(P), Y(0)); c.setLineDash([]); c.fillStyle = '#20312A'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(X(P), Y(S.h), 7, 0, 7); c.fill(); c.stroke(); });
-  const H0 = '76.0 cm', rw = [['가는 관', '0 km', S.us[0] && H0], ['굵은 관', '0 km', S.us[1] && H0], ['30° 이상 기울임', '0 km', S.tl && H0], ['지금', `${S.h.toFixed(1)} km`, S.tb && `${f1(H_)} cm`]]; tag('tb', tbP(), 'name', tb(thd(['조건', '높이', '수은 기둥']) + rw.map((r, i) => `<tr>${td(r[0], i === 3 ? 'background:#E4F1EA' : '')}${td(r[1])}${td(r[2] ? B_(r[2]) : '&nbsp;')}</tr>`).join(''), T ? 13 : 15).replaceAll('padding:4px 9px', T ? 'padding:4px 6px' : 'padding:3px 10px'));
-  const g = gfP(); nm('ph', tall() ? { x: (g.x + g.w + W.W) / 2, y: g.y + 152 } : { x: W.W - 241, y: tbP().y + 156 }, `지금 기압 <b style="font-size:18px">${Math.round(P)} hPa</b>${S.tb ? `<br>관의 기울기 <b>${S.ti}°</b><br>관 속 수은의 길이 <b>${f1(A.hh / Math.cos(A.ti * RD))} cm</b>` : ''}`, 0); sliders(V_, () => `높이 <b>${S.h.toFixed(1)} km</b>${S.h ? '' : ' (해수면)'}`); btns(V_);
+  const H0 = '76.0 cm', rw = [['가는 관', '0 km', S.us[0] && H0], ['굵은 관', '0 km', S.us[1] && H0], ['30° 이상 기울임', '0 km', S.tl && H0], ['지금', `${S.h.toFixed(1)} km`, S.tb && `${f1(H_)} cm`]]; tag('tb', tbP(), 'name', tb(thd(['조건', '장소의 높이', '수은 기둥']) + rw.map((r, i) => `<tr>${td(r[0], i === 3 ? 'background:#E4F1EA' : '')}${td(r[1])}${td(r[2] ? B_(r[2]) : '&nbsp;')}</tr>`).join(''), T ? 13 : 15).replaceAll('padding:4px 9px', T ? 'padding:4px 6px' : 'padding:3px 10px'));
+  const g = gfP(); nm('ph', tall() ? { x: (g.x + g.w + W.W) / 2, y: g.y + 152 } : { x: W.W - 241, y: tbP().y + 156 }, `지금 기압 <b style="font-size:18px">${Math.round(P)} hPa</b><br><small>1 hPa은 1 m²를 100 N으로 누르는 압력</small>${S.tb ? `<br>관의 기울기 <b>${S.ti}°</b><br>관 속 수은의 길이 <b>${f1(A.hh / Math.cos(A.ti * RD))} cm</b>` : ''}`, 0); sliders(V_, () => `장소의 높이 <b>${S.h.toFixed(1)} km</b>${S.h ? '' : ' (해수면)'}`); btns(V_);
 }
 function s4(V_, d, dt) {
   hide(); FRN.scene.visible = true; run = .1; const p = S.fp[S.ft], t = ty(), xf = frontX(t, p), zF = S.ct ? 0 : 12, T = tall(), fre = !PC() && !shell.locked; FRN.frame(dt, { type: t, p, cut: !!S.ct, vx: S.vx }); FRN.vRing.visible = fre; PSH.visible = !shell.locked && (p < 1 || (d && d.n === 'f0') || !PC()); PSH.position.set(pushX() + (d ? 0 : Math.sin(A.u * 3) * .3), PY(), S.ct ? -1.2 : 6);
@@ -260,7 +261,7 @@ function s4(V_, d, dt) {
   nm('c1', S.ft ? wv(Math.min(25, xf + 21), 1.4, zF) : wv(Math.max(-24, xf - 14), 1.2, zF), '<span style="color:#1D5FE0">찬 기단</span>', 0); nm('c2', S.ft ? wv(Math.max(-22, xf - 9), 5.5, zF) : wv(Math.min(23, xf + 13), 5.5, zF), '<span style="color:#C2552A">따뜻한 기단</span>', 0); if (p > .35 || S.ct) nm('c3', S.ft ? wv(xf + 13, surfH(t, p, xf + 13) - 1.2, zF) : wv(xf - 10, surfH(t, p, xf - 10) - .6, zF), '전선면', 0); nm('c4', wv(xf, S.ct ? -2 : -1, zF), S.ft ? '온난 전선' : '한랭 전선', 6);
   if (p < 1 && !d) nm('ps', wv(pushX() + 2, PY() + 2.2, S.ct ? -1.2 : 6), '끌어서 이동', -6);
   const F = [0, 1], v = (o, a_) => F.map((i) => td(o(i) ? B_(a_[i]) : '&nbsp;', i === S.ft ? 'background:#E4F1EA' : '')).join(''), fk = (n) => (i) => S['k' + i][n]; tag('tb', tbP(), 'name', tb(thd(['구분', '한랭 전선', '온난 전선']) + [['이동하는 기단', v((i) => S.fp[i] >= 1, ['찬 기단', '따뜻한 기단'])], ['전선면의 경사', v((i) => S.fc[i], ['급하다', '완만하다'])], ['따뜻한 공기', v(() => full(S.fc), ['빠르게 상승', '느리게 상승'])], ['구름', v(fk(0), ['적운형', '층운형'])], ['비', v(fk(1), ['좁은 지역, 소나기', '넓은 지역, 지속적'])]].map(([n, h]) => `<tr>${td(n, 'color:#54655D')}${h}</tr>`).join(''), T ? 14 : 15).replaceAll('padding:4px 9px', 'padding:3px 9px'));
-  if (!T && !PC()) nm('nt', { x: W.W - 241, y: 350 }, '<small>높이는 실제보다 크게 늘려 나타냈어요</small>', 0); btns(V_);
+  if (T || !PC() || W.H > 740) nm('nt', T ? { x: W.W / 2, y: W.top + tpH() + 92 } : { x: W.W - 241, y: 350 }, '<small>높이는 실제보다 크게 늘려 나타냈어요</small>', 0); btns(V_);
 }
 function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
 function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }

@@ -266,8 +266,8 @@ export class Fronts {
       for (let i = 0; i < n; i++) {
         const c = set.list[hq ? i : i * 2] || set.list[i];
         const s = (this.state.cut && c.z > 0.3 ? 0 : 1) * smooth(c.thr, c.thr + 0.16, g) * (1 + 0.035 * Math.sin(this.t * 0.9 + c.ph)) * (hq ? 1 : 1.2);
-        const x = xf + c.dx, y = k === 'cold' ? c.y : surfH(k, p, x) + c.dy;
-        this._v.set(x, y, c.z); this._qI = this._qI || new THREE.Quaternion(); this._s.set(c.r * s * (k === 'warm' ? 1.6 : 1), c.r * s * c.fy, c.r * s * (k === 'warm' ? 1.45 : 1));
+        const x = xf + c.dx, y = k === 'cold' ? c.y : surfH(k, p, x) + c.dy, q = c.z > VILLAGE_Z - 1 && y < 13 ? .3 + .7 * smooth(2.5, 5, Math.abs(x - this.state.vx)) : 1;
+        this._v.set(x, y, c.z); this._qI = this._qI || new THREE.Quaternion(); this._s.set(c.r * s * (k === 'warm' ? 1.6 : 1), c.r * s * c.fy, c.r * s * (k === 'warm' ? 1.45 : 1)).multiplyScalar(q);
         this._m4.compose(this._v, this._qI, this._s); m.setMatrixAt(i, this._m4);
         if (s > 0.3) box.expandByPoint(this._v);
       }
@@ -290,7 +290,7 @@ export class Fronts {
     const cold = type === 'cold', N = Math.round((cold ? 520 : this.rainN) * (hq ? 1 : 0.5) * amt);
     this.rain.visible = N > 0; if (!N) return;
     const len = cold ? 1.0 : 0.5, sp = cold ? 24 : 12, slant = cold ? 0.25 : 0.08, R = Math.random;
-    this.rainM.opacity = cold ? 0.85 : 0.65; this.rainM.color.setHex(cold ? 0x6f9fe0 : 0x93bce8);
+    this.rainM.opacity = cold ? 0.95 : 0.9; this.rainM.color.setHex(cold ? 0x2F6FD0 : 0x4A86D8);
     const P = this.rainPos;
     for (let i = 0; i < N; i++) {
       const d = this.drops[i];
