@@ -1372,7 +1372,7 @@
     "path": "sims/22-2-2-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1389,7 +1389,7 @@
     "summary": "광물을 조흔판에 문지르고, 서로 긁고, 클립과 묽은 염산으로 실험해 정체 모를 광물 6가지의 이름을 알아내요",
     "path": "sims/22-2-2-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
