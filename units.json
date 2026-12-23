@@ -2198,14 +2198,36 @@
     "id": "22-2-7-3-01",
     "grade": 2,
     "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
-    "title": "2-7-3. 전류가 만드는 자기장: 코일 주위 나침반은 어느 쪽을 가리킬까?_v2",
-    "summary": "코일 둘레에 나침반을 놓고 스위치를 닫아, 전류의 방향과 세기를 바꾸면 자기장이 어떻게 달라지는지 관찰하고 전자석도 만들어 봐요",
+    "title": "2-7-3. 전류가 만드는 자기장_v3",
+    "summary": "나침반과 철가루로 막대자석과 코일 주위의 자기장을 견주고, 전류의 방향과 세기를 바꾸고, 전자석으로 클립 옮기기",
     "path": "sims/22-2-7-3-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-12-07",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-7-3-01"
+    ],
+    "page": 253,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-7-3-01-old",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 3. 전류의 자기 작용",
+    "title": "2-7-3. 전류가 만드는 자기장: 코일 주위 나침반은 어느 쪽을 가리킬까?_v2",
+    "summary": "코일 둘레에 나침반을 놓고 스위치를 닫아, 전류의 방향과 세기를 바꾸면 자기장이 어떻게 달라지는지 관찰하고 전자석도 만들어 봐요",
+    "path": "sims/22-2-7-3-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-7-3-01-old"
+    ],
+    "group": "22-2-7-3-01"
   },
   {
     "id": "22-2-7-2-01",
@@ -2303,7 +2325,7 @@
     "summary": "전기 기구의 에너지 전환을 나누고, 소비 전력과 대기 전력을 재어 효율적으로 쓰는 방법 찾기",
     "path": "sims/22-2-7-2-04/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
