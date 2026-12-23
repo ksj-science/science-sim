@@ -71,7 +71,7 @@ const MP = new V3(0, 1.35 + .02, .3), v0 = new V3();
 /* ───────── 상태 ───────── */
 const auto = () => S.g === 'g3' && S.qk === 0, table = () => TAB.every((z) => S.rec.includes(z));
 const Q = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.st && S.qs !== 1 ? ['size', 'qs'] : null) : S.g === 'g2' ? (S.mi && S.qn !== 1 ? ['neut', 'qn'] : null) : S.nu && S.pr && S.qk !== 0 ? ['kind', 'qk'] : S.mq && S.qm !== 2 ? ['mys', 'qm'] : null);
-const done = { g1: () => S.qs === 1, g2: () => S.qn === 1, g3: () => S.qm === 2 }, zOn = () => S.g === 'g1' && S.gu >= 0 && !S.st, bOn = () => S.g !== 'g1' && !Q() && !(S.g === 'g3' && table() && !done.g3()), canTray = (i) => bOn() && !(i === 1 && auto()) && (S.g === 'g3' || S.bd || !(S.ch & (1 << i)) || S.ch !== 7), free3 = () => S.g === 'g3' && done.g3();
+const done = { g1: () => S.qs === 1, g2: () => S.qn === 1, g3: () => S.qm === 2 }, zOn = () => S.g === 'g1' && S.gu >= 0 && !S.st, bOn = () => S.g !== 'g1' && !Q() && !(S.g === 'g3' && S.qk === 0 && table() && !done.g3()), canTray = (i) => bOn() && !(i === 1 && auto()) && (S.g === 'g3' || S.bd || !(S.ch & (1 << i)) || S.ch !== 7), free3 = () => S.g === 'g3' && done.g3();
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const zX = () => (tall() ? W.W - 70 : W.W / 2 + Math.min(470, W.W * .36)), zY = () => [W.top + (tall() ? 90 : 34), W.H - (tall() ? 130 : 48)], zP = (lg = S.lg) => { const [a, b] = zY(); return { x: zX(), y: a + (b - a) * (lg - LG0) / (LG1 - LG0) }; };
 const trP = (i) => at(TX[i], .32, TZ), ctr = () => (S.g === 'g2' && !S.bd ? at(0, 1.75, .3) : at(0, CY)), Rpx = () => lab.u * R0, swP = () => ({ x: W.W / 2, y: W.H - 34, w: 230, h: 48 }), btP = () => (tall() ? { x: W.W - 96, y: at(0, CY - R0 - .1).y, w: 150, h: 46 } : { x: at(4.4, .9).x, y: at(4.4, .9).y, w: 158, h: 48 });
@@ -122,7 +122,7 @@ function push() {
 }
 function go(g) { kit.end_(true); S.g = g; enter(); }
 function enter() {
-  W.size(); lab.home(); if (S.nz) S.st = 1; if (S.ch === 7) S.bd = 1; if (table() && !S.mq) mystery(); A = fr(); sync(); for (let i = 0; i < 90; i++) pack(A.N, .03); A.E.forEach((q) => { q.m = 1; }); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push();
+  W.size(); lab.home(); if (S.nz) S.st = 1; if (S.ch === 7) S.bd = 1; if (S.qk === 0 && table() && !S.mq) mystery(); A = fr(); sync(); for (let i = 0; i < 90; i++) pack(A.N, .03); A.E.forEach((q) => { q.m = 1; }); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push();
 }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
@@ -143,14 +143,18 @@ function sync(from) {
 function mystery() { S.mq = 1; S.a3 = [7, 7, 7]; }
 function quiz(i) {
   const [q, s] = Q(), Z = QZ[q]; if (Z.a < 0) { S[s] = i; sound.ding(); return; } if (i !== Z.a) { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime();
-  if (q === 'size') hi({ x: W.W / 2, y: W.top + 90 }, '맞아요! 100 m를 10만으로 나누면 1 mm예요', 3600); if (q === 'neut') { S.a2[2] = S.a2[0]; sync({ x: 2, y: 0, z: 0 }); } if (q === 'kind') { S.a3[1] = EL[S.a3[0]] ? EL[S.a3[0]][2] : 0; sync({ x: 0, y: -1, z: 0 }); frame(true); hi(upP(), '이제 중성자는 원소에 맞게 저절로 들어가요', 3400); }
+  if (q === 'size') hi({ x: W.W / 2, y: W.top + 90 }, '맞아요! 100 m를 10만으로 나누면 1 mm예요', 3600); if (q === 'neut') { S.a2[2] = S.a2[0]; sync({ x: 2, y: 0, z: 0 }); } if (q === 'kind') { S.a3[1] = EL[S.a3[0]] ? EL[S.a3[0]][2] : 0; sync({ x: 0, y: -1, z: 0 }); frame(true); hi(upP(), '이제 중성자는 원소에 맞게 저절로 들어가요', 3400); record(); }
 }
 /** 개수가 바뀐 뒤 판정 */
 function judge(k, inn) {
   const c = cnt(), [p, n, e] = c; if (S.g === 'g2') { if (p === 2 && n === 2 && e === 2 && !S.he) { S.he = 1; sound.chime(); hi(upP(), '헬륨 원자 완성! 전하의 합이 0이에요', 3000); } else if (S.he && !S.mi && k === 'e' && !inn && p === 2 && e === 1) { S.mi = 1; hi(upP(), '전자가 하나 모자라 전하의 합이 +1이 됐어요', 3000); } return; }
   if (inn && k === 'n' && p && !S.nu) { S.nu = 1; hi(upP(), `중성자를 넣어도 그대로 ${EL[p][1]}${jong(EL[p][1]) ? '이에요' : '예요'}`.replace('붕소예요', '붕소예요'), 3000); } if (inn && k === 'p' && EL[p] && p > 1 && !S.pr) { S.pr = 1; hi(upP(), `이름이 ${EL[p][1]}${jong(EL[p][1]) % 8 ? '으로' : '로'} 바뀌었어요!`, 3000); }
   if (auto()) { const t = EL[p] ? EL[p][2] : 0; if (t !== n) { c[1] = t; } }
-  if (p === e && TAB.includes(p) && !S.rec.includes(p) && !done.g3()) { S.rec.push(p); sound.chime(); hi(upP(), `${EL[p][1]} 원자 완성! 표를 채웠어요`, 2400); if (table()) A.jt = A.t + 2.6; }
+  record();
+}
+/** 중성 원자를 표에 채움. 원소의 종류 카드를 끝낸 뒤부터 */
+function record() {
+  const [p, , e] = cnt(); if (S.g === 'g3' && S.qk === 0 && p === e && TAB.includes(p) && !S.rec.includes(p) && !done.g3()) { S.rec.push(p); sound.chime(); hi(upP(), `${EL[p][1]} 원자 완성! 표를 채웠어요`, 2400); if (table()) A.jt = A.t + 2.6; }
 }
 
 /* ───────── 끌기 ───────── */
@@ -223,7 +227,7 @@ function sZoom(V_, d, dt) {
 }
 function sField(V_, dt) {
   A.dome = damp(A.dome, S.qs === 1 ? 1 : 0, 2.2, dt); if (S.qs === 1 && A.dome < .99) live = Math.max(live, .1); DOME.visible = A.dome > .01; DOME.scale.setScalar(5 * Math.max(.01, A.dome)); DOT.visible = S.qs === 1;
-  if (S.qs === 1) { tag('f1', at(0, 0, 0), 'name', '원자핵: 모래알 크기(1 mm)', 22); tag('f2', at(0, 5 * A.dome * .86, 0), 'pill', '원자: 지름 약 100 m', -20); } else tag('f3', at(0, .1, 2.6), 'name', '축구장 길이 약 100 m'); V_.back = (c) => { if (S.qs !== 1) { const a = at(-5.25, .05, 3.5), b = at(5.25, .05, 3.5); c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); for (const p of [a, b]) { c.moveTo(p.x, p.y - 9); c.lineTo(p.x, p.y + 9); } c.stroke(); } else btn(c, swP(), '확대 여행 다시 보기'); };
+  if (S.qs === 1) { tag('f1', at(0, 0, 0), 'name', '원자핵: 모래알 크기(1 mm) <small>점은 크게 나타냄</small>', 22); tag('f2', at(0, 5 * A.dome * .86, 0), 'pill', '원자: 지름 약 100 m', -20); } else tag('f3', at(0, .1, 2.6), 'name', '축구장 길이 약 100 m'); V_.back = (c) => { if (S.qs !== 1) { const a = at(-5.25, .05, 3.5), b = at(5.25, .05, 3.5); c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); for (const p of [a, b]) { c.moveTo(p.x, p.y - 9); c.lineTo(p.x, p.y + 9); } c.stroke(); } else btn(c, swP(), '확대 여행 다시 보기'); };
 }
 function sBench(V_, d, dt, idle) {
   const me = S.g === 'g2' && !S.bd, g3 = S.g === 'g3', [p, n, e] = cnt(), hid = g3 && S.mq && !done.g3(); MET.visible = me; ATO.visible = !me; BE.children.forEach((m) => { if (m !== ATO && m !== MET) m.visible = !Q() && !(m === seatR && me); });
@@ -239,7 +243,7 @@ function sBench(V_, d, dt, idle) {
   A.E.forEach((q, i) => { const m = PO.e[i]; q.m = Math.min(1, q.m + dt * 1.6); eAt(q, A.t, m.position); if (q.m < 1) m.position.lerp(v0.set(q.f.x, q.f.y, q.f.z), 1 - ss(0, 1, q.m)); m.rotation.y = lab.yaw; });
   A.rv = damp(A.rv, hid ? 0 : 1, 4, dt); COV.visible = g3 && !!S.mq && A.rv < .98; COV.material.opacity = 1 - A.rv; COV.rotation.y = lab.yaw; if (COV.visible) live = Math.max(live, .1); CLD.material.uniforms.o.value = d && d.k ? 1.5 : 1;
   const T = tall(), q = p - e; tag('nm', at(0, CY + R0), 'pill', hid ? '어떤 원자일까요?' : !p ? '양성자를 넣어 봐요' : `${EL[p][1]} ${EL[p][0]}${q || (g3 ? 0 : 0) ? '' : ' 원자'}`, T ? -34 : -30);
-  if (g3 && !Q()) kit.label('tb', T ? W.W / 2 : W.W - 24 - 140, T ? W.top + 200 : W.top + 14, 'name', tableHtml()); if (!T && !Q()) tag('md', { x: PW().x + PW().w / 2, y: PW().y + PW().h + 10 }, 'name', '<small style="margin:0">원자핵을 실제보다 크게 나타낸 모형</small>');
+  if (g3 && !Q() && S.qk === 0) kit.label('tb', T ? W.W / 2 : W.W - 24 - 140, T ? W.top + 200 : W.top + 14, 'name', tableHtml()); if (!Q()) tag('md', { x: PW().x + PW().w / 2, y: PW().y + PW().h + 10 }, 'name', '<small style="margin:0">원자핵과 전자를 실제보다 크게 나타낸 모형</small>');
   V_.back = (c) => { panel(c); if (!T && !hid) { const P = PW(); txt(c, `중성자 ${n}개 (전하 0)`, P.x + P.w - 18, P.y + 24, 15, '#54655D', 'right'); } };
   V_.front = (c) => { if (g3 && auto() && bOn()) btn(c, btP(), `한 번에 ${S.bt}개`); if (free3()) { const [a, b] = slX(), y = W.H - 36; c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 8; c.beginPath(); c.moveTo(a, y); c.lineTo(b, y); c.stroke(); for (let z = 1; z <= 20; z++) { const x = slP(z).x; txt(c, EL[z][0], x, y - 27, 16, z === p ? '#FFD678' : '#E6EEFF', 'center', 700); c.beginPath(); c.arc(x, y, 3, 0, 7); c.fillStyle = '#fff'; c.fill(); } const k = slP(); c.beginPath(); c.arc(k.x, k.y, 17, 0, 7); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#F2B138'; c.lineWidth = 6; c.stroke(); } };
 }

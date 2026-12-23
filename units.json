@@ -860,6 +860,24 @@
     ]
   },
   {
+    "id": "22-2-4-1-02",
+    "grade": 2,
+    "chapter": "Ⅳ. 물질의 구성 · 1. 원소와 주기율표",
+    "title": "2-4-1. 주기율표_v3",
+    "summary": "원소 블록을 주기율표에 놓고, 원소를 물에 넣어 보며 성질이 비슷한 원소가 모인 자리를 찾아봐요",
+    "path": "sims/22-2-4-1-02/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-4-1-02"
+    ],
+    "page": 136,
+    "lesson": "03차시"
+  },
+  {
     "id": "chat-periodic-table",
     "grade": 2,
     "chapter": "Ⅳ. 물질의 구성 · 1. 원소와 주기율표",
@@ -874,6 +892,24 @@
     "web": [
       "periodic_table"
     ]
+  },
+  {
+    "id": "22-2-4-2-01",
+    "grade": 2,
+    "chapter": "Ⅳ. 물질의 구성 · 2. 분자와 이온",
+    "title": "2-4-2. 분자_v3",
+    "summary": "원자 공을 결합해 분자 모형을 만들고 분자식으로 나타낸 뒤, 물·공기·드라이아이스 속 분자를 들여다봐요",
+    "path": "sims/22-2-4-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-4-2-01"
+    ],
+    "page": 143,
+    "lesson": "01차시"
   },
   {
     "id": "chat-molecule",
@@ -1365,7 +1401,7 @@
     "path": "sims/22-2-3-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1383,7 +1419,7 @@
     "path": "sims/22-2-3-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "group": "22-2-3-2-01"
@@ -1397,7 +1433,7 @@
     "path": "sims/22-2-3-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1415,7 +1451,7 @@
     "path": "sims/22-2-3-2-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "group": "22-2-3-2-02"

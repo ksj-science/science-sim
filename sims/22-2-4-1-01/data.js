@@ -5,4 +5,4 @@ export const TAB = [1, 2, 3, 6, 8, 11];
 /** 확대 여행: 화면 높이 = 10^lg m */
 export const LG0 = -2, LG1 = -14, D_ATOM = 1.5e-10, D_NUC = 5.4e-15, BOND = 1.42e-10;
 /** 확대한 배수를 우리말로: 1, 10, …, 1조 배 */
-export function times(lg) { const e = Math.max(0, LG0 - lg), v = 10 ** e; if (v < 9.5) return `${Math.max(1, Math.round(v))}배`; const p = Math.floor(e + .02), m = Math.max(1, Math.round(v / 10 ** p)), u = ['', '만', '억', '조'][Math.floor(p / 4)]; return `약 ${m * 10 ** (p % 4)}${u} 배`; }
+export function times(lg) { const e = Math.max(0, LG0 - lg), v = 10 ** e; if (v < 9.5) return `${Math.max(1, Math.round(v))}배`; let p = Math.floor(e + .02), m = Math.max(1, Math.round(v / 10 ** p)); if (m >= 10) { m = 1; p++; } const u = ['', '만', '억', '조'][Math.floor(p / 4)]; return `약 ${m * 10 ** (p % 4)}${u} 배`; }
