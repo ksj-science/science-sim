@@ -4,9 +4,8 @@ import { sound } from '../../lib/sound.js';
 import { INST, KAL_TAU, END_AMP } from './model.js';
 
 const PEAK = 0.24;      // 진폭 4칸일 때 악기 이득(마스터 0.5를 지나 최대 약 0.12)
-let bus = null, air = null, noiseBuf = null, recWave = null;
-let voice = null;
-let airLevel = 1;       // 지금 소리 나는 음 하나 (한 번에 한 음)
+let bus = null, noiseBuf = null; const WAVE = {};
+let voice = null;       // 지금 소리 나는 음 하나 (한 번에 한 음)
 
 function ensure() {
   const ctx = sound.ctx;
@@ -14,13 +13,13 @@ function ensure() {
   if (ctx.state === 'suspended') ctx.resume();
   if (!bus) {
     bus = ctx.createGain(); bus.gain.value = 1;
-    air = ctx.createGain(); air.gain.value = airLevel;          // 공기 빼기(진공) — 매질이 없으면 소리 안 남
-    bus.connect(air).connect(sound.master);
-    // 리코더 파형: sin(kωt + φ) = sinφ·cos(kωt) + cosφ·sin(kωt) → real = a·sinφ, imag = a·cosφ (부호 포함)
-    const m = INST.recorder, n = m.a.length + 1;
-    const re = new Float32Array(n), im = new Float32Array(n);
-    for (let k = 0; k < m.a.length; k++) { re[k + 1] = m.sign * m.a[k] * Math.sin(m.p[k]) / m.N; im[k + 1] = m.sign * m.a[k] * Math.cos(m.p[k]) / m.N; }
-    recWave = ctx.createPeriodicWave(re, im, { disableNormalization: true });
+    bus.connect(sound.master);
+    // 악기 파형: sin(kωt + φ) = sinφ·cos(kωt) + cosφ·sin(kωt) → real = a·sinφ, imag = a·cosφ (부호 포함)
+    for (const [id, m] of Object.entries(INST)) {
+      const n = m.a.length + 1, re = new Float32Array(n), im = new Float32Array(n);
+      for (let k = 0; k < m.a.length; k++) { re[k + 1] = m.sign * m.a[k] * Math.sin(m.p[k]) / m.N; im[k + 1] = m.sign * m.a[k] * Math.cos(m.p[k]) / m.N; }
+      WAVE[id] = ctx.createPeriodicWave(re, im, { disableNormalization: true });
+    }
     const len = ctx.sampleRate;
     noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -78,7 +77,7 @@ export function startRecorder(f, A) {
   g.gain.linearRampToValueAtTime(PEAK * A / 4, t + 0.08);
   g.connect(bus);
   const o = ctx.createOscillator();
-  o.setPeriodicWave(recWave); o.frequency.value = f;
+  o.setPeriodicWave(WAVE.recorder); o.frequency.value = f;
   o.connect(g); o.start(t);
   // 약한 숨소리 잡음 (소리에만)
   const nz = ctx.createBufferSource(); nz.buffer = noiseBuf; nz.loop = true;
@@ -102,9 +101,28 @@ export function releaseRecorder(at = 0) {
   v.nodes.forEach(n => n.stop(t + 0.2));
 }
 
-// 공기 빼기: 매질 비율(0~1)
-export function setAir(d) {
-  airLevel = d;
-  if (!sound.ctx || !air) return;
-  air.gain.setTargetAtTime(d, sound.ctx.currentTime, 0.05);
+/** 녹음한 소리 다시 듣기·피아노·바이올린: dec면 피아노처럼 점점 작아지고, 아니면 1.1초 동안 이어짐 */
+export function playNote(inst, f, A, dec) {
+  if (inst === 'kalimba') return playKalimba(f, A);
+  stopVoice(); if (!can()) return; const ctx = ensure(); if (!ctx) return;
+  const t = ctx.currentTime + 0.005, g = ctx.createGain(), o = ctx.createOscillator(), pk = PEAK * A / 4, end = t + (dec ? 3 : 1.3);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + (dec ? 0.005 : 0.08));
+  if (dec) g.gain.setTargetAtTime(0, t + 0.005, KAL_TAU * 0.6); else { g.gain.setValueAtTime(pk, t + 1.1); g.gain.linearRampToValueAtTime(0, t + 1.25); }
+  o.setPeriodicWave(WAVE[inst]); o.frequency.value = f; o.connect(g).connect(bus); o.start(t); o.stop(end);
+  voice = { g, nodes: [o], inst };
+}
+
+/** 자명종 '따르릉' 한 번(dur초). air = 유리 종 속에 남은 공기 비율 */
+export function ringBurst(dur, air_) {
+  if (!can() || air_ < 0.02) return; const ctx = ensure(); if (!ctx) return;
+  const t = ctx.currentTime + 0.01, g = ctx.createGain(), am = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.1 * air_, t + 0.02); g.gain.setValueAtTime(0.1 * air_, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + 0.25);
+  am.gain.value = 0.55; l.frequency.value = 15; lg.gain.value = 0.45; l.connect(lg).connect(am.gain); am.connect(g).connect(bus); const N = [l];
+  for (const [f, a] of [[1480, 0.6], [2210, 0.3], [3170, 0.16]]) { const o = ctx.createOscillator(), q = ctx.createGain(); o.frequency.value = f; q.gain.value = a; o.connect(q).connect(am); N.push(o); }
+  N.forEach((o) => { o.start(t); o.stop(t + dur + 0.3); });
+}
+/** 공기가 드나드는 소리 */
+export function hiss(dur, vol = 0.05) {
+  if (!can()) return; const ctx = ensure(); if (!ctx) return; const t = ctx.currentTime, n = ctx.createBufferSource(), g = ctx.createGain(), b = ctx.createBiquadFilter(); n.buffer = noiseBuf; n.loop = true; b.type = 'bandpass'; b.frequency.value = 2600; b.Q.value = 0.6;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.05); g.gain.linearRampToValueAtTime(0, t + dur); n.connect(b).connect(g).connect(sound.master); n.start(t); n.stop(t + dur + 0.05);
 }

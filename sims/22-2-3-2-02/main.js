@@ -1,1354 +1,317 @@
-// 22-2-3-2-02 소리 분석기 — 화면 연결·상태 관리
-import { sound } from '../../lib/sound.js';
-import { toast, paintRange, clamp } from '../../lib/utils.js';
-import {
-  NOTES, INST, periodMs, shape, upCrossings, ampAt, kalA0, recA, FINGERING, strengthWord, strengthShort,
-} from './model.js';
-import { playKalimba, startRecorder, setRecorderAmp, releaseRecorder, stopVoice, setAir } from './audio.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
+// 소리의 특성 — ① 소리의 전달(공기 알갱이·유리 종) ② 세기와 높낮이(칼림바) ③ 음색(칼림바·리코더) (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, blob, rbox, rod, glassMat, rnd, steelMat } from '../../lib/lab3d.js';
+import { NOTES, INST, shape, crests, FINGERING, KAL_TAU } from './model.js';
+import * as snd from './audio.js';
 
-SimBridge.init('22-2-3-2-02');
-
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const nowS = () => performance.now() / 1000;
-const r2 = v => Math.round(v * 100) / 100;
-const f2 = v => v.toFixed(2);
-const locked = () => SimBridge.locked || document.documentElement.classList.contains('sim-locked');
-const SVGNS = 'http://www.w3.org/2000/svg';
-
-// ── 효과음 (분석 화면 파형에는 들어가지 않음) ──
-const sfx = {
-  tick: () => sound._tone({ freq: 1500, type: 'square', dur: 0.025, vol: 0.05 }),
-  click: () => sound.click(),
-  soft: () => sound.soft(),
-  shutter: () => sound.record(),
-  done: () => { sound._tone({ freq: 784, type: 'triangle', dur: 0.16, vol: 0.14 }); sound._tone({ freq: 1175, type: 'triangle', dur: 0.32, vol: 0.14, delay: 0.12 }); },
-  whoosh: () => sound.whoosh(),
-  airOut: () => sound._noise({ dur: 0.7, from: 3200, to: 260, vol: 0.10 }),
-  airIn: () => sound._noise({ dur: 0.6, from: 260, to: 3200, vol: 0.09 }),
-  reset: () => sound.reset(),
-  bad: () => sound._tone({ freq: 220, type: 'triangle', dur: 0.25, vol: 0.12 }),
+const G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+const QZ = {
+  guess: { t: ['태블릿까지 날아가요', '제자리에서 떨려요', '위로 떠올라요'], a: -1 },
+  why: { t: ['종이 멈추어서', '소리를 전달할 공기가 없어서', '소리가 유리에 막혀서'], a: 1, w: ['유리 종 속을 봐요. 종을 치는 추가 멈추었나요?', '', '공기를 빼기 전에도 유리는 있었어요'] },
+  amp: { t: ['진폭이 더 커요', '진동수가 더 커요', '주기가 더 길어요'], a: 0, w: ['', '두 파형의 마루가 같은 때에 나타나는지 봐요', '두 파형의 마루가 같은 때에 나타나는지 봐요'] },
+  freq: { t: ['진폭이 더 커요', '진동수가 더 커요', '주기가 더 길어요'], a: 1, w: ['두 파형의 높이는 비슷해요. 가로 간격을 봐요', '', '잰 두 주기를 다시 견주어 봐요'] },
+  timb: { t: ['진폭', '진동수', '파형(파동의 모양)'], a: 2, w: ['두 파형의 높이는 비슷해요', '같은 음이라 마루 사이 간격이 같아요', ''] },
 };
+const PT = [['약한 소리', '센 소리'], ['낮은 소리', '높은 소리'], ['칼림바', '리코더']], EL = ['세기', '높낮이', '음색'], PR = ['진폭', '진동수', '파형'], CL = ['#2F5FB3', '#D8432F'], AMAX = 4.5;
+const fresh = () => ({ g: 'g1', gu: -1, sn: 0, jr: 0, ar: 0, vac: 0, qw: -1, bk: 0, w: [[0, 0], [0, 0], [0, 0]], c: 0, M: [0, 0], al: 1, qa: -1, P: [0, 0], tm: [.7, 2.2], qf: -1, rn: 1, qt: -1, ot: 0, sm: [-1, -1, -1], rg: 6, last: 4 });
+/* gu: 예상, sn: 빨간 알갱이를 봄, jr: 유리 종 장면, ar: 펌프질 횟수(공기 = 0.5^ar), vac: 공기를 다 빼 봄, bk: 공기를 다시 넣음, w: [세기 짝, 높낮이 짝, 음색 짝]의 파형 {i 악기, n 음, A 진폭}, c: 방금 찍은 파형, M: 잰 두 진폭, al: 가로선 높이, P: 잰 두 주기(ms), tm: 세로선 둘(ms), rn: 리코더 음, ot: 들어 본 다른 악기(1 피아노, 2 바이올린), sm: 요소마다 놓은 카드, rg: 화면 가로(ms), last: 마지막 건반 */
+let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, s: null, w: null, sw: 0, vib: NOTES.map(() => [9, 0]), dn: -1, dp: 0, av: 1, ph: 0, up: 0, vv: 0, rt: 0, on: 0, n5: 0, o: null }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, RC = '#D8432F', at = (x, y, z = 0) => lab.px(x, y, z), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .28 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const hz = (n) => NOTES[n].f, sw_ = (a) => (a <= 1.5 ? '약하게' : a < 3 ? '보통' : '세게'), nm = (p) => `${INST[p.i].ko} · ${NOTES[p.n].name} · ${sw_(p.A)}`;
 
-// ── 상태 ──
-const DEF = { range: 10, tL: 1, tR: 3, amp: 2 };
-const st = {
-  step: '1',
-  inst: 'kalimba',
-  selTine: 0,          // 칼림바에서 고른 건반(음 번호)
-  recNote: 4,          // 리코더 음 (솔)
-  blowPct: 50,
-  range: DEF.range,
-  tL: DEF.tL, tR: DEF.tR, amp: DEF.amp,
-  frozen: null,        // { sig, t, dens }
-  overlay: false,
-  analysis: false,
-  vacuum: false,
-  density: 1,          // 공기 비율 (공기 빼기 → 0)
-  quality: 'high',
-  blowing: false,
-  hold: false,         // [계속 불기] 켜짐
-  drag: null,
-};
-let cur = null;        // 지금 소리(신호) 하나
-const hist = [];       // 지난 신호들(공기 띠의 늦게 도착하는 진동용)
-let sigId = 0;
-const rec = {
-  note: '', noteHz: 0, strengthPct: 0, plucks: 0, blows: 0,
-  vacuumTried: false, analysisShown: false,
-  measured: {},        // 음 이름 → 잰 주기(ms)
-  overlayViewed: new Set(),
-  overlayCompared: new Set(),   // A·B가 모두 있을 때 겹쳐 보기를 켠 단계(미션 판정)
-  labels: ['', '', ''],
-  played1: false,
-};
-const steps = { 1: { A: null, B: null, done: false }, 2: { A: null, B: null, done: false }, 3: { A: null, B: null, done: false }, 4: { A: null, B: null, done: false } };
-const MDONE = new Set();   // 완료한 미션 id (한 번 완료하면 남음)
+/* ───────── 태블릿(소리 분석 화면) ───────── */
+const SW = 5.9, SH = 3.9, PX = 190, TB = new THREE.Group(), ML = .52, MR = .28, MB = .5, MTp = .42; lab.add(TB);
+const SC = document.createElement('canvas'); SC.width = SW * PX; SC.height = SH * PX; const sc = SC.getContext('2d'), stx = new THREE.CanvasTexture(SC); stx.colorSpace = THREE.SRGBColorSpace; stx.anisotropy = 8;
+{ const b = rbox(SW + .44, SH + .44, .16, .22, mat(0x2B3B40, { roughness: .35, metalness: .35 })); b.rotation.x = 0; b.geometry.computeBoundingBox(); const q = b.geometry.boundingBox.getCenter(new V3()), e = b.geometry.boundingBox;
+  const flat = (e.max.y - e.min.y) < 1; if (flat) b.geometry.rotateX(Math.PI / 2); b.geometry.computeBoundingBox(); b.geometry.boundingBox.getCenter(q); b.position.set(-q.x, -q.y, -b.geometry.boundingBox.max.z); TB.add(b, mesh(new THREE.PlaneGeometry(SW, SH), new THREE.MeshBasicMaterial({ map: stx, toneMapped: false }), 0, 0, .012)); }
+const LEG = new THREE.Group(); { const m = mat(0x7C9AA3, { roughness: .45 }); for (const d of [-1, 1]) { const l = mesh(new THREE.CylinderGeometry(.09, .09, 1, 18), m, d * 1.7); LEG.add(l, mesh(new THREE.BoxGeometry(.4, .1, 1.3), m, d * 1.7)); } sh(LEG); TB.add(LEG); }
+const lx = (t) => -SW / 2 + ML + (SW - ML - MR) * t / S.rg, y0 = () => (MB - MTp) / 2, hy = () => (SH - MB - MTp) / 2, ly = (a) => y0() + a / AMAX * hy();
+const tw = (t, a) => { const k = TB.scale.x; return at(TB.position.x + lx(t) * k, TB.position.y + ly(a) * k, TB.position.z + .02); }, tInv = (px, py) => { const k = TB.scale.x, q = lab.pick(px, py, TB.position.z + .02); return { t: ((q.x - TB.position.x) / k + SW / 2 - ML) / (SW - ML - MR) * S.rg, a: ((q.y - TB.position.y) / k - y0()) / hy() * AMAX }; };
 
-// ── SimBridge (0.15초 단위로 모아 보냄) ──
-let pushTimer = 0, lastAmpSent = null;
-function dispNow() {
-  if (st.frozen) return st.frozen;
-  return { sig: cur, t: nowS(), dens: st.density };
-}
-const dispAmp = d => (d.sig ? ampAt(d.sig, d.t) * d.dens : 0);
-const tagOf = s => (s ? `${s.inst}|${s.note}|${strengthShort(s.pct)} ${s.amp.toFixed(1)}칸` : '');
-function stateNow() {
-  const dt = r2(Math.abs(st.tR - st.tL));
-  const S = steps[st.step] || { A: null, B: null };
-  return {
-    step: st.step,
-    instrument: st.inst,
-    note: rec.note,
-    noteHz: rec.noteHz,
-    strengthPct: rec.strengthPct,
-    amplitudeNow: r2(dispAmp(dispNow())),
-    cursorDtMs: dt,
-    cursorFreqHz: dt >= 0.05 ? Math.round(1000 / dt) : null,
-    cursorAmp: Math.round(st.amp * 10) / 10,
-    measuredPeriods: Object.entries(rec.measured).map(([k, v]) => `${k}:${f2(v)}`).join(', '),
-    frozen: !!st.frozen,
-    vacuum: st.vacuum,
-    vacuumTried: rec.vacuumTried,
-    plucks: rec.plucks,
-    blows: rec.blows,
-    snapA: tagOf(S.A),
-    snapB: tagOf(S.B),
-    step2Done: steps[2].done, step3Done: steps[3].done, step4Done: steps[4].done,
-    overlayViewed: [...rec.overlayViewed].sort().join(','),
-    summaryLabels: rec.labels.join(','),
-    analysisShown: rec.analysisShown,
-  };
-}
-function pushState() {
-  if (pushTimer) return;
-  pushTimer = setTimeout(() => {
-    pushTimer = 0; const s = stateNow(); lastAmpSent = s.amplitudeNow;
-    if (!locked()) SimBridge.setState(s);
-    checkMissions();
-  }, 150);
-}
-SimBridge.setState(stateNow());
+/* ───────── 칼림바 ───────── */
+const KB = new THREE.Group(), KI = new THREE.Group(), TIN = [], TX = (i) => (i - 3.5) * .335, TZ = (i) => 1.12 - i * .085, KA = .82; lab.add(KB); KB.add(KI);
+{ const wood = tex(512, 512, (c, w, h) => { const r = rnd(8); c.fillStyle = '#B9743C'; c.fillRect(0, 0, w, h); for (let i = 0; i < 90; i++) { c.strokeStyle = `rgba(${90 + r() * 40},${45 + r() * 20},18,${.08 + r() * .16})`; c.lineWidth = 1 + r() * 3; const x = r() * w; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 12, h * .3, x - 12, h * .7, x + r() * 10, h); c.stroke(); } }); wood.wrapS = wood.wrapT = THREE.RepeatWrapping; wood.repeat.set(.3, .3);
+  const b = rbox(3, .42, 3.5, .3, new THREE.MeshPhysicalMaterial({ map: wood, roughness: .42, clearcoat: .5, clearcoatRoughness: .3 })); KI.add(b); const T = .425;
+  const hole = mesh(new THREE.CircleGeometry(.4, 40), mat(0x2A160A, { roughness: .95 }), 0, T + .004, .22), hr = mesh(new THREE.TorusGeometry(.42, .03, 10, 48), mat(0x6E3A1A)); hole.rotation.x = hr.rotation.x = -Math.PI / 2; hr.position.set(0, T, .22); KI.add(hole, hr);
+  const br = mesh(new THREE.BoxGeometry(2.86, .2, .16), mat(0x5B2E14, { roughness: .5 }), 0, T + .09, -1.0), bar = mesh(new THREE.CylinderGeometry(.045, .045, 2.86, 16), steelMat, 0, T + .25, -1.22); bar.rotation.z = Math.PI / 2; KI.add(br, bar); for (const d of [-1, 1]) KI.add(mesh(new THREE.CylinderGeometry(.07, .07, .16, 18), steelMat, d * 1.36, T + .27, -1.22));
+  const st = mat(0xD5DCDE, { metalness: .9, roughness: .24 }); NOTES.forEach((n, i) => { const g = new THREE.Group(), l = TZ(i) + 1.0, e = mesh(new THREE.BoxGeometry(.2, .035, l + .5), st, 0, 0, l / 2 - .25), c = mesh(new THREE.BoxGeometry(.25, .06, .3), yel(), 0, .012, l - .1), c2 = mesh(new THREE.BoxGeometry(.25, .06, .3), st, 0, .012, l - .1); g.add(e, c, c2); g.c = c; g.c2 = c2; g.position.set(TX(i), T + .22, -1.0); KI.add(g); TIN.push(g); });
+  const lab_ = mesh(new THREE.PlaneGeometry(2.76, .36), new THREE.MeshStandardMaterial({ roughness: .6, map: tex(1104, 144, (c, w) => { c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#FBF3E1'; c.fillRect(0, 0, w, 144); c.fillStyle = '#20312A'; NOTES.forEach((n, i) => { const x = w / 2 + TX(i) * 400; if (n.name.length > 1) { c.font = '700 60px sans-serif'; c.fillText('높은', x, 38); c.fillText('도', x, 106); } else { c.font = '700 104px sans-serif'; c.fillText(n.name, x, 76); } }); }) }), 0, T + .006, 1.47); lab_.rotation.x = -Math.PI / 2; KI.add(lab_);
+  KI.rotation.x = KA; KI.position.y = 1.75 * Math.sin(KA) + .02; const w1 = mesh(new THREE.BoxGeometry(2.2, 1.9, .12), mat(0x7A4A28), 0, .95, -.95); w1.rotation.x = -.18; KB.add(w1); sh(KI); sh(w1); hole.castShadow = lab_.castShadow = false; const bl = blob(2.3); bl.scale.y = .8; KB.add(bl); }
+const v3 = new V3(), tip = (i, dy = 0) => { KB.updateWorldMatrix(true, false); KI.updateWorldMatrix(false, false); v3.set(TX(i), .66, TZ(i) - .12).applyMatrix4(KI.matrixWorld); const p = at(v3.x, v3.y, v3.z); return { x: p.x, y: p.y + dy }; };
 
-// ── 캔버스 도우미 ──
-function fit(c) {
-  const dpr = st.quality === 'high' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  const w = c.clientWidth, h = c.clientHeight;
-  if (!w || !h) return null;
-  const W = Math.round(w * dpr), H = Math.round(h * dpr);
-  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-  const g = c.getContext('2d');
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { g, w, h };
+/* ───────── 리코더 ───────── */
+const RE = new THREE.Group(), PAD = [], HX = (k) => 1.22 + k * .27; lab.add(RE);   // 원점 = 부는 끝, +x로 뻗음
+{ const iv = new THREE.MeshPhysicalMaterial({ color: 0xF2E7CC, roughness: .3, clearcoat: .6 }), br = new THREE.MeshPhysicalMaterial({ color: 0x5A3420, roughness: .35, clearcoat: .6 }), L = (p, m) => { const e = mesh(lathe(p, 40), m); e.rotation.z = -Math.PI / 2; RE.add(e); return e; };
+  L([[0, 0], [.07, 0], [.1, .12], [.16, .38], [.19, .55], [.2, .95]], br); L([[.205, .95], [.225, .97], [.225, 1.08], [.205, 1.1]], iv); L([[.18, 1.1], [.17, 2.6], [.165, 3.1]], br); L([[.19, 2.95], [.21, 2.98], [.21, 3.1], [.19, 3.12]], iv); L([[.17, 3.12], [.18, 3.35], [.25, 3.62], [.24, 3.66], [.1, 3.66], [.1, 3.4]], br);
+  const dk = mat(0x1C120B, { roughness: .9 }), w = mesh(new THREE.BoxGeometry(.13, .02, .14), dk, .72, .192, .04); RE.add(w); for (let k = 1; k <= 7; k++) { const h = mesh(new THREE.CircleGeometry(.05, 20), dk, HX(k), .08, .172); h.rotation.x = -.42; RE.add(h); const p = mesh(new THREE.CapsuleGeometry(.085, .2, 6, 14), mat(0xF4F1E8, { roughness: .9 }), HX(k), .2, .2); p.rotation.x = -.5; p.castShadow = true; PAD.push(p); RE.add(p); }
+  const st = mat(0x7C9AA3, { roughness: .45 }); RE.st = new THREE.Group(); for (const x of [1.0, 3.2]) { RE.st.add(mesh(new THREE.CylinderGeometry(.05, .05, 1, 14), st, x, -.7, -.05), mesh(new THREE.CylinderGeometry(.24, .28, .08, 24), st, x)); const u = mesh(new THREE.TorusGeometry(.24, .035, 10, 28, Math.PI), st, x, 0, -.02); u.rotation.set(0, Math.PI / 2, 0); u.rotation.x = Math.PI; RE.st.add(u); } RE.add(RE.st); sh(RE); }
+const blowP = (dy = 0) => { const p = at(RE.position.x - .34, RE.position.y, RE.position.z + .1); return { x: p.x, y: p.y + dy }; }, FX = (n) => HX(7.35 - n * .9), fngP = (n = S.rn) => at(RE.position.x + FX(n) * RS, RE.position.y - .42, RE.position.z + .2);
+
+/* ───────── ① 공기 알갱이·유리 종 ───────── */
+const NA = 1000, AIR = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), new THREE.MeshStandardMaterial({ color: 0x4F8FB0, roughness: .4 }), NA); AIR.frustumCulled = false; lab.add(AIR); const AR_ = []; { const r = rnd(21); for (let i = 0; i < NA; i++) AR_.push([r(), r(), r(), r() * 6.28]); }
+const RED = lab.add(mesh(new THREE.SphereGeometry(.12, 24, 18), mat(0xE0402C, { roughness: .3 }))), JAR = new THREE.Group(); lab.add(JAR); RED.castShadow = true;
+const CLK = new THREE.Group(), HAM = new THREE.Group(); { const m = mat(0xD8573F, { roughness: .35, metalness: .15 }), b = mesh(new THREE.CylinderGeometry(.56, .56, .4, 44), m); b.rotation.x = Math.PI / 2; const f = mesh(new THREE.CircleGeometry(.48, 44), new THREE.MeshStandardMaterial({ roughness: .5, map: tex(256, 256, (c) => { c.fillStyle = '#FFFDF6'; c.fillRect(0, 0, 256, 256); c.translate(128, 128); c.fillStyle = '#20312A'; for (let i = 0; i < 12; i++) { c.save(); c.rotate(i * Math.PI / 6); c.fillRect(-4, -116, 8, i % 3 ? 14 : 24); c.restore(); } c.lineCap = 'round'; c.strokeStyle = '#20312A'; c.lineWidth = 13; c.beginPath(); c.moveTo(0, 0); c.lineTo(-38, -46); c.stroke(); c.lineWidth = 8; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -88); c.stroke(); }) }), 0, 0, .205); CLK.add(b, f);
+  for (const d of [-1, 1]) { const q = mesh(new THREE.SphereGeometry(.24, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xE6C158, { metalness: .85, roughness: .22 }), d * .32, .58); q.rotation.z = -d * .5; const l = mesh(new THREE.CylinderGeometry(.045, .03, .3, 12), m, d * .32, -.6); l.rotation.z = d * .45; CLK.add(q, l); }
+  HAM.add(mesh(new THREE.CylinderGeometry(.018, .018, .34, 10), steelMat, 0, .17), mesh(new THREE.SphereGeometry(.065, 16, 12), steelMat, 0, .36)); HAM.position.set(0, .5, 0); CLK.add(HAM); CLK.position.y = 1.02; sh(CLK);
+  const bs = mesh(new THREE.CylinderGeometry(1.5, 1.6, .2, 60), mat(0x3F5157, { roughness: .4, metalness: .4 }), 0, .1), fl = mesh(new THREE.CylinderGeometry(.62, .62, .06, 40), mat(0x8FA7A0, { roughness: .95 }), 0, .23); sh(bs); JAR.add(bs, fl, CLK); const pr = [[1.22, .2], [1.22, 1.75]]; for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pr.push([1.22 * Math.cos(a), 1.75 + .95 * Math.sin(a)]); } const g = lathe(pr, 60); for (const s of [THREE.BackSide, THREE.FrontSide]) { const e = mesh(g, glassMat({ side: s, min: s === THREE.BackSide ? .03 : .05, edge: s === THREE.BackSide ? .35 : .7 })); e.renderOrder = s === THREE.BackSide ? 2 : 8; JAR.add(e); } const kn = mesh(new THREE.SphereGeometry(.12, 20, 14), glassMat({ min: .4 }), 0, 2.8), rm = mesh(new THREE.TorusGeometry(1.24, .05, 10, 60), mat(0xE9EEEA)); kn.renderOrder = 9; rm.rotation.x = Math.PI / 2; rm.position.y = .22; JAR.add(kn, rm, blob(2.3)); }
+const NJ = 150, JA = new THREE.InstancedMesh(new THREE.SphereGeometry(.045, 8, 6), new THREE.MeshStandardMaterial({ color: 0x4F8FB0, roughness: .4 }), NJ); JA.frustumCulled = false; JAR.add(JA); const JP = []; { const r = rnd(5); while (JP.length < NJ) { const x = r() * 2.2 - 1.1, z = r() * 2.2 - 1.1, y = .35 + r() * 2.1; if (Math.hypot(x, z) < (y > 1.75 ? 1.05 * Math.cos((y - 1.75) / 1.1) : 1.08) && !(Math.abs(z) < .32 && Math.hypot(x, y - 1.02) < .72)) JP.push([x, y, z, r() * 6.28, r() * 6.28]); } }
+const VAL = new THREE.Group(); { const y = VAL.y = yel(), n = mat(0x9FB0B2, { metalness: .6, roughness: .35 }); VAL.n = n; const s = mesh(new THREE.CylinderGeometry(.05, .05, .35, 14), steelMat, 0, .12), t = mesh(new THREE.CylinderGeometry(.17, .17, .1, 28), y, 0, .32); VAL.t = t; VAL.add(s, t, mesh(new THREE.CylinderGeometry(.11, .13, .14, 20), steelMat, 0, 0)); VAL.position.set(.62, .22, 1.18); sh(VAL); JAR.add(VAL); }
+const PUM = new THREE.Group(), PH = new THREE.Group(); { const bd = mat(0x2F6E8C, { roughness: .35, metalness: .25 }); PUM.add(mesh(new THREE.CylinderGeometry(.6, .66, .12, 40), mat(0x3F5157), 0, .06), mesh(new THREE.CylinderGeometry(.3, .3, 1.35, 36), bd, 0, .8), mesh(new THREE.CylinderGeometry(.34, .34, .1, 36), steelMat, 0, 1.5)); PH.add(mesh(new THREE.CylinderGeometry(.045, .045, 1.3, 14), steelMat, 0, -.55)); const h = mesh(new THREE.CapsuleGeometry(.1, .75, 8, 20), yel(), 0, .1); h.rotation.z = Math.PI / 2; PH.h = h; PH.add(h); PUM.add(PH, blob(1)); sh(PUM); lab.add(PUM); }
+const HOSE = lab.add(mesh(new THREE.BufferGeometry(), mat(0x54655D, { roughness: .8 }))); HOSE.castShadow = true;
+const PT0 = 1.62, PTR = 1.0, pumP = (h = A.ph) => at(PUM.position.x, PT0 + .1 + h * PTR, PUM.position.z), valP = () => at(JAR.position.x + .62, .56, JAR.position.z + 1.18), airF = () => .5 ** S.ar;
+
+/* ───────── 자리 ───────── */
+let RS = 1, KX = 0, TXX = 0, AX = [0, 1];
+function place() {
+  const T = tall(), g1 = S.g === 'g1'; let ts = 1;
+  if (g1) { KX = T ? -2.95 : -4.4; TXX = T ? 2.95 : 4.15; ts = T ? .5 : .62; KB.scale.setScalar(T ? .72 : .85); KB.position.set(KX, 0, .2); TB.position.set(TXX, T ? 1.6 : 1.85, 0); AX = [KX + (T ? 1.15 : 1.4), TXX - SW * ts / 2 - .16]; JAR.position.set(T ? -2.75 : -3.5, 0, 0); PUM.position.set(T ? -.2 : .1, 0, .35); }
+  else if (S.g === 'g2') { KX = T ? 0 : -3.45; TXX = T ? 0 : 2.75; KB.scale.setScalar(T ? 1.12 : 1.22); KB.position.set(KX, 0, T ? .8 : .3); TB.position.set(TXX, T ? 5.35 : 2.5, T ? -1.2 : 0); }
+  else { KX = T ? 0 : -3.4; TXX = T ? 0 : 2.75; KB.scale.setScalar(T ? .84 : .88); KB.position.set(KX, 0, T ? .9 : .5); TB.position.set(TXX, T ? 6.1 : 2.5, T ? -1.2 : 0); RS = T ? 1.1 : 1.2; RE.scale.setScalar(RS); RE.position.set(T ? -1.8 : -5.3, T ? 3.25 : 3.98, 0); }
+  TB.scale.setScalar(ts); const b = (TB.position.y / ts) - (SH + .44) / 2; LEG.children.forEach((m, i) => { if (i % 2) m.position.y = -TB.position.y / ts + .05; else { m.scale.y = Math.max(.1, b + .2); m.position.y = -TB.position.y / ts + b / 2; } m.position.z = -.12; });
+  RE.st.children.forEach((m) => { if (m.geometry.type === 'CylinderGeometry') { if (m.geometry.parameters.height === 1) { m.scale.y = RE.position.y / RS - .2; m.position.y = -.22 - m.scale.y / 2; } else m.position.y = -RE.position.y / RS + .04; } });
+  HOSE.geometry.dispose(); const j = JAR.position, p = PUM.position; HOSE.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[j.x + 1.45, .12, .25], [j.x + 1.75, .09, .5], [(j.x + p.x) / 2 + .7, .09, .75], [p.x - .5, .12, .5], [p.x - .28, .32, .35]].map((q) => new V3(...q))), 48, .065, 12);
 }
 
-// ═════════ 칼림바 ═════════
-const ORDER = [6, 4, 2, 0, 1, 3, 5, 7];      // 왼쪽→오른쪽: 시 솔 미 도 레 파 라 높은 도 (가운데가 가장 낮고 긺)
-const tineLen = i => 186 * Math.sqrt(NOTES[0].f / NOTES[i].f);
-const TOP = 44;
-const tines = [];
-(function buildKalimba() {
-  const svg = $('#kalimba');
-  svg.innerHTML = `
-  <defs>
-    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#dca267"/><stop offset=".55" stop-color="#c4864a"/><stop offset="1" stop-color="#a86a35"/></linearGradient>
-    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9aa3ae"/><stop offset=".45" stop-color="#f4f7fa"/><stop offset="1" stop-color="#8c96a3"/></linearGradient>
-    <linearGradient id="metalHot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d4a017"/><stop offset=".45" stop-color="#fff6cf"/><stop offset="1" stop-color="#c99312"/></linearGradient>
-    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="3" stdDeviation="3" flood-opacity=".25"/></filter>
-  </defs>
-  <path d="M34 14h352a18 18 0 0 1 18 18v224a30 30 0 0 1-30 30H46a30 30 0 0 1-30-30V32a18 18 0 0 1 18-18z" fill="url(#wood)" filter="url(#sh)"/>
-  <path d="M40 120c80 8 260-8 340 4M36 200c90-6 250 8 344-2M50 250c70 6 250 4 320-4" fill="none" stroke="#a5672f" stroke-opacity=".35" stroke-width="2"/>
-  <rect x="34" y="30" width="352" height="16" rx="6" fill="#5e3d20"/>
-  <rect x="40" y="60" width="340" height="5" rx="2.5" fill="#c3c8cf" stroke="#7d848e" stroke-width="1"/>
-  <text x="210" y="274" text-anchor="middle" font-size="13" font-weight="700" fill="#fff6e6" fill-opacity=".92" pointer-events="none">↓ 건반 끝을 아래로 끌었다 놓으면 튕겨져요 · 끌수록 세게</text>
-  <g id="tines"></g>`;
-  const g = svg.querySelector('#tines');
-  ORDER.forEach((ni, pos) => {
-    const x = 210 + (pos - 3.5) * 42, L = tineLen(ni);
-    const el = document.createElementNS(SVGNS, 'g');
-    el.setAttribute('class', 'tine');
-    el.setAttribute('tabindex', '0');
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', `${NOTES[ni].name} 건반 (Enter: 보통 세기로 튕기기)`);
-    el.innerHTML = `<rect class="hit" x="${x - 21}" y="24" width="42" height="${L + 44}" fill="transparent"/>
-      <rect class="tbody" x="${x - 7}" y="${TOP - 16}" width="14" height="${L + 16}" rx="6" fill="url(#metal)" stroke="#6f7782" stroke-width="1"/>
-      <text class="tlabel" x="${x}" y="${TOP + L + 17}">${NOTES[ni].name}</text>`;
-    g.appendChild(el);
-    tines[ni] = { el, x, L, body: el.querySelector('.tbody'), label: el.querySelector('.tlabel'), off: 0 };
-  });
-})();
+/* ───────── 상태 ───────── */
+const pi = () => (S.g === 'g3' ? 2 : S.qa === 0 ? 1 : 0), pr = () => S.w[pi()], full = (k = pi()) => !!(S.w[k][0] && S.w[k][1]);
+const Q = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.jr && S.vac && S.qw !== 1 ? ['why', 'qw'] : null) : S.g === 'g2' ? (S.M[0] && S.M[1] && S.qa !== 0 ? ['amp', 'qa'] : S.P[0] && S.P[1] && S.qf !== 1 ? ['freq', 'qf'] : null) : full(2) && S.qt !== 2 ? ['timb', 'qt'] : null);
+const SM = () => S.g === 'g3' && S.ot === 3 && !A.hold && S.sm.some((v) => v < 0), OT = () => S.g === 'g3' && S.qt === 2 && !SM(), smd = () => S.sm.every((v) => v >= 0) || A.n5 > 0;
+const mode = () => (S.g !== 'g2' || A.s ? '' : pi() === 0 ? (full(0) && !(S.M[0] && S.M[1]) ? 'amp' : '') : full(1) && !(S.P[0] && S.P[1]) ? 'per' : ''), tk = () => (S.P[0] ? 1 : 0);   // tk: 지금 주기를 잴 파형
+const done = { g1: () => !!S.bk, g2: () => S.qf === 1, g3: () => S.sm.every((v) => v >= 0) };
+const strip = () => S.g !== 'g1' && !Q() && !SM();
+const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const bH = () => (tall() ? 128 : 116), box = (i) => { const w = tall() ? 236 : 262; return { x: W.W / 2 + (i - 1) * (w + 12), y: W.H - bH() / 2 - 10, w, h: bH() }; };   // 0 찍은 파형, 1·2 견줄 자리
+const oH = (i) => { const b = box(0); return { x: b.x + (tall() ? 0 : 0), y: b.y - 29 + i * 58, w: b.w, h: 50 }; };   // 피아노·바이올린 카드(찍은 파형 자리)
+const mS = (i) => (tall() ? { x: W.W / 2 + 90, y: W.H - 292 + i * 66, w: 230, h: 54 } : { x: W.W / 2 + (i - 1) * 372 + 62, y: W.H - 112, w: 216, h: 54 }), mH = (i) => (tall() ? { x: W.W / 2 + (i - 1) * 216, y: W.H - 60, w: 200, h: 54 } : { x: W.W / 2 + (i - 1) * 240, y: W.H - 42, w: 216, h: 54 }), ORD = [2, 0, 1];
+const rgP = () => { const k = TB.scale.x, p = at(TB.position.x + (SW / 2 - .95) * k, TB.position.y - (SH / 2 + .11) * k, TB.position.z + .05); return { x: p.x, y: p.y, w: 168, h: 36 }; }, swP = () => ({ x: W.W / 2, y: W.H - 36, w: 250, h: 50 });
+const amL = (a = S.al) => tw(S.rg, a), tmP = (i) => tw(S.tm[i], -4.1);
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), F = (f, b, p) => lab.frame(f, { x: 8, y: t + (T ? 56 : 4), w: w - 16, h: h - t - b - (T ? 56 : 4) }, { snap, pitch: p });
+  const qz = Q() ? (T ? 300 : 146) : SM() ? (T ? 340 : 156) : 0; if (S.g === 'g1') return F(T ? { x: 0, y: 1.6, z: 0, w: 9.2, h: 5 } : { x: -.05, y: 1.75, z: 0, w: 12.9, h: 4.3 }, qz || (T ? 200 : 66), .16);
+  if (S.g === 'g2') return F(T ? { x: 0, y: 3.75, z: 0, w: 6.9, h: 8 } : { x: -.1, y: 2.2, z: 0, w: 12, h: 4.95 }, qz || bH() + 26, .14);
+  F(T ? { x: 0, y: 4.12, z: 0, w: 6.9, h: 8.7 } : { x: -.1, y: 2.32, z: 0, w: 12, h: 4.95 }, qz || bH() + 26, .14);
+}
+W.onSize = () => { place(); frame(true); lab.touch(600); };
 
-function svgPt(svg, e) {
-  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-  return p.matrixTransform(svg.getScreenCTM().inverse());
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), pl = (i, k) => H(() => tip(i), () => tip(i, Math.max(10, pmax() * k)), k > .7 ? '노란 건반 끝을 아래로 길게 당겼다 놓아요' : k < .4 ? '노란 건반 끝을 아래로 조금만 당겼다 놓아요' : '노란 건반 끝을 아래로 당겼다 놓아요');
+const toBox = (k) => H(() => box(0), () => box(k + 1), '찍은 파형을 빈칸으로 끌어요');
+/** 짝을 채우는 미션의 힌트 */
+function pairHint() {
+  const p = pi(), w = S.w[p], c = S.c, k = w[0] ? 1 : 0, o = w[1 - k]; if (c && !judge(k, c)) return toBox(k); if (p < 2) { if (p === 0) return pl(o ? o.n : 4, k ? .95 : .15); const i = o ? (k ? Math.max(o.n, 7) : 0) : 0; return pl(i, o ? (o.A - .5) / 3.5 : .5); }
+  if (!k) return pl(o ? o.n : 4, .5); if (o && S.rn !== o.n) return H(() => fngP(), () => fngP(o.n), '손가락을 옮겨 칼림바와 같은 음에 맞춰요'); return H(() => blowP(), () => blowP(-40), '노란 고리를 누른 채 위아래로 끌어 세기를 맞춰요');
 }
-function selectTine(i) {
-  st.selTine = i;
-  tines.forEach((t, k) => t.el.classList.toggle('sel', k === i));
-  $('#selTine').textContent = NOTES[i].name;
-}
-selectTine(0);
-
-const pop = $('#strengthPop');
-function showPop(pct) {
-  pop.hidden = false;
-  $('#popVal').textContent = `${Math.round(pct)} %`;
-  $('#popBar').style.width = `${pct}%`;
-}
-tines.forEach((t, i) => {
-  t.el.addEventListener('pointerdown', e => {
-    if (locked()) return;
-    e.preventDefault();
-    t.el.setPointerCapture(e.pointerId);
-    selectTine(i);
-    st.drag = { kind: 'tine', i, y0: svgPt($('#kalimba'), e).y, pct: 0, moved: false };
-    t.el.classList.add('dragging');
-    kick();
-  });
-  t.el.addEventListener('pointermove', e => {
-    const d = st.drag; if (!d || d.kind !== 'tine' || d.i !== i) return;
-    const dy = Math.max(0, svgPt($('#kalimba'), e).y - d.y0);
-    if (dy > 4) d.moved = true;
-    d.pct = clamp(dy / 70 * 100, 0, 100);
-    t.off = Math.min(26, dy * 0.38);
-    if (d.moved) { showPop(d.pct); sound.tick(d.pct / 100); }
-    kick();
-  });
-  const end = () => {
-    const d = st.drag; if (!d || d.kind !== 'tine' || d.i !== i) return;
-    st.drag = null; t.el.classList.remove('dragging'); pop.hidden = true; t.off = 0;
-    pluck(i, d.moved ? Math.max(1, Math.round(d.pct)) : 50);
-    if (!d.moved) toast('건반 끝을 아래로 끌었다 놓으면 세기를 정할 수 있어요 (끌수록 세게)', 2000);
-  };
-  t.el.addEventListener('pointerup', end);
-  t.el.addEventListener('pointercancel', end);
-  t.el.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectTine(i); pluck(i, 50); }
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      const pos = ORDER.indexOf(i) + (e.key === 'ArrowLeft' ? -1 : 1);
-      if (pos >= 0 && pos < 8) { tines[ORDER[pos]].el.focus(); selectTine(ORDER[pos]); }
-    }
-  });
-});
-$('#btnSoft').addEventListener('click', () => pluck(st.selTine, 30));
-$('#btnHard').addEventListener('click', () => pluck(st.selTine, 90));
-
-// ═════════ 리코더 ═════════
-const HOLE_X = [0, 150, 180, 210, 252, 282, 312, 350];
-(function buildRecorder() {
-  const svg = $('#recorder');
-  svg.innerHTML = `
-  <defs>
-    <linearGradient id="ivory" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset=".5" stop-color="#f1e6cf"/><stop offset="1" stop-color="#d9c8a6"/></linearGradient>
-  </defs>
-  <g transform="rotate(-6 220 70)">
-    <g class="rwaves" id="rWaves" fill="none" stroke="#e0352b" stroke-width="2" stroke-linecap="round">
-      <path d="M86 40q6-8 0-16"/><path d="M96 36q9-12 0-24"/><path d="M106 32q12-16 0-32"/>
-    </g>
-    <path d="M14 58 Q14 50 26 50 L118 50 L118 82 L26 82 Q14 82 14 74 Z" fill="url(#ivory)" stroke="#b5a27c" stroke-width="1.5"/>
-    <path d="M14 58 L4 62 L4 70 L14 74 Z" fill="#e8dcc0" stroke="#b5a27c" stroke-width="1.2"/>
-    <rect x="78" y="52" width="14" height="9" rx="2" fill="#5a4a33"/>
-    <rect x="118" y="52" width="216" height="28" fill="url(#ivory)" stroke="#b5a27c" stroke-width="1.5"/>
-    <rect x="114" y="49" width="10" height="34" rx="3" fill="#e4d6b8" stroke="#b5a27c"/>
-    <path d="M334 52 L392 50 Q420 48 428 42 L428 90 Q420 84 392 82 L334 80 Z" fill="url(#ivory)" stroke="#b5a27c" stroke-width="1.5"/>
-    <rect x="330" y="49" width="10" height="34" rx="3" fill="#e4d6b8" stroke="#b5a27c"/>
-    <g id="holes"></g>
-  </g>
-  <circle id="thumb" cx="64" cy="128" r="8" stroke="#6b5d45" stroke-width="1.6" stroke-dasharray="3 2"/>
-  <text x="78" y="133" font-size="13" fill="#5b6577">뒤 구멍(엄지)</text>
-  <text x="232" y="133" font-size="13" fill="#5b6577">● 막는 구멍  ○ 여는 구멍</text>`;
-  const g = svg.querySelector('#holes');
-  for (let k = 1; k <= 7; k++) {
-    const c = document.createElementNS(SVGNS, 'circle');
-    c.setAttribute('cx', HOLE_X[k]); c.setAttribute('cy', 66); c.setAttribute('r', k >= 6 ? 6.5 : 7.5);
-    c.setAttribute('stroke', '#6b5d45'); c.setAttribute('stroke-width', '1.6'); c.dataset.h = k;
-    g.appendChild(c);
-  }
-})();
-function drawFingering() {
-  const closed = new Set(FINGERING[st.recNote]);
-  $$('#holes circle').forEach(c => c.setAttribute('fill', closed.has(+c.dataset.h) ? '#1d2433' : '#ffffff'));
-  $('#thumb').setAttribute('fill', closed.has(0) ? '#1d2433' : '#ffffff');
-}
-const chipBox = $('#noteChips');
-NOTES.forEach((n, i) => {
-  const b = document.createElement('button');
-  b.textContent = n.name; b.dataset.n = i; b.setAttribute('aria-pressed', String(i === st.recNote));
-  b.addEventListener('click', () => {
-    if (locked()) return;
-    st.recNote = i;
-    $$('#noteChips button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.n === i)));
-    drawFingering(); sfx.soft();
-    if (st.blowing) startBlow(true);
-    pushState();
-  });
-  chipBox.appendChild(b);
-});
-drawFingering();
-
-const blowStr = $('#blowStr');
-function setBlowPct(v) {
-  st.blowPct = v; blowStr.value = v; paintRange(blowStr);
-  $('#blowOut').textContent = `${v} %`;
-  if (st.blowing && cur && cur.inst === 'recorder') { cur.A = recA(v); cur.pct = v; setRecorderAmp(cur.A); rec.strengthPct = v; }
-}
-blowStr.addEventListener('input', () => { if (locked()) return; setBlowPct(+blowStr.value); sound.tick(+blowStr.value / 100); pushState(); kick(); });
-setBlowPct(50);
-
-const blowBtn = $('#btnBlow');
-let blowStart = 0;
-function startBlow(changeNote = false) {
-  if (locked()) return;
-  const t = nowS(), ni = st.recNote;
-  retire(t);
-  const sig = { id: ++sigId, inst: 'recorder', note: NOTES[ni].name, ni, f: NOTES[ni].f, pct: st.blowPct, A: recA(st.blowPct), t0: t, tOff: null };
-  cur = sig; hist.push(sig);
-  startRecorder(sig.f, sig.A);
-  st.blowing = true; blowBtn.classList.add('on'); $('#rWaves').classList.add('on');
-  if (!changeNote) { rec.blows++; blowStart = t; }
-  noteRecord(sig);
-  kick(); pushState();
-}
-function setHold(on) {
-  st.hold = on;
-  const b = $('#btnHold');
-  b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '계속 불기 끄기' : '계속 불기';
-}
-function endBlow() {
-  if (st.hold) setHold(false);
-  if (!st.blowing) return;
-  st.blowing = false; blowBtn.classList.remove('on'); $('#rWaves').classList.remove('on');
-  if (!cur || cur.inst !== 'recorder') return;
-  const t = nowS(), tOff = Math.max(t, blowStart + 0.3);   // 짧게 눌러도 0.3초는 소리
-  cur.tOff = tOff;
-  releaseRecorder(tOff - t);
-  kick(); pushState();
-}
-blowBtn.addEventListener('pointerdown', e => { e.preventDefault(); blowBtn.setPointerCapture(e.pointerId); startBlow(); });
-blowBtn.addEventListener('pointerup', endBlow);
-blowBtn.addEventListener('pointercancel', endBlow);
-blowBtn.addEventListener('lostpointercapture', endBlow);
-blowBtn.addEventListener('click', e => {
-  // 키보드가 아닌 프로그램 클릭(보조 기술 등)도 짧게 한 번 불기
-  if (e.detail === 0 && !st.blowing) { startBlow(); endBlow(); }
-});
-blowBtn.addEventListener('keydown', e => {
-  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); startBlow(); }
-  else if (e.key === ' ' || e.key === 'Enter') e.preventDefault();
-});
-blowBtn.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); endBlow(); } });
-// [계속 불기]: 손을 떼도 소리가 이어지게(화면 멈춤·저장 단추를 누를 수 있게). 다시 누르면 멈춤
-$('#btnHold').addEventListener('click', () => {
-  if (locked() || st.inst !== 'recorder') return;
-  if (st.hold) { endBlow(); sfx.soft(); return; }
-  startBlow(); setHold(true);
-});
-
-// ═════════ 소리 내기 ═════════
-function retire(t) {
-  if (cur && cur.replacedAt == null) {
-    cur.replacedAt = t;
-    if (cur.inst === 'recorder' && cur.tOff == null) cur.tOff = t;
-  }
-  stopVoice();
-  while (hist.length > 12) hist.shift();
-}
-function noteRecord(sig) {
-  rec.note = sig.note; rec.noteHz = Math.round(sig.f * 10) / 10; rec.strengthPct = Math.round(sig.pct);
-  if (st.step === '1') rec.played1 = true;
-  if (st.vacuum || st.density < 0.5) rec.vacuumTried = true;
-  renderGuide(); renderAnalysis();
-}
-function pluck(i, pct) {
-  if (locked()) return;
-  if (st.inst !== 'kalimba') return;
-  const t = nowS();
-  retire(t);
-  const sig = { id: ++sigId, inst: 'kalimba', note: NOTES[i].name, ni: i, f: NOTES[i].f, pct, A0: kalA0(pct), t0: t };
-  cur = sig; hist.push(sig);
-  playKalimba(sig.f, sig.A0);
-  rec.plucks++;
-  noteRecord(sig);
-  kick(); pushState();
-}
-
-// 악기 고르기
-function setInst(inst, quiet = false) {
-  if (st.inst === inst) return;
-  endBlow(); retire(nowS());
-  st.inst = inst;
-  $$('#instSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.inst === inst)));
-  $('#kalBox').hidden = inst !== 'kalimba';
-  $('#recBox').hidden = inst !== 'recorder';
-  if (!quiet) sfx.soft();
-  kick(); pushState();
-}
-$$('#instSeg button').forEach(b => b.addEventListener('click', () => { if (!locked()) setInst(b.dataset.inst); }));
-
-// ═════════ 소리 분석 화면 ═════════
-const scopeC = $('#scope'), wrap = $('#scopeWrap');
-const M = { l: 40, r: 14, t: 12, b: 26 };
-let geo = null;
-const tToX = t => geo.x0 + t / st.range * geo.pw;
-const aToY = a => geo.yc - a * geo.cy;
-const WAVE = '#e0352b', COL_A = '#1a9a5c', COL_B = '#8a4fd6';
-
-function plotWave(g, inst, f, A, color, width, dash) {
-  if (A <= 0) return;
-  const n = Math.max(200, Math.round(geo.pw * 1.5));
-  g.save();
-  g.beginPath(); g.rect(geo.x0, geo.y0 - 1, geo.pw, geo.ph + 2); g.clip();
-  g.strokeStyle = color; g.lineWidth = width; g.lineJoin = 'round';
-  if (dash) g.setLineDash(dash);
-  g.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const tau = i / n * st.range, y = aToY(A * shape(inst, f, tau));
-    const x = geo.x0 + i / n * geo.pw;
-    if (i) g.lineTo(x, y); else g.moveTo(x, y);
-  }
-  g.stroke(); g.restore();
-}
-function drawGrid(g, x0, y0, pw, ph, labels) {
-  const cx = pw / 20, cy = ph / 10;
-  g.fillStyle = '#ffffff'; g.fillRect(x0, y0, pw, ph);
-  g.lineWidth = 1;
-  for (let i = 0; i <= 20; i++) {
-    g.strokeStyle = i % 5 === 0 ? '#cfd6e2' : '#e7ebf2';
-    const x = Math.round(x0 + i * cx) + 0.5; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + ph); g.stroke();
-  }
-  for (let j = 0; j <= 10; j++) {
-    g.strokeStyle = j % 5 === 0 ? '#cfd6e2' : '#e7ebf2';
-    const y = Math.round(y0 + j * cy) + 0.5; g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + pw, y); g.stroke();
-  }
-  // 시간축(가운데)과 세로축
-  g.strokeStyle = '#4a5160'; g.lineWidth = labels ? 1.6 : 1.2;
-  g.beginPath(); g.moveTo(x0, y0 + ph / 2); g.lineTo(x0 + pw, y0 + ph / 2); g.stroke();
-  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0, y0 + ph); g.stroke();
-}
-
-function drawScope() {
-  const F = fit(scopeC); if (!F) return;
-  const { g, w, h } = F;
-  geo = { x0: M.l, y0: M.t, pw: w - M.l - M.r, ph: h - M.t - M.b };
-  geo.cx = geo.pw / 20; geo.cy = geo.ph / 10; geo.yc = geo.y0 + geo.ph / 2;
-  g.clearRect(0, 0, w, h);
-  g.fillStyle = '#f7f8fb'; g.fillRect(0, 0, w, h);
-  drawGrid(g, geo.x0, geo.y0, geo.pw, geo.ph, true);
-  // 눈금 글자
-  g.fillStyle = '#5b6577'; g.font = '12px ' + getComputedStyle(document.body).fontFamily;
-  g.textAlign = 'right'; g.textBaseline = 'middle';
-  for (let a = -5; a <= 5; a++) if (a !== 0) g.fillText(String(a), geo.x0 - 6, aToY(a));
-  g.font = 'bold 13px ' + getComputedStyle(document.body).fontFamily;
-  g.fillText('O', geo.x0 - 6, geo.yc + 1);
-  g.font = '12px ' + getComputedStyle(document.body).fontFamily;
-  g.textAlign = 'center'; g.textBaseline = 'top';
-  const every = geo.pw < 420 ? 4 : 2;
-  for (let i = every; i < 20; i += every) {
-    const t = i * st.range / 20;
-    g.fillText(st.range === 5 ? t.toFixed(1) : String(t), geo.x0 + i * geo.cx, geo.y0 + geo.ph + 5);
-  }
-  g.textAlign = 'right';
-  g.fillText('시간(ms)', geo.x0 + geo.pw, geo.y0 + geo.ph + 5);
-  g.textAlign = 'left'; g.fillText('0', geo.x0 - 3, geo.y0 + geo.ph + 5);
-  g.textBaseline = 'top'; g.fillStyle = '#5b6577';
-  g.fillText('진폭(칸)', geo.x0 + 5, geo.y0 + 3);
-  g.textAlign = 'right';
-  g.fillText(`한 칸 = ${st.range / 20} ms`, geo.x0 + geo.pw - 5, geo.y0 + 3);
-
-  // 겹쳐 보기 (저장 파형)
-  const S = steps[st.step];
-  if (st.overlay && S) {
-    if (S.A) plotWave(g, S.A.inst, S.A.f, S.A.amp, COL_A, 2.2, [7, 5]);
-    if (S.B) plotWave(g, S.B.inst, S.B.f, S.B.amp, COL_B, 2.2, [3, 4]);
-  }
-  // 지금 파형
-  const d = dispNow(), A = dispAmp(d);
-  if (A > 0) plotWave(g, d.sig.inst, d.sig.f, A, WAVE, 2.6);
-  else {
-    g.strokeStyle = WAVE; g.lineWidth = 2.6;
-    g.beginPath(); g.moveTo(geo.x0, geo.yc); g.lineTo(geo.x0 + geo.pw, geo.yc); g.stroke();
-  }
-
-  // 진폭 커서 (파란 가로선)
-  const ya = aToY(st.amp);
-  g.strokeStyle = '#2f80ed'; g.lineWidth = 2; g.setLineDash([]);
-  g.beginPath(); g.moveTo(geo.x0, ya); g.lineTo(geo.x0 + geo.pw, ya); g.stroke();
-  g.fillStyle = '#2f80ed';
-  g.beginPath(); g.moveTo(geo.x0 + geo.pw, ya); g.lineTo(geo.x0 + geo.pw + 10, ya - 6); g.lineTo(geo.x0 + geo.pw + 10, ya + 6); g.fill();
-  // 주기 커서 (노란 세로선 두 개)
-  const xl = tToX(st.tL), xr = tToX(st.tR);
-  for (const x of [xl, xr]) {
-    g.strokeStyle = '#8a6a00'; g.lineWidth = 4; g.globalAlpha = 0.35;
-    g.beginPath(); g.moveTo(x, geo.y0); g.lineTo(x, geo.y0 + geo.ph); g.stroke();
-    g.globalAlpha = 1; g.strokeStyle = '#f2b705'; g.lineWidth = 2.2;
-    g.beginPath(); g.moveTo(x, geo.y0); g.lineTo(x, geo.y0 + geo.ph); g.stroke();
-    g.fillStyle = '#f2b705';
-    g.beginPath(); g.moveTo(x - 7, geo.y0 + geo.ph); g.lineTo(x + 7, geo.y0 + geo.ph); g.lineTo(x, geo.y0 + geo.ph - 10); g.fill();
-  }
-  // Δt 화살표·글자
-  const dt = Math.abs(st.tR - st.tL), ay = geo.y0 + 46;
-  const lo = Math.min(xl, xr), hi = Math.max(xl, xr);
-  g.strokeStyle = '#8a6a00'; g.fillStyle = '#8a6a00'; g.lineWidth = 1.6;
-  if (hi - lo > 16) {
-    g.beginPath(); g.moveTo(lo + 2, ay); g.lineTo(hi - 2, ay); g.stroke();
-    for (const [x, s] of [[lo + 2, 1], [hi - 2, -1]]) { g.beginPath(); g.moveTo(x, ay); g.lineTo(x + 7 * s, ay - 4); g.lineTo(x + 7 * s, ay + 4); g.fill(); }
-  }
-  const txt = `Δt = ${f2(r2(dt))} ms`;
-  g.font = 'bold 13px ' + getComputedStyle(document.body).fontFamily;
-  const tw = g.measureText(txt).width + 12;
-  let tx = clamp((lo + hi) / 2 - tw / 2, geo.x0 + 2, geo.x0 + geo.pw - tw - 2);
-  g.fillStyle = 'rgba(255,250,225,.95)'; g.strokeStyle = '#e2c45a'; g.lineWidth = 1;
-  roundRect(g, tx, ay - 25, tw, 20, 5); g.fill(); g.stroke();
-  g.fillStyle = '#6b5200'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  g.fillText(txt, tx + 6, ay - 15);
-  // 진폭 커서 글자
-  const at = `${st.amp.toFixed(1)}칸`;
-  const aw = g.measureText(at).width + 12;
-  const ax = geo.x0 + geo.pw - aw - 14, aty = clamp(ya - 24, geo.y0 + 44, geo.y0 + geo.ph - 22);
-  g.fillStyle = 'rgba(234,242,255,.95)'; g.strokeStyle = '#9cc0f5';
-  roundRect(g, ax, aty, aw, 20, 5); g.fill(); g.stroke();
-  g.fillStyle = '#1f5fbf'; g.fillText(at, ax + 6, aty + 10);
-
-  // 상태 글
-  g.font = '13px ' + getComputedStyle(document.body).fontFamily;
-  const notes = [];
-  if (st.frozen) notes.push(['멈춤', '#1f6feb']);
-  if (st.density < 0.05 && cur && ampAt(cur, nowS()) > 0) notes.push(['진공: 마이크에 소리가 오지 않아요', '#2b3348']);
-  else if (!(A > 0) && !st.frozen) notes.push([st.inst === 'kalimba' ? '칼림바 건반을 튕겨 보세요' : '[불기]를 누르고 있어 보세요', '#7a8293']);
-  if (sound.muted) notes.push(['음소거 중 — 파형은 그대로 볼 수 있어요', '#e5533d']);
-  let ny = geo.y0 + geo.ph - 26, nx = geo.x0 + 8;
-  for (const [s, c] of notes) {
-    const ww = g.measureText(s).width + 14;
-    g.fillStyle = 'rgba(255,255,255,.92)'; g.strokeStyle = c; g.lineWidth = 1.2;
-    roundRect(g, nx, ny, ww, 20, 10); g.fill(); g.stroke();
-    g.fillStyle = c; g.textAlign = 'left'; g.fillText(s, nx + 7, ny + 10);
-    nx += ww + 6;
-  }
-
-  // 커서 DOM(끌기·키보드용 투명 손잡이) 위치
-  placeCursor($('#curL'), st.tL); placeCursor($('#curR'), st.tR);
-  const ca = $('#curA');
-  ca.style.left = geo.x0 + 'px'; ca.style.width = geo.pw + 'px'; ca.style.top = ya + 'px';
-  ca.setAttribute('aria-valuenow', st.amp.toFixed(1)); ca.setAttribute('aria-valuetext', `${st.amp.toFixed(1)}칸`);
-}
-function placeCursor(el, t) {
-  el.style.left = tToX(t) + 'px'; el.style.top = geo.y0 + 'px'; el.style.height = geo.ph + 'px';
-  el.setAttribute('aria-valuemax', String(st.range)); el.setAttribute('aria-valuenow', f2(t)); el.setAttribute('aria-valuetext', `${f2(t)} ms`);
-}
-function roundRect(g, x, y, w, h, r) {
-  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
-  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
-}
-
-// 커서 끌기
-function cursorFromEvent(kind, e) {
-  const r = scopeC.getBoundingClientRect();
-  if (kind === 'amp') {
-    const a = (geo.yc - (e.clientY - r.top)) / geo.cy;
-    st.amp = clamp(Math.round(a * 10) / 10, 0, 5);
-  } else {
-    const t = (e.clientX - r.left - geo.x0) / geo.pw * st.range;
-    st[kind] = clamp(Math.round(t * 100) / 100, 0, st.range);
-  }
-}
-function snapCursor(kind) {
-  const d = dispNow(), A = dispAmp(d);
-  if (!(A > 0)) return;
-  if (kind === 'amp') {
-    if (Math.abs(st.amp - A) <= 0.1 + 1e-9) st.amp = A;
-    return;
-  }
-  const xs = upCrossings(d.sig.inst, d.sig.f, st.range);
-  let best = null, bd = 6;
-  for (const t of xs) { const dx = Math.abs(tToX(t) - tToX(st[kind])); if (dx <= bd) { bd = dx; best = t; } }
-  if (best != null) st[kind] = best;
-}
-function checkMeasured() {
-  const d = dispNow();
-  if (!(dispAmp(d) > 0)) return;
-  const T = 1000 / d.sig.f, dt = Math.abs(st.tR - st.tL);
-  if (Math.abs(dt - T) / T <= 0.05) rec.measured[d.sig.note] = r2(dt);
-}
-[['#curL', 'tL'], ['#curR', 'tR'], ['#curA', 'amp']].forEach(([sel, kind]) => {
-  const el = $(sel);
-  el.addEventListener('pointerdown', e => {
-    if (locked()) return;
-    e.preventDefault(); el.setPointerCapture(e.pointerId); el.focus({ preventScroll: true });
-    st.drag = { kind: 'cursor', which: kind };
-    cursorFromEvent(kind, e); kick();
-  });
-  el.addEventListener('pointermove', e => {
-    if (!st.drag || st.drag.which !== kind) return;
-    cursorFromEvent(kind, e); updateReadouts(); kick();
-  });
-  const up = () => {
-    if (!st.drag || st.drag.which !== kind) return;
-    st.drag = null;
-    snapCursor(kind); if (kind !== 'amp') checkMeasured();
-    sfx.tick(); updateReadouts(); drawScope(); pushState();
-  };
-  el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', up);
-  el.addEventListener('keydown', e => {
-    if (locked()) return;
-    let dv = 0;
-    if (kind === 'amp') { if (e.key === 'ArrowUp') dv = 0.1; else if (e.key === 'ArrowDown') dv = -0.1; }
-    else {
-      const stp = e.shiftKey ? 0.01 : st.range / 200;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') dv = stp; else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') dv = -stp;
-    }
-    if (!dv) return;
-    e.preventDefault();
-    if (kind === 'amp') st.amp = clamp(Math.round((st.amp + dv) * 10) / 10, 0, 5);
-    else { st[kind] = clamp(Math.round((st[kind] + dv) * 100) / 100, 0, st.range); checkMeasured(); }
-    sound.tick(kind === 'amp' ? st.amp / 5 : st[kind] / st.range);
-    updateReadouts(); drawScope(); pushState();
-  });
-});
-
-function updateReadouts() {
-  $('#rAmp').textContent = `${st.amp.toFixed(1)}칸`;
-  const dt = r2(Math.abs(st.tR - st.tL));
-  $('#rDt').textContent = `${f2(dt)} ms`;
-  $('#rFreq').textContent = dt >= 0.05 ? `${Math.round(1000 / dt)} Hz` : '— Hz';
-}
-let lastAna = '';
-function renderAnalysis() {
-  const cell = $('#anaCell'), v = $('#rAna');
-  cell.classList.toggle('on', st.analysis);
-  let s;
-  if (!st.analysis) s = '분석값 보기를 켜면 나와요';
-  else {
-    const d = dispNow(), A = dispAmp(d);
-    if (!(A > 0)) s = '소리 없음';
-    else s = `${Math.round(d.sig.f)} Hz · '${d.sig.note}' · 주기 ${f2(periodMs(d.sig.ni))} ms · 진폭 ${A.toFixed(1)}칸`;
-  }
-  if (s !== lastAna) { v.textContent = s; lastAna = s; }
-}
-
-// 화면 멈춤 / 다시 보기
-function setFrozen(on) {
-  if (locked()) return;
-  if (on) {
-    const t = nowS();
-    st.frozen = { sig: cur ? { ...cur } : null, t, dens: st.density };
-  } else st.frozen = null;
-  const b = $('#btnFreeze');
-  b.setAttribute('aria-pressed', String(on)); b.textContent = on ? '다시 보기' : '화면 멈춤';
-  const p = $('#btnPlay');
-  p.setAttribute('aria-pressed', String(on)); p.querySelector('span').textContent = on ? '재생' : '일시정지';
-  sfx.click();
-  drawAll(); kick(); pushState();
-}
-$('#btnFreeze').addEventListener('click', () => setFrozen(!st.frozen));
-$('#btnPlay').addEventListener('click', () => setFrozen(!st.frozen));
-
-// 시간 범위
-function setRange(r, quiet = false) {
-  st.range = r;
-  st.tL = Math.min(st.tL, r); st.tR = Math.min(st.tR, r);
-  $$('#rangeSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.range === r)));
-  if (!quiet) sfx.soft();
-  updateReadouts(); drawAll(); pushState();
-}
-$$('#rangeSeg button').forEach(b => b.addEventListener('click', () => { if (!locked()) setRange(+b.dataset.range); }));
-
-// 겹쳐 보기·분석값
-$('#btnOverlay').addEventListener('click', () => {
-  if (locked()) return;
-  st.overlay = !st.overlay;
-  $('#btnOverlay').setAttribute('aria-pressed', String(st.overlay));
-  if (st.overlay) {
-    rec.overlayViewed.add(st.step);
-    const S = steps[st.step];
-    if (S && S.A && S.B) rec.overlayCompared.add(st.step);
-    else if (S && !S.A && !S.B) toast('A·B에 저장한 파형이 있으면 점선으로 겹쳐 보여요');
-    else if (S) toast('A와 B를 모두 저장하면 두 파형을 겹쳐 비교할 수 있어요');
-  }
-  sfx.soft(); renderGuide(); drawScope(); pushState();
-});
-$('#btnAnalysis').addEventListener('click', () => {
-  if (locked()) return;
-  st.analysis = !st.analysis;
-  if (st.analysis) rec.analysisShown = true;
-  $('#btnAnalysis').setAttribute('aria-pressed', String(st.analysis));
-  sfx.soft(); renderAnalysis(); pushState();
-});
-
-// ═════════ A·B 저장 ═════════
-function save(slot) {
-  if (locked()) return;
-  const S = steps[st.step]; if (!S) return;
-  const d = dispNow(), A = dispAmp(d);
-  if (!(A > 0.05)) {
-    sfx.bad();
-    toast(st.density < 0.05 ? '진공에서는 분석 화면에 파형이 없어요. 공기를 다시 넣어 보세요' : '먼저 악기를 연주한 뒤 저장해요 (화면 멈춤을 누르고 저장하면 편해요)');
-    return;
-  }
-  S[slot] = { inst: d.sig.inst, note: d.sig.note, ni: d.sig.ni, f: d.sig.f, amp: r2(A), pct: Math.round(d.sig.pct) };
-  if (st.overlay && S.A && S.B) rec.overlayCompared.add(st.step);
-  sfx.shutter();
-  drawMinis(); checkStep(st.step); renderGuide(); drawScope(); pushState();
-}
-$('#btnSaveA').addEventListener('click', () => save('A'));
-$('#btnSaveB').addEventListener('click', () => save('B'));
-
-function condOf(step, A, B) {
-  if (!A || !B) return null;
-  if (step === '2') {
-    if (A.inst !== B.inst || A.ni !== B.ni) return '② 단계는 같은 악기, 같은 음(같은 건반)으로 저장해요';
-    if (Math.max(A.amp, B.amp) / Math.min(A.amp, B.amp) < 1.5) return '약하게와 세게의 차이를 더 크게 해 보세요';
-    return true;
-  }
-  if (step === '3') {
-    if (A.inst !== B.inst) return '③ 단계는 같은 악기로 저장해요';
-    if (A.ni === B.ni) return '③ 단계는 서로 다른 음(예: 도와 솔)으로 저장해요';
-    if (Math.abs(A.amp - B.amp) > 0.3) return '두 소리의 세기를 비슷하게 맞춰요 (진폭 차 0.3칸 이내)';
-    return true;
-  }
-  if (step === '4') {
-    if (A.inst === B.inst) return '④ 단계는 칼림바와 리코더, 서로 다른 악기로 저장해요';
-    if (A.ni !== B.ni) return '④ 단계는 두 악기로 같은 음을 내요';
-    if (Math.abs(A.amp - B.amp) > 0.3) return '진폭 커서로 두 소리의 진폭을 비슷하게 맞춰요 (차 0.3칸 이내)';
-    return true;
-  }
-  return null;
-}
-function checkStep(step) {
-  const S = steps[step]; if (!S) return;
-  const c = condOf(step, S.A, S.B);
-  const was = S.done;
-  S.done = c === true;
-  // 조건을 채우면 미션 완료 알림·효과음이 나오므로(checkMissions) 여기서는 까닭 알림만
-  if (!(S.done && !was) && typeof c === 'string') toast(c, 2600);
-  renderTabs();
-}
-
-// ── 작은 격자 화면(A·B 칸, 정리 탭) ──
-const SNAP_KO = s => `${INST[s.inst].ko} · ${s.note} · ${strengthWord(s.pct)}`;
-function drawMini(c, s, color) {
-  const F = fit(c); if (!F) return;
-  const { g, w, h } = F;
-  g.clearRect(0, 0, w, h);
-  drawGrid(g, 0, 0, w, h, false);
-  if (!s) {
-    g.fillStyle = '#7a8293'; g.font = '12px ' + getComputedStyle(document.body).fontFamily;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('저장하면 여기에 그려져요', w / 2, h / 2 - 10);
-    return;
-  }
-  g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
-  g.strokeStyle = color; g.lineWidth = 2; g.lineJoin = 'round';
-  g.beginPath();
-  const n = Math.max(160, Math.round(w * 1.5)), cy = h / 10;
-  for (let i = 0; i <= n; i++) {
-    const tau = i / n * st.range, y = h / 2 - s.amp * shape(s.inst, s.f, tau) * cy;
-    if (i) g.lineTo(i / n * w, y); else g.moveTo(0, y);
-  }
-  g.stroke(); g.restore();
-}
-function drawMinis() {
-  const S = steps[st.step] || {};
-  drawMini($('#miniA'), S.A, COL_A); drawMini($('#miniB'), S.B, COL_B);
-  $('#tagA').textContent = S.A ? SNAP_KO(S.A) : '비어 있음';
-  $('#tagB').textContent = S.B ? SNAP_KO(S.B) : '비어 있음';
-}
-
-// ═════════ 정리 탭 ═════════
-const CHIPS = ['세기', '높낮이', '음색'];
-const SBOX = [
-  { step: '2', cls: 'c2', from: '② 같은 건반을 약하게·세게 튕긴 소리' },
-  { step: '3', cls: 'c3', from: '③ 같은 악기로 낸 서로 다른 두 음' },
-  { step: '4', cls: 'c4', from: '④ 칼림바와 리코더로 낸 같은 음' },
-];
-(function buildSummary() {
-  const box = $('#sboxes');
-  SBOX.forEach((b, k) => {
-    const el = document.createElement('div');
-    el.className = `panel sbox ${b.cls}`;
-    el.innerHTML = `<div class="stitle">소리의 ( <span class="slot" id="slot${k}">&nbsp;</span> )</div>
-      <div class="chips" role="group" aria-label="상자 ${k + 1} 제목 고르기">${CHIPS.map(c => `<button data-k="${k}" data-c="${c}" aria-pressed="false">${c}</button>`).join('')}</div>
-      <p class="from">${b.from}</p>
-      <div class="sw"><span class="lab"><b class="a">A</b><span id="sTagA${k}">비어 있음</span></span><canvas id="sA${k}" role="img" aria-label="저장한 파형 A"></canvas></div>
-      <div class="sw"><span class="lab"><b class="b">B</b><span id="sTagB${k}">비어 있음</span></span><canvas id="sB${k}" role="img" aria-label="저장한 파형 B"></canvas></div>`;
-    box.appendChild(el);
-  });
-  $$('.chips button').forEach(b => b.addEventListener('click', () => {
-    if (locked()) return;
-    const k = +b.dataset.k, c = b.dataset.c;
-    rec.labels[k] = rec.labels[k] === c ? '' : c;
-    sfx.soft(); renderSummary(); pushState();
-  }));
-})();
-function renderSummary() {
-  SBOX.forEach((b, k) => {
-    const S = steps[b.step];
-    drawMini($(`#sA${k}`), S.A, COL_A); drawMini($(`#sB${k}`), S.B, COL_B);
-    $(`#sTagA${k}`).textContent = S.A ? SNAP_KO(S.A) : `비어 있음 (${b.step === '2' ? '②' : b.step === '3' ? '③' : '④'} 단계에서 저장)`;
-    $(`#sTagB${k}`).textContent = S.B ? SNAP_KO(S.B) : '비어 있음';
-    $(`#slot${k}`).innerHTML = rec.labels[k] || '&nbsp;';
-  });
-  $$('.chips button').forEach(b => b.setAttribute('aria-pressed', String(rec.labels[+b.dataset.k] === b.dataset.c)));
-  $('#triad').hidden = !rec.labels.every(Boolean);
-}
-// 모두 지우기 (확인창 한 번)
-$('#btnClearAll').addEventListener('click', () => { if (locked()) return; $('#confirm').hidden = false; sfx.soft(); $('#btnNo').focus(); });
-$('#btnNo').addEventListener('click', () => { $('#confirm').hidden = true; sfx.soft(); });
-$('#btnYes').addEventListener('click', () => {
-  $('#confirm').hidden = true;
-  for (const k of Object.keys(steps)) steps[k] = { A: null, B: null, done: false };
-  rec.labels = ['', '', '']; rec.overlayViewed.clear(); rec.overlayCompared.clear(); rec.played1 = false;
-  sfx.reset(); renderTabs(); renderGuide(); renderSummary(); drawMinis(); pushState();
-});
-window.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#confirm').hidden) $('#confirm').hidden = true; });
-
-// ═════════ 단계 ═════════
-const GUIDE = {
-  1: '칼림바 건반 끝을 아래로 끌었다 놓아 튕겨 보세요. 아래 <b>소리의 전달</b> 띠에서 빨간 알갱이가 어떻게 움직이는지 보고, <b>[공기 빼기]</b>를 켠 뒤 다시 연주해 보세요.',
-  2: '칼림바의 <b>같은 건반</b>을 약하게 튕겨 <b>[A에 저장]</b>, 세게 튕겨 <b>[B에 저장]</b>한 뒤 <b>[겹쳐 보기]</b>로 비교해요. (화면 멈춤 뒤 저장하면 편해요)',
-  3: '칼림바의 <b>도</b>와 <b>솔</b>(또는 높은 도)을 비슷한 세기로 튕겨 A·B에 저장해요. 화면 멈춤 뒤 <b>노란 주기 커서</b> 두 개를 끌어 한 번 진동하는 시간(주기)을 재 보세요.',
-  4: '칼림바와 리코더로 <b>같은 음</b>(예: 솔)을 내요. <b>파란 진폭 커서</b>로 두 소리의 진폭을 맞춰 A·B에 저장하고 겹쳐 보세요.',
-  summary: '각 상자에서 비교한 것이 소리의 무엇인지 골라 <b>소리의 (  )</b> 칸을 채워 보세요. 저장한 파형을 다시 볼 수 있어요.',
-};
-const NUM = { 1: '①', 2: '②', 3: '③', 4: '④', summary: '✓' };
-function renderGuide() {
-  $('#guideNum').textContent = NUM[st.step];
-  $('#guideText').innerHTML = GUIDE[st.step];
-  // 단계 체크 = 이 탭(대미션)의 소미션 — 미션 목록의 ✓와 늘 같음
-  const c = MISSIONS.filter(m => m.tab === st.step).map(m => [m.check, MDONE.has(m.id)]);
-  $('#guideChecks').innerHTML = c.map(([t, ok]) => `<li class="${ok ? 'ok' : ''}">${t}</li>`).join('');
-}
-function renderTabs() {
-  $$('#stepTabs button').forEach(b => {
-    const s = b.dataset.step;
-    b.setAttribute('aria-selected', String(s === st.step));
-    const gd = groupDone(s);
-    b.classList.toggle('done', !gd && !!(steps[s] && steps[s].done && s !== '1'));
-    const md = b.querySelector('.medal'); if (md) md.hidden = !gd;
-  });
-}
-function setStep(s) {
-  if (st.step === s) {   // 지금 단계를 다시 누르면 안내를 한 번 더 강조
-    const gp = $('#guideText'); gp.classList.remove('pulse'); void gp.offsetWidth; gp.classList.add('pulse');
-    sfx.soft(); return;
-  }
-  st.step = s;
-  const sum = s === 'summary';
-  $('#layout').classList.toggle('sum', sum);
-  $('#summary').hidden = !sum;
-  sfx.whoosh(); sfx.soft();
-  renderTabs(); renderGuide(); guide && guide.refresh();
-  requestAnimationFrame(() => { drawAll(); if (sum) renderSummary(); });
-  pushState();
-}
-$$('#stepTabs button').forEach(b => b.addEventListener('click', () => { if (!locked()) setStep(b.dataset.step); }));
-
-// ═════════ 소리의 전달 띠 ═════════
-const airC = $('#airCanvas');
-let parts = [];
-function makeParticles() {
-  const n = st.quality === 'high' ? 300 : 150;
-  let seed = 7;
-  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const rows = 8, cols = Math.round(n / rows);
-  parts = [];
-  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    parts.push({ u: (c + 0.2 + rnd() * 0.6) / cols, v: (r + 0.15 + rnd() * 0.7) / rows, th: rnd(), red: false });
-  }
-  // 가운데 알갱이 하나를 빨간색으로
-  let best = 0, bd = 9;
-  parts.forEach((p, i) => { const d = Math.hypot(p.u - 0.42, (p.v - 0.5) * 0.3); if (d < bd) { bd = d; best = i; } });
-  parts[best].red = true; parts[best].th = 0;
-}
-makeParticles();
-const V_PX = 170;                                     // 띠에서 진동이 나아가는 빠르기(모형, px/초)
-const lamPx = f => 84 * NOTES[0].f / f;               // 띠 위 파장(모형, 진동수에 반비례)
-function sigAt(t) {
-  for (let i = hist.length - 1; i >= 0; i--) if (hist[i].t0 <= t) return hist[i];
-  return null;
-}
-function drawAir() {
-  const F = fit(airC); if (!F) return;
-  const { g, w, h } = F;
-  const t = st.frozen ? st.frozen.t : nowS();
-  const dens = st.frozen ? st.frozen.dens : st.density;
-  const xs = 66, xe = w - 74, bw = xe - xs;
-  g.clearRect(0, 0, w, h);
-  // 공기 바탕
-  const bg = g.createLinearGradient(0, 0, w, 0);
-  bg.addColorStop(0, `rgba(214,233,252,${0.25 + 0.75 * dens})`); bg.addColorStop(1, `rgba(232,242,252,${0.25 + 0.75 * dens})`);
-  g.fillStyle = '#eef0f4'; g.fillRect(0, 0, w, h);
-  g.fillStyle = bg; g.fillRect(xs - 6, 0, bw + 12, h);
-  // 악기(왼쪽)
-  const s0 = sigAt(t), a0 = s0 ? ampAt(s0, t) : 0;
-  const jig = a0 > 0 ? Math.sin(t * 2 * Math.PI * 9) * Math.min(2.5, a0 * 0.7) : 0;
-  g.save(); g.translate(30 + jig, h / 2 - 6);
-  if (st.inst === 'kalimba') {
-    g.fillStyle = '#c4864a'; roundRect(g, -20, -20, 40, 40, 7); g.fill();
-    g.fillStyle = '#5e3d20'; g.fillRect(-18, -16, 36, 5);
-    g.fillStyle = '#dfe4ea'; for (let k = -3; k <= 3; k++) g.fillRect(k * 5 - 1.2, -14, 2.4, 22 - Math.abs(k) * 2);
-  } else {
-    g.rotate(-0.5); g.fillStyle = '#f1e6cf'; g.strokeStyle = '#b5a27c'; roundRect(g, -24, -5, 48, 10, 4); g.fill(); g.stroke();
-    g.fillStyle = '#1d2433'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(-6 + k * 7, 0, 1.8, 0, 7); g.fill(); }
-  }
-  g.restore();
-  g.fillStyle = '#5b6577'; g.font = '12px ' + getComputedStyle(document.body).fontFamily; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillText(INST[st.inst].ko, 30, h - 4);
-  // 스마트 기기(오른쪽)
-  const px = w - 40;
-  g.fillStyle = '#2b3348'; roundRect(g, px - 17, h / 2 - 30, 34, 52, 6); g.fill();
-  g.fillStyle = '#ffffff'; g.fillRect(px - 13, h / 2 - 24, 26, 38);
-  g.strokeStyle = '#e0352b'; g.lineWidth = 1.4; g.beginPath();
-  const dA = dispAmp(st.frozen || { sig: cur, t, dens });
-  for (let k = 0; k <= 24; k++) { const yy = h / 2 - 5 - Math.sin(k / 24 * Math.PI * 4) * Math.min(14, dA * 4); if (k) g.lineTo(px - 12 + k, yy); else g.moveTo(px - 12, yy); }
-  g.stroke();
-  g.fillStyle = '#5b6577'; g.fillText('스마트 기기', px, h - 4);
-  // 알갱이
-  const ph = h - 22, py = 4;
-  const r = st.quality === 'high' ? 2.4 : 2.8;
-  let red = null;
-  g.fillStyle = '#5d8fc9';
-  for (const p of parts) {
-    if (p.th >= dens) continue;
-    const d = p.u * bw, tr = t - d / V_PX, s = sigAt(tr);
-    let dx = 0;
-    if (s) {
-      const a = ampAt(s, tr) * dens;
-      if (a > 0) dx = (2.5 + 4.5 * Math.min(1, a / 4)) * Math.sin(2 * Math.PI * (V_PX / lamPx(s.f)) * (tr - s.t0));
-    }
-    const x = xs + d + dx, y = py + p.v * ph;
-    if (p.red) { red = { x, y, x0: xs + d }; continue; }
-    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-  }
-  if (red) {
-    g.strokeStyle = 'rgba(224,53,43,.45)'; g.setLineDash([2, 3]); g.lineWidth = 1;
-    g.beginPath(); g.moveTo(red.x0, py); g.lineTo(red.x0, py + ph); g.stroke(); g.setLineDash([]);
-    g.fillStyle = '#e0352b'; g.strokeStyle = '#fff'; g.lineWidth = 1.5;
-    g.beginPath(); g.arc(red.x, red.y, 4.2, 0, 7); g.fill(); g.stroke();
-  }
-  // 진행 방향 화살표
-  g.strokeStyle = '#e0352b'; g.fillStyle = '#e0352b'; g.lineWidth = 2;
-  const ay = h - 9, ax0 = xs + bw * 0.62, ax1 = xe - 4;
-  g.beginPath(); g.moveTo(ax0, ay); g.lineTo(ax1, ay); g.stroke();
-  g.beginPath(); g.moveTo(ax1 + 4, ay); g.lineTo(ax1 - 5, ay - 5); g.lineTo(ax1 - 5, ay + 5); g.fill();
-  g.fillStyle = '#b3261e'; g.textAlign = 'right'; g.textBaseline = 'middle'; g.font = '12px ' + getComputedStyle(document.body).fontFamily;
-  g.fillText('소리의 진행 방향', ax0 - 6, ay);
-  if (dens < 0.05) {
-    const msg = '진공: 소리를 전달할 매질이 없어요';
-    g.font = 'bold 14px ' + getComputedStyle(document.body).fontFamily;
-    const mw = g.measureText(msg).width + 20;
-    g.fillStyle = 'rgba(43,51,72,.9)'; roundRect(g, xs + bw / 2 - mw / 2, h / 2 - 22, mw, 26, 13); g.fill();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(msg, xs + bw / 2, h / 2 - 9);
-  }
-  return bw;
-}
-
-$('#btnVacuum').addEventListener('click', () => {
-  if (locked()) return;
-  st.vacuum = !st.vacuum;
-  $('#btnVacuum').setAttribute('aria-pressed', String(st.vacuum));
-  $('#btnVacuum').textContent = st.vacuum ? '공기 넣기' : '공기 빼기(진공)';
-  st.vacuum ? sfx.airOut() : sfx.airIn();
-  if (st.vacuum && cur && ampAt(cur, nowS()) > 0) rec.vacuumTried = true;
-  renderGuide(); kick(); pushState();
-});
-
-// ═════════ 칼림바 건반 그림 갱신 ═════════
-let hotTine = -1;
-function drawTines(t) {
-  const sounding = cur && cur.inst === 'kalimba' ? ampAt(cur, t) : 0;
-  tines.forEach((tn, i) => {
-    let off = tn.off;
-    const hot = sounding > 0 && cur.ni === i;
-    if (hot && !(st.drag && st.drag.i === i)) off = Math.sin((t - cur.t0) * 2 * Math.PI * 11) * Math.min(5, sounding * 1.4);
-    tn.body.setAttribute('height', (tn.L + 16 + off).toFixed(1));
-    tn.label.setAttribute('y', (TOP + tn.L + 17 + Math.max(0, off)).toFixed(1));
-    if (hot !== (hotTine === i)) tn.body.setAttribute('fill', hot ? 'url(#metalHot)' : 'url(#metal)');
-  });
-  hotTine = sounding > 0 && cur ? cur.ni : -1;
-}
-
-// ═════════ 그리기 반복 ═════════
-let raf = 0, soundUntil = 0, lastT = nowS();
-function drawAll() {
-  drawScope(); drawAir(); drawMinis(); renderAnalysis();
-  if (st.step === 'summary') renderSummary();
-}
-function kick() { if (!raf) raf = requestAnimationFrame(frame); }
-function frame() {
-  raf = 0;
-  const t = nowS(), dt = Math.min(0.1, t - lastT); lastT = t;
-  const target = st.vacuum ? 0 : 1;
-  let densMoving = false;
-  if (st.density !== target) {
-    st.density = target > st.density ? Math.min(1, st.density + dt / 1.5) : Math.max(0, st.density - dt / 1.5);
-    setAir(st.density); densMoving = true;
-  }
-  const sounding = cur && ampAt(cur, t) > 0;
-  if (sounding) soundUntil = t;
-  const bw = st.step === 'summary' ? 0 : (airC.clientWidth || 400);
-  const airMoving = t - soundUntil < bw / V_PX + 0.3;
-  if (st.step !== 'summary') {
-    if (!st.frozen || st.drag || densMoving) { drawScope(); drawAir(); }
-    drawTines(t);
-    renderAnalysis();
-  }
-  if (!st.frozen) {
-    const a = r2(dispAmp(dispNow()));
-    if (a !== lastAmpSent) pushState();
-  }
-  if (st.drag || densMoving || (!st.frozen && (sounding || airMoving)) || sounding) kick();
-}
-
-// ═════════ 위 띠 도구 ═════════
-const muteBtn = $('#btnMute');
-const syncMute = () => { muteBtn.setAttribute('aria-pressed', String(sound.muted)); muteBtn.querySelector('span').textContent = sound.muted ? '소리 꺼짐' : '소리'; };
-syncMute();
-muteBtn.addEventListener('click', () => {
-  const m = sound.toggleMute();
-  if (m) { stopVoice(); endBlow(); }
-  syncMute(); if (!m) sfx.click();
-  drawScope();
-});
-$('#btnQuality').addEventListener('click', () => {
-  st.quality = st.quality === 'high' ? 'low' : 'high';
-  $('#btnQuality span').textContent = st.quality === 'high' ? '품질 높음' : '품질 낮음';
-  $('#btnQuality').setAttribute('aria-label', `그래픽 품질 ${st.quality === 'high' ? '높음' : '낮음'}, 눌러서 바꾸기`);
-  makeParticles(); sfx.click(); drawAll(); pushState();
-});
-$('#btnReset').addEventListener('click', () => {
-  if (locked()) return;
-  endBlow(); retire(nowS()); cur = null;
-  if (st.frozen) setFrozen(false);
-  setInst('kalimba', true); selectTine(0);
-  st.recNote = 4; drawFingering();
-  $$('#noteChips button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.n === st.recNote)));
-  setBlowPct(50);
-  st.tL = DEF.tL; st.tR = DEF.tR; st.amp = DEF.amp;
-  setRange(DEF.range, true);
-  st.vacuum = false; st.density = 1; setAir(1);
-  $('#btnVacuum').setAttribute('aria-pressed', 'false'); $('#btnVacuum').textContent = '공기 빼기(진공)';
-  sfx.reset(); toast('처음 상태로 돌렸어요 (저장한 파형은 그대로예요)');
-  updateReadouts(); drawAll(); kick(); pushState();
-});
-
-// 단축키: P = 화면 멈춤, 스페이스 = 리코더 불기
-const typing = e => /^(INPUT|BUTTON|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.getAttribute?.('role') === 'slider' || e.target.closest?.('.tine');
-window.addEventListener('keydown', e => {
-  if (locked()) return;
-  if ((e.key === 'p' || e.key === 'P') && !/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { e.preventDefault(); setFrozen(!st.frozen); }
-  else if (e.key === ' ' && st.inst === 'recorder' && st.step !== 'summary' && !typing(e)) { e.preventDefault(); if (!e.repeat) startBlow(); }
-});
-window.addEventListener('keyup', e => { if (e.key === ' ' && st.blowing && !typing(e)) endBlow(); });
-window.addEventListener('blur', endBlow);
-
-// 잠금
-SimBridge.onLock = () => { endBlow(); stopVoice(); retire(nowS()); st.drag = null; pop.hidden = true; kick(); applySaveLock(); };
-new MutationObserver(() => applySaveLock()).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-// 크기 바뀔 때 다시 그리기
-const ro = new ResizeObserver(() => drawAll());
-[wrap, airC, $('#miniA'), $('#miniB'), $('#sboxes')].forEach(el => ro.observe(el));
-
-// ═════════ 미션 (학생 진행 표시 + SimBridge.progress) ═════════
-// 단계 탭 = 대미션(① 준비 ② 세기 ③ 높낮이 ④ 음색 정리), 단계 안내 띠의 체크 = 소미션(화면 ✓ = 미션 ✓).
-// 판정은 화면에 남는 결과로: 연주 횟수, 진공 연주, A·B 칸에 저장된 파형, 단계 조건 표시, 잰 주기, 겹쳐 보기, 상자 제목.
-const UNIT = '22-2-3-2-02';
-const GROUPS = [
-  { tab: '1', name: '① 준비' }, { tab: '2', name: '② 세기' }, { tab: '3', name: '③ 높낮이' },
-  { tab: '4', name: '④ 음색' }, { tab: 'summary', name: '정리' },
-];
-const GNUM = { 1: '①', 2: '②', 3: '③', 4: '④', summary: '정리' };
-
-// ── 힌트 도우미 (무엇을 어떻게만 — 결과·정답은 말하지 않음) ──
-const sounding = () => dispAmp(dispNow()) > 0.05;
-function tinePoint(i, dy = 0) {
-  const svg = $('#kalimba'), t = tines[i];
-  if (!t || $('#kalBox').hidden) return null;
-  const m = svg.getScreenCTM(); if (!m) return null;
-  const p = svg.createSVGPoint(); p.x = t.x; p.y = TOP + t.L - 8 + dy;
-  const q = p.matrixTransform(m);
-  return { x: q.x, y: q.y };
-}
-const instBtn = inst => `#instSeg [data-inst="${inst}"]`;
-// 소리 내기: 칼림바는 건반 끌기, 리코더는 [계속 불기]
-function playHint(text, tine = st.selTine) {
-  if (st.inst === 'kalimba') {
-    return { target: '#kalimba', action: 'drag', point: () => tinePoint(tine), toPoint: () => tinePoint(tine, 46),
-      text: `${text} <small>(건반 끝을 아래로 끌었다 놓아요 · 끌수록 세게)</small>` };
-  }
-  return { target: st.blowing ? '#btnFreeze' : '#btnHold', action: 'click',
-    text: st.blowing ? '[화면 멈춤]을 눌러 파형을 멈춰요.' : `${text} <small>(<b>[계속 불기]</b>를 켜면 손을 떼도 소리가 이어져요)</small>` };
-}
-// 소리 내기 → 화면 멈춤 → A/B에 저장
-function snapFlow(slot, text, tine) {
-  if (st.frozen && !sounding()) return { target: '#btnFreeze', text: '<b>[다시 보기]</b>를 눌러 멈춤을 풀고 다시 소리를 내요.' };
-  if (st.frozen) return { target: slot === 'A' ? '#btnSaveA' : '#btnSaveB', text: `<b>[${slot}에 저장]</b>을 눌러요.` };
-  if (sounding()) return { target: '#btnFreeze', text: '소리가 나는 동안 <b>[화면 멈춤]</b>을 눌러 파형을 멈춰요.' };
-  return playHint(text, tine);
-}
-// A·B를 다 저장했지만 단계 조건이 안 맞을 때: 까닭(기존 안내 문구)을 보여 주고 다시 소리 내기로
-function retryHint(step, tine) {
-  const S = steps[step];
-  if (!S.A || !S.B || S.done) return null;
-  const why = condOf(step, S.A, S.B);
-  const d = dispNow(), a = r2(dispAmp(d));
-  const same = st.frozen && d.sig && [S.A, S.B].some(x => x.inst === d.sig.inst && x.ni === d.sig.ni && Math.abs(x.amp - a) < 0.006);
-  if (same || (st.frozen && !sounding())) return { target: '#btnFreeze', text: `${why}. <b>[다시 보기]</b>를 누르고 다시 소리를 내서 A나 B에 다시 저장해요.` };
-  if (!st.frozen && !sounding()) return playHint(`${why}.`, tine);
-  return null;
-}
-const other = inst => (inst === 'kalimba' ? 'recorder' : 'kalimba');
-const overlayHint = step => () => {
-  const S = steps[step];
-  if (!S.A || !S.B) return snapFlow(!S.A ? 'A' : 'B', '소리를 내요.');
-  return { target: '#btnOverlay', text: '<b>[겹쳐 보기]</b>를 켜고 A(초록 점선)·B(보라 점선) 파형을 지금 화면과 견주어 봐요.' };
-};
-function hint2() {
-  const S = steps[2];
-  if (st.inst !== 'kalimba') return { target: instBtn('kalimba'), text: '② 단계는 <b>칼림바</b>로 해요.' };
-  if (!S.A) return snapFlow('A', '건반 하나를 <b>약하게</b> 튕겨요.');
-  if (!S.B || !S.done) return retryHint('2', S.A.ni) || snapFlow('B', `A와 <b>같은 건반(${S.A.note})</b>을 이번엔 <b>세게</b> 튕겨요.`, S.A.ni);
-  return null;
-}
-function hint3() {
-  const S = steps[3];
-  if (!S.A) return snapFlow('A', '건반 하나를 튕겨요.');
-  if (st.inst !== S.A.inst) return { target: instBtn(S.A.inst), text: `③ 단계는 A와 같은 악기(<b>${INST[S.A.inst].ko}</b>)로 해요.` };
-  const alt = S.A.ni === 7 ? 0 : 7;
-  const rt = retryHint('3', alt); if (rt) return rt;
-  if (st.inst === 'recorder' && st.recNote === S.A.ni && !st.frozen) return { target: `#noteChips [data-n="${alt}"]`, text: 'A와 <b>다른 음</b>을 골라요.' };
-  return snapFlow('B', `A와 <b>다른 건반</b>을 A와 비슷한 세기로 튕겨요. 파란 진폭 커서로 진폭을 견주어 봐요.`, alt);
-}
-function hintPer() {
-  const n = Object.keys(rec.measured).length;
-  const again = n ? '이번엔 <b>다른 음</b>을 내요.' : '소리를 내요.';
-  if (!sounding()) {
-    if (st.frozen) return { target: '#btnFreeze', text: '<b>[다시 보기]</b>를 눌러 멈춤을 풀어요.' };
-    return playHint(again, n ? (cur && cur.ni === 0 ? 7 : 0) : st.selTine);
-  }
-  if (!st.frozen) return { target: '#btnFreeze', text: '<b>[화면 멈춤]</b>을 눌러 파형을 멈춰요.' };
-  const d = dispNow();
-  if (rec.measured[d.sig.note] != null) return { target: '#btnFreeze', text: `'${d.sig.note}'은 이미 쟀어요. <b>[다시 보기]</b>를 누르고 다른 음을 내요.` };
-  return { target: '#curL', action: 'slide',
-    text: '노란 선 하나를 파형이 O를 <b>위로 지나는 곳</b>에, 다른 선을 <b>바로 다음 같은 곳</b>에 끌어 놓아요(가까우면 붙어요). Δt를 읽어요.' };
-}
-function hint4() {
-  const S = steps[4];
-  if (!S.A) return snapFlow('A', '악기 하나로 음 하나(예: 솔)를 내요.');
-  if (st.inst === S.A.inst) return { target: instBtn(other(S.A.inst)), text: `이번엔 <b>${INST[other(S.A.inst)].ko}</b>로 바꿔요.` };
-  if (st.inst === 'recorder' && st.recNote !== S.A.ni) return { target: `#noteChips [data-n="${S.A.ni}"]`, text: `A와 같은 음 <b>'${S.A.note}'</b>을 골라요.` };
-  if (S.B && !S.done && !st.frozen && !sounding() && st.inst === 'recorder' && S.A.ni === S.B.ni && S.A.inst !== S.B.inst) {
-    return { target: '#blowStr', action: 'slide', text: '<b>부는 세기</b>를 바꿔 A와 진폭이 같아지게 해 보고 다시 B에 저장해요.' };
-  }
-  const rt = retryHint('4', S.A.ni); if (rt) return rt;
-  return snapFlow('B', `A와 같은 음 <b>'${S.A.note}'</b>을 내요. 파란 진폭 커서로 A와 진폭을 맞춰요.`, S.A.ni);
-}
-function hintSum() {
-  const k = rec.labels.findIndex(v => !v);
-  return { target: () => $$('#sboxes .chips')[Math.max(0, k)], action: 'click',
-    text: `상자 ${k + 1}의 A·B 파형을 보고, 무엇이 다른지 생각해 <b>소리의 (  )</b> 칩 하나를 골라요.` };
-}
-
 const MISSIONS = [
-  { id: 'play', label: '연주', tab: '1', check: '연주해 보기', text: '칼림바 건반을 튕기거나 리코더를 불어 소리 내 보기',
-    ok: () => rec.plucks + rec.blows > 0, hint: () => playHint('소리를 내 보고 아래 알갱이와 분석 화면을 봐요.') },
-  { id: 'vac', label: '진공연주', tab: '1', check: '진공에서 연주해 보기', text: '[공기 빼기]를 켜고 연주해 보기', ok: () => rec.vacuumTried,
-    hint: () => (!st.vacuum ? { target: '#btnVacuum', text: '<b>[공기 빼기(진공)]</b>를 눌러 공기 알갱이를 빼요.' }
-      : playHint('공기를 뺀 채로 다시 연주하고, 분석 화면과 알갱이를 살펴봐요.')) },
-  { id: 'w2', label: '세기저장', tab: '2', check: 'A·B 저장', text: '같은 건반을 약하게·세게 튕겨 A·B에 저장하기', ok: () => !!(steps[2].A && steps[2].B), hint: hint2 },
-  { id: 'c2', label: '세기조건', tab: '2', check: '같은 음 · 세기 차이', text: '같은 음 · 세기 차이가 나게 A·B 맞추기', ok: () => steps[2].done, hint: hint2 },
-  { id: 'o2', label: '세기비교', tab: '2', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('2'), hint: overlayHint('2') },
-  { id: 'w3', label: '높낮저장', tab: '3', check: 'A·B 저장', text: '같은 악기로 두 음을 A·B에 저장하기', ok: () => !!(steps[3].A && steps[3].B), hint: hint3 },
-  { id: 'c3', label: '높낮조건', tab: '3', check: '같은 악기 · 다른 음 · 비슷한 세기', text: '같은 악기 · 다른 음 · 비슷한 세기로 A·B 맞추기', ok: () => steps[3].done, hint: hint3 },
-  { id: 'per', label: '주기재기', tab: '3', check: '두 음의 주기 재기', text: '화면 멈춤 뒤 노란 주기 커서로 두 음의 주기 재기', ok: () => Object.keys(rec.measured).length >= 2, hint: hintPer },
-  { id: 'o3', label: '높낮비교', tab: '3', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('3'), hint: overlayHint('3') },
-  { id: 'w4', label: '음색저장', tab: '4', check: 'A·B 저장', text: '칼림바와 리코더로 같은 음을 내 A·B에 저장하기', ok: () => !!(steps[4].A && steps[4].B), hint: hint4 },
-  { id: 'c4', label: '음색조건', tab: '4', check: '다른 악기 · 같은 음 · 같은 진폭', text: '다른 악기 · 같은 음 · 같은 진폭으로 A·B 맞추기', ok: () => steps[4].done, hint: hint4 },
-  { id: 'o4', label: '음색비교', tab: '4', check: '겹쳐 보기', text: '[겹쳐 보기]로 A·B 파형 비교하기', ok: () => rec.overlayCompared.has('4'), hint: overlayHint('4') },
-  { id: 'sum', label: '3요소', tab: 'summary', check: '상자 3개 제목 고르기', text: '세 상자의 소리의 (  ) 칸 모두 고르기', ok: () => rec.labels.every(Boolean), hint: hintSum },
+  { id: 'guess', tab: 'g1', label: '예상하기', text: '칼림바를 튕기면 공기 알갱이는 어떻게 움직일까요? 예상한 카드를 놓아 보세요', ok: () => S.gu >= 0, hint: () => look(() => qS(), '셋 가운데 하나를 골라 빈칸으로 끌어요') },
+  { id: 'air', tab: 'g1', label: '공기관찰', text: '칼림바를 튕기고, 빨간 알갱이가 어떻게 움직이는지 보세요', ok: () => !!S.sn, hint: () => pl(4, .9) },
+  { id: 'vac', tab: 'g1', label: '공기빼기', text: '펌프로 유리 종 속 공기를 빼면서 종소리가 어떻게 달라지는지 들어 보세요', ok: () => !!S.vac, hint: () => (S.jr ? H(() => pumP(0), () => pumP(1), '손잡이를 위로 당겼다 내리기를 여러 번 해요') : look(() => at(RED.position.x, RED.position.y), '빨간 알갱이를 조금 더 지켜봐요')) },
+  { id: 'why', tab: 'g1', label: '까닭고르기', text: '종은 계속 울리는데 소리가 거의 안 들려요. 까닭 카드를 놓아 보세요', ok: () => S.qw === 1, hint: () => look(() => at(JAR.position.x, 1.5), '유리 종 속에서 무엇이 달라졌는지 봐요') },
+  { id: 'back', tab: 'g1', label: '공기넣기', text: '꼭지를 열어 공기를 다시 넣고, 종소리를 들어 보세요', ok: () => !!S.bk, hint: () => H(valP, () => { const p = valP(); return { x: p.x, y: p.y - 60 }; }, '노란 꼭지를 위로 끌어 열어요') },
+  { id: 'loud', tab: 'g2', label: '세기짝', text: '같은 건반을 약하게, 세게 튕겨 찍힌 파형을 두 칸에 모아 보세요', ok: () => full(0), hint: pairHint },
+  { id: 'amp', tab: 'g2', label: '진폭재기', text: '노란 가로선을 두 파형의 마루에 차례로 맞추어 진폭을 재 보세요', ok: () => !!(S.M[0] && S.M[1]), hint: () => H(() => amL(), () => amL((pr()[S.M[0] ? 1 : 0] || { A: 2 }).A), '노란 선을 마루 높이까지 끌어요') },
+  { id: 'ampq', tab: 'g2', label: '세기정리', text: '센 소리는 약한 소리보다 무엇이 다를까요? 카드를 놓아 보세요', ok: () => S.qa === 0, hint: () => look(() => tw(S.rg / 2, 0), '두 파형의 높이와 마루의 자리를 견주어 봐요') },
+  { id: 'high', tab: 'g2', label: '높낮이짝', text: '이번에는 낮은 음과 높은 음을 비슷한 세기로 튕겨 두 칸에 모아 보세요', ok: () => full(1), hint: pairHint },
+  { id: 'per', tab: 'g2', label: '주기재기', text: '두 세로선을 이웃한 두 마루에 맞추어 두 소리의 주기를 재 보세요', ok: () => !!(S.P[0] && S.P[1]), hint: () => { const p = pr()[tk()], c = p ? crests(p.i, hz(p.n), S.rg) : [1, 2], i = c.some((t) => Math.abs(t - S.tm[0]) < .02) ? 1 : 0, u = c.findIndex((t) => Math.abs(t - S.tm[0]) < .02); return H(() => tmP(i), () => tw(c[i ? (u + 1 < c.length ? u + 1 : u - 1) : 0], -4.1), '노란 선을 마루에 맞춰요'); } },
+  { id: 'freq', tab: 'g2', label: '높낮이정리', text: '높은 소리는 낮은 소리보다 무엇이 다를까요? 카드를 놓아 보세요', ok: () => S.qf === 1, hint: () => look(() => tw(S.rg / 2, 0), '같은 시간 동안 어느 쪽이 더 많이 진동하는지 봐요') },
+  { id: 'same', tab: 'g3', label: '음색짝', text: '칼림바와 리코더로 같은 음을 비슷한 세기로 내어 파형을 모아 보세요', ok: () => full(2), hint: pairHint },
+  { id: 'timb', tab: 'g3', label: '음색정리', text: '음과 세기가 같은데도 두 악기 소리가 다르게 들려요. 무엇이 달라서일까요?', ok: () => S.qt === 2, hint: () => look(() => tw(S.rg / 2, 0), '한 번 진동하는 동안의 모양을 견주어 봐요') },
+  { id: 'other', tab: 'g3', label: '다른악기', text: '피아노와 바이올린 소리도 태블릿에 놓아 파형을 견주어 보세요', ok: () => S.ot === 3, hint: () => H(() => oH(S.ot & 1 ? 1 : 0), () => tw(S.rg / 2, 0), '소리 카드를 태블릿 위로 끌어요') },
+  { id: 'sum', tab: 'g3', label: '소리3요소', text: '소리의 세기, 높낮이, 음색은 각각 무엇에 따라 달라질까요? 카드를 놓아 보세요', ok: () => S.sm.every((v) => v >= 0), hint: () => look(() => mS(Math.max(0, S.sm.indexOf(-1))), '앞에서 두 파형의 무엇이 달랐는지 떠올려 봐요') },
 ];
-const MIDS = new Set(MISSIONS.map(m => m.id));
-function groupDone(tab) { const ms = MISSIONS.filter(m => m.tab === tab); return ms.length > 0 && ms.every(m => MDONE.has(m.id)); }
-const sfxMission = () => [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 }));
-const sfxFanfare = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); };
-const sfxHint = () => [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }));
-let guide = null, store = null, missionKey = '', lastSnap = '';
+const GROUPS = [{ id: 'g1', tab: '1 소리의 전달', name: '소리를 전달하는 것 알아보기' }, { id: 'g2', tab: '2 세기와 높낮이', name: '세기와 높낮이를 파형으로 견주기' }, { id: 'g3', tab: '3 음색', name: '악기마다 다른 음색 알아보기' }];
+const pt = (k) => S.w[k].map((p) => (p ? nm(p) : '-')).join(' / ');
+const shell = new StageShell({
+  unit: '22-2-3-2-02', title: '소리의 특성', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ guess: S.gu < 0 ? '' : QZ.guess.t[S.gu], amplitude: S.M[1] ? `약 ${f1(S.M[0])}칸 → 세게 ${f1(S.M[1])}칸` : '', period: S.P[1] ? `낮은 ${f2(S.P[0])} ms → 높은 ${f2(S.P[1])} ms` : '', timbre: full(2) ? pt(2) : '' }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => { kit.end_(true); snd.stopVoice(); };
+function push() {
+  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, guess: S.gu < 0 ? '' : QZ.guess.t[S.gu], airPercent: Math.round(airF() * 100), vacuumTried: !!S.vac, lastSound: S.c ? nm(S.c) : '', pairLoudness: pt(0), pairPitch: pt(1), pairTimbre: pt(2), amplitudeDiv: S.M, periodMs: S.P, frequencyHz: S.P.map((v) => (v ? Math.round(1000 / v) : 0)), otherInstruments: S.ot, threeElements: S.sm.filter((v) => v >= 0).length });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() {
+  snd.stopVoice(); lab.y0 = 0; W.size(); lab.home(); A = fr(); if (S.g === 'g1' && S.sn && !S.bk) S.jr = 1; A.av = airF(); place(); frame(true); spoken = ''; dirty = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push();
+}
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  if (S.g === 'g1' && done.g1()) return say('g1', '소리는 물체의 진동이 <b>공기 같은 매질</b>을 통해 전달되는 파동이에요. 매질이 없는 <b>진공</b>에서는 소리가 전달되지 않아요', '다음', () => go('g2'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '<b>진폭</b>이 클수록 센 소리, <b>진동수</b>가 클수록 높은 소리예요', '다음', () => go('g3'));
+  if (S.g === 'g3' && done.g3() && !A.n5) return say('g3', '세기는 진폭, 높낮이는 진동수, 음색은 파형에 따라 달라져요. 이 셋을 <b>소리의 3요소</b>라고 해요', '처음 장면으로', () => go('g1'));
+  if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 180, W.W - 180), Math.max(p.y, W.top + 60), t, ms); }, upP = () => (tall() ? { x: W.W / 2, y: tw(0, -2.6).y } : { x: tw(S.rg / 2, 0).x, y: strip() ? box(1).y - bH() / 2 - 58 : qS().y - 78 });
 
-function progressExtra() {
-  return {
-    measuredPeriods: Object.entries(rec.measured).map(([k, v]) => `${k}:${f2(v)}`).join(', '),
-    plays: rec.plucks + rec.blows,
-    summaryLabels: rec.labels.join(','),
-    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g.tab) ? '✓' : '○')).join(' '),
+/* ───────── 사건 ───────── */
+const DEC = { kalimba: KAL_TAU, piano: KAL_TAU * .6 };
+/** 지금 나는 소리의 진폭(칸) */
+function ampNow(s = A.s, t = A.t) { if (!s) return 0; const q = t - s.t0; if (q < 0) return 0; if (DEC[s.i]) { const a = s.A * Math.exp(-q / DEC[s.i]); return a < .06 ? 0 : a; } const f = s.off === undefined ? 1 : Math.max(0, 1 - (t - s.off) / .12); return s.A * Math.min(1, q / .08) * f; }
+function play(p, o) { A.s = { ...p, t0: A.t }; if (o) A.s.off = A.t + 1.1; snd.playNote(p.i, hz(p.n), p.A, p.i === 'piano'); }
+function pluck(n, a) {
+  S.last = n; A.vib[n] = [0, .05 + a * .05]; const p = { i: 'kalimba', n, A: a }; snd.playKalimba(hz(n), a);
+  if (S.g === 'g1') { A.w = { ...p, t0: A.t }; A.s = null; A.seen = 0; } else { A.s = { ...p, t0: A.t }; A.hold = 0; if (OT() || SM()) A.o = null; S.c = p; }
+}
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a < 0) { S[s] = i; sound.ding(); return; } if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); if (q === 'amp') { S.c = 0; hi(upP(), '맞아요! 진동수는 그대로이고 진폭만 커졌어요', 3000); } } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
+/** 이 파형을 k번째 칸에 놓을 수 있으면 '', 아니면 까닭 */
+function judge(k, p) {
+  const q = pi(), o = S.w[q][1 - k];
+  if (q === 0) { if (!k && p.A > 1.5) return '더 약하게 튕긴 파형이 필요해요. 조금만 당겨 봐요'; if (k && p.A < 3) return '더 세게 튕긴 파형이 필요해요. 길게 당겨 봐요'; if (o && o.n !== p.n) return `세기만 다르게 견주려면 같은 건반(${NOTES[o.n].name})을 튕겨요`; }
+  if (q === 1) { if (o && o.n === p.n) return '두 소리의 높이가 같아요. 다른 건반을 튕겨 봐요'; if (o ? (k ? p.n < o.n : p.n > o.n) : k ? p.n === 0 : p.n === 7) return k ? '더 높은 음이 필요해요' : '더 낮은 음이 필요해요'; if (o && Math.abs(o.A - p.A) > .5) return `높낮이만 견주려면 세기가 비슷해야 해요. ${o.A > p.A ? '더 길게' : '더 짧게'} 당겨 봐요`; }
+  if (q === 2) { if (p.i !== (k ? 'recorder' : 'kalimba')) return `여기는 ${PT[2][k]} 파형 자리예요`; if (o && o.n !== p.n) return `음이 달라요. ${NOTES[o.n].name} 음으로 맞춰 봐요`; if (o && Math.abs(o.A - p.A) > .5) return `세기가 달라요. ${k ? '부는' : '튕기는'} 세기를 ${o.A > p.A ? '더 세게' : '더 약하게'} 해 봐요`; }
+  return '';
+}
+function put(k) {
+  const p = S.c; if (!p) return; const e = judge(k, p); if (e) { wrong(); hi(upP(), e, 3400); return; }
+  const q = pi(); S.w[q][k] = p; S.c = 0; A.s = null; snd.stopVoice(); if (q === 0) S.M[k] = 0; if (q === 1) S.P[k] = 0; sound.ding(); if (full(q) && q < 2) { S.al = 1; S.tm = [.7, 2.2]; }
+}
+function setAl(a) { const w = S.w[0]; a = clamp(a, 0, 4.4); let b = a; for (const p of w) if (p && Math.abs(p.A - a) < .13) b = p.A; if (b !== a && S.al !== b) sound.tick?.(); S.al = b; }
+function ampDrop() { const w = S.w[0], k = w.findIndex((p, i) => p && !S.M[i] && Math.abs(p.A - S.al) < .01); if (k < 0) { if (!w.some((p) => p && Math.abs(p.A - S.al) < .01)) { wrong(); hi(upP(), '가장 높은 곳인 마루에 맞춰요', 2400); } return; } S.M[k] = w[k].A; sound.chime(); hi(upP(), `${PT[0][k]}의 진폭은 ${f1(S.M[k])}칸이에요`, 2600); }
+const cr = (k) => { const p = S.w[1][k]; return p ? crests(p.i, hz(p.n), S.rg) : []; };
+function setTm(i, t) { t = clamp(t, 0, S.rg); const b = cr(tk()).find((q) => Math.abs(q - t) < S.rg * .018); if (b !== undefined && S.tm[i] !== b) sound.tick?.(); S.tm[i] = b ?? t; }
+function perDrop() {
+  const k = tk(), c = cr(k), e = S.tm.map((t) => c.some((q) => Math.abs(q - t) < 1e-6)), d = Math.abs(S.tm[0] - S.tm[1]), T = 1000 / hz(S.w[1][k].n), n = Math.round(d / T); if (!e[0] || !e[1] || !n) return;
+  if (n > 1) { wrong(); hi(upP(), '이웃한 마루를 건너뛰었어요', 2600); return; } S.P[k] = +T.toFixed(2); sound.chime(); hi(upP(), `${PT[1][k]}: ${f2(S.P[k])} ms에 한 번 → 1초에 약 ${Math.round(1000 / S.P[k])}번 진동해요`, 3200); if (!k) S.tm = [S.rg * .1, S.rg * .3];
+}
+function stroke() { if (S.ar < 6) S.ar++; snd.hiss(.35, .04); if (S.ar >= 5 && !S.vac) { S.vac = 1; } }
+function valve() { S.ar = 0; A.vv = 1; snd.hiss(1.1, .07); if (S.qw === 1 && !S.bk) A.bk = A.t + 1.8; }
+function other(i) { S.ot |= i + 1; A.o = { i: ['piano', 'violin'][i], n: S.w[2][0].n, A: S.w[2][0].A }; play(A.o, i === 1); A.hold = 2.6; hi(upP(), `${INST[A.o.i].ko}: 같은 음인데 파형이 또 달라요`, 2600); }
+function sum(i, k) { const c = ORD[i]; if (c === k) { S.sm[k] = c; sound.chime(); if (S.sm.every((v) => v >= 0)) A.n5 = 2.4; } else { wrong(); hi({ x: W.W / 2, y: mS(0).y - 90 }, [`세기만 바꾸었을 때 두 파형은 무엇이 달랐나요?`, '다른 건반을 튕겼을 때 두 파형은 무엇이 달랐나요?', '같은 음, 같은 세기인 두 악기의 파형은 무엇이 달랐나요?'][k], 3400); } }
+
+/* ───────── 끌기 ───────── */
+const kOn = () => !Q() && !SM() && (S.g !== 'g1' || !S.jr), jOn = () => S.g === 'g1' && S.jr && !Q();
+function pick(x, y) {
+  const it = (n, p, r) => (Math.hypot(x - p.x, y - p.y) < r ? { n, x: p.x, y: p.y } : null), o = (a) => a.find(Boolean) || null, bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null);
+  const r = S.g !== 'g1' && bx('rg', rgP()); if (r) return r; if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (SM()) return o(ORD.map((c, i) => S.sm[c] < 0 && bx('m' + i, mH(i))));
+  if (S.g === 'g1' && S.bk) { const q = bx('sw', swP()); if (q) return q; } if (jOn()) return o([it('pm', pumP(), 60), S.vac && S.ar > 0 && it('vl', valP(), 44)]);
+  if (strip()) { const c = o([...(OT() ? [bx('o0', oH(0)), bx('o1', oH(1))] : [S.c && bx('pc', box(0))]), pr()[0] && bx('s0', box(1)), pr()[1] && bx('s1', box(2))]); if (c) return c; }
+  const m = mode(); if (m === 'amp') { const l = tw(0, S.al), q = amL(); if (Math.abs(y - (l.y + q.y) / 2) < 26 && x > l.x - 20 && x < q.x + 34) return { n: 'al', x, y: (l.y + q.y) / 2 }; }
+  if (m === 'per') { const p = [0, 1].map((i) => ({ i, d: Math.abs(x - tmP(i).x) })).sort((a, b) => a.d - b.d)[0], u = tw(0, AMAX).y, l = tw(0, -AMAX).y; if (p.d < 30 && y > u && y < l + 24) return { n: 't' + p.i, x: tmP(p.i).x, y }; }
+  if (S.g === 'g3' && kOn()) { const q = o([it('bl', blowP(), 40), it('fg', fngP(), 36)]); if (q) return q; }
+  if (kOn()) { let b = null, bd = 99; NOTES.forEach((_, i) => { const p = tip(i), d = Math.abs(x - p.x); if (y > p.y - 70 && y < p.y + 34 && d < bd) { bd = d; b = i; } }); const w = Math.abs(tip(1).x - tip(0).x); if (b !== null && bd < Math.max(w * .62, 10)) { const p = tip(b); return { n: 'k' + b, x: p.x, y: p.y }; } }
+  return null;
+}
+const pmax = () => Math.max(70, lab.u * 1.05), pull = (d) => { const q = clamp((d.y - d.ky) / pmax(), 0, 1); return q < .06 ? 0 : q; }, pA = (q) => .5 + Math.round(q * 7) * .5, bA = (d) => clamp(Math.round((2 - (d.y - d.ky) / 26 * .5) * 2) / 2, .5, 3.5);
+function grab(d) { d.ky = d.y; if (d.n === 'bl') { A.s = { i: 'recorder', n: S.rn, A: 2, t0: A.t }; A.hold = 0; snd.startRecorder(hz(S.rn), 2); } if (d.n === 'pm') d.p0 = d.y; }
+function move(d) {
+  live = .3; const n = d.n;
+  if (n === 'pm') { const a = pumP(0).y, b = pumP(1).y, h = clamp((d.y - a) / (b - a), 0, 1); if (h > .8 && !A.up) { A.up = 1; stroke(); talk(); push(); } if (h < .25) A.up = 0; A.ph = h; }
+  if (n === 'al') setAl(tInv(d.x, d.y).a); if (n === 't0' || n === 't1') setTm(+n[1], tInv(d.x, d.y).t); if (n === 'bl') { const a = bA(d); if (a !== A.s.A) { A.s.A = a; snd.setRecorderAmp(a); } }
+  if (n === 'fg') { const q = lab.pick(d.x, d.y, RE.position.z + .2), i = clamp(Math.round((7.35 - (((q.x - RE.position.x) / RS - 1.22) / .27)) / .9), 0, 7); if (i !== S.rn) { S.rn = i; sound.tick?.(i / 7); } }
+}
+function drop(d, cancel) {
+  const n = d.n; if (n === 'bl') { snd.releaseRecorder(); const p = { i: 'recorder', n: A.s.n, A: A.s.A }; A.s.off = A.t; if (!cancel && A.t - A.s.t0 > .12) S.c = p; }
+  if (n === 'pm') { A.up = 0; } if (cancel) { talk(); return; } const inn = (q) => Math.abs(d.x - q.x) < q.w / 2 + 10 && Math.abs(d.y - q.y) < q.h / 2 + 12, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12;
+  if (/^c\d$/.test(n)) { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(+n[1]); }
+  else if (/^m\d$/.test(n)) { for (const k of [0, 1, 2]) if (S.sm[k] < 0 && inn({ ...mS(k), x: mS(k).x - 45, w: mS(k).w + 100 })) { sum(+n[1], k); break; } }
+  else if (/^k\d$/.test(n)) { const q = pull(d); if (q) pluck(+n[1], pA(q)); else { A.vib[+n[1]] = [0, .02]; hi({ x: d.x, y: d.y - 110 }, '아래로 당겼다 놓아 봐요', 1800); } }
+  else if (n === 'pc') { if (inn(box(1))) put(0); else if (inn(box(2))) put(1); else if (still) play(S.c, S.c.i !== 'kalimba'); }
+  else if (n === 's0' || n === 's1') { const p = pr()[+n[1]]; if (still && p) { A.o = null; play(p, p.i !== 'kalimba'); } }
+  else if (/^o\d$/.test(n)) { const a = tw(0, AMAX), b = tw(S.rg, -AMAX); if (still || (d.x > a.x - 20 && d.x < b.x + 20 && d.y > a.y - 20 && d.y < b.y + 20)) other(+n[1]); }
+  else if (n === 'al') ampDrop(); else if (n === 't0' || n === 't1') { sound.tap(); perDrop(); }
+  else if (n === 'vl') { if (d.ky - d.y > 22 || still) valve(); }
+  else if (n === 'fg') play({ i: 'recorder', n: S.rn, A: 1.5 }, 1);
+  else if (n === 'rg') { if (still) { S.rg = S.rg === 6 ? 12 : 6; S.tm = [S.rg * .1, S.rg * .3]; sound.tap(); } }
+  else if (n === 'sw') { if (still) { S.jr = S.jr ? 0 : 1; S.ar = 0; sound.tap(); shell.clearBubbles(); A = fr(); snd.stopVoice(); } }
+  talk(); push();
+}
+function key() {
+  if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (SM()) { const k = S.sm.indexOf(-1); sum(ORD.indexOf(k), k); }
+  else if (S.g === 'g1') { if (!S.jr) pluck(4, 3.5); else if (!S.vac || S.bk) { A.ph = 1; stroke(); } else valve(); }
+  else if (mode() === 'amp') { S.al = S.w[0][S.M[0] ? 1 : 0].A; ampDrop(); } else if (mode() === 'per') { const c = cr(tk()); S.tm = [c[0], c[1]]; perDrop(); }
+  else if (OT()) other(S.ot & 1 ? 1 : 0);
+  else { const w = pr(), k = w[0] ? 1 : 0, p = pi(), o = w[1 - k]; if (S.c && !judge(k, S.c)) put(k); else if (p === 2 && k) { S.rn = o.n; const q = { i: 'recorder', n: o.n, A: Math.min(3.5, o.A) }; play(q, 1); S.c = q; } else pluck(p === 1 ? (k ? 7 : 0) : o ? o.n : 4, p === 0 ? (k ? 3.5 : 1) : o ? o.A : 2.5); }
+  talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t);
+const line = (c, L, col, w, dash, bg = 'rgba(255,255,255,.92)') => { c.lineCap = 'round'; c.lineJoin = 'round'; for (const [a, b] of [[bg, w + 4], [col, w]]) { c.setLineDash(dash || []); c.strokeStyle = a; c.lineWidth = b; c.beginPath(); L.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.stroke(); } c.setLineDash([]); };
+function btn(c, p, t, s = 17) { c.fillStyle = '#fff'; c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fill(); c.stroke(); c.fillStyle = '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); }
+let dirty = '', fc = 0;
+/** 잰 값(짝 q의 k번째) */
+const val = (q, k) => (S.g !== 'g2' ? '' : q === 0 && S.M[k] ? `${f1(S.M[k])}칸` : q === 1 && S.P[k] ? `${f2(S.P[k])} ms · ${Math.round(1000 / S.P[k])} Hz` : '');
+/** 태블릿 화면을 다시 그림 */
+function screen() {
+  const g1 = S.g === 'g1', a = g1 && S.jr ? 3.4 * A.av * A.on : ampNow(), L = [], sg = g1 && S.jr ? { i: 'bell', n: 7 } : A.s, m = mode(), k = tk();
+  if (!g1) { const w = pr(); [0, 1].forEach((i) => { if (w[i]) L.push([w[i], CL[i], a > 0 ? .25 : m === 'per' && i !== k ? .16 : 1, PT[pi()][i] + (!(a > 0) && val(pi(), i) ? ' ' + val(pi(), i) : '')]); }); if (A.o && !(a > 0)) L.push([A.o, '#1D7A48', 1, INST[A.o.i].ko]); else if (S.c && !(a > 0) && !m && !full()) L.push([S.c, '#20312A', .8, '찍은 파형']); }
+  const key_ = [S.rg, a.toFixed(2), sg && sg.n, JSON.stringify(L), g1, m].join(); if (key_ === dirty) return; dirty = key_; live = Math.max(live, .1);
+  const c = sc, w = SC.width, h = SC.height, P = PX, x = (t) => (ML + (SW - ML - MR) * t / S.rg) * P, y = (v) => (SH / 2 - ly(v)) * P; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = '#FCFEFE'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i <= 24; i++) { const t = i / 24 * S.rg, b = i % (S.rg === 6 ? 4 : 2) === 0; c.strokeStyle = b ? '#B9CDD4' : '#E1EAED'; c.lineWidth = b ? 2.5 : 1.5; c.beginPath(); c.moveTo(x(t), y(4.5)); c.lineTo(x(t), y(-4.5)); c.stroke(); } for (let i = -4; i <= 4; i++) { c.strokeStyle = i ? '#D3E0E4' : '#54655D'; c.lineWidth = i ? 2 : 4; c.beginPath(); c.moveTo(x(0), y(i)); c.lineTo(x(S.rg), y(i)); c.stroke(); }
+  c.fillStyle = '#33474F'; c.textBaseline = 'middle'; const fs = g1 ? 46 : 32; c.font = FN(fs, 600); c.textAlign = 'center'; if (!g1) { for (let t = 0; t < S.rg; t += S.rg / 6) c.fillText(String(t), x(t), y(-4.5) + 34); c.textAlign = 'right'; c.fillText(`${S.rg} ms`, x(S.rg) + 40, y(-4.5) + 34); for (const i of [-4, -2, 0, 2, 4]) c.fillText(String(i), x(0) - 14, y(i)); c.textAlign = 'left'; c.fillText('진폭(칸)', 20, 34); } else { c.textAlign = 'left'; c.fillText('소리 분석 화면', 40, 44); }
+  const cur = (p, A_, col, al, lw) => { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.beginPath(); const N = 700, f = p.i === 'bell' ? 1480 : hz(p.n); for (let i = 0; i <= N; i++) { const t = i / N * S.rg, v = A_ * shape(p.i, f, t); i ? c.lineTo(x(t), y(v)) : c.moveTo(x(t), y(v)); } c.stroke(); c.globalAlpha = 1; };
+  L.forEach(([p, col, al]) => cur(p, p.A, col, al, 6)); if (sg) cur(sg, Math.max(a, 0), '#20312A', a > 0 ? 1 : 0, g1 ? 9 : 7); if (g1 && !(a > 0)) cur({ i: 'kalimba', n: 0 }, 0, '#20312A', 1, 9);
+  if (!g1) { let X = 176; c.font = FN(30, 700); c.textAlign = 'left'; L.forEach(([, col, al, t]) => { c.globalAlpha = Math.max(.35, al); c.strokeStyle = c.fillStyle = col; c.lineWidth = 8; c.beginPath(); c.moveTo(X, 34); c.lineTo(X + 50, 34); c.stroke(); c.fillText(t, X + 62, 35); X += 62 + c.measureText(t).width + 30; }); c.globalAlpha = 1; if (a > 0) { c.textAlign = 'right'; c.fillStyle = '#20312A'; c.fillText(`♪ ${INST[sg.i].ko} ${NOTES[sg.n].name}`, w - 46, 35); } }
+  stx.needsUpdate = true;
+}
+W.onTick = (dt) => {
+  dt *= TS; const V_ = {}, g1 = S.g === 'g1', g3 = S.g === 'g3'; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; A.t += dt; live = Math.max(0, live - dt); if (A.n5) { A.n5 = Math.max(0, A.n5 - dt); if (!A.n5) talk(); } if (A.hold && A.hold > 0) { A.hold = Math.max(0, A.hold - dt); if (!A.hold) { talk(); push(); } } frame();
+  const jr = g1 && !!S.jr; KB.visible = !g1 || !jr; RE.visible = g3; AIR.visible = RED.visible = g1 && !jr; JAR.visible = PUM.visible = HOSE.visible = jr; V_.back = () => {};
+  if (A.s && A.t > A.s.t0 + .2 && ampNow() === 0 && !(d && d.n === 'bl')) A.s = null;
+  // 칼림바 건반
+  const kd = d && /^k\d$/.test(d.n) ? +d.n[1] : -1, q = kd >= 0 ? pull(d) : 0; TIN.forEach((g, i) => { const v = A.vib[i]; v[0] += dt; let r = i === kd ? q * .2 : v[0] < 2 ? v[1] * Math.cos(v[0] * 46) * Math.exp(-v[0] * 2.2) : 0; if (v[0] < 2) live = Math.max(live, .1); g.rotation.x = -.02 + r; const y = kOn() && idle; g.c.visible = y || i === kd; g.c2.visible = !g.c.visible; });
+  if (kd >= 0) tag('k', { x: d.x, y: tip(kd).y }, 'pill', `${NOTES[kd].name} · ${q ? sw_(pA(q)) : '당겨요'}`, -92);
+  if (g1) (jr ? sJar : sAir)(V_, d, dt, idle); if (g3) sRec(V_, d, dt, idle);
+  screen(); if (!g1) sPads(V_, d, idle); cards(V_, d); kit.end(); W.V = V_; fc = (fc + 1) % 6; lab.render(dt, !!d || live > 0 || (g1 && fc % (jr ? 2 : A.w && A.t - A.w.t0 < 8 ? 1 : 3) === 0));   // 가만히 있을 때는 덜 자주 그림
+};
+const mm = new THREE.Matrix4(), qI = new THREE.Quaternion(), pv = new V3(), sv = new V3();
+function sAir(V_, d, dt, idle) {   // 공기 알갱이: 느리게 본 모습
+  const w = A.w, sx = KX + .2, sy = 1.35, C = 2.1, FQ = 1.35, T = A.t - (w ? w.t0 : 0), ku = (D) => { if (!w) return 0; const t = T - D / C; if (t < 0 || t > 5) return 0; return (.05 + w.A * .04) * Math.sin(t * FQ * Math.PI * 2) * Math.min(1, t * 2.4) * Math.exp(-Math.max(0, t - 1.6) * 1.1); }, x0 = AX[0], x1 = AX[1], hh = tall() ? 2.3 : 2.7, k = tall() ? .8 : 1;
+  const P = (i, X, Y, Z, s) => { const dx = X - sx, dy = Y - sy, D = Math.hypot(dx, dy, Z) || 1, u = ku(D); pv.set(X + dx / D * u, Y + dy / D * u, Z + Z / D * u); if (i < 0) { RED.position.copy(pv); return u; } sv.setScalar(s); mm.compose(pv, qI, sv); AIR.setMatrixAt(i, mm); };
+  AIR.count = W.low ? NA / 2 : NA; for (let i = 0; i < AIR.count; i++) { const [a, b, c, e] = AR_[i], j = .025; P(i, x0 + a * (x1 - x0) + Math.sin(A.t * 1.7 + e) * j, .3 + b * hh + Math.cos(A.t * 1.9 + e * 2) * j, (c - .5) * 1.7, .034 * k); } AIR.instanceMatrix.needsUpdate = true;
+  const rx = (x0 + x1) / 2, ry = 1.55, rz = .95, D = Math.hypot(rx - sx, ry - sy, rz), u = P(-1, rx, ry, rz); A.mx = w && T - D / C > 0 ? Math.max(A.mx || 0, Math.abs(u)) : 0; const arr = Math.hypot(x1 - sx, .4) / C;
+  if (w && !A.s && T > arr && T < arr + .3) A.s = { i: 'kalimba', n: w.n, A: w.A, t0: A.t };
+  if (w && S.gu >= 0 && !A.seen && T - D / C > 2.4) { A.seen = 1; const f = !S.sn; S.sn = 1; hi(at(0, 3, 0), (S.gu === 1 ? '예상대로예요! ' : f ? '예상과 달라요! ' : '') + '빨간 알갱이는 제자리에서 떨리고, 떨림만 태블릿까지 전해졌어요', 4600); if (f) A.jt = A.t + 5; talk(); push(); }
+  if (A.jt && A.t > A.jt && !d) { A.jt = 0; S.jr = 1; shell.clearBubbles(); push(); return; }
+  if (w && T > .1 && T < 5) tag('sl', at(rx, .3 + hh + .1, 0), 'name', '아주 느리게 본 모습', -26); if (!Q()) tag('rd', at(rx, ry, rz), 'name', '빨간 알갱이', 26);
+  V_.back = (c) => { if (w && A.mx > .03) { const a = at(rx - A.mx - .06, ry + .24, rz), b = at(rx + A.mx + .06, ry + .24, rz); line(c, [a, b], RC, 4); for (const p of [a, b]) line(c, [{ x: p.x, y: p.y - 8 }, { x: p.x, y: p.y + 8 }], RC, 4); } if (S.bk && !Q()) btn(c, swP(), '유리 종 실험 보기'); };
+}
+function sJar(V_, d, dt, idle) {
+  A.av = damp(A.av, airF(), 3, dt); A.rt -= dt; if (A.rt <= 0 && !shell.locked) { A.rt = 1.9; snd.ringBurst(1.1, A.av > .06 ? A.av : S.ar >= 5 ? .012 : A.av); } A.on = damp(A.on, A.rt > .8 ? 1 : 0, 14, dt); A.bz = (A.bz || 0) + dt; HAM.rotation.z = Math.sin(A.bz * 60) * .32 * (A.rt > .8 ? 1 : 0); CLK.rotation.z = Math.sin(A.bz * 47) * .012 * (A.rt > .8 ? 1 : 0);
+  if (!(d && d.n === 'pm')) A.ph = damp(A.ph, 0, 7, dt); PH.position.y = PT0 + A.ph * PTR; PH.h.material.emissiveIntensity = idle && jOn() ? .28 + .12 * Math.sin(A.t * 4) : .1; A.vv = Math.max(0, A.vv - dt * .7); const vo = !!(S.vac && S.ar > 0 && jOn()); VAL.t.material = vo ? VAL.y : VAL.n; VAL.t.position.y = .32 + Math.min(1, A.vv * 3) * .2;
+  if (A.bk && A.t > A.bk) { A.bk = 0; S.bk = 1; sound.ding(); hi(at(JAR.position.x + 1.5, 3), '공기가 들어오자 종소리가 다시 들려요', 3600); talk(); push(); }
+  const n = Math.round(NJ * A.av); for (let i = 0; i < NJ; i++) { const [x, y, z, a, b] = JP[i], u = A.rt > .8 ? .03 : 0, t = A.t; pv.set(x + Math.sin(t * 1.6 + a) * .05 + Math.sin(t * 30 + b) * u, y + Math.cos(t * 1.3 + b) * .05, z + Math.sin(t * 1.9 + b) * .05); sv.setScalar(i < n ? 1 : .0001); mm.compose(pv, qI, sv); JA.setMatrixAt(i, mm); } JA.instanceMatrix.needsUpdate = true;
+  const j = JAR.position, pc = Math.round(A.av * 100); if (!Q()) tag('jr', at(j.x, 0, 1.6), 'name', `유리 종 속 공기 <b>${pc <= 3 && S.ar >= 5 ? '거의 없음' : pc + '%'}</b>`, tall() ? 6 : -6); if (!Q()) { tag('pm', at(PUM.position.x, 0, 1), 'name', '펌프', tall() ? 6 : -4); if (vo) tag('vl', valP(), 'name', '꼭지', -64); }
+  V_.back = (c) => { const s = A.av * A.on; if (s > .03) { const o = at(j.x, 1.6, 0); c.strokeStyle = '#1F6F5C'; c.lineWidth = 5; c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const p = (A.t * .7 + i / 3) % 1, R = lab.u * (1.5 + p * 1.5); c.globalAlpha = s * Math.sin(p * Math.PI) * .8; for (const a of [0, Math.PI]) { c.beginPath(); c.arc(o.x, o.y, R, a - .5, a + .5); c.stroke(); } } c.globalAlpha = 1; } if (S.bk && !Q()) btn(c, swP(), '공기 알갱이 보기'); };
+}
+function sRec(V_, d, dt, idle) {
+  const F = FINGERING[S.rn]; PAD.forEach((p, i) => { p.visible = F.includes(i + 1); }); const on = kOn(), bl = d && d.n === 'bl'; RE.visible = true; if (!on && !SM() && !Q()) return;
+  if (on) { tag('fg', fngP(), 'name', NOTES[S.rn].name, 24); tag('bl', blowP(), 'pill', bl ? `부는 세기 · ${sw_(A.s ? A.s.A : 2)}` : '입김', bl ? 34 : 26); }
+  V_.back = (c) => { if (!on) return; const R = (p, r) => { c.strokeStyle = '#fff'; c.lineWidth = 9; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.stroke(); c.strokeStyle = '#F2B138'; c.lineWidth = 6; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.stroke(); }; if (idle || bl) { const p = blowP(); if (bl && A.s) { const a = blowP(-78), b = blowP(78), y = blowP(-(A.s.A - 2) * 52).y; line(c, [a, b], '#54655D', 3); R({ x: p.x, y }, 17); for (let i = 0; i < 4; i++) { const f = (A.t * 2 + i / 4) % 1, X = p.x + 22 + f * lab.u * .42; c.globalAlpha = Math.sin(f * Math.PI); line(c, [{ x: X, y: p.y + (i % 2 ? 5 : -5) }, { x: X + 10, y: p.y + (i % 2 ? 5 : -5) }], '#4F8FB0', 2 + A.s.A); c.globalAlpha = 1; } } else R(p, 17); } if (idle || (d && d.n === 'fg')) { const p = fngP(); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 13, 0, 7); c.fill(); c.stroke(); } };
+}
+/** 파형을 작게 그린 카드 */
+function mini(c, q, t, p, col, st, dash, play_) {
+  const x = q.x - q.w / 2, y = q.y - q.h / 2; c.fillStyle = p ? '#fff' : 'rgba(255,255,255,.72)'; c.strokeStyle = st; c.lineWidth = p ? 4 : 3; c.setLineDash(dash ? [9, 7] : []); c.beginPath(); c.roundRect(x, y, q.w, q.h, 16); c.fill(); c.stroke(); c.setLineDash([]); c.fillStyle = col; c.font = FN(17, 700); c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(t, x + 14, y + 20); if (!p) return;
+  if (play_) { c.textAlign = 'right'; c.fillStyle = '#1F6F5C'; c.font = FN(15, 700); c.fillText('♪ 듣기', x + q.w - 14, y + 20); } const X = x + 12, w = q.w - 24, h = q.h - 66, Y = y + 36 + h / 2; c.fillStyle = '#EEF4F2'; c.fillRect(X, Y - h / 2, w, h); c.strokeStyle = col; c.lineWidth = 2.5; c.beginPath(); for (let i = 0; i <= 160; i++) { const v = p.A / 4.4 * h / 2 * shape(p.i, hz(p.n), i / 160 * 6); i ? c.lineTo(X + i / 160 * w, Y - v) : c.moveTo(X, Y - v); } c.stroke(); c.fillStyle = '#20312A'; c.font = FN(15); c.textAlign = 'center'; c.fillText(nm(p), q.x, y + q.h - 15);
+}
+function sPads(V_, d, idle) {
+  const b0 = V_.back, m = mode(), w = pr();
+  if (d && d.n === 'al') tag('al', tw(S.rg * .82, S.al), 'pill', `${f1(S.al)}칸`, 8);
+  if (m === 'per') tag('tm', { x: (tmP(0).x + tmP(1).x) / 2, y: tw(0, AMAX).y }, 'pill', `${f2(Math.abs(S.tm[0] - S.tm[1]))} ms`, 2);
+  V_.back = (c) => {
+    b0(c); btn(c, rgP(), S.rg === 6 ? '가로 넓게 보기' : '가로 좁게 보기', 15);
+    if (m === 'amp') { const a = tw(0, S.al), b = amL(); line(c, [a, b], '#F2B138', 5); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(b.x - 8, b.y - 17, 34, 34, 10); c.fill(); c.stroke(); }
+    if (m === 'per') for (const t of S.tm) { const a = tw(t, AMAX), b = tw(t, -AMAX), h = tw(t, -4.1); line(c, [a, b], '#F2B138', 5); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(h.x - 16, h.y - 16, 32, 32, 10); c.fill(); c.stroke(); }
+    if (strip()) { if (OT()) ['피아노 소리', '바이올린 소리'].forEach((t, i) => { if (!(d && d.n === 'o' + i)) card(W, c, oH(i), (S.ot & (i + 1) ? '✓ ' : '') + t); }); else if (!(d && d.n === 'pc')) mini(c, box(0), S.c ? '찍은 파형' : '소리를 내면 여기에 찍혀요', S.c, '#20312A', S.c ? '#F2B138' : '#8CA39A', !S.c); [0, 1].forEach((k) => mini(c, box(k + 1), PT[pi()][k], w[k], CL[k], w[k] ? '#54655D' : d && d.n === 'pc' ? '#1F6F5C' : '#54655D', !w[k], 1)); }
   };
+  if (d && d.n === 'pc' && S.c) V_.front = (c) => mini(c, { ...box(0), x: d.x, y: d.y }, '찍은 파형', S.c, '#20312A', '#F2B138'); if (d && /^o\d$/.test(d.n)) V_.front = (c) => card(W, c, { ...oH(0), x: d.x, y: d.y }, ['피아노 소리', '바이올린 소리'][+d.n[1]]);
 }
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(g => groupDone(g.tab)).map(g => g.tab);
-  if (!locked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const ex = progressExtra();
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(ex);
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!locked()) {
-      const stp = {}, labels = {};
-      MISSIONS.forEach(m => { stp[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(stp, labels, ex);
-    }
-    renderMissions();
-  } else if (guide) guide.refresh();
-  if (store && !locked()) {
-    const k = JSON.stringify(snapshot());
-    if (k !== lastSnap) { lastSnap = k; store.saveSoon(snapshot); }
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g.tab) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfxFanfare(); }
-    else if (newBig.length) {
-      const g = newBig[newBig.length - 1];
-      toast(`🏅 대미션 완료: ${g.name}! 다음 단계 탭으로 가 보세요`, 4000); sfxFanfare();
-      const i = GROUPS.findIndex(x => x.tab === g.tab), nb = GROUPS[i + 1] && $(`#stepTabs [data-step="${GROUPS[i + 1].tab}"]`);
-      if (nb && !groupDone(GROUPS[i + 1].tab)) { nb.classList.remove('flash'); void nb.offsetWidth; nb.classList.add('flash'); }
-    } else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfxMission(); }
-    const chip = $('#btnMission'); chip.classList.remove('bump'); void chip.offsetWidth; chip.classList.add('bump');
-    if (store) store.saveNow(snapshot);
-  }
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(g => groupDone(g.tab)).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><div class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></div></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderTabs(); renderGuide();
-  if (guide) guide.refresh();
-}
-function openMissions() {
-  renderMissions();
-  const r = $('#btnMission').getBoundingClientRect(), p = $('#missionPop');
-  p.style.top = `${Math.round(r.bottom + 6)}px`;
-  p.hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sfx.click();
-}
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('#missionPop').hidden) openMissions(); else { closeMissions(); sfx.click(); } });
-
-// ═════════ 이어 하기 (SimSave, 키 science-sim:save:22-2-3-2-02, version 1) ═════════
-const snapOk = s => s && INST[s.inst] && Number.isInteger(s.ni) && s.ni >= 0 && s.ni < 8 && Number.isFinite(s.amp);
-function snapshot() {
-  return {
-    missions: [...MDONE], quality: st.quality,
-    step: st.step, inst: st.inst, selTine: st.selTine, recNote: st.recNote, blowPct: st.blowPct,
-    range: st.range, tL: st.tL, tR: st.tR, amp: st.amp, overlay: st.overlay, analysis: st.analysis, vacuum: st.vacuum,
-    rec: {
-      note: rec.note, noteHz: rec.noteHz, strengthPct: rec.strengthPct, plucks: rec.plucks, blows: rec.blows,
-      vacuumTried: rec.vacuumTried, analysisShown: rec.analysisShown, measured: { ...rec.measured },
-      overlayViewed: [...rec.overlayViewed], overlayCompared: [...rec.overlayCompared], labels: [...rec.labels], played1: rec.played1,
-    },
-    steps: Object.fromEntries(Object.entries(steps).map(([k, S]) => [k, { A: S.A, B: S.B, done: S.done }])),
-  };
-}
-const num = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : d);
-function setQuality(q) {
-  st.quality = q;
-  $('#btnQuality span').textContent = q === 'high' ? '품질 높음' : '품질 낮음';
-  $('#btnQuality').setAttribute('aria-label', `그래픽 품질 ${q === 'high' ? '높음' : '낮음'}, 눌러서 바꾸기`);
-  makeParticles();
-}
-function restoreSaved() {
-  const d = store.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if ((d.quality === 'low' || d.quality === 'high') && d.quality !== st.quality) setQuality(d.quality);
-    if (d.keepMissions) return d;
-    const r = d.rec || {};
-    rec.note = typeof r.note === 'string' ? r.note : ''; rec.noteHz = num(r.noteHz, 0, 5000, 0); rec.strengthPct = num(r.strengthPct, 0, 100, 0);
-    rec.plucks = Math.round(num(r.plucks, 0, 1e6, 0)); rec.blows = Math.round(num(r.blows, 0, 1e6, 0));
-    rec.vacuumTried = !!r.vacuumTried; rec.analysisShown = !!r.analysisShown; rec.played1 = !!r.played1;
-    const names = new Set(NOTES.map(n => n.name));
-    Object.entries(r.measured || {}).forEach(([k, v]) => { if (names.has(k) && Number.isFinite(+v)) rec.measured[k] = +v; });
-    const okStep = v => ['1', '2', '3', '4'].includes(v);
-    (r.overlayViewed || []).filter(okStep).forEach(v => rec.overlayViewed.add(v));
-    (r.overlayCompared || []).filter(okStep).forEach(v => rec.overlayCompared.add(v));
-    if (Array.isArray(r.labels)) rec.labels = [0, 1, 2].map(k => (CHIPS.includes(r.labels[k]) ? r.labels[k] : ''));
-    for (const k of Object.keys(steps)) {
-      const S = (d.steps || {})[k] || {};
-      steps[k] = { A: snapOk(S.A) ? S.A : null, B: snapOk(S.B) ? S.B : null, done: false };
-      steps[k].done = condOf(k, steps[k].A, steps[k].B) === true;
-    }
-    // 조작 상태
-    if (d.inst === 'recorder') setInst('recorder', true);
-    selectTine(Math.round(num(d.selTine, 0, 7, 0)));
-    st.recNote = Math.round(num(d.recNote, 0, 7, 4)); drawFingering();
-    $$('#noteChips button').forEach(x => x.setAttribute('aria-pressed', String(+x.dataset.n === st.recNote)));
-    setBlowPct(Math.round(num(d.blowPct, 0, 100, 50)));
-    const rg = [5, 10, 20].includes(d.range) ? d.range : DEF.range;
-    st.tL = num(d.tL, 0, rg, DEF.tL); st.tR = num(d.tR, 0, rg, DEF.tR); st.amp = num(d.amp, 0, 5, DEF.amp);
-    setRange(rg, true);
-    st.overlay = !!d.overlay; $('#btnOverlay').setAttribute('aria-pressed', String(st.overlay));
-    st.analysis = !!d.analysis; $('#btnAnalysis').setAttribute('aria-pressed', String(st.analysis));
-    if (d.vacuum) {
-      st.vacuum = true; st.density = 0; setAir(0);
-      $('#btnVacuum').setAttribute('aria-pressed', 'true'); $('#btnVacuum').textContent = '공기 넣기';
-    }
-    if (['1', '2', '3', '4', 'summary'].includes(d.step) && d.step !== st.step) {
-      st.step = d.step;
-      const sum = d.step === 'summary';
-      $('#layout').classList.toggle('sum', sum); $('#summary').hidden = !sum;
-    }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); store.clear(); return null; }
-}
-function openRestart() {
-  const r = $('#btnRestart').getBoundingClientRect(), p = $('#restartPop');
-  p.style.top = `${Math.round(r.bottom + 6)}px`; p.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
-  p.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sfx.click();
-}
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', e => { if (locked()) return; e.stopPropagation(); closeMissions(); if ($('#restartPop').hidden) openRestart(); else { closeRestart(); sfx.click(); } });
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sfx.click(); });
-$('#rsSim').addEventListener('click', () => {
-  if (locked()) return;
-  // 측정값·저장 파형·조작 상태만 지우고 미션 완료 기록은 남김
-  store.paused = false; store.saveNow(() => ({ missions: [...MDONE], quality: st.quality, keepMissions: true }));
-  store.paused = true; sfx.reset();
-  setTimeout(() => location.reload(), 150);
-});
-$('#rsAll').addEventListener('click', () => {
-  if (locked()) return;
-  store.paused = true; store.clear(); sfx.reset();
-  setTimeout(() => location.reload(), 150);
-});
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
-  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
-
-// 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음
-let wasLocked = false;
-function applySaveLock() {
-  const L = locked();
-  if (L && !wasLocked) { if (store) store.saveNow(snapshot); closeMissions(); closeRestart(); if (guide) guide.hide(); $('#confirm').hidden = true; }
-  wasLocked = L;
-  if (store) store.paused = L;
+function cards(V_, d) {
+  const q = Q(), b0 = V_.back; if (q) { const Z = QZ[q[0]], i = d && /^c\d$/.test(d.n) ? +d.n[1] : -1; V_.back = (c) => { b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) V_.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); return; }
+  if (!SM()) return; const i = d && /^m\d$/.test(d.n) ? +d.n[1] : -1; V_.back = (c) => { b0(c); EL.forEach((t, k) => { const s = mS(k); c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.roundRect(s.x - s.w / 2 - 104, s.y - 34, s.w + 116, 68, 34); c.fill(); c.fillStyle = '#20312A'; c.font = FN(19, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, s.x - s.w / 2 - 52, s.y + 1); if (S.sm[k] >= 0) card(W, c, s, PR[S.sm[k]], 1); else slot(c, s, i >= 0); }); ORD.forEach((k, j) => { if (S.sm[k] < 0 && j !== i) card(W, c, mH(j), PR[k]); }); };
+  if (i >= 0) V_.front = (c) => card(W, c, { ...mH(0), x: d.x, y: d.y }, PR[ORD[i]]);
 }
 
-// ═════════ 시작 ═════════
-store = new SimSave(UNIT, { version: 1 });
-const restored = restoreSaved();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => GNUM[m.tab],
-  currentTab: () => st.step,
-  tabButton: tab => $(`#stepTabs [data-step="${tab}"]`),
-  tabName: tab => GROUPS.find(g => g.tab === tab).name,
-  sound: { hint: () => sfxHint() }, locked: () => locked(),
-  onShow: () => { if (!locked()) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-renderTabs(); renderGuide(); updateReadouts(); drawAll();
-if (st.step === 'summary') requestAnimationFrame(() => renderSummary());
-checkMissions(true); renderMissions();
-lastSnap = JSON.stringify(snapshot());
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-  pushState();
-}
-applySaveLock();
-// 자동 점검용 (값 읽기)
-window.__sim = { st, rec, steps, missions: MDONE, get guide() { return guide; } };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, pos: { qH, qS, box, oH, mS, mH, tip, pumP, valP, blowP, fngP, amL, tmP, tw, rgP, swP, cr, pull: (n, a) => tip(n, pmax() * (a - .5) / 3.5 + 1) } };   // 자동 점검용
