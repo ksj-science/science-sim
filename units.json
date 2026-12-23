@@ -970,7 +970,7 @@
     "path": "sims/22-2-5-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -988,7 +988,7 @@
     "path": "sims/22-2-5-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1005,14 +1005,32 @@
     "summary": "잎 조각이 떠오르는 시간을 재어 빛의 세기·이산화 탄소의 농도·온도와 광합성량의 관계를 그래프로 알아보기",
     "path": "sims/22-2-5-1-03/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
     "web": [
       "22-2-5-1-03"
     ],
-    "page": 161,
+    "page": 168,
+    "lesson": "03차시"
+  },
+  {
+    "id": "22-2-5-2-01",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 2. 식물의 호흡과 에너지",
+    "title": "2-5-2. 호흡과 광합성의 관계_v3",
+    "summary": "BTB 용액의 색 변화와 하루 동안 드나드는 기체로 호흡과 광합성을 견주기",
+    "path": "sims/22-2-5-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-2-01"
+    ],
+    "page": 173,
     "lesson": "01차시"
   },
   {
