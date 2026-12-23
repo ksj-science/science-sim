@@ -18,7 +18,7 @@ const QZ = {
   timb: { t: ['진폭', '진동수', '파형(파동의 모양)'], a: 2, w: ['두 파형의 높이는 비슷해요', '같은 음이라 마루 사이 간격이 같아요', ''] },
 };
 const PT = [['약한 소리', '센 소리'], ['낮은 소리', '높은 소리'], ['칼림바', '리코더']], EL = ['세기', '높낮이', '음색'], PR = ['진폭', '진동수', '파형'], CL = ['#2F5FB3', '#D8432F'], AMAX = 4.5;
-const fresh = () => ({ g: 'g1', gu: -1, sn: 0, jr: 0, ar: 0, vac: 0, qw: -1, bk: 0, w: [[0, 0], [0, 0], [0, 0]], c: 0, M: [0, 0], al: 1, qa: -1, P: [0, 0], tm: [.7, 2.2], qf: -1, rn: 1, qt: -1, ot: 0, sm: [-1, -1, -1], rg: 6, last: 4 });
+const fresh = () => ({ g: 'g1', gu: -1, sn: 0, jr: 0, ar: 0, vac: 0, qw: -1, bk: 0, w: [[0, 0], [0, 0], [0, 0]], c: 0, M: [0, 0], al: 0, qa: -1, P: [0, 0], tm: [.7, 2.2], qf: -1, rn: 1, qt: -1, ot: 0, sm: [-1, -1, -1], rg: 6, last: 4 });
 /* gu: 예상, sn: 빨간 알갱이를 봄, jr: 유리 종 장면, ar: 펌프질 횟수(공기 = 0.5^ar), vac: 공기를 다 빼 봄, bk: 공기를 다시 넣음, w: [세기 짝, 높낮이 짝, 음색 짝]의 파형 {i 악기, n 음, A 진폭}, c: 방금 찍은 파형, M: 잰 두 진폭, al: 가로선 높이, P: 잰 두 주기(ms), tm: 세로선 둘(ms), rn: 리코더 음, ot: 들어 본 다른 악기(1 피아노, 2 바이올린), sm: 요소마다 놓은 카드, rg: 화면 가로(ms), last: 마지막 건반 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, s: null, w: null, sw: 0, vib: NOTES.map(() => [9, 0]), dn: -1, dp: 0, av: 1, ph: 0, up: 0, vv: 0, rt: 0, on: 0, n5: 0, o: null }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, RC = '#D8432F', at = (x, y, z = 0) => lab.px(x, y, z), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
@@ -120,9 +120,9 @@ const MISSIONS = [
   { id: 'ampq', tab: 'g2', label: '세기정리', text: '센 소리는 약한 소리보다 무엇이 다를까요? 카드를 놓아 보세요', ok: () => S.qa === 0, hint: () => look(() => tw(S.rg / 2, 0), '두 파형의 높이와 마루의 자리를 견주어 봐요') },
   { id: 'high', tab: 'g2', label: '높낮이짝', text: '이번에는 낮은 음과 높은 음을 비슷한 세기로 튕겨 두 칸에 모아 보세요', ok: () => full(1), hint: pairHint },
   { id: 'per', tab: 'g2', label: '주기재기', text: '두 세로선을 이웃한 두 마루에 맞추어 두 소리의 주기를 재 보세요', ok: () => !!(S.P[0] && S.P[1]), hint: () => { const p = pr()[tk()], c = p ? crests(p.i, hz(p.n), S.rg) : [1, 2], i = c.some((t) => Math.abs(t - S.tm[0]) < .02) ? 1 : 0, u = c.findIndex((t) => Math.abs(t - S.tm[0]) < .02); return H(() => tmP(i), () => tw(c[i ? (u + 1 < c.length ? u + 1 : u - 1) : 0], -4.1), '노란 선을 마루에 맞춰요'); } },
-  { id: 'freq', tab: 'g2', label: '높낮이정리', text: '높은 소리는 낮은 소리보다 무엇이 다를까요? 카드를 놓아 보세요', ok: () => S.qf === 1, hint: () => look(() => tw(S.rg / 2, 0), '같은 시간 동안 어느 쪽이 더 많이 진동하는지 봐요') },
+  { id: 'freq', tab: 'g2', label: '높낮이정리', text: '높은 소리는 낮은 소리보다 무엇이 다를까요? 카드를 놓아 보세요', ok: () => S.qf === 1, hint: () => look(() => tw(S.rg / 2, 0), '두 파형의 높이와 가로 간격을 견주어 봐요') },
   { id: 'same', tab: 'g3', label: '음색짝', text: '칼림바와 리코더로 같은 음을 비슷한 세기로 내어 파형을 모아 보세요', ok: () => full(2), hint: pairHint },
-  { id: 'timb', tab: 'g3', label: '음색정리', text: '음과 세기가 같은데도 두 악기 소리가 다르게 들려요. 무엇이 달라서일까요?', ok: () => S.qt === 2, hint: () => look(() => tw(S.rg / 2, 0), '한 번 진동하는 동안의 모양을 견주어 봐요') },
+  { id: 'timb', tab: 'g3', label: '음색정리', text: '음과 세기가 같은데도 두 악기 소리가 다르게 들려요. 무엇이 달라서일까요?', ok: () => S.qt === 2, hint: () => look(() => tw(S.rg / 2, 0), '두 파형에서 같은 것과 다른 것을 하나씩 찾아봐요') },
   { id: 'other', tab: 'g3', label: '다른악기', text: '피아노와 바이올린 소리도 태블릿에 놓아 파형을 견주어 보세요', ok: () => S.ot === 3, hint: () => H(() => oH(S.ot & 1 ? 1 : 0), () => tw(S.rg / 2, 0), '소리 카드를 태블릿 위로 끌어요') },
   { id: 'sum', tab: 'g3', label: '소리3요소', text: '소리의 세기, 높낮이, 음색은 각각 무엇에 따라 달라질까요? 카드를 놓아 보세요', ok: () => S.sm.every((v) => v >= 0), hint: () => look(() => mS(Math.max(0, S.sm.indexOf(-1))), '앞에서 두 파형의 무엇이 달랐는지 떠올려 봐요') },
 ];
@@ -159,7 +159,7 @@ function ampNow(s = A.s, t = A.t) { if (!s) return 0; const q = t - s.t0; if (q 
 function play(p, o) { A.s = { ...p, t0: A.t }; if (o) A.s.off = A.t + 1.1; snd.playNote(p.i, hz(p.n), p.A, p.i === 'piano'); }
 function pluck(n, a) {
   S.last = n; A.vib[n] = [0, .05 + a * .05]; const p = { i: 'kalimba', n, A: a }; snd.playKalimba(hz(n), a);
-  if (S.g === 'g1') { A.w = { ...p, t0: A.t }; A.s = null; A.seen = 0; } else { A.s = { ...p, t0: A.t }; A.hold = 0; if (OT() || SM()) A.o = null; S.c = p; }
+  if (S.g === 'g1') { A.w = { ...p, t0: A.t }; A.s = null; if (!A.seen) A.w0 = A.w0 ?? A.t; else A.w0 = A.t; A.seen = 0; } else { A.s = { ...p, t0: A.t }; A.hold = 0; if (OT() || SM()) A.o = null; S.c = p; }
 }
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a < 0) { S[s] = i; sound.ding(); return; } if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); if (q === 'amp') { S.c = 0; hi(upP(), '맞아요! 진동수는 그대로이고 진폭만 커졌어요', 3000); } } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
 /** 이 파형을 k번째 칸에 놓을 수 있으면 '', 아니면 까닭 */
@@ -172,15 +172,15 @@ function judge(k, p) {
 }
 function put(k) {
   const p = S.c; if (!p) return; const e = judge(k, p); if (e) { wrong(); hi(upP(), e, 3400); return; }
-  const q = pi(); S.w[q][k] = p; S.c = 0; A.s = null; snd.stopVoice(); if (q === 0) S.M[k] = 0; if (q === 1) S.P[k] = 0; sound.ding(); if (full(q) && q < 2) { S.al = 1; S.tm = [.7, 2.2]; }
+  const q = pi(); S.w[q][k] = p; S.c = 0; A.s = null; snd.stopVoice(); if (q === 0) S.M[k] = 0; if (q === 1) S.P[k] = 0; sound.ding(); if (full(q) && q < 2) { S.al = 0; S.tm = [.7, 2.2]; }
 }
 function setAl(a) { const w = S.w[0]; a = clamp(a, 0, 4.4); let b = a; for (const p of w) if (p && Math.abs(p.A - a) < .13) b = p.A; if (b !== a && S.al !== b) sound.tick?.(); S.al = b; }
 function ampDrop() { const w = S.w[0], k = w.findIndex((p, i) => p && !S.M[i] && Math.abs(p.A - S.al) < .01); if (k < 0) { if (!w.some((p) => p && Math.abs(p.A - S.al) < .01)) { wrong(); hi(upP(), '가장 높은 곳인 마루에 맞춰요', 2400); } return; } S.M[k] = w[k].A; sound.chime(); hi(upP(), `${PT[0][k]}의 진폭은 ${f1(S.M[k])}칸이에요`, 2600); }
 const cr = (k) => { const p = S.w[1][k]; return p ? crests(p.i, hz(p.n), S.rg) : []; };
 function setTm(i, t) { t = clamp(t, 0, S.rg); const b = cr(tk()).find((q) => Math.abs(q - t) < S.rg * .018); if (b !== undefined && S.tm[i] !== b) sound.tick?.(); S.tm[i] = b ?? t; }
 function perDrop() {
-  const k = tk(), c = cr(k), e = S.tm.map((t) => c.some((q) => Math.abs(q - t) < 1e-6)), d = Math.abs(S.tm[0] - S.tm[1]), T = 1000 / hz(S.w[1][k].n), n = Math.round(d / T); if (!e[0] || !e[1] || !n) return;
-  if (n > 1) { wrong(); hi(upP(), '이웃한 마루를 건너뛰었어요', 2600); return; } S.P[k] = +T.toFixed(2); sound.chime(); hi(upP(), `${PT[1][k]}: ${f2(S.P[k])} ms에 한 번 → 1초에 약 ${Math.round(1000 / S.P[k])}번 진동해요`, 3200); if (!k) S.tm = [S.rg * .1, S.rg * .3];
+  const k = tk(), c = cr(k), e = S.tm.map((t) => c.some((q) => Math.abs(q - t) < 1e-6)), d = Math.abs(S.tm[0] - S.tm[1]), T = 1000 / hz(S.w[1][k].n), n = Math.round(d / T); if (!n) return; A.tn = (A.tn || 0) + 1; if (!e[0] || !e[1]) { if (A.tn > 1 || (!e[0] && !e[1])) hi(upP(), '이 활동에서는 두 선을 모두 마루에 맞춰 봐요', 2600); return; }
+  if (n > 1) { wrong(); hi(upP(), '이웃한 마루를 건너뛰었어요', 2600); return; } S.P[k] = +T.toFixed(2); sound.chime(); hi(upP(), `${PT[1][k]}: ${f2(S.P[k])} ms(${(S.P[k] / 1000).toFixed(5)}초) → 진동수 약 ${Math.round(1000 / S.P[k])} Hz`, 3200); if (!k) S.tm = [S.rg * .1, S.rg * .3];
 }
 function stroke() { if (S.ar < 6) S.ar++; snd.hiss(.35, .04); if (S.ar >= 5 && !S.vac) { S.vac = 1; } }
 function valve() { S.ar = 0; A.vv = 1; snd.hiss(1.1, .07); if (S.qw === 1 && !S.bk) A.bk = A.t + 1.8; }
@@ -248,10 +248,10 @@ function screen() {
   const key_ = [S.rg, a.toFixed(2), sg && sg.n, JSON.stringify(L), g1, m].join(); if (key_ === dirty) return; dirty = key_; live = Math.max(live, .1);
   const c = sc, w = SC.width, h = SC.height, P = PX, x = (t) => (ML + (SW - ML - MR) * t / S.rg) * P, y = (v) => (SH / 2 - ly(v)) * P; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = '#FCFEFE'; c.fillRect(0, 0, w, h);
   for (let i = 0; i <= 24; i++) { const t = i / 24 * S.rg, b = i % (S.rg === 6 ? 4 : 2) === 0; c.strokeStyle = b ? '#B9CDD4' : '#E1EAED'; c.lineWidth = b ? 2.5 : 1.5; c.beginPath(); c.moveTo(x(t), y(4.5)); c.lineTo(x(t), y(-4.5)); c.stroke(); } for (let i = -4; i <= 4; i++) { c.strokeStyle = i ? '#D3E0E4' : '#54655D'; c.lineWidth = i ? 2 : 4; c.beginPath(); c.moveTo(x(0), y(i)); c.lineTo(x(S.rg), y(i)); c.stroke(); }
-  c.fillStyle = '#33474F'; c.textBaseline = 'middle'; const fs = g1 ? 46 : 32; c.font = FN(fs, 600); c.textAlign = 'center'; if (!g1) { for (let t = 0; t < S.rg; t += S.rg / 6) c.fillText(String(t), x(t), y(-4.5) + 34); c.textAlign = 'right'; c.fillText(`${S.rg} ms`, x(S.rg) + 40, y(-4.5) + 34); for (const i of [-4, -2, 0, 2, 4]) c.fillText(String(i), x(0) - 14, y(i)); c.textAlign = 'left'; c.fillText('진폭(칸)', 20, 34); } else { c.textAlign = 'left'; c.fillText('소리 분석 화면', 40, 44); }
+  c.fillStyle = '#33474F'; c.textBaseline = 'middle'; const fs = g1 ? 46 : 32; c.font = FN(fs, 600); c.textAlign = 'center'; if (!g1) { for (let t = 0; t < S.rg; t += S.rg / 6) c.fillText(String(t), x(t), y(-4.5) + 34); c.textAlign = 'right'; c.fillText(`${S.rg} ms`, x(S.rg) + 40, y(-4.5) + 34); for (const i of [-4, -2, 0, 2, 4]) c.fillText(String(i), x(0) - 14, y(i)); c.textAlign = 'left'; c.fillText('흔들림(칸)', 20, 34); } else { c.textAlign = 'left'; c.fillText('소리 분석 화면', 40, 44); }
   const cur = (p, A_, col, al, lw) => { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.beginPath(); const N = 700, f = p.i === 'bell' ? 1480 : hz(p.n); for (let i = 0; i <= N; i++) { const t = i / N * S.rg, v = A_ * shape(p.i, f, t); i ? c.lineTo(x(t), y(v)) : c.moveTo(x(t), y(v)); } c.stroke(); c.globalAlpha = 1; };
   L.forEach(([p, col, al]) => cur(p, p.A, col, al, 6)); if (sg) cur(sg, Math.max(a, 0), '#20312A', a > 0 ? 1 : 0, g1 ? 9 : 7); if (g1 && !(a > 0)) cur({ i: 'kalimba', n: 0 }, 0, '#20312A', 1, 9);
-  if (!g1) { let X = 176; c.font = FN(30, 700); c.textAlign = 'left'; L.forEach(([, col, al, t]) => { c.globalAlpha = Math.max(.35, al); c.strokeStyle = c.fillStyle = col; c.lineWidth = 8; c.beginPath(); c.moveTo(X, 34); c.lineTo(X + 50, 34); c.stroke(); c.fillText(t, X + 62, 35); X += 62 + c.measureText(t).width + 30; }); c.globalAlpha = 1; if (a > 0) { c.textAlign = 'right'; c.fillStyle = '#20312A'; c.fillText(`♪ ${INST[sg.i].ko} ${NOTES[sg.n].name}`, w - 46, 35); } }
+  if (!g1) { let X = 200; c.font = FN(30, 700); c.textAlign = 'left'; L.forEach(([, col, al, t]) => { c.globalAlpha = Math.max(.35, al); c.strokeStyle = c.fillStyle = col; c.lineWidth = 8; c.beginPath(); c.moveTo(X, 34); c.lineTo(X + 50, 34); c.stroke(); c.fillText(t, X + 62, 35); X += 62 + c.measureText(t).width + 30; }); c.globalAlpha = 1; if (a > 0) { c.textAlign = 'right'; c.fillStyle = '#20312A'; c.fillText(`♪ ${INST[sg.i].ko} ${NOTES[sg.n].name}`, w - 46, 35); } }
   stx.needsUpdate = true;
 }
 W.onTick = (dt) => {
@@ -271,7 +271,7 @@ function sAir(V_, d, dt, idle) {   // 공기 알갱이: 느리게 본 모습
   AIR.count = W.low ? NA / 2 : NA; for (let i = 0; i < AIR.count; i++) { const [a, b, c, e] = AR_[i], j = .025; P(i, x0 + a * (x1 - x0) + Math.sin(A.t * 1.7 + e) * j, .3 + b * hh + Math.cos(A.t * 1.9 + e * 2) * j, (c - .5) * 1.7, .034 * k); } AIR.instanceMatrix.needsUpdate = true;
   const rx = (x0 + x1) / 2, ry = 1.55, rz = .95, D = Math.hypot(rx - sx, ry - sy, rz), u = P(-1, rx, ry, rz); A.mx = w && T - D / C > 0 ? Math.max(A.mx || 0, Math.abs(u)) : 0; const arr = Math.hypot(x1 - sx, .4) / C;
   if (w && !A.s && T > arr && T < arr + .3) A.s = { i: 'kalimba', n: w.n, A: w.A, t0: A.t };
-  if (w && S.gu >= 0 && !A.seen && T - D / C > 2.4) { A.seen = 1; const f = !S.sn; S.sn = 1; hi(at(0, 3, 0), (S.gu === 1 ? '예상대로예요! ' : f ? '예상과 달라요! ' : '') + '빨간 알갱이는 제자리에서 떨리고, 떨림만 태블릿까지 전해졌어요', 4600); if (f) A.jt = A.t + 5; talk(); push(); }
+  if (w && S.gu >= 0 && !A.seen && A.t - (A.w0 ?? w.t0) - D / C > 2.4) { A.seen = 1; const f = !S.sn; S.sn = 1; hi(at(0, 3, 0), (S.gu === 1 ? '예상대로예요! ' : f ? '예상과 달라요! ' : '') + '빨간 알갱이는 제자리에서 떨리고, 떨림만 태블릿까지 전해졌어요', 4600); if (f) A.jt = A.t + 5; talk(); push(); }
   if (A.jt && A.t > A.jt && !d) { A.jt = 0; S.jr = 1; shell.clearBubbles(); push(); return; }
   if (w && T > .1 && T < 5) tag('sl', at(rx, .3 + hh + .1, 0), 'name', '아주 느리게 본 모습', -26); if (!Q()) tag('rd', at(rx, ry, rz), 'name', '빨간 알갱이', 26);
   V_.back = (c) => { if (w && A.mx > .03) { const a = at(rx - A.mx - .06, ry + .24, rz), b = at(rx + A.mx + .06, ry + .24, rz); line(c, [a, b], RC, 4); for (const p of [a, b]) line(c, [{ x: p.x, y: p.y - 8 }, { x: p.x, y: p.y + 8 }], RC, 4); } if (S.bk && !Q()) btn(c, swP(), '유리 종 실험 보기'); };
@@ -300,7 +300,7 @@ function sPads(V_, d, idle) {
   if (m === 'per') tag('tm', { x: (tmP(0).x + tmP(1).x) / 2, y: tw(0, AMAX).y }, 'pill', `${f2(Math.abs(S.tm[0] - S.tm[1]))} ms`, 2);
   V_.back = (c) => {
     b0(c); btn(c, rgP(), S.rg === 6 ? '가로 넓게 보기' : '가로 좁게 보기', 15);
-    if (m === 'amp') { const a = tw(0, S.al), b = amL(); line(c, [a, b], '#F2B138', 5); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(b.x - 8, b.y - 17, 34, 34, 10); c.fill(); c.stroke(); }
+    if (m === 'amp') { const a = tw(0, S.al), b = amL(); line(c, [a, b], '#F2B138', 5); if (S.al > .3) { const u = tw(S.rg * .97, S.al), v = tw(S.rg * .97, 0); line(c, [v, u], '#20312A', 3); line(c, [{ x: u.x - 6, y: u.y + 9 }, u, { x: u.x + 6, y: u.y + 9 }], '#20312A', 3); } c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(b.x - 8, b.y - 17, 34, 34, 10); c.fill(); c.stroke(); }
     if (m === 'per') for (const t of S.tm) { const a = tw(t, AMAX), b = tw(t, -AMAX), h = tw(t, -4.1); line(c, [a, b], '#F2B138', 5); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.roundRect(h.x - 16, h.y - 16, 32, 32, 10); c.fill(); c.stroke(); }
     if (strip()) { if (OT()) ['피아노 소리', '바이올린 소리'].forEach((t, i) => { if (!(d && d.n === 'o' + i)) card(W, c, oH(i), (S.ot & (i + 1) ? '✓ ' : '') + t); }); else if (!(d && d.n === 'pc')) mini(c, box(0), S.c ? '찍은 파형' : '소리를 내면 여기에 찍혀요', S.c, '#20312A', S.c ? '#F2B138' : '#8CA39A', !S.c); [0, 1].forEach((k) => mini(c, box(k + 1), PT[pi()][k], w[k], CL[k], w[k] ? '#54655D' : d && d.n === 'pc' ? '#1F6F5C' : '#54655D', !w[k], 1)); }
   };
@@ -312,6 +312,6 @@ function cards(V_, d) {
   if (i >= 0) V_.front = (c) => card(W, c, { ...mH(0), x: d.x, y: d.y }, PR[ORD[i]]);
 }
 
-try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) { S = { ...fresh(), ...v.sc }; if (S.vac && S.qw === 1 && !S.bk && !S.ar) S.ar = 5; } } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
 enter(); shell.start();
 window.__sim = { S: () => S, A: () => A, pos: { qH, qS, box, oH, mS, mH, tip, pumP, valP, blowP, fngP, amL, tmP, tw, rgP, swP, cr, pull: (n, a) => tip(n, pmax() * (a - .5) / 3.5 + 1) } };   // 자동 점검용

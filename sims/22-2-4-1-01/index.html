@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>원자</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
+<link rel="stylesheet" href="../../lib/stage.css">
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body class="night">
+<main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="연필심을 원자핵까지 확대해 보는 장면과, 양성자·중성자·전자를 끌어 넣어 원자를 만드는 3D 작업대. 노란 손잡이나 그릇 속 입자를 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
+  <div id="labels"></div>
+  <div class="note" id="note" hidden></div>
+</main>
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
