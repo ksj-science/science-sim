@@ -2133,7 +2133,7 @@
     "path": "sims/22-2-7-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -2151,7 +2151,7 @@
     "path": "sims/22-2-7-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -2168,7 +2168,7 @@
     "path": "sims/22-2-7-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -2186,7 +2186,7 @@
     "path": "sims/22-2-7-1-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -2250,7 +2250,7 @@
     "summary": "부품을 끌어 회로를 만들고, 전선 속 전자의 움직임과 물 흐름 모형으로 전류와 전압 알아보기",
     "path": "sims/22-2-7-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
