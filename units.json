@@ -152,7 +152,7 @@
     "path": "sims/22-2-3-1-05/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -826,6 +826,24 @@
     "group": "22-2-3-2-02"
   },
   {
+    "id": "22-2-4-1-01",
+    "grade": 2,
+    "chapter": "Ⅳ. 물질의 구성 · 1. 원소와 주기율표",
+    "title": "2-4-1. 원자_v3",
+    "summary": "연필심을 1조 배까지 확대해 원자핵을 찾고, 양성자·중성자·전자를 끌어 넣어 여러 가지 원자를 만들어 봐요",
+    "path": "sims/22-2-4-1-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-4-1-01"
+    ],
+    "page": 132,
+    "lesson": "02차시"
+  },
+  {
     "id": "chat-atom",
     "grade": 2,
     "chapter": "Ⅳ. 물질의 구성 · 1. 원소와 주기율표",
@@ -1378,7 +1396,7 @@
     "summary": "유리 종 속 공기를 빼 소리가 무엇으로 전달되는지 알아보고, 칼림바와 리코더 소리의 파형을 견주어 세기·높낮이·음색을 알아봐요",
     "path": "sims/22-2-3-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,

@@ -13,6 +13,9 @@ export const periodMs = i => 1000 / NOTES[i].f;
 export const INST = {
   kalimba: { ko: '칼림바', a: [1, 0.08], p: [0, 0], sign: 1 },
   recorder: { ko: '리코더', a: [1, 0.35, 0.25, 0.10, 0.08], p: [0, 1.2, 0.4, 2.0, 0.9], sign: -1 },
+  piano: { ko: '피아노', a: [1, 0.55, 0.35, 0.22, 0.12, 0.08], p: [0, 0.6, 1.9, 0.3, 2.5, 1.1], sign: 1 },
+  violin: { ko: '바이올린', a: [1, 0.62, 0.45, 0.34, 0.27, 0.22, 0.18, 0.14], p: [0, 0, 0, 0, 0, 0, 0, 0], sign: 1 },
+  bell: { ko: '자명종', a: [1, 0.3], p: [0, 0.7], sign: 1 },
 };
 
 const raw = (m, th) => {
@@ -37,12 +40,17 @@ for (const m of Object.values(INST)) {
     }
     if (i === 0 && Math.abs(a) < 1e-9 && b > 0) ups.push({ th: 0, slope: (b - a) * n });
   }
-  m.N = mx;
+  let pk = 0, pv = -1; for (let i = 0; i < n * 2; i++) { const v = raw(m, i / n / 2); if (v > pv) { pv = v; pk = i / n / 2; } }
+  m.N = mx = pv = Math.max(mx, pv);   // 진폭 = 가장 높은 마루의 높이
+  m.top = pv; m.pk0 = pk;
   ups.sort((x, y) => y.slope - x.slope);
   m.trig = ups.length ? ups[0].th : 0;                       // 화면 왼쪽 끝에 맞출 위상
   m.ups = ups.map(u => { const v = ((u.th - m.trig) % 1 + 1) % 1; return v > 1 - 1e-6 ? 0 : v; })
     .sort((x, y) => x - y).filter((v, i, arr) => i === 0 || v - arr[i - 1] > 1e-6); // 트리거 기준 위로 지나는 점들(한 주기 안)
 }
+
+/** 한 주기에서 가장 높은 곳(마루)의 시각들(ms), 0 ~ rangeMs */
+export function crests(inst, f, rangeMs) { const m = INST[inst], T = 1000 / f, u = ((m.pk0 - m.trig) % 1 + 1) % 1, o = []; for (let n = 0; (n + u) * T <= rangeMs; n++) o.push((n + u) * T); return o; }
 
 // 트리거 기준 화면 시간 τ(ms)에서의 모양 (진폭 1)
 export function shape(inst, f, tauMs) {
@@ -66,22 +74,6 @@ export const kalA0 = pct => 0.5 + 3.5 * pct / 100;
 // 리코더: 진폭 = 0.5 ~ 3.5칸 (부는 세기 0 ~ 100 %)
 export const recA = pct => 0.5 + 3.0 * pct / 100;
 export const END_AMP = 0.05;
-
-// 신호 하나의 시각 t(초)에서의 진폭(칸)
-export function ampAt(sig, t) {
-  if (!sig || t < sig.t0) return 0;
-  let a;
-  if (sig.inst === 'kalimba') {
-    a = sig.A0 * Math.exp(-(t - sig.t0) / KAL_TAU);
-    if (a < END_AMP) return 0;
-  } else {
-    const rise = Math.min(1, (t - sig.t0) / 0.08);
-    const fall = sig.tOff != null ? Math.max(0, 1 - (t - sig.tOff) / 0.08) : 1;
-    a = sig.A * rise * fall;
-  }
-  if (sig.replacedAt != null && t >= sig.replacedAt) a *= Math.max(0, 1 - (t - sig.replacedAt) / 0.05);
-  return a;
-}
 
 // 리코더 운지(표준 바로크식 근삿값): 0 = 뒤 구멍(엄지), 1~7 = 앞 구멍. 막힌 구멍 목록
 export const FINGERING = [
