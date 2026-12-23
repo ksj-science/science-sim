@@ -1078,7 +1078,7 @@
     "path": "sims/22-2-6-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1096,7 +1096,7 @@
     "path": "sims/22-2-6-1-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1113,7 +1113,7 @@
     "summary": "풍선 모형을 당겨 보고, 갈비뼈와 가로막을 움직여 숨 쉬는 원리와 기체 교환 알아보기",
     "path": "sims/22-2-6-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1131,7 +1131,7 @@
     "summary": "노폐물을 알맞은 기관으로 보내고, 네프론에서 직접 걸러 오줌이 만들어지는 과정 알아보기",
     "path": "sims/22-2-6-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -2128,14 +2128,36 @@
     "id": "22-2-7-1-01",
     "grade": 2,
     "chapter": "Ⅶ. 전기와 자기 · 1. 전기의 발생",
-    "title": "2-7-1. 마찰 전기: 문지르면 전자가 옮겨 가요_v2",
-    "summary": "털가죽으로 빨대를 문지르며 원자 모형으로 전자가 옮겨 가는 모습을 보고, 대전된 빨대끼리 밀고 당기는 전기력을 확인해요",
+    "title": "2-7-1. 마찰 전기_v3",
+    "summary": "털가죽으로 빨대를 문질러 전자가 옮겨 가는 모습을 보고, 전하를 띤 물체 사이의 전기력 알아보기",
     "path": "sims/22-2-7-1-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-12-07",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "22-2-7-1-01"
+    ],
+    "page": 229,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-7-1-01-old",
+    "grade": 2,
+    "chapter": "Ⅶ. 전기와 자기 · 1. 전기의 발생",
+    "title": "2-7-1. 마찰 전기: 문지르면 전자가 옮겨 가요_v2",
+    "summary": "털가죽으로 빨대를 문지르며 원자 모형으로 전자가 옮겨 가는 모습을 보고, 대전된 빨대끼리 밀고 당기는 전기력을 확인해요",
+    "path": "sims/22-2-7-1-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-7-1-01-old"
+    ],
+    "group": "22-2-7-1-01"
   },
   {
     "id": "22-2-7-1-02",

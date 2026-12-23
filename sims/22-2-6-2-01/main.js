@@ -108,7 +108,7 @@ function enter() { W.size(); lab.home(); A = fr(); A.r = S.rb; A.d = S.dp; A.v =
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && done.g1()) return say('g1', '컵 속 <b>압력이 낮아지면</b> 풍선이 커져요. 풍선 속 압력이 <b>대기압보다 낮아져</b> 공기가 들어와요', '다음', () => go('g2'));
-  if (S.g === 'g2' && done.g2()) return say('g2', '<b>들숨</b>에는 갈비뼈가 올라가고 가로막이 내려가 <b>흉강이 넓어지고</b> 허파 속 압력이 대기압보다 낮아져요. <b>날숨</b>에는 그 반대예요', '다음', () => go('g3'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '<b>들숨</b>에는 갈비뼈가 올라가고 가로막이 내려가 <b>흉강이 넓어지고</b> 허파 속 압력이 대기압보다 낮아져 공기가 들어와요. <b>날숨</b>에는 그 반대예요', '다음', () => go('g3'));
   if (S.g === 'g3' && S.aq === 1 && !S.as) return say('jar', '(나)가 <b>날숨</b>이에요. 산소는 줄고 이산화 탄소와 수증기는 늘었어요. 날숨에도 산소가 남아 있어요', '다음', () => { S.as = 1; live = 1; talk(); push(); });
   if (S.g === 'g3' && done.g3()) return say('g3', '산소는 <b>허파꽈리 → 혈액 → 세포</b>로, 이산화 탄소는 <b>세포 → 혈액 → 허파꽈리</b>로 <b>확산</b>해요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -119,7 +119,7 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 const wP_ = () => (tall() ? { x: W.W / 2, y: W.top + 96 } : { x: qS().x, y: qS().y - 66 });
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi(wP_(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); if (q === 'dq') hi({ x: W.W / 2, y: W.top + 96 }, '혈액이 계속 흐르고 숨을 쉬기 때문에 확산도 계속 일어나요', 4600); if (q === 'vq') hi({ x: W.W / 2, y: W.top + 96 }, '흉강의 압력이 낮아지면 허파가 커져요. 허파 속 압력이 대기압보다 낮아져 공기가 들어와요', 5200); }
 const FW = ['공기가 지나가는 길이에요', '공기가 들어와 커지는 곳이에요', '당기면 아래로 내려가는 막이에요', '풍선을 둘러싼 빈 공간이에요', '속을 둘러싸 보호하는 단단한 부분이에요'];
-function putF(c, i) { if (S.f[i]) return; if (FA[i] !== c) { wrong(); hi({ x: fsG(i).x, y: fsG(i).y - 86 }, `${FN_[i]}: ${FW[i]}`, 3200); return; } S.f[i] = 1; shell.clearBubbles(); if (full(S.f)) { sound.chime(); hi({ x: W.W / 2, y: W.top + 96 }, '모형의 컵은 움직이지 않지만, 실제 갈비뼈는 근육의 힘으로 움직여요', 5000); } else sound.ding(); }
+function putF(c, i) { if (S.f[i]) return; if (FA[i] !== c) { wrong(); hi({ x: fsG(i).x, y: fsG(i).y - 86 }, `${FN_[i]}: ${FW[i]}`, 3200); return; } S.f[i] = 1; shell.clearBubbles(); if (full(S.f)) { sound.chime(); hi({ x: W.W / 2, y: W.H - 40 }, '모형의 컵은 움직이지 않지만, 실제 갈비뼈는 근육의 힘으로 움직여요', 5000); } else sound.ding(); }
 const GX = ['산소가 허파꽈리에서 혈액으로 이동했어요', '이산화 탄소가 혈액에서 허파꽈리로 이동했어요', '산소가 혈액에서 세포로 이동했어요', '이산화 탄소가 세포에서 혈액으로 이동했어요'];
 function useX(k) { S.x[k] = 1; live = 1.5; if (gk().length) sound.ding(); else sound.chime(); hi({ x: W.W / 2, y: W.top + 96 }, GX[k], 3000); }
 function brth() { if (S.rb === 1 && S.dp === 1 && !S.br[0]) { S.br[0] = 1; sound.chime(); } else if (S.br[0] && S.rb === 0 && S.dp === 0 && !S.br[1]) { S.br[1] = 1; sound.chime(); } }
@@ -165,7 +165,7 @@ function sModel(V_, d, dt, idle) {
   if (!q || q[0] === 'wq') tag('ar', f(tw ? 0 : 0, 4.95), Math.abs(dl) > .03 ? 'pill' : 'name', dl > .03 ? '공기가 들어와요 ↓' : dl < -.03 ? '공기가 나가요 ↑' : '공기의 이동이 멈춤', 0);
   const h = d && d.n[0] === 'm' ? +d.n[1] : -1; if (mtS()) { FN_.forEach((t, i) => tag('fn' + i, { x: fsG(i).x, y: fsG(i).y - 66 }, 'name', `<span style="font-size:${T ? 14 : 16}px">${t}</span>`)); V_.back = (c) => { FN_.forEach((_, i) => { if (S.f[i]) card(W, c, fsG(i), FC[FA[i]], true); else slot(c, fsG(i), h >= 0); }); FC.forEach((t, i) => { if (i !== h && !S.f[FA.indexOf(i)]) card(W, c, fcG(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...fcG(0), x: d.x, y: d.y }, FC[h]); }
 }
-const prs = (h, dl) => (dl < -.04 ? '높아짐' : h > .1 ? '낮아짐' : '처음');
+const prs = (h, dl) => (dl < -.04 ? '높아짐' : h > .1 ? '낮아짐' : '변화 없음');
 function sChest(V_, d, dt, idle) {
   const q = Q(), T = tall(); [['r', S.rb], ['d', S.dp]].forEach(([k, v]) => { const o = A[k]; A[k] = damp(o, v, 6, dt); if (Math.abs(A[k] - v) > .003) live = Math.max(live, .1); }); const to = (A.r + A.d) / 2, v0 = A.v; A.v = damp(A.v, to, 5, dt); if (Math.abs(A.v - v0) > .0005) live = Math.max(live, .1); chest(0, A.r, A.d, A.v, !q); HDL.forEach((g, k) => { const on = idle || (d && d.n === 'h' + k); g.children[0].material.color.set(on ? YE : 0xA9B5AF); }); air(dt, A.v, 0, LA(A.v, A.d));
   const s = T ? 14 : 16, t = (id, x, y, h) => tag(id, at(x, y, .3), 'name', `<span style="font-size:${s}px">${h}</span>`); if (!(q && T)) { t('b0', .62, 3.9, '숨관'); t('b1', .78, 2.45, '허파'); t('b2', 1.75, .25, '가로막 <small>근육 막</small>'); t('b4', -1.75, 2.5, '갈비뼈 <small>사이에 근육</small>'); t('b5', -1.5, 1.15, '흉강'); }
