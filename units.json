@@ -1088,6 +1088,24 @@
     "lesson": "02차시"
   },
   {
+    "id": "22-2-6-1-03",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 1. 소화와 순환",
+    "title": "2-6-1. 순환계_v3",
+    "summary": "심장을 쥐어 보고, 적혈구가 되어 혈액 순환 경로를 돌며 혈액이 하는 일 알아보기",
+    "path": "sims/22-2-6-1-03/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-1-03"
+    ],
+    "page": 198,
+    "lesson": "03차시"
+  },
+  {
     "id": "chat-photo-product",
     "grade": 2,
     "chapter": "Ⅴ. 식물과 에너지 · 1. 광합성",
