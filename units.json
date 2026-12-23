@@ -1429,7 +1429,7 @@
     "path": "sims/22-2-2-2-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1446,7 +1446,7 @@
     "summary": "대륙 퍼즐을 맞추고 화석과 빙하의 흔적을 이은 뒤, 지구본에서 판게아가 갈라지는 모습을 봐요",
     "path": "sims/22-2-2-3-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,

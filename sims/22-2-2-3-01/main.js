@@ -102,7 +102,7 @@ const ageT = (u) => { const m = Math.round(AGE * (1 - u) / 5) * 5; return !m ? '
 /* ───────── 사건 ───────── */
 function fit(k) { S.ft[k] = 1; delete S.ps[k]; sound[fitN() >= 4 ? 'chime' : 'ding'](); if (k === 'sa') hi(low(), '해안선이 꼭 맞아요!', 1800); }
 function gather(v) { S.gt = v; if (v >= 1 && !(S.ev === 'f' ? S.fd : S.id)) { S[S.ev === 'f' ? 'fd' : 'id'] = 1; kit.end_(true); sound.chime(); hi(low(), S.ev === 'f' ? '흩어져 있던 화석 산지가 한곳으로 이어져요' : '빙하의 흔적이 한곳에서 뻗어 나가요. 이곳은 그때 남극 가까이였어요', 4200); talk(); push(); } }
-function time(u) { S.tm = u; if (u <= 0 && !S.bk) { S.bk = 1; kit.end_(true); sound.chime(); hi(glL(), '모든 대륙이 모인 판게아예요. 애팔래치아산맥과 칼레도니아산맥이 이어지는 자리에 놓여요', 4200); push(); } if (u >= 1 && S.bk && !S.ts) { S.ts = 1; kit.end_(true); sound.ding(); push(); } }
+function time(u) { if (u > 0 && S.tm <= 0) shell.clearBubbles(); S.tm = u; if (u <= 0 && !S.bk) { S.bk = 1; kit.end_(true); sound.chime(); hi(glL(), '모든 대륙이 모인 판게아예요. 애팔래치아산맥과 칼레도니아산맥이 하나로 이어져요', 4200); push(); } if (u >= 1 && S.bk && !S.ts) { S.ts = 1; kit.end_(true); sound.ding(); push(); } }
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
 
 /* ───────── 끌기 ───────── */
@@ -112,7 +112,7 @@ function pick(x, y) {
   if (Q()) for (let i = 0; i < 3; i++) { const r = box('q' + i, qH(i)); if (r) return r; }
   const u = slider(); if (u !== false && u !== 0 && u !== '' || u === 0) { const r = it('tl', tP(u), 46); if (r) return r; }
   if (S.g === 'g1') { const b = board(x, y); for (const k of ['ind', 'aus', 'sa', 'ant']) { if (S.ft[k]) continue; const t = S.ps[k] || nowP(k), c = Math.cos(-t.r), s = Math.sin(-t.r), a = b[0] - t.x, d = b[1] - t.y; if (inside(k, c * a - s * d, s * a + c * d) || (k === 'ind' && Math.hypot(x - cen(k).x, y - cen(k).y) < 40)) { const p = cen(k); return { n: 'p' + k, x: p.x, y: p.y }; } } return null; }
-  if (S.g === 'g2' && !Q() && !done2()) for (const k of ['f', 'i']) if (S.ev !== k && !S[k + 'd'] && (k === 'f' || S.fd)) { const r = it('t' + k, at(tH(k).x, .3, tH(k).z), 62); if (r) return r; }
+  if (S.g === 'g2' && !Q()) for (const k of ['f', 'i']) if (S.ev !== k && (!S[k + 'd'] || done2()) && (k === 'f' || S.fd)) { const r = it('t' + k, at(tH(k).x, .3, tH(k).z), 62); if (r) return r; }
   if (S.g === 'g3' && Math.hypot(x - glP().x, y - glP().y) < glR()) return { n: 'gl', x, y };
   return null;
 }
@@ -154,10 +154,10 @@ function s1(V, d, dt, idle) {
 function sliderDraw(V, u, a, b, lab_) { const t = TL(), p = tP(u); V.back = (c) => { c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w, t.y); c.stroke(); c.strokeStyle = '#2C7A63'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(p.x, t.y); c.stroke(); c.lineCap = 'butt'; c.fillStyle = '#F2B138'; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = INK; c.font = W.font(20, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', p.x, p.y + 1); }; kit.label('sa', t.x, t.y + 24, 'name', a); kit.label('sb', t.x + t.w, t.y + 24, 'name', b); if (lab_) kit.label('sl', clamp(p.x, tall() ? 150 : 110, W.W - 110), t.y - 62, 'pill', lab_); }
 function s2(V, d, dt, idle) {
   const u = 1 - S.gt;
-  MV.forEach((k) => { const q = nowP(k); lay(k, { x: q.x * u, y: q.y * u, r: q.r * u }, .1, d && d.n === 'tl' ? 30 : 6, dt); }); const nq = !Q() && !done2();
-  ['f', 'i'].forEach((k) => { const on = nq && S.ev !== k && !S[k + 'd'] && (k === 'f' || S.fd), m = T0[k], held = d && d.n === 't' + k; m.visible = !!on; if (!on) { m.fresh = true; return; } m.ring.visible = idle; if (held) { const q = onDesk(d.x, d.y, 1); go3(m, q.x, .8, q.z, 24, dt); } else { go3(m, tH(k).x, 0, tH(k).z, 9, dt); tag('t' + k, at(tH(k).x, 0, tH(k).z + .62), 'name', TK[k], 2); } });
+  MV.forEach((k) => { const q = nowP(k); lay(k, { x: q.x * u, y: q.y * u, r: q.r * u }, .1, d && d.n === 'tl' ? 30 : 6, dt); }); const nq = !Q();
+  ['f', 'i'].forEach((k) => { const on = nq && S.ev !== k && (!S[k + 'd'] || done2()) && (k === 'f' || S.fd), m = T0[k], held = d && d.n === 't' + k; m.visible = !!on; if (!on) { m.fresh = true; return; } m.ring.visible = idle; if (held) { const q = onDesk(d.x, d.y, 1); go3(m, q.x, .8, q.z, 24, dt); } else { go3(m, tH(k).x, 0, tH(k).z, 9, dt); tag('t' + k, at(tH(k).x, 0, tH(k).z + .62), 'name', TK[k], 2); } });
   if (S.ev && !Q()) sliderDraw(V, u, '모으기', '지금 자리', '');
-  if (S.ev === 'f') { const p = at(-3.95, .2, tall() ? 1.15 : 1); kit.label('l1', p.x + 128, p.y, 'name', '<span style="color:#7A4FB0">●</span> 메소사우루스 <small>강·호수에 살던 파충류</small>'); kit.label('l2', p.x + 90, p.y + 34, 'name', '<span style="color:#3F8A4A">●</span> 글로소프테리스 <small>식물</small>'); } if (S.ev === 'i') { const p = at(-3.95, .2, tall() ? 1.5 : 1.3); kit.label('l1', p.x + 104, p.y, 'name', '<span style="color:#1F6FB2">➡</span> 빙하가 움직인 방향'); }
+  if (S.ev === 'f') { const p = at(-3.95, .2, tall() ? 1.15 : 1.3); kit.label('l1', p.x + 128, p.y, 'name', '<span style="color:#7A4FB0">●</span> 메소사우루스 <small>강·호수에 살던 파충류</small>'); kit.label('l2', p.x + 90, p.y + 34, 'name', '<span style="color:#3F8A4A">●</span> 글로소프테리스 <small>식물</small>'); } if (S.ev === 'i') { const p = at(-3.95, .2, tall() ? 1.5 : 1.3); kit.label('l1', p.x + 104, p.y, 'name', '<span style="color:#1F6FB2">➡</span> 빙하가 움직인 방향'); }
   MV.concat('africa').forEach((k) => { if (S.ev) return; const m = k === 'africa' ? [-.05, .5] : tr2(nowP(k), ...mid(k)); tag('n' + k, w2(...m), 'name', N[k], -12); });
 }
 function s3(V, d, dt, idle) {
