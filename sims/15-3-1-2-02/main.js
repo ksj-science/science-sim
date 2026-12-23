@@ -16,10 +16,11 @@ const QZ = {
   tq: { t: ['토스트 수에 따라 다르다', '늘 1 : 1이다', '늘 2 : 1이다'], a: 2, w: ['토스트 1개, 2개, 3개에 든 식빵과 달걀의 수를 견주어 봐요', '토스트 1개에 식빵이 몇 조각 들어갔나요?', ''] },
   gain: { t: ['공기 중의 산소와 결합해서', '불꽃의 열이 들어가서', '마그네슘이 부풀어서'], a: 0, w: ['', '열은 저울로 잴 수 있는 물질이 아니에요', '크기가 달라져도 물질이 들어오지 않으면 질량은 그대로예요'] },
   ox: { t: ['0.60 g', '0.40 g', '1.60 g'], a: 1, w: ['그것은 태우기 전 마그네슘의 질량이에요', '', '결합한 산소만큼 질량이 늘어났어요'] },
+  lq: { t: ['가로축과 나란한 직선', '점점 완만해지는 곡선', '원점을 지나는 직선'], a: 2, w: ['마그네슘이 많을수록 산소의 질량은 어떻게 되나요?', '막대의 높이가 일정하게 커지는지 봐요', ''] },
   rt: { t: ['3 : 5', '1 : 1', '3 : 2'], a: 2, w: ['3 : 5는 마그네슘과 산화 마그네슘의 질량비예요', '마그네슘 0.3 g과 결합한 산소는 몇 g인가요?', ''] },
   cu: { t: ['8.0 g', '4.0 g', '2.0 g'], a: 0, w: ['', '산화 구리(Ⅱ) 5.0 g일 때의 구리의 질량이에요', '구리와 산소 가운데 어느 쪽이 더 많은가요?'] },
 };
-const fresh = () => ({ g: 'g1', nb: 0, ne: 0, pb: 0, pe: 0, tt: 0, tx: 0, tq: -1, rb: -1, ht: 0, at: 0, on: 0, wv: 0, wd: 1, pts: [], lit: 0, rec: [0, 0, 0, 0], gain: -1, mo: 0, ox: -1, ob: [0, 0, 0, 0], ln: 0, gv: 0, rt: -1, c: 0, cm: [9, 5, 2], vw: [1, 0, 0], mv: 0, cu: -1, pq: [0, 0] });
+const fresh = () => ({ g: 'g1', nb: 0, ne: 0, pb: 0, pe: 0, tt: 0, tx: 0, tq: -1, rb: -1, ht: 0, at: 0, on: 0, wv: 0, wd: 1, pts: [], lit: 0, rec: [0, 0, 0, 0], h0: 0, lq: -1, gain: -1, mo: 0, ox: -1, ob: [0, 0, 0, 0], ln: 0, gv: 0, rt: -1, c: 0, cm: [9, 5, 2], vw: [1, 0, 0], mv: 0, cu: -1, pq: [0, 0] });
 /* nb·ne: 쓴 식빵·달걀, pb·pe: 접시 위, tt·tx: 토스트 수·최댓값 / rb: 도가니 속 리본, ht: 가열 시간, at: 0 저울 1 삼발이, on: 불, wv: 저울 값, wd: 잰 상태인가, pts: 잰 기록, rec: 다 탄 리본, mo: 더 가열해 봄 / ob: 산소 막대(0.1 g), ln: 선, gv: 산화 마그네슘 그래프 / c·cm: 화합물과 질량 */
 let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, bx: null, hb: 0, tk: -1, gm: 0, md: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
@@ -33,7 +34,7 @@ const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), cnt = (a) => a.filt
 const mV = () => (S.rb < 0 ? 0 : MG[S.rb] * (1 + fB(S.ht, S.rb) * 2 / 3)), dn = () => S.rb >= 0 && S.ht >= TB(S.rb), oOK = (i) => S.ob[i] === (i + 1) * 2, aOK = () => [0, 1, 2, 3].every(oOK);
 const PCS = { pq: { N: ['화합물의 양이 많아지면 성분 원소의 질량은', '성분 원소의 질량비는'], C: ['일정하다', '커진다', '작아진다'], a: [1, 0], w: ['질량을 바꿀 때 두 원소의 질량이 어떻게 되었나요?', '질량을 바꿀 때 조각이 차지하는 크기의 비가 어떻게 되었나요?'] } };
 const PCk = () => (S.g === 'g4' && S.cu === 0 && !full(S.pq) ? 'pq' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
-const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g1' ? (S.tx > 2 && S.tq !== 2 ? 'tq' : '') : S.g === 'g2' ? (cnt(S.rec) && S.gain !== 0 ? 'gain' : '') : S.g === 'g3' ? (S.ox !== 1 ? 'ox' : S.ln && S.rt !== 2 ? 'rt' : '') : S.g === 'g4' ? (full(S.vw) && S.mv && S.cu !== 0 ? 'cu' : '') : ''; return k ? [k, k] : null; }, done = { g1: () => S.tq === 2, g2: () => !!S.mo && full(S.rec), g3: () => S.rt === 2, g4: () => full(S.pq) };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g1' ? (S.tx > 2 && S.tq !== 2 ? 'tq' : '') : S.g === 'g2' ? (cnt(S.rec) && S.gain !== 0 ? 'gain' : '') : S.g === 'g3' ? (S.ox !== 1 ? 'ox' : S.ln && S.lq !== 2 ? 'lq' : S.ln && S.rt !== 2 ? 'rt' : '') : S.g === 'g4' ? (full(S.vw) && S.mv && S.cu !== 0 ? 'cu' : '') : ''; return k ? [k, k] : null; }, done = { g1: () => S.tq === 2, g2: () => !!S.mo && full(S.rec), g3: () => S.rt === 2, g4: () => full(S.pq) };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
 const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
@@ -71,7 +72,7 @@ const bP = (n) => { const L = BT(), i = Math.max(0, L.findIndex((b) => b[0] === 
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), b0 = q ? (T ? 300 : 145) : p ? (T ? 260 : 200) : 0, F = (f, b, pi, tp, rr = 0) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - rr, h: h - t - b - tp }, { snap, pitch: pi });
   if (S.g === 'g1') return F({ x: 0, y: .2, z: .4, w: T ? 18.4 : 19.4, h: T ? 10 : 8 }, b0 || (T ? 100 : 66), .72, T ? 200 : 40, T ? 0 : 200);
-  if (S.g === 'g2') return F({ x: -.6, y: 2, z: 1, w: T ? 13.6 : 17, h: T ? 9 : 8 }, b0 || (T ? 100 : 62), .34, T ? 300 : 26, T ? 0 : 330);
+  if (S.g === 'g2') return F({ x: -.6, y: 2, z: 1, w: T ? 13.6 : 17, h: T ? 9 : 8 }, b0 || (T ? 100 : 62), .34, T ? 336 : 26, T ? 0 : 330);
   if (S.g === 'g3') return F({ x: -.2, y: 2.75, z: 0, w: T ? 12.6 : 13.4, h: 7.6 }, b0 || (T ? 100 : 62), .1, T ? 210 : 40, T ? 0 : 300);
   F({ x: 0, y: .2, z: 0, w: T ? 12 : 14, h: T ? 9.4 : 8.4 }, b0 || (T ? 190 : 132), .8, T ? 130 : 30, T ? 0 : 0);
 }
@@ -88,11 +89,11 @@ const MISSIONS = [
   { id: 'ignite', tab: 'g2', label: '태우기', text: '도가니를 삼발이로 옮기고 불을 켜 보세요. 마그네슘이 타면 질량은 어떻게 될까요?', ok: () => S.lit > 0, hint: buH },
   { id: 'complete', tab: 'g2', label: '완전연소', text: '마그네슘을 다 태운 뒤, 불을 끄고 저울로 질량을 재어 보세요', ok: () => cnt(S.rec) > 0, hint: buH },
   { id: 'gain', tab: 'g2', label: '늘어난까닭', text: '마그네슘이 타면서 질량이 늘어난 까닭은 무엇일까요?', ok: () => S.gain === 0, hint: () => look(() => cuP(0), '마그네슘이 무엇과 만나 탔나요?') },
-  { id: 'more', tab: 'g2', label: '더가열', text: '다 탄 뒤에도 더 가열하면 질량이 계속 늘어날까요? 더 가열하고 다시 재어 보세요', ok: () => !!S.mo, hint: () => (S.at ? (S.on ? (S.ht > TB(Math.max(0, S.rb)) + 2 ? btH('n1', '눌러서 불을 꺼요') : look(() => cuP(1), '조금 더 가열해요')) : dn() && S.ht > TB(S.rb) + 2 ? H(() => cuP(1), () => cuP(0), '저울에 올려 다시 재요') : btH('n1', '눌러서 불을 켜요')) : S.rb < 0 ? buH() : H(() => cuP(0), () => cuP(1), '도가니를 다시 삼발이로 옮겨요')) },
-  { id: 'three', tab: 'g2', label: '4번실험', text: '나머지 리본도 모두 다 태워서 질량을 재어 보세요', ok: () => full(S.rec), hint: buH },
+  { id: 'more', tab: 'g2', label: '더가열', text: '다 탄 뒤에도 더 가열하면 질량이 계속 늘어날까요? 더 가열하고 다시 재어 보세요', ok: () => !!S.mo, hint: () => (S.at ? (S.on ? (S.ht > S.h0 + 1.8 ? btH('n1', '눌러서 불을 꺼요') : look(() => cuP(1), '조금 더 가열해요')) : dn() && S.ht > S.h0 + 1.8 ? H(() => cuP(1), () => cuP(0), '저울에 올려 다시 재요') : btH('n1', '눌러서 불을 켜요')) : S.rb < 0 ? buH() : H(() => cuP(0), () => cuP(1), '도가니를 다시 삼발이로 옮겨요')) },
+  { id: 'three', tab: 'g2', label: '리본4개', text: '나머지 리본도 모두 다 태워서 질량을 재어 보세요', ok: () => full(S.rec), hint: buH },
   { id: 'oxygen', tab: 'g3', label: '산소질량', text: '마그네슘 0.60 g이 타서 산화 마그네슘 1.00 g이 되었어요. 결합한 산소의 질량은 몇 g일까요?', ok: () => S.ox === 1, hint: () => look(tbB, '두 질량의 차이를 구해 봐요') },
   { id: 'bars', tab: 'g3', label: '막대', text: '노란 손잡이를 끌어 올려, 산소의 질량을 막대로 나타내 보세요', ok: aOK, hint: () => H(() => knP(Math.max(0, [0, 1, 2, 3].findIndex((i) => !oOK(i)))), () => { const p = knP(Math.max(0, [0, 1, 2, 3].findIndex((i) => !oOK(i)))); return { x: p.x, y: p.y - 70 }; }, '표에서 구한 산소의 질량만큼 끌어 올려요') },
-  { id: 'line', tab: 'g3', label: '선잇기', text: '[선 잇기]를 눌러 막대의 끝을 이어 보세요. 어떤 모양이 되나요?', ok: () => !!S.ln, hint: () => btH('n2', '눌러서 선을 이어요') },
+  { id: 'line', tab: 'g3', label: '선잇기', text: '[선 잇기]를 눌러 막대의 끝을 이어 보세요. 어떤 모양이 되나요?', ok: () => S.lq === 2, hint: () => (S.ln ? look(() => at(GX(.6), 3, 0), '선이 어디에서 시작해 어떻게 올라가나요?') : btH('n2', '눌러서 선을 이어요')) },
   { id: 'ratio', tab: 'g3', label: '질량비', text: '산화 마그네슘을 이루는 마그네슘과 산소의 질량비는 얼마인가요?', ok: () => S.rt === 2, hint: () => look(tbB, '표의 질량을 가장 간단한 비로 나타내 봐요') },
   { id: 'viewAll', tab: 'g4', label: '세화합물', text: '세 가지 화합물의 성분 원소를 모두 살펴보세요', ok: () => full(S.vw), hint: () => btH('n' + (Math.max(0, S.vw.indexOf(0)) + 4), '눌러서 이 화합물을 봐요') },
   { id: 'massVary', tab: 'g4', label: '질량바꿈', text: '화합물의 질량을 바꾸어 보세요. 성분 원소의 질량과 질량비는 어떻게 되나요?', ok: () => !!S.mv, hint: () => slH(slV() > .5 ? .1 : .9, '좌우로 끌어 질량을 바꿔요') },
@@ -115,7 +116,7 @@ function go(g) { kit.end_(true); S.on = 0; S.g = g; enter(); }
 function enter() { W.size(); A = fr(); lab.y0 = 0; lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  const nx = { g1: ['토스트에는 재료가 늘 같은 비로 들어가요. 두 가지 이상의 원소로 이루어진 <b>화합물</b>도 그럴까요?', 'g2'], g2: ['마그네슘이 타면 산소와 결합해 흰색 <b>산화 마그네슘</b>이 돼요. 결합한 산소의 질량을 알아볼까요?', 'g3'], g3: ['마그네슘의 양이 달라도 마그네슘과 산소는 늘 <b>3 : 2</b>의 질량비로 결합해요. 다른 화합물은 어떨까요?', 'g4'], g4: ['한 화합물을 이루는 성분 원소의 질량비가 항상 일정한 것을 <b>일정 성분비 법칙</b>이라고 해요. 프랑스의 과학자 프루스트가 발견했어요', 'g1'] }[S.g];
+  const nx = { g1: ['토스트에는 재료가 늘 같은 비로 들어가요. 두 가지 이상의 원소로 이루어진 <b>화합물</b>도 그럴까요?', 'g2'], g2: ['마그네슘이 타면 산소와 결합해 흰색 <b>산화 마그네슘</b>이 돼요. 결합한 산소의 질량을 알아볼까요?', 'g3'], g3: ['산소의 질량은 마그네슘의 질량에 비례하고, 두 원소는 늘 <b>3 : 2</b>의 질량비로 결합해요. 다른 화합물은 어떨까요?', 'g4'], g4: ['한 화합물을 이루는 성분 원소의 질량비가 항상 일정한 것을 <b>일정 성분비 법칙</b>이라고 해요. 프랑스의 과학자 프루스트가 발견했어요', 'g1'] }[S.g];
   if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
 }
 const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
@@ -124,8 +125,8 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); }
 function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 function food(b) { if (b ? S.pb > 1 : S.pe) { hi(plP(), b ? '식빵은 2조각이면 돼요. 달걀을 올려요' : '달걀은 1개면 돼요. 식빵을 올려요', 2600); return; } if (b) { S.pb++; S.nb++; } else { S.pe++; S.ne++; } sound.tock(); if (S.pb === 2 && S.pe === 1) { S.pb = S.pe = 0; S.tt++; S.tx = Math.max(S.tx, S.tt); sound.ding(); if (S.tt === 3) { sound.chime(); hi(egP(3), '식빵이 없어서 달걀 1개가 남았어요', 3600); } } }
-function ribbon(i) { S.rb = i; S.ht = 0; S.wv = MG[i]; S.wd = 1; S.pts = [[0, S.wv]]; sound.tock(); }
-function moveC(k) { S.at = k; S.wd = 0; if (!k) { S.wd = 1; S.wv = mV(); sound.ding(); if (S.rb >= 0) { S.pts.push([S.ht, S.wv]); if (S.pts.length > 8) S.pts.splice(1, 1); if (dn()) { if (S.rec[S.rb] && S.ht > TB(S.rb) + 1.5 && !S.mo) { S.mo = 1; sound.chime(); hi(at(BLX, 3.4, 0), '더 가열해도 질량이 늘지 않아요', 3400); } if (!S.rec[S.rb]) { S.rec[S.rb] = 1; sound.chime(); } } else if (S.ht > 0) hi(at(BLX, 3.4, 0), '질량이 늘었어요. 아직 덜 탔으니 더 가열해요', 3400); } } else sound.tock(); }
+function ribbon(i) { if (S.rb >= 0 && !dn() && S.ht > 0) hi(at(BLX, 3.4, 0), '덜 탄 리본은 치우고 새 리본을 넣었어요', 2800); S.rb = i; S.ht = 0; S.wv = MG[i]; S.wd = 1; S.pts = [[0, S.wv]]; sound.tock(); }
+function moveC(k) { S.at = k; S.wd = 0; if (!k) { S.wd = 1; S.wv = mV(); sound.ding(); if (S.rb >= 0) { S.pts.push([S.ht, S.wv]); if (S.pts.length > 8) S.pts.splice(1, 1); if (dn()) { if (S.rec[S.rb] && S.ht > S.h0 + 1.5 && !S.mo) { S.mo = 1; sound.chime(); hi(at(BLX, 3.4, 0), '더 가열해도 질량이 늘지 않아요', 3400); } if (!S.rec[S.rb]) { S.rec[S.rb] = 1; S.h0 = S.ht; sound.chime(); } } else if (S.ht > 0) hi(at(BLX, 3.4, 0), (f2(S.wv) !== f2(MG[S.rb]) ? '질량이 늘었어요. ' : '') + '아직 덜 탔으니 더 가열해요', 3400); } } else sound.tock(); }
 function fire() { S.on = S.on ? 0 : 1; if (S.on) { sound.whoosh(); if (!S.at) hi(bnP(), '도가니를 삼발이 위에 올려야 가열돼요', 2800); } else sound.tap(); if (S.on && S.at && S.rb >= 0) S.lit = 1; }
 function bt(n) { const i = +n[1]; if (!i) { S.nb = S.ne = S.pb = S.pe = S.tt = 0; sound.tock(); } else if (i === 1) fire(); else if (i === 2) { S.ln = 1; sound.chime(); } else if (i === 3) { S.gv = S.gv ? 0 : 1; sound.tock(); } else { S.c = i - 4; S.vw[S.c] = 1; sound.tock(); } live = 1.2; }
 
@@ -150,14 +151,14 @@ function drop(d, cancel) {
   else if (n[0] === 'r') { if (nq(cuP(), 1.9)) { if (S.at) { hi({ x: d.x, y: d.y - 90 }, '도가니를 저울로 옮긴 뒤 넣어요', 2600); } else ribbon(i); } else hi({ x: d.x, y: d.y - 80 }, still ? '도가니까지 끌어 넣어요' : '도가니 위까지 끌어요', 2000); }
   else if (n === 'u0') { if (still) hi({ x: d.x, y: d.y - 90 }, S.at ? '저울로 끌어 질량을 재요' : '삼발이로 끌어 옮겨요', 2000); else { const k = Math.abs(d.x - cuP(1).x) < Math.abs(d.x - cuP(0).x) ? 1 : 0; if (k !== S.at && nq(cuP(k), 2.6, 2.8)) { if (S.on && S.at) { wrong(); hi(cuP(1), '뜨거워요! 먼저 불을 꺼요', 2600); } else moveC(k); } } }
   else if (n[0] === 'k') { if (oOK(i)) { sound.ding(); if (aOK()) sound.chime(); } else if (S.ob[i]) hi({ x: clamp(d.x, 200, W.W - 200), y: d.y - 60 }, '산화 마그네슘의 질량에서 마그네슘의 질량을 빼 봐요', 2800); else if (still) hi({ x: d.x, y: d.y - 60 }, '위로 끌어 올려요', 1800); }
-  else if (n === 's0') { if (S.cm[S.c] !== CP[S.c].m && !S.mv) { S.mv = 1; sound.chime(); } if (Q()) S.c = 1; }
-  talk(); push();
+  else if (n === 's0') { if (S.cm[S.c] !== CP[S.c].m && !S.mv) { S.mv = 1; sound.chime(); } }
+  if (Q()?.[0] === 'cu' && S.cu < 0) S.c = 1; talk(); push();
 }
 function key() {
   const P = PC(); if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
   else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
   else if (S.g === 'g1') { if (S.nb > 5 && !S.pb) bt('n0'); else food(S.pb < 2); }
-  else if (S.g === 'g2') { if (S.at) { if (S.on) { if (dn() && (S.mo || !S.rec[S.rb] || S.ht > TB(S.rb) + 1.5)) fire(); } else if (S.rb >= 0 && (!dn() || (S.rec[S.rb] && !S.mo && S.ht <= TB(S.rb) + 1.5))) fire(); else moveC(0); } else if (S.rb < 0 || (S.rec[S.rb] && S.mo)) ribbon(nxR()); else moveC(1); }
+  else if (S.g === 'g2') { if (S.at) { if (S.on) { if (dn() && (S.mo || !S.rec[S.rb] || S.ht > S.h0 + 1.5)) fire(); } else if (S.rb >= 0 && (!dn() || (S.rec[S.rb] && !S.mo && S.ht <= S.h0 + 1.5))) fire(); else moveC(0); } else if (S.rb < 0 || (S.rec[S.rb] && S.mo)) ribbon(nxR()); else moveC(1); }
   else if (S.g === 'g3') { const i = [0, 1, 2, 3].findIndex((k) => !oOK(k)); if (i >= 0) { S.ob[i] = (i + 1) * 2; sound.ding(); } else bt(S.ln ? 'n3' : 'n2'); }
   else if (!full(S.vw)) bt('n' + (S.vw.indexOf(0) + 4)); else { S.cm[S.c] = S.cm[S.c] === CP[S.c].m ? CP[S.c].b : CP[S.c].m; S.mv = 1; sound.tock(); }
   live = .8; talk(); push();
@@ -188,13 +189,14 @@ function s2(V_, d, dt) {
   tag('bv', at(BLX, .22, 1.5), 'name', `<span style="font:700 ${T ? 20 : 22}px ui-monospace,monospace;color:#8CF0B0;background:#1D2A26;padding:3px 12px;border-radius:6px;white-space:nowrap">${S.at ? '-.--' : f2(d && d.n === 'u0' ? 0 : S.wv)} g</span>`); if (!Q()) nm('bl', at(BLX + 3.3, .6, -.4), '전자저울<br><small>도가니의 질량은<br>뺀 값</small>', 0);
   const st = S.rb < 0 ? '' : !S.at ? (S.ht <= 0 ? '태우기 전 마그네슘' : dn() ? '<b>산화 마그네슘</b> <small>다 탔어요</small>' : '덜 탔어요') : S.on ? (dn() ? '다 탔어요' : '<b>타는 중</b>') : S.ht ? (dn() ? '다 탔어요' : '덜 탔어요') : ''; if (st && !(d && d.n === 'u0')) nm('st', at(CRU.position.x, CRU.position.y + 1.7, 0), st, -14);
   /* 표와 가열 시간 그래프 */
-  tag('tb', tbP(), 'name', tb(`<tr>${td('마그네슘(g)', 'color:#54655D')}${MG.map((m, i) => td(B_(f2(m)), S.rb === i ? HL : '')).join('')}</tr><tr>${td('다 탄 뒤(g)', 'color:#54655D')}${MG.map((m, i) => td(S.rec[i] ? B_(f2(m * 5 / 3)) : '', 'min-width:38px;height:20px;' + (S.rb === i ? HL : ''))).join('')}</tr>`, T ? 15 : 14)); graph(V_); if (S.gain === 0) { const g = gfP(); nm('rx', { x: g.x + g.w / 2, y: g.y + g.h + 22 }, '<b>2Mg + O₂ → 2MgO</b>', 0); } btns(V_);
+  tag('tb', tbP(), 'name', tb(`<tr>${td('마그네슘(g)', 'color:#54655D')}${MG.map((m, i) => td(B_(f2(m)), S.rb === i ? HL : '')).join('')}</tr><tr>${td('다 탄 뒤(g)', 'color:#54655D')}${MG.map((m, i) => td(S.rec[i] ? B_(f2(m * 5 / 3)) : '', 'min-width:38px;height:20px;' + (S.rb === i ? HL : ''))).join('')}</tr>`, T ? 15 : 14)); graph(V_); if (S.gain === 0) { const g = gfP(); nm('rx', { x: g.x + g.w / 2, y: g.y + g.h + 34 }, '마그네슘 + 산소 → 산화 마그네슘<br><b>2Mg + O₂ → 2MgO</b>', 0); } btns(V_);
 }
-const gfP = () => (tall() ? { x: W.W / 2 - 150, y: W.top + 176, w: 300, h: 122 } : { x: W.W - 326, y: W.top + 172, w: 308, h: 190 });
+const gfP = () => (tall() ? { x: W.W / 2 - 150, y: W.top + 212, w: 300, h: 122 } : { x: W.W - 326, y: W.top + 204, w: 308, h: 190 });
 function graph(V_) { const g = gfP(), i = S.rb, xm = 12, ym = 2.2, X = (t) => g.x + 48 + Math.min(1, t / xm) * (g.w - 66), Y = (v) => g.y + g.h - 32 - v / ym * (g.h - 52); under(V_, (c) => { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(g.x, g.y, g.w, g.h, 14); c.fill(); c.strokeStyle = '#D5DFDA'; c.lineWidth = 1; c.font = FN(13, 600); c.fillStyle = '#54655D'; c.textBaseline = 'middle'; c.textAlign = 'right'; [0, 1, 2].forEach((v) => { c.beginPath(); c.moveTo(X(0), Y(v)); c.lineTo(X(xm), Y(v)); c.stroke(); c.fillText(f1(v), X(0) - 7, Y(v)); }); c.textAlign = 'center'; [0, 4, 8, 12].forEach((v) => c.fillText(v, X(v), g.y + g.h - 20)); c.textAlign = 'left'; c.fillText('저울 값(g)', g.x + 10, g.y + 12); c.textAlign = 'right'; c.fillText('가열 시간(초)', g.x + g.w - 10, g.y + g.h - 7); if (i >= 0) { c.strokeStyle = '#1F6F5C'; c.fillStyle = '#1F6F5C'; c.lineWidth = 2; c.beginPath(); S.pts.forEach(([t, v], k) => (k ? c.lineTo(X(t), Y(v)) : c.moveTo(X(t), Y(v)))); c.stroke(); S.pts.forEach(([t, v]) => { c.beginPath(); c.arc(X(t), Y(v), 5, 0, 7); c.fill(); }); if (S.at) { c.setLineDash([4, 4]); c.beginPath(); c.moveTo(X(S.ht), Y(0)); c.lineTo(X(S.ht), Y(ym * .92)); c.stroke(); c.setLineDash([]); } } }); }
 function s3(V_, d, dt) {
   const T = tall(), gv = A.gm = damp(A.gm, S.gv, 7, dt); if (Math.abs(gv - S.gv) > .002) live = Math.max(live, .1); const yo = (v) => v / (.8 + gv * 1.2) * GH;
   MG.forEach((m, i) => { const o = S.ob[i] / 10, x = GX(m), hm = yo(m) * gv, ho = yo(o); MB[i].visible = hm > .02; MB[i].scale.y = Math.max(.01, hm); MB[i].position.set(x, hm / 2, 0); OB[i].visible = ho > .01; OB[i].scale.y = Math.max(.01, ho); OB[i].position.set(x, hm + ho / 2, 0); OB[i].material.color.setHex(oOK(i) ? 0xDE4B3C : 0xE8968C); KNB[i].visible = S.ox === 1 && !oOK(i) && !S.gv && !shell.locked; KNB[i].position.set(x, ho + .25, .1); if (o && gv < .1) nm('v' + i, at(x, ho, 0), `${oOK(i) ? '✓ ' : ''}<b>${f2(o)} g</b>`, KNB[i].visible ? -44 : -18); else if (gv > .9) nm('v' + i, at(x, hm + ho, 0), `<b>${f2(m * 5 / 3)} g</b>`, -18); nm('x' + i, at(x, 0, .5), f1(m), 12); });
+  if (gv > .9) { const x = GX(1.2) + 1, a_ = yo(1.2); nm('lm', at(x, a_ / 2, 0), '마그네슘', 0); nm('lo', at(x, a_ + yo(.8) / 2, 0), '산소', 0); }
   LIN.visible = !!S.ln; if (S.ln) { const v = 1.2 * 2 / 3 + 1.2 * gv, k = 1.06; seg(LIN, [GX(0), 0, .5], [GX(0) + (GX(1.2) - GX(0)) * k, yo(v) * k, .5]); }
   if (!Q() && !(T && 0)) nm('ax', at(GX(.6), 0, .5), '마그네슘의 질량(g)', 38); for (let i = 1; i < 5; i++) nm('y' + i, at(-4.6, i * GH / 4, -.6), gv > .5 ? f1(i * .5) : f1(i * .2), 0, 'name'); nm('ay', at(-4.2, GH, -.6), S.gv ? '산화 마그네슘의 질량(g)' : '산소의 질량(g)', T ? -26 : -28);
   const R_ = (t, f, z = '') => `<tr>${td(t, 'color:#54655D')}${MG.map((m, i) => td(f(m, i), 'min-width:36px;' + z)).join('')}</tr>`; tag('tb', tbP(), 'name', tb(R_('마그네슘(g)', (m) => B_(f2(m))) + R_('산화 마그네슘(g)', (m) => B_(f2(m * 5 / 3))) + R_('산소(g)', (m, i) => (oOK(i) || (i === 1 && S.ox === 1) ? B_(f2(m * 2 / 3)) : '?'), HL), T ? 15 : 14)); btns(V_);

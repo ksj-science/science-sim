@@ -12,8 +12,8 @@ const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d ||
 const EL = { H: { c: 0xE9EDF0, r: .3, t: '#33413B' }, O: { c: 0xDE4B3C, r: .42, t: '#fff' } };
 const QZ = {
   rt: { t: ['언제나 1 : 2이다', '분자가 많아질수록 커진다', '언제나 2 : 1이다'], a: 2, w: ['수소 원자의 수를 앞에 써요', '물 분자가 1개, 2개, 3개일 때의 비를 각각 가장 간단하게 나타내 봐요', ''] },
-  rm: { t: ['1 : 8', '1 : 16', '2 : 1'], a: 0, w: ['', '물 분자 하나에 수소 원자가 몇 개 있나요?', '원자의 수가 아니라 질량을 견주어요'] },
-  pm: { t: ['1 : 8', '1 : 16', '2 : 16'], a: 1, w: ['표에서 과산화 수소의 원자 수를 봐요', '', '산소 원자는 몇 개인가요?'] },
+  rm: { t: ['2 : 1', '1 : 16', '1 : 8'], a: 2, w: ['원자의 수가 아니라 질량을 견주어요', '물 분자 하나에 수소 원자가 몇 개 있나요?', ''] },
+  pm: { t: ['1 : 8', '1 : 16', '1 : 1'], a: 1, w: ['표에서 과산화 수소의 원자 수를 봐요', '', '원자의 수가 아니라 질량을 견주어요'] },
   df: { t: ['원자 하나의 질량이 달라서', '이루는 원소의 종류가 달라서', '원자 수의 비가 달라서'], a: 2, w: ['원자 하나의 질량은 원소마다 정해져 있어요', '두 물질 모두 수소와 산소로 이루어져 있어요', ''] },
 };
 const fresh = () => ({ g: 'g1', w: [], p: [], mx: 0, px: 0, rt: -1, hn: 0, eq: 0, wn: 0, wx: 0, rm: -1, wy: [0, 0], pm: -1, df: -1, sn: 0, sl: 0, mc: [0, 0], cc: 22, co: 0 });
@@ -29,11 +29,11 @@ const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.h
 const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), cnt = (a) => a.filter(Boolean).length;
 const bd = () => (S.g === 'g3' ? S.p : S.w), isW = (m) => m.o === 1 && m.h[0] + m.h[1] === 2, isP = (m) => m.o === 2 && m.h[0] === 1 && m.h[1] === 1, nW = () => S.w.filter(isW).length, nP = () => S.p.filter(isP).length, hU = () => bd().reduce((s, m) => s + m.h[0] + m.h[1], 0), oU = () => bd().reduce((s, m) => s + m.o, 0);
 const PCS = {
-  wy: { N: ['물 분자를 이루는 원자 수의 비는', '원자 하나의 질량은'], C: ['물의 양에 따라 다르다', '원소마다 정해져 있다', '늘 일정하다'], a: [2, 1], w: ['물 분자가 많아져도 수소 원자와 산소 원자의 수의 비는 어땠나요?', '저울에서 수소 원자와 산소 원자의 질량을 견주어 봤어요'] },
+  wy: { N: ['물 분자를 이루는 원자 수의 비는', '원자 하나의 질량은'], C: ['물의 양에 따라 다르다', '수소 1, 산소 16이다', '2 : 1로 늘 같다'], a: [2, 1], w: ['물 분자가 많아져도 수소 원자와 산소 원자의 수의 비는 어땠나요?', '저울에서 수소 원자와 산소 원자의 질량을 견주어 봤어요'] },
   mc: { N: ['소금물에서 물과 소금의 질량비는', '물에서 수소와 산소의 질량비는'], C: ['늘 일정하다', '섞는 양에 따라 달라진다', '알 수 없다'], a: [1, 0], w: ['표에서 소금을 더 넣을 때 비가 어떻게 되었는지 봐요', '물의 양이 달라져도 수소와 산소의 질량비는 어땠나요?'] },
 };
-const PCk = () => (S.g === 'g2' && S.rm === 0 && !full(S.wy) ? 'wy' : S.g === 'g4' && S.sl > 2 && !full(S.mc) ? 'mc' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
-const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g1' ? (S.mx > 2 && S.rt !== 2 ? 'rt' : '') : S.g === 'g2' ? (S.wx > 2 && S.rm !== 0 ? 'rm' : '') : S.g === 'g3' ? (S.px > 1 ? (S.pm !== 1 ? 'pm' : S.df !== 2 ? 'df' : '') : '') : ''; return k ? [k, k] : null; }, done = { g1: () => S.rt === 2, g2: () => full(S.wy), g3: () => S.df === 2, g4: () => !!S.co };
+const PCk = () => (S.g === 'g2' && S.rm === 2 && !full(S.wy) ? 'wy' : S.g === 'g4' && S.sl > 2 && !full(S.mc) ? 'mc' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g1' ? (S.mx > 2 && S.rt !== 2 ? 'rt' : '') : S.g === 'g2' ? (S.wx > 2 && S.rm !== 2 ? 'rm' : '') : S.g === 'g3' ? (S.px > 1 ? (S.pm !== 1 ? 'pm' : S.df !== 2 ? 'df' : '') : '') : ''; return k ? [k, k] : null; }, done = { g1: () => S.rt === 2, g2: () => full(S.wy), g3: () => S.df === 2, g4: () => !!S.co };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
 const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
@@ -80,14 +80,14 @@ W.onSize = () => { lab.y0 = 0; lab.yaw = 0; frame(true); lab.touch(600); };
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
 const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), tbB = () => ({ x: tbP().x, y: tbP().y + 70 });
-const buH = (W_) => { const L = bd(), i = L.findIndex((m) => (W_ ? m.o === 1 && !isW(m) : m.o === 2 && !isP(m))), j = L.findIndex((m) => m.o === 1 && !isW(m)); if (oU() >= 6 && i < 0 && j < 0) return btH('n0', '원자를 모두 썼어요. 판을 비우고 다시 만들어요'); if (i >= 0) return H(() => hP(), () => moP(i), '수소 원자를 끌어 산소 원자에 붙여요'); if (!W_ && j >= 0) return H(() => oP(), () => moP(j), '산소 원자를 산소 원자에 맞닿게 놓아요'); return H(() => oP(), () => bdP(L.length % 3 * 3.6 - 3.6, BZ - .6), '산소 원자를 끌어 판에 붙여요'); };
+const buH = (W_) => { const L = bd(), i = L.findIndex((m) => (W_ ? m.o === 1 && !isW(m) : m.o === 2 && !isP(m))), j = L.findIndex((m) => m.o === 1 && !isW(m)); if (oU() >= 6 && i < 0 && j < 0) return btH('n0', '원자를 모두 썼어요. 판을 비우고 다시 만들어요'); if (hU() >= 6 && (i >= 0 || j >= 0 || oU() < 6)) { const l = L.findIndex((m) => !m.o), k = i >= 0 ? i : j; return l >= 0 && i >= 0 ? H(() => moP(l), () => moP(i), '판 위의 수소 원자를 산소 원자에 붙여요') : k < 0 && l >= 0 ? H(() => oP(), () => moP(l), '산소 원자를 수소 원자 옆에 놓아요') : btH('n0', '수소 원자를 모두 썼어요. 판을 비우고 다시 만들어요'); } if (i >= 0) return H(() => hP(), () => moP(i), '수소 원자를 끌어 산소 원자에 붙여요'); if (!W_ && j >= 0) return H(() => oP(), () => moP(j), '산소 원자를 산소 원자에 맞닿게 놓아요'); return H(() => oP(), () => bdP(L.length % 3 * 3.6 - 3.6, BZ - .6), '산소 원자를 끌어 판에 붙여요'); };
 const MISSIONS = [
   { id: 'water1', tab: 'g1', label: '물1개', text: '산소 원자에 수소 원자를 끌어 붙여, 물 분자 모형을 만들어 보세요', ok: () => S.mx > 0, hint: () => buH(1) },
   { id: 'water3', tab: 'g1', label: '물3개', text: '물 분자 모형을 3개까지 만들고, 표에서 원자의 수를 견주어 보세요', ok: () => S.mx > 2, hint: () => buH(1) },
   { id: 'rt', tab: 'g1', label: '원자수비', text: '물 분자를 이루는 원자 수의 비(수소 : 산소)는 어떠한가요?', ok: () => S.rt === 2, hint: () => look(tbB, '표의 원자 수를 가장 간단한 비로 나타내 봐요') },
   { id: 'eq', tab: 'g2', label: '원자질량', text: '산소 원자 1개와 질량이 같아지려면 수소 원자가 몇 개 필요할까요? 접시에 올려 보세요', ok: () => !!S.eq, hint: () => (S.hn > 16 ? btH('n2', '수소가 더 무거워요. 덜어 내요') : H(() => suP(0), () => paP(1), '수소 원자를 오른쪽 접시에 올려요')) },
   { id: 'mass', tab: 'g2', label: '물의질량', text: '물 분자를 저울에 끌어 산소와 수소로 나누어 달아 보세요. 3개까지 올려 보세요', ok: () => S.wx > 2, hint: () => H(() => suP(S.wn), () => paP(1), '물 분자를 저울로 끌어요') },
-  { id: 'rm', tab: 'g2', label: '물질량비', text: '물을 이루는 수소와 산소의 질량비는 얼마인가요?', ok: () => S.rm === 0, hint: () => look(tbB, '표의 질량을 가장 간단한 비로 나타내 봐요') },
+  { id: 'rm', tab: 'g2', label: '물질량비', text: '물을 이루는 수소와 산소의 질량비는 얼마인가요?', ok: () => S.rm === 2, hint: () => look(tbB, '표의 질량을 가장 간단한 비로 나타내 봐요') },
   { id: 'wy', tab: 'g2', label: '까닭', text: '물의 양이 달라도 수소와 산소의 질량비가 일정한 까닭을 완성해 보세요', ok: () => full(S.wy), hint: () => look(tbB, '표와 저울에서 알게 된 것을 떠올려 봐요') },
   { id: 'perox2', tab: 'g3', label: '과산화', text: '과산화 수소(H₂O₂) 분자 모형을 2개 만들어 보세요', ok: () => S.px > 1, hint: () => buH(0) },
   { id: 'pm', tab: 'g3', label: '과산화비', text: '과산화 수소를 이루는 수소와 산소의 질량비는 얼마일까요?', ok: () => S.pm === 1, hint: () => look(tbB, '원자의 수와 원자 하나의 질량으로 구해요') },
@@ -121,14 +121,14 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); sound.chime(); }
 function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 function made() {
-  spread(bd()); const n = nW(), p = nP(); if (S.g === 'g1') { if (n > S.mx) { S.mx = n; sound.chime(); } if (S.w.some(isP)) hi(topP(), '과산화 수소가 되었어요. 물과는 다른 물질이에요', 3400); } else { if (p > S.px) { S.px = p; sound.chime(); } if (S.p.some(isW)) hi(topP(), '물 분자가 되었어요. 과산화 수소에는 산소 원자가 2개 있어요', 3400); }
+  spread(bd()); const n = nW(), p = nP(); if (S.g === 'g1') { if (n > S.mx) { S.mx = n; sound.chime(); } if (S.w.some(isP)) hi(topP(), '과산화 수소가 되었어요. 물과는 달라요. 원자를 판 밖으로 끌면 뺄 수 있어요', 4200); } else { if (p > S.px) { S.px = p; sound.chime(); } if (S.p.some(isW)) hi(topP(), '물 분자가 되었어요. 산소 원자를 하나 더 붙이거나 판 밖으로 끌어 빼요', 4200); }
 }
 /* 원자 e를 판의 (x, z)에 놓기: 산소 원자 가까이면 붙음 */
 const nearO = (x, z, r, ex) => bd().map((m, i) => ({ i, d: m.o && i !== ex ? Math.min(...at_(m).filter((q) => q[0] === 'O').map((q) => { const p = wPos(m, q); return Math.hypot(p[0] - x, p[2] - z); })) : 99 })).filter((v) => v.d < r).sort((p, q) => p.d - q.d)[0], canH = (m, x) => (m.o === 1 ? (m.h[0] ? (m.h[1] ? -1 : 1) : 0) : (x < m.x ? [0, 1] : [1, 0]).find((k) => !m.h[k]) ?? -1);
 const inB = (x, z) => Math.abs(x) < BW / 2 + .3 && Math.abs(z - BZ) < BD / 2 + .3;
 function layH(x, z) { const L = bd(), n = nearO(x, z, 1.75); if (n) { const m = L[n.i], k = canH(m, x); if (k < 0) { wrong(); hi(at(x, 1, z), '이 산소 원자에는 더 붙지 않아요. 다른 자리에 놓아요', 2600); L.push({ o: 0, h: [1, 0], x: m.x + sz(m) + .6, z }); } else { m.h[k] = 1; sound.tock(); } } else { L.push({ o: 0, h: [1, 0], x, z }); sound.tap(); } made(); }
 function layO(x, z) { const L = bd(), n = nearO(x, z, 1.6); if (n && L[n.i].o === 1 && !L[n.i].h[1]) { const m = L[n.i]; m.o = 2; m.x = (m.x + x) / 2; sound.tock(); } else { const m = { o: 1, h: [0, 0], x, z }; L.push(m); L.filter((q) => !q.o && Math.hypot(q.x - x, q.z - z) < 1.4).slice(0, 2).forEach((q) => { L.splice(L.indexOf(q), 1); m.h[m.h[0] ? 1 : 0] = 1; }); sound.tock(); } made(); }
-function addH(n) { if (S.hn + n > 19) { hi(paP(1), '접시가 가득 찼어요. 조금 덜어 내요', 2400); return; } S.hn += n; sound.tock(); live = 1; if (S.hn === 16) { S.eq = 1; sound.chime(); } else if (S.hn > 16) hi(at(ARM, 3.6, 0), '수소 쪽이 더 무거워졌어요', 2600); }
+function addH(n) { if (S.hn + n > 19) { hi(paP(1), S.hn < 16 ? '5개를 더 올리면 산소보다 무거워져요. 1개씩 올려 봐요' : '접시가 가득 찼어요. 조금 덜어 내요', 2400); return; } S.hn += n; sound.tock(); live = 1; if (S.hn === 16) { S.eq = 1; sound.chime(); } else if (S.hn > 16) hi(at(ARM, 3.6, 0), '수소 쪽이 더 무거워졌어요', 2600); }
 function addW() { if (S.wn > 2) return; S.wn++; S.wx = Math.max(S.wx, S.wn); live = 1.2; if (S.wn === 3) sound.chime(); else sound.ding(); }
 function salt() { if (S.sn > 5) { hi(bkP(), '여기까지만 넣어요. 새 물로 바꿀 수 있어요', 2600); return; } S.sn++; S.sl = Math.max(S.sl, S.sn); A.sa.push(0); sound.whoosh(); live = 2; if (S.sl === 3) sound.chime(); }
 function bt(n) { const i = +n[1]; if (!i) { bd().length = 0; } else if (i === 1) S.wn = 0; else if (i === 2) { S.hn--; if (S.hn === 16) { S.eq = 1; sound.chime(); } } else if (i === 3) S.hn = 0; else S.sn = 0; sound.tock(); live = 1; }
@@ -154,7 +154,7 @@ function drop(d, cancel) {
   else if (n[0] === 't') { const q = paP(1); if (Math.abs(d.x - q.x) < Math.max(90, lab.u * 2.3) && Math.abs(d.y - q.y) < Math.max(90, lab.u * 1.9)) addH(i ? 5 : 1); else { const l = paP(0); hi({ x: d.x, y: d.y - 80 }, Math.abs(d.x - l.x) < lab.u * 2 && d.y < l.y + lab.u ? '수소 원자는 오른쪽 접시에 올려요' : '오른쪽 접시까지 끌어요', 2000); } }
   else if (n[0] === 'w') { if (d.y < at(0, 0, 2).y && !still) addW(); else hi({ x: d.x, y: d.y - 80 }, '저울까지 끌어 올려요', 2000); }
   else if (n[0] === 'q') { const q = bkP(); if (Math.abs(d.x - q.x) < lab.u * 2.2 && Math.abs(d.y - q.y) < lab.u * 2.6) salt(); else hi({ x: d.x, y: d.y - 80 }, '비커 위까지 끌어요', 2000); }
-  else if (n === 's0') { if (S.cc === 12 && !S.co) { S.co = 1; sound.chime(); } else if (S.cc !== 12) hi({ x: slP().x, y: slG().y - 90 }, S.cc * 8 > (44 - S.cc) * 3 ? '질량비가 3 : 8보다 탄소가 많아요' : '질량비가 3 : 8보다 탄소가 적어요', 2600); }
+  else if (n === 's0') { if (S.cc === 12 && !S.co) { S.co = 1; sound.chime(); } else if (S.cc !== 12) hi({ x: slP().x, y: slG().y - 90 }, S.cc * 8 > (44 - S.cc) * 3 ? '3 : 8이 되려면 탄소를 줄여야 해요' : '3 : 8이 되려면 탄소를 늘려야 해요', 2600); }
   talk(); push();
 }
 function key() {
@@ -197,7 +197,7 @@ function s2(V_, d, dt) {
 }
 function s4(V_, d, dt) {
   const T = tall(), co = slOn(); T4.visible = !co; T5.visible = co;
-  if (co) { const n = S.cc; CUB.forEach((m, k) => { let j = 0; for (let i = 0; i < 44; i++) if ((i < n ? 0 : 1) === k) { const x = Math.floor(i / 4), z = i % 4; DM.position.set((x - 5) * .92 + (k ? .28 : -.28), .4, (z - 1.5) * .92); DM.quaternion.identity(); DM.scale.setScalar(1); DM.updateMatrix(); m.setMatrixAt(j++, DM.matrix); } m.count = j; m.instanceMatrix.needsUpdate = true; }); slid(V_, '탄소 적게', '탄소 많이'); const g = (p, q) => (q ? g(q, p % q) : p), k = g(n, 44 - n); nm('lc', at(-3.2, 0, 2.6), `탄소 <b>${n} g</b>`, 4); nm('lo', at(3.2, 0, 2.6), `산소 <b>${44 - n} g</b>`, 4); tag('tb', tbP(), 'name', `<div style="font-size:16px;text-align:center;line-height:1.7">이산화 탄소 <b>44 g</b><br>탄소 : 산소 = <b style="font-size:20px;color:${n === 12 ? '#1F7A56' : '#C2372B'}">${n / k} : ${(44 - n) / k}</b></div>` + nt('블록 하나는 1 g이에요')); return; }
+  if (co) { const n = S.cc; CUB.forEach((m, k) => { let j = 0; for (let i = 0; i < 44; i++) if ((i < n ? 0 : 1) === k) { const x = Math.floor(i / 4), z = i % 4; DM.position.set((x - 5) * .92 + (k ? .28 : -.28), .4, (z - 1.5) * .92); DM.quaternion.identity(); DM.scale.setScalar(1); DM.updateMatrix(); m.setMatrixAt(j++, DM.matrix); } m.count = j; m.instanceMatrix.needsUpdate = true; }); slid(V_, '탄소 적게', '탄소 많이'); const g = (p, q) => (q ? g(q, p % q) : p), k = g(n, 44 - n); nm('lc', at(-3.2, 0, 2.6), `탄소 <b>${n} g</b>`, 4); nm('lo', at(3.2, 0, 2.6), `산소 <b>${44 - n} g</b>`, 4); tag('tb', tbP(), 'name', `<div style="font-size:16px;text-align:center;line-height:1.7">이산화 탄소 <b>44 g</b><br>탄소 : 산소 = <b style="font-size:20px;color:${n === 12 && S.co ? '#1F7A56' : '#26332D'}">${n / k} : ${(44 - n) / k}</b></div>` + nt('블록 하나는 1 g이에요')); return; }
   const fre = !PC() && !shell.locked, r = d && d.n === 'q0' ? lab.pick(d.x, d.y, .6) : null; SPN.position.set(r ? r.x : 3.3, r ? r.y : 1.45, r ? .6 : .3); SPN.visible = !PC(); SPN.y.visible = fre && !d; if (SPN.y.visible) face(SPN.y);
   A.sa = A.sa.map((t) => t + dt / 1.8).filter((t) => t < 1); if (A.sa.length) live = Math.max(live, .1); GRN.forEach((m, i) => { const t0 = A.sa[A.sa.length - 1]; m.visible = t0 !== undefined && t0 < 1; if (!m.visible) return; const q = clamp(t0 * 1.6 - (i % 10) * .05, 0, 1), an = i * 2.4, R = .25 + (i % 7) / 7 * .9 * q; m.position.set(-2.4 + Math.cos(an) * R, 3.4 - q * 3.1, Math.sin(an) * R); m.scale.setScalar(Math.max(.02, 1 - t0)); }); T4.lq.scale.y = 1 + S.sn * .02; T4.lq.position.y = .06 + T4.lq.scale.y;
   nm('bk', at(-2.4, 0, 1.8), S.sn ? `소금물 <small>물 100 g + 소금 ${S.sn * 5} g</small>` : '물 <small>100 g</small>', 8); if (!PC()) nm('sl', at(3.6, 0, 1.6), '소금 <small>한 숟가락 5 g</small>', 8);
