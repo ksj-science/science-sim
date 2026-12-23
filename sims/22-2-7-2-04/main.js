@@ -221,7 +221,7 @@ W.onTick = (dt) => {
   const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; live = Math.max(0, live - dt); run = 0; A.u += dt;
   if (bgk !== S.g) { bgk = S.g; lab.scene.background = BGC[S.g]; } const md = S.g + (Q() || ''); if (md !== mdk) { mdk = md; live = 1; }
   frame(); T1.visible = S.g === 'g1'; T2.visible = S.g === 'g2'; T3.visible = S.g === 'g3'; T4.visible = S.g === 'g4'; (S.g === 'g1' ? s1 : S.g === 'g2' ? s2 : S.g === 'g3' ? s3 : s4)(V_, d, dt, idle);
-  cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; lab.render(dt, !!d || live > 0 || run > 0);
+  cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go = !!d || live > 0 || (run > 0 && A.rt > .04); if (go) A.rt = 0; lab.render(dt, go);   // 가만히 볼 때의 움직임은 1초에 25번만 그려 크롬북 부담을 줄임
 };
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
