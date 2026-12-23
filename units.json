@@ -1024,7 +1024,7 @@
     "path": "sims/22-2-5-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1041,8 +1041,8 @@
     "summary": "감자밭의 하루를 따라가며 양분이 이동하고 저장되는 과정과 저장 기관을 알아보기",
     "path": "sims/22-2-5-2-02/",
     "source": "code",
-    "dashboard": false,
-    "gas": null,
+    "dashboard": true,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1059,7 +1059,7 @@
     "summary": "시약의 색 변화로 음식 속 영양소를 찾고, 수수께끼 음식과 영양소가 하는 일 알아보기",
     "path": "sims/22-2-6-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1068,6 +1068,24 @@
     ],
     "page": 189,
     "lesson": "01차시"
+  },
+  {
+    "id": "22-2-6-1-02",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 1. 소화와 순환",
+    "title": "2-6-1. 소화계_v3",
+    "summary": "침의 소화 작용을 실험하고, 음식을 따라 소화효소의 작용과 흡수 알아보기",
+    "path": "sims/22-2-6-1-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-1-02"
+    ],
+    "page": 192,
+    "lesson": "02차시"
   },
   {
     "id": "chat-photo-product",

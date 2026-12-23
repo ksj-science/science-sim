@@ -11,7 +11,7 @@ const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d ||
 const QZ = {
   rq: { t: ['단백질', '지방', '녹말'], a: 2, w: ['단백질이 있으면 보라색으로 변해요. 쌀 음료 칸에 보라색이 있나요?', '지방이 있으면 선홍색으로 변해요. 쌀 음료 칸을 세로로 살펴봐요', ''] },
   sq: { t: ['단백질과 지방', '녹말과 단백질', '녹말과 지방'], a: 0, w: ['', '두유 칸에서 아이오딘 용액의 색이 변했나요?', '두유 칸에서 아이오딘 용액의 색이 변했나요?'] },
-  wq: { t: ['다른 음식을 묽게 하려고', '색이 변했는지 견주려고', '시약을 씻어 내려고'], a: 1, w: ['증류수를 다른 칸에 섞었나요?', '', '증류수 칸에도 시약을 떨어뜨렸어요. 증류수 칸의 색은 어땠나요?'] },
+  wq: { t: ['다른 음식을 묽게 하려고', '색이 변했는지 견주려고', '시약을 씻어 내려고'], a: 1, w: ['증류수를 다른 음식에 넣었나요?', '', '증류수 칸에도 시약을 떨어뜨렸어요. 증류수 칸의 색은 어땠나요?'] },
   bq: { t: ['증류수', '쌀 음료', '식용유'], a: 1, w: ['증류수 시험관은 지금 무슨 색인가요?', '', '식용유 시험관은 지금 무슨 색인가요?'] },
   xq: { t: ['녹말과 지방', '단백질과 지방', '단백질과 당'], a: 2, w: ['아이오딘 용액과 수단 Ⅲ 용액은 색이 변했나요?', '수단 Ⅲ 용액은 어떤 색인가요? ①에서 증류수에 넣었을 때와 견주어 봐요', ''] },
   pq: { t: ['단백질', '탄수화물', '바이타민'], a: 0, w: ['', '탄수화물은 주로 에너지원으로 쓰여요. 근육을 이루는 주된 성분일까요?', '바이타민은 에너지원으로 쓰이나요?'] },
@@ -22,9 +22,9 @@ const O4 = () => [0, 0, 0, 0], fresh = () => ({ g: 'g1', w: [O4(), O4(), O4()], 
 /* w: 홈 판[시약][음식], b: 베네딕트 용액을 넣은 시험관, ht: 가열함, x: 음식 X에 넣은 시약, xh: 음식 X의 베네딕트 시험관을 가열함, f: 음식이 놓인 쟁반(0 에너지원 1 아님), 나머지: 카드 답 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, run: null, out: 0 }); let A = fr();
 const FO = ['증류수', '쌀 음료', '두유', '식용유'], FC = [0xDFF0F8, 0xF6F0E2, 0xF1E4C2, 0xF3DC74], HAS = [[], [0, 3], [1, 2], [2]], XH = [1, 3];   // 0 녹말 1 단백질 2 지방 3 당
-const RN = ['아이오딘 용액', '수산화 나트륨 + 황산 구리', '수단 Ⅲ 용액', '베네딕트 용액'], RT = ['녹말', '단백질', '지방', '당(포도당 등)'], RNG = [0xC98F3C, 0x86B6E6, 0xF2AFA4, 0x2F86D6], RPS = [0x1E2A6E, 0x7440AC, 0xDE2F1C, 0xD4501C], CN = ['청람색', '보라색', '선홍색', '황적색'];
-const FD = ['쌀밥', '달걀', '식용유', '귤', '소금', '물'], NU = ['탄수화물', '단백질', '지방', '바이타민', '무기염류', '물'], NF = ['주로 에너지원으로 쓰임', '에너지원, 근육 등 몸을 구성', '에너지원, 에너지를 저장', '적은 양으로 몸의 기능 조절', '뼈와 혈액 등을 구성', '영양소와 노폐물 운반'], FA = [0, 0, 0, 1, 1, 1], TN = ['에너지원으로 쓰여요', '에너지원이 아니에요'];
-const FW = ['밥을 먹으면 힘이 나는 까닭을 생각해 봐요', '달걀의 단백질은 몸을 이루고, 호흡에도 쓰일 수 있어요', '기름진 음식은 열량이 높아요. 에너지를 낼 수 있을까요?', '바이타민은 적은 양만 필요해요. 에너지를 내는 물질일까요?', '소금만 먹으면 에너지를 얻을 수 있을까요?', '물만 마시면 에너지를 얻을 수 있을까요?'];
+const RN = ['아이오딘 용액', '수산화 나트륨 + 황산 구리', '수단 Ⅲ 용액', '베네딕트 용액'], RT = ['녹말', '단백질', '지방', '당(포도당, 엿당 등)'], RNG = [0xC98F3C, 0x86B6E6, 0xF2AFA4, 0x2F86D6], RPS = [0x1E2A6E, 0x7440AC, 0xDE2F1C, 0xD4501C], CN = ['청람색', '보라색', '선홍색', '황적색'];
+const FD = ['쌀밥', '달걀', '식용유', '귤', '소금', '물'], NU = ['탄수화물', '단백질', '지방', '바이타민', '무기염류', '물'], NF = ['주로 에너지원으로 쓰임', '에너지원, 근육 등 몸을 구성', '에너지원, 에너지를 저장', '적은 양으로 몸의 기능 조절', '뼈와 혈액 등을 구성', '영양소와 노폐물 운반, 체온 조절'], FA = [0, 0, 0, 1, 1, 1], TN = ['에너지원으로 쓰여요', '에너지원이 아니에요'];
+const FW = ['밥을 먹으면 힘이 나는 까닭을 생각해 봐요', '달걀을 먹어도 힘을 낼 수 있을까요?', '기름진 음식은 열량이 높아요. 에너지를 낼 수 있을까요?', '바이타민은 적은 양만 필요해요. 에너지를 내는 물질일까요?', '소금만 먹으면 에너지를 얻을 수 있을까요?', '물만 마시면 에너지를 얻을 수 있을까요?'];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
@@ -94,12 +94,12 @@ const MISSIONS = [
   { id: 'ctlQ', tab: 'g1', label: '비교', text: '영양소가 없는 증류수에도 시약을 떨어뜨린 까닭은 무엇일까요?', ok: () => S.wq === 1, hint: () => look(() => wP(1, 0), '증류수 칸은 시약을 넣어도 시약의 색만 보여요') },
   { id: 'ben', tab: 'g2', label: '베네딕트', text: '당을 찾을 차례예요. 베네딕트 용액을 시험관 4개에 떨어뜨려 보세요', ok: () => full(S.b), hint: () => H(() => d2P(3), () => tuP(nx(S.b)), '스포이트를 시험관 위로 끌고 지나가요') },
   { id: 'heat', tab: 'g2', label: '가열', text: '베네딕트 용액은 가열해야 색이 변해요. 시험관을 뜨거운 물에 넣어 보세요', ok: () => !!S.ht, hint: heatH(3) },
-  { id: 'benQ', tab: 'g2', label: '당검출', text: '당이 들어 있는 음식은 무엇인가요? 카드를 끌어 놓아 보세요', ok: X2, hint: () => look(() => tuP(1), '황적색으로 변한 시험관을 찾아봐요') },
+  { id: 'benQ', tab: 'g2', label: '당검출', text: '당이 들어 있는 음식은 무엇인가요? 카드를 끌어 놓아 보세요', ok: X2, hint: () => look(() => ({ x: (tuP(1).x + tuP(2).x) / 2, y: tuP(1).y }), '황적색으로 변한 시험관을 찾아봐요') },
   { id: 'xre', tab: 'g2', label: '음식X', text: '수수께끼 음식 X예요. 시약 4가지를 앞에 있는 시험관에 하나씩 떨어뜨려 보세요', ok: () => full(S.x), hint: () => H(() => d2P(nx(S.x)), () => tuP(nx(S.x)), '스포이트를 바로 뒤 시험관으로 끌어요') },
   { id: 'xheat', tab: 'g2', label: 'X가열', text: '음식 X에서 가열해야 하는 시험관은 어느 것일까요? 뜨거운 물에 넣어 보세요', ok: () => !!S.xh, hint: () => (A.run ? heatH(3)() : look(hwP, '시약 가운데 가열해야 색이 변하는 것이 있었어요. 그 시험관을 여기에 넣어요')) },
-  { id: 'xQ', tab: 'g2', label: 'X의영양소', text: '음식 X에 들어 있는 영양소는 무엇인가요? 카드를 끌어 놓아 보세요', ok: () => S.xq === 2, hint: () => look(() => tuP(1), '시약의 원래 색과 달라진 시험관을 찾아봐요') },
+  { id: 'xQ', tab: 'g2', label: 'X의영양소', text: '음식 X에 들어 있는 영양소는 무엇인가요? 카드를 끌어 놓아 보세요', ok: () => S.xq === 2, hint: () => look(() => ({ x: (tuP(1).x + tuP(2).x) / 2, y: tuP(1).y }), '시약의 원래 색과 달라진 시험관을 찾아봐요') },
   ...[0, 1].map((k) => ({ id: ['eng', 'non'][k], tab: 'g3', label: ['에너지원', '조절·구성'][k], text: ['쌀밥, 달걀, 식용유의 영양소는 몸에서 에너지원으로 쓰일까요? 알맞은 쟁반에 놓아 보세요', '귤, 소금, 물의 영양소는 어떨까요? 알맞은 쟁반에 놓아 보세요'][k], ok: () => [0, 1, 2].every((i) => S.f[i + k * 3] >= 0), hint: () => { const i = [0, 1, 2].map((j) => j + k * 3).find((j) => S.f[j] < 0) ?? 0; return look(() => foP(i), FW[i]); } })),
-  { id: 'proQ', tab: 'g3', label: '몸구성', text: '근육과 같은 몸을 주로 이루면서 에너지원으로도 쓰이는 영양소는 무엇일까요?', ok: () => S.pq === 0, hint: () => look(() => trP(0), '에너지원 쟁반에 있는 영양소 가운데 하나예요') },
+  { id: 'proQ', tab: 'g3', label: '몸구성', text: '근육과 같은 몸을 주로 이루면서 에너지원으로도 쓰이는 영양소는 무엇일까요?', ok: () => S.pq === 0, hint: () => look(() => ({ x: (trP(0).x + trP(1).x) / 2, y: trP(0).y }), '에너지원 쟁반에 있는 영양소 가운데 하나예요') },
   { id: 'vitQ', tab: 'g3', label: '바이타민', text: '바이타민은 에너지원이 아닌데 왜 꼭 먹어야 할까요? 카드를 끌어 놓아 보세요', ok: () => S.vq === 2, hint: () => look(() => trP(1), '바이타민이 놓인 쟁반을 떠올려 봐요') },
   { id: 'watQ', tab: 'g3', label: '물의일', text: '물은 우리 몸의 약 60~70 %를 차지해요. 물이 꼭 필요한 까닭은 무엇일까요?', ok: () => S.hq === 1, hint: () => look(() => trP(1), '몸속에서 물질이 어떻게 옮겨 다니는지 생각해 봐요') },
 ];
@@ -120,7 +120,7 @@ function enter() { W.size(); lab.home(); A = fr(); WL.forEach((q, r) => q.forEac
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && done.g1()) return say('g1', '<b>녹말</b>은 아이오딘 용액, <b>단백질</b>은 수산화 나트륨과 황산 구리 수용액, <b>지방</b>은 수단 Ⅲ 용액으로 찾아요', '다음', () => go('g2'));
-  if (S.g === 'g2' && done.g2()) return say('g2', '음식 X는 <b>탈지우유</b>였어요. 포도당 같은 <b>당</b>은 베네딕트 용액을 넣고 가열하면 황적색으로 변해요', '다음', () => go('g3'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '음식 X는 <b>탈지우유</b>였어요. <b>당</b>은 베네딕트 용액을 넣고 가열하면 황적색으로 변해요. 녹말과 당은 모두 <b>탄수화물</b>이에요', '다음', () => go('g3'));
   if (S.g === 'g3' && done.g3()) return say('g3', '<b>탄수화물·단백질·지방</b>은 에너지원이고, <b>바이타민·무기염류·물</b>은 몸을 구성하거나 기능을 조절해요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }
@@ -165,7 +165,7 @@ function key() {
 const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
 const td = (h, s = '') => `<td style="padding:4px 7px;${s}">${h}</td>`, OK = (c) => `<b style="color:${c}">○</b>`, hx = (n) => '#' + n.toString(16).padStart(6, '0'), ord = ['단백질', '지방'];
 function table() { const T = tall(), q = Q(), bn = S.g === 'g2', row = (t, r, on) => `<tr>${td(t, 'text-align:left')}${FO.map((_, f) => td(on(f) ? (HAS[f].includes(r) ? OK(hx(RPS[r])) : '–') : '')).join('')}</tr>`;
-  tag('tb', T ? { x: W.W / 2, y: W.H - (q ? (bn ? 374 : 470) : 268) } : { x: W.W * .855, y: W.top + 24 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr style="color:#54655D">${td('찾는 영양소', 'text-align:left;font-size:15px')}${['증류수', '쌀음료', '두유', '식용유'].map((f) => td(f, 'font-size:14px;padding:4px 4px')).join('')}</tr>${T && q && bn ? '' : [0, 1, 2].map((r) => row(RT[r], r, (f) => S.w[r][f] && WL[r][f].k > .9)).join('')}${bn ? row('당', 3, () => S.ht) : ''}${T && q && bn ? '' : `<tr><td colspan="5" style="color:#54655D;font-size:14px;padding-top:5px">○ 색이 변함　– 변하지 않음</td></tr>`}</table>`); }
+  tag('tb', T ? { x: W.W / 2, y: W.H - (q ? (bn ? 374 : 470) : 268) } : { x: W.W * .855, y: W.top + 24 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr style="color:#54655D">${td('찾는 영양소', 'text-align:left;font-size:15px')}${['증류수', '쌀음료', '두유', '식용유'].map((f) => td(f, 'font-size:14px;padding:4px 4px')).join('')}</tr>${T && q && bn ? '' : [0, 1, 2].map((r) => row(RT[r], r, (f) => S.w[r][f] && WL[r][f].k > .9)).join('')}${bn ? row('당', 3, () => S.ht) : ''}${T && q && bn ? '' : `<tr><td colspan="5" style="color:#54655D;font-size:14px;padding-top:5px">○ 색이 변함　– 시약 색 그대로<br>음식마다 대표 영양소만 나타냈어요</td></tr>`}</table>`); }
 function dropAt(g, p, L, dt, hd) { if (!g.p) { g.p = 1; g.position.set(...p); } const k = hd ? 40 : 10; g.position.set(damp(g.position.x, p[0], k, dt), damp(g.position.y, p[1], k, dt), damp(g.position.z, p[2], k, dt)); if (Math.abs(g.position.x - p[0]) + Math.abs(g.position.y - p[1]) > .02) live = Math.max(live, .1); }
 function sWell(V_, d, dt, idle) {
   const q = Q(), T = tall(), nr = S.w.findIndex((a) => !full(a));
@@ -184,7 +184,7 @@ function sTube(V_, d, dt, idle) {
   if (x2) tag('xx', at(-1.85, 2.05, 0), 'pill', '음식 X', -40);
   D2.forEach((g, r) => { const vis = !!(x2 || r === 3), h = d && d.n === 's' + r; g.visible = B2[r].visible = vis; if (!vis) return; const X = dX(r); B2[r].position.set(X, 0, dZ()); let p = [X, .12, dZ()]; if (h) { const c = lab.pick(d.x, d.y, .5); p = [c.x, Math.max(.6, c.y - .1), .5]; const k = TX.findIndex((_, k) => Math.abs(d.x - tuP(k).x) < lab.u * .36 && d.y < tuP(k).y + lab.u * .7); if (k >= 0) p = [TX[k], 2.02, 0]; } dropAt(g, p, 0, dt, h); const on = !q && !R && (idle || h) && !(x2 ? a[r] : full(a)); g.y.color.set(on ? YE : 0x8C9893); g.y.emissive.set(on ? 0x4A3208 : 0); if (!q || !T) tag('d' + r, at(X, 0, dZ() + .3), 'name', x2 ? ['아이오딘<br>용액', '수산화 나트륨<br>+ 황산 구리', '수단 Ⅲ<br>용액', '베네딕트<br>용액'][r] : `${RN[3]} <small>포도당 같은 당을 찾아요</small>`, 0); });
   tag('hw', at(HX(), 0, 1.1), 'name', R ? `뜨거운 물에서 <b>${Math.round(ti * 10)}분</b>` : '뜨거운 물 <small>약 90 ℃</small>', 0);
-  if (x2) { const rs = (r) => (S.x[r] && TU[r].k > .9 && (r < 3 || S.xh) ? (XH.includes(r) ? `${OK(hx(RPS[r]))} ${CN[r]}` : '– 변하지 않음') : ''); if (T && q) tag('tb', { x: W.W / 2, y: W.H - 374 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr style="color:#54655D">${['녹말', '단백질', '지방', '당'].map((t) => td(t)).join('')}</tr><tr>${RT.map((_, r) => td(rs(r))).join('')}</tr></table>`); else tag('tb', T ? { x: W.W / 2, y: W.H - (q ? 470 : 268) } : { x: W.W * .855, y: W.top + 24 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr>${td('찾는 영양소', 'text-align:left;font-size:15px;color:#54655D')}${td('음식 X', 'min-width:120px;color:#54655D')}</tr>${RT.map((t, r) => `<tr>${td(['녹말', '단백질', '지방', '당'][r], 'text-align:left')}${td(rs(r))}</tr>`).join('')}</table>`); } else table();
+  if (x2) { const rs = (r) => (S.x[r] && TU[r].k > .9 && (r < 3 || S.xh) ? (XH.includes(r) ? `${OK(hx(RPS[r]))} ${CN[r]}` : '– 시약 색 그대로') : ''); if (T && q) tag('tb', { x: W.W / 2, y: W.H - 374 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr style="color:#54655D">${['녹말', '단백질', '지방', '당'].map((t) => td(t)).join('')}</tr><tr>${RT.map((_, r) => td(rs(r))).join('')}</tr></table>`); else tag('tb', T ? { x: W.W / 2, y: W.H - (q ? 470 : 268) } : { x: W.W * .855, y: W.top + 24 }, 'name', `<table style="border-collapse:collapse;font-size:16px;font-weight:600"><tr>${td('찾는 영양소', 'text-align:left;font-size:15px;color:#54655D')}${td('음식 X', 'min-width:120px;color:#54655D')}</tr>${RT.map((t, r) => `<tr>${td(['녹말', '단백질', '지방', '당'][r], 'text-align:left')}${td(rs(r))}</tr>`).join('')}</table>`); } else table();
 }
 function sFood(V_, d, dt, idle) {
   const q = Q(), T = tall(); TRY.forEach((g, k) => { const p = TP(k); g.position.set(p[0], 0, p[2]); g.scale.setScalar(T ? 1 : 1.05); tag('y' + k, at(p[0], .1, p[2] - 1.7), 'pill', TN[k], -56); });
