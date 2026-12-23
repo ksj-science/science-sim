@@ -867,7 +867,7 @@
     "summary": "원소 블록을 주기율표에 놓고, 원소를 물에 넣어 보며 성질이 비슷한 원소가 모인 자리를 찾아봐요",
     "path": "sims/22-2-4-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
