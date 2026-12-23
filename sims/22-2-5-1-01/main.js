@@ -15,11 +15,11 @@ const QZ = {
   wy: { t: ['산소를 더 모으려고', '녹말을 없애려고', '색깔 변화를 잘 보려고'], a: 2, w: ['에탄올에 넣었을 때 달라진 것은 잎의 색이에요', '녹말은 에탄올에 녹지 않아요. 에탄올에 녹아 나온 것은 초록색이었어요', ''] },
   st: { t: ['녹말', '산소', '물'], a: 0, w: ['', '산소는 기체라 향불로 확인했어요. 아이오딘 용액은 무엇을 확인할 때 쓰나요?', '물은 A와 B의 잎에 모두 있어요. B의 잎도 청람색이 됐나요?'] },
   wh: { t: ['세포벽', '세포와 세포 사이', '엽록체'], a: 2, w: ['청람색 알갱이가 세포를 둘러싼 선에 있었나요?', '청람색 알갱이는 세포 안에 있었어요', ''] },
-  sm: { t: ['물과 이산화 탄소', '포도당과 산소', '녹말과 이산화 탄소'], a: 1, w: ['물과 이산화 탄소는 광합성에 쓰이는 물질이에요', '', '향불을 다시 타오르게 한 기체를 떠올려 봐요'] },
+  sm: { t: ['포도당과 물', '포도당과 산소', '포도당과 이산화 탄소'], a: 1, w: ['향불을 다시 타오르게 한 기체를 떠올려 봐요', '', '향불을 다시 타오르게 한 기체를 떠올려 봐요'] },
 };
 const fresh = () => ({ g: 'g1', fo: 0, lt: 0, dy: 0, pd: -1, ia: 0, ib: 0, gs: -1, ba: 0, bd: 0, wy: -1, oa: 0, ob: 0, st: -1, sl: -1, mg: 0, sn: 0, s4: 0, wh: -1, sm: -1 });
 /* fo: 포일로 감쌈, lt: 전등을 비춤, dy: 하루가 지남, pd·gs·wy·st·wh·sm: 카드 답, ia·ib: 향불을 A·B에 넣음, ba: 물중탕 시작, bd: 탈색 끝, oa·ob: 아이오딘 용액을 A·B에, sl: 재물대의 표본(-1 없음), mg: 배율 0~2, sn·s4: 본 표본·400배로 본 표본(비트) */
-let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, dy: S.dy, inc: null, b: S.bd, oa: S.oa, ob: S.ob, vk: '' }); let A = fr(); const MAG = [40, 100, 400], SLN = ['A 그대로', 'B 그대로', 'A 아이오딘', 'B 아이오딘'];
+let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, dy: S.dy, inc: null, b: S.bd, oa: S.oa, ob: S.ob, vk: '' }); let A = fr(); const MAG = [40, 100, 400], SLN = ['A 생잎', 'B 생잎', 'A 아이오딘', 'B 아이오딘'];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
@@ -49,7 +49,7 @@ const CUPI = (() => { const c = mesh(lathe([[0, .02], [.3, .02], [.34, .5], [.38
 
 /* ───────── ② 물중탕과 아이오딘 반응 ───────── */
 const T2 = new THREE.Group(); lab.add(T2); const add2 = (v) => { T2.add(v); lab.vessels.includes(v) || lab.vessels.push(v); if (v.blob) T2.add(v.blob); return v; }, HP = new HotPlate(2.3); T2.add(HP); const BK = add2(beaker(.92, 1.35, { marks: null, liquid: 0x9CD0E6 })); BK.lv = .92; BK.L.u.uA.value = .24; const BB = new Bubbles(26, .75), STM = new Steam(14, .7); BK.inside.add(BB); T2.add(STM);
-const ET = [0, 1].map((i) => { const v = add2(tubeV(.26, 1.75, 0xE9F3EC)); v.lv = 1; const p = plant(.82, .27, 7 + i); p.position.y = .07; v.inside.add(p); v.p = p; const y = mesh(new THREE.TorusGeometry(.31, .04, 10, 40), yel(), 0, 1.76); y.rotation.x = Math.PI / 2; v.add(y); v.y = y; return v; });
+const ET = [0, 1].map((i) => { const v = add2(tubeV(.26, 1.75, 0xE9F3EC)); v.lv = 1; const p = plant(.82, .27, 7 + i); p.position.y = .07; p.m.transparent = true; p.m.depthWrite = true; p.traverse((o) => { o.renderOrder = 7; }); v.inside.add(p); v.p = p; const y = mesh(new THREE.TorusGeometry(.31, .04, 10, 40), yel(), 0, 1.76); y.rotation.x = Math.PI / 2; v.add(y); v.y = y; return v; });
 const RK = new THREE.Group(); { const wd = mat(0xB98A55, { roughness: .75 }), b = rbox(1.7, .18, .8, .08, wd), t = rbox(1.7, .1, .16, .04, wd); t.position.set(0, .75, -.36); RK.add(b, t, blob(1.1)); [-.75, .75].forEach((x) => { const p = rbox(.12, .75, .16, .04, wd); p.position.set(x, .1, -.36); RK.add(p); }); T2.add(RK); }
 const DS = [0, 1].map((i) => { const v = add2(dish(.82, .26)), p = plant(.95, .34, 12 + i); p.rotation.z = Math.PI / 2 - .12; p.position.set(.46, .16, 0); p.scale.setScalar(1.05); v.add(p); v.p = p; T2.add(v.sd = blob(1.05)); return v; });
 const IO = new THREE.Group(); { const lq = new THREE.MeshPhysicalMaterial({ color: 0x8A4A16, roughness: .15 }), g = glassMat({ min: .1, edge: .9 }), top = new THREE.Group(), blk = mat(0x2B3230); IO.add(mesh(new THREE.CylinderGeometry(.36, .36, .55, 36), lq, 0, .3)); const m = mesh(lathe([[0, 0], [.37, 0], [.41, .05], [.41, .68], [.22, .86], [.22, .98]], 40), g); m.renderOrder = 8; IO.add(m); top.add(mesh(new THREE.CylinderGeometry(.055, .022, .66, 16), lq, 0, -.34), mesh(new THREE.CylinderGeometry(.25, .25, .17, 28), blk, 0, .07), mesh(lathe([[.13, .1], [.18, .32], [.16, .52], [.08, .66], [0, .68]], 28), yel())); IO.add(sh(top), blob(.6)); IO.top = top; T2.add(IO); }
@@ -85,7 +85,7 @@ const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move,
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), btnH = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'click', text });
 const slH = (i) => () => (S.sl !== i ? H(() => slP(i), sgP, `'${SLN[i]}' 표본을 현미경 재물대로 끌어요`) : H(mgP, () => mgP(2), '배율 손잡이를 400배까지 끌어요')), vw = () => { const v = VC(); return { x: v.x, y: v.y }; };
 const MISSIONS = [
-  { id: 'foil', tab: 'g1', label: '포일감싸기', text: '두 시험관에 검정말이 들어 있어요. 알루미늄 포일을 끌어 시험관 B를 감싸 보세요', ok: () => !!S.fo, hint: () => H(rlP, () => tuP(1), '포일을 시험관 B로 끌어요') },
+  { id: 'foil', tab: 'g1', label: '포일감싸기', text: '날숨을 불어 넣은 물에 검정말을 넣었어요. 알루미늄 포일을 끌어 시험관 B를 감싸 보세요', ok: () => !!S.fo, hint: () => H(rlP, () => tuP(1), '포일을 시험관 B로 끌어요') },
   { id: 'light', tab: 'g1', label: '빛비추기', text: '전등을 시험관 쪽으로 끌어, 하루 동안 빛을 비춰 보세요', ok: () => !!S.dy, hint: () => (S.lt ? look(() => tuP(0), '하루가 지나는 동안 A와 B를 견주어 봐요') : H(lmP, () => lmP(1), '전등을 시험관 쪽으로 끌어요')) },
   { id: 'pred', tab: 'g1', label: '예상', text: '꺼져 가는 향불을 넣으면 어디에서 다시 타오를까요? 예상 카드를 끌어 놓아 보세요', ok: () => S.pd >= 0, hint: () => look(() => tuP(0), 'A와 B가 어떻게 다른지 살펴봐요') },
   { id: 'inA', tab: 'g1', label: '향불A', text: '향불을 시험관 A에 넣어, 불씨가 어떻게 되는지 보세요', ok: () => !!S.ia, hint: () => H(icP, () => moP(0), '향을 끌어 시험관 A 입구에 놓아요') },
@@ -96,7 +96,7 @@ const MISSIONS = [
   { id: 'ioA', tab: 'g2', label: '아이오딘A', text: '아이오딘-아이오딘화 칼륨 용액을 빛을 받은 A의 잎에 떨어뜨려 보세요', ok: () => !!S.oa, hint: () => H(ioP, () => dsP(0), '스포이트를 끌어 A의 잎 위에 놓아요') },
   { id: 'ioB', tab: 'g2', label: '아이오딘B', text: '빛을 받지 못한 B의 잎에도 떨어뜨려 견주어 보세요', ok: () => !!S.ob, hint: () => H(ioP, () => dsP(1), '스포이트를 끌어 B의 잎 위에 놓아요') },
   { id: 'star', tab: 'g2', label: '생긴물질', text: 'A의 잎이 청람색으로 변했어요. 무엇이 만들어졌기 때문일까요? 카드를 끌어 놓아 보세요', ok: () => S.st === 0, hint: () => look(() => dsP(0), '아이오딘 용액이 무엇을 확인하는 용액인지 떠올려 봐요') },
-  { id: 'put', tab: 'g3', label: '표본올리기', text: "'A 그대로' 표본을 현미경 재물대로 끌어 올려 보세요", ok: () => !!(S.sn & 1), hint: slH(0) },
+  { id: 'put', tab: 'g3', label: '표본올리기', text: "아이오딘 용액을 넣지 않은 'A 생잎' 표본을 현미경 재물대로 끌어 올려 보세요", ok: () => !!(S.sn & 1), hint: slH(0) },
   { id: 'mag', tab: 'g3', label: '배율', text: '배율 손잡이를 끌어 400배로 높여 보세요. 초록색 알갱이가 엽록체예요', ok: () => S.s4 > 0, hint: () => (S.sl < 0 ? slH(0)() : H(mgP, () => mgP(2), '배율 손잡이를 400배까지 끌어요')) },
   { id: 'seeA', tab: 'g3', label: 'A관찰', text: '아이오딘 용액을 떨어뜨린 A의 잎을 400배로 관찰해 보세요', ok: () => !!(S.s4 & 4), hint: slH(2) },
   { id: 'seeB', tab: 'g3', label: 'B관찰', text: '아이오딘 용액을 떨어뜨린 B의 잎을 400배로 관찰해 A와 견주어 보세요', ok: () => !!(S.s4 & 8), hint: slH(3) },
@@ -112,14 +112,14 @@ const shell = new StageShell({
 });
 shell.onLock = () => kit.end_(true);
 function push() {
-  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, foil: !!S.fo, lightHours: S.dy ? 24 : 0, predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], incenseA: S.ia ? '다시 타오름' : '', incenseB: S.ib ? '꺼짐' : '', bleached: !!S.bd, iodineA: S.oa ? '청람색' : '', iodineB: S.ob ? '변화 없음' : '', slide: S.sl < 0 ? '' : SLN[S.sl], magnification: MAG[S.mg], seen400: SLN.filter((_, i) => S.s4 & (1 << i)) });
+  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, foil: !!S.fo, lightHours: S.dy ? 24 : 0, predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], incenseA: S.ia ? '다시 타오름' : '', incenseB: S.ib ? '꺼짐' : '', bleached: !!S.bd, iodineA: S.oa ? '청람색' : '', iodineB: S.ob ? '청람색으로 안 변함' : '', slide: S.sl < 0 ? '' : SLN[S.sl], magnification: MAG[S.mg], seen400: SLN.filter((_, i) => S.s4 & (1 << i)) });
   lab.touch(800); shell.check();
 }
 function go(g) { kit.end_(true); S.g = g; enter(); }
 function enter() { W.size(); lab.home(); if (S.lt) S.dy = 1; if (S.ba) S.bd = 1; A = fr(); place_(); paint(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); lab.R.shadowMap.needsUpdate = true; }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
-  if (S.g === 'g1' && done.g1()) return say('g1', '빛을 받은 A에서만 향불이 다시 타올랐어요. 광합성이 일어나면 <b>산소</b>가 만들어져요', '다음', () => go('g2'));
+  if (S.g === 'g1' && done.g1()) return say('g1', `내 예상은 '${QZ.pd.t[S.pd] || '없음'}', 결과는 'A에서만'.` + ' 빛을 받아 광합성이 일어나면 <b>산소</b>가 만들어져요', '다음', () => go('g2'));
   if (S.g === 'g2' && done.g2()) return say('g2', '빛을 받은 A의 잎만 청람색으로 변했어요. 광합성으로 만들어진 양분은 잎에 <b>녹말</b>로 저장돼요', '다음', () => go('g3'));
   if (S.g === 'g3' && done.g3()) return say('g3', '광합성은 <b>엽록체</b>에서 일어나고, <b>포도당과 산소</b>가 만들어져요. 포도당은 녹말로 바뀌어 저장돼요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -129,7 +129,7 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 /* ───────── 사건 ───────── */
 function quiz(i) { const [q, s] = Q(), Z = QZ[q], p = qS(); if (Z.a >= 0 && i !== Z.a) { wrong(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
 /** 색: 에탄올·검정말·잎 */
-function paint() { const b = A.b; ET.forEach((v) => { v.color(mix(0xE9F3EC, 0x3C9A1E, b)); v.L.u.uA.value = .3 + b * .45; v.p.m.color.copy(mix(0x23701C, 0xEFEBD2, b)); }); DS[0].p.m.color.copy(mix(0xEFEBD2, 0x2B2866, A.oa)); DS[1].p.m.color.copy(mix(0xEFEBD2, 0xDCC07A, A.ob)); live = Math.max(live, .2); }
+function paint() { const b = Math.min(1, A.b); ET.forEach((v) => { v.p.visible = !S.bd; v.color(mix(0xE9F3EC, 0x1E9A00, b)); v.L.u.uA.value = .3 + b * .62; v.p.m.color.copy(mix(0x23701C, 0xEFEBD2, b)); }); DS[0].p.m.color.copy(mix(0xEFEBD2, 0x2B2866, A.oa)); DS[1].p.m.color.copy(mix(0xEFEBD2, 0xDCC07A, A.ob)); live = Math.max(live, .2); }
 function burn(i) { A.inc = { i, t: 0 }; shell.clearBubbles(); sound.tap(); }
 function lens(i) { S.sl = i; S.sn |= 1 << i; if (S.mg === 2) seen(); sound.ding(); shell.clearBubbles(); }
 function seen() { if (S.sl >= 0 && !(S.s4 & (1 << S.sl))) { S.s4 |= 1 << S.sl; sound.chime(); if ((S.s4 & 12) === 12 && S.wh !== 2) A.hold = A.t + 4.5; } }
@@ -183,9 +183,9 @@ function sTubes(V_, d, dt, idle) {
 }
 function sBath(V_, d, dt, idle) {
   const q = Q(), p = D2(), T = tall(), hd = (n) => d && d.n === n; HP.heat(.8); BB.tick(dt, .3, .85); STM.tick(dt, .5); A.fc = ((A.fc || 0) + 1) % (W.low ? 4 : 2); if (!A.fc) live = Math.max(live, .001);
-  if (S.ba && !S.bd) { A.b += dt / 5.5; paint(); if (A.b >= 1) { A.b = 1; S.bd = 1; sound.chime(); talk(); push(); } }
+  if (S.ba && !S.bd) { A.b += dt / 5.5; paint(); if (A.b >= 1.3) { A.b = 1; S.bd = 1; paint(); sound.chime(); hi(dsP(0), '하얗게 된 잎을 꺼냈어요. 초록색 색소인 엽록소는 에탄올에 녹아 나왔어요', 4500); talk(); push(); } }
   ET.forEach((v, i) => { const s = i ? .38 : -.38; let x, y, z; if (hd('et')) { const k = lab.pick(d.x, d.y, p.rk[1] + .6); [x, y, z] = [k.x + s, Math.max(.2, k.y - 1), p.rk[1] + .6]; } else if (S.ba) [x, y, z] = [p.hp[0] + s, .62, p.hp[1]]; else [x, y, z] = [p.rk[0] + s, .19, p.rk[1]]; v.position.set(damp(v.position.x || x, x, hd('et') ? 40 : 10, dt), damp(v.position.y || y, y, hd('et') ? 40 : 10, dt), damp(v.position.z || z, z, 12, dt)); if (Math.abs(v.position.x - x) + Math.abs(v.position.y - y) > .01) live = Math.max(live, .1); v.y.visible = !S.ba && !q && (idle || !!hd('et')); tag('e' + i, at(v.position.x, v.position.y + 1.8, v.position.z), 'name', i ? 'B' : 'A', -36); });
-  const dn = S.bd; DS.forEach((v, i) => { v.visible = v.sd.visible = !!dn; if (dn) tag('d' + i, at(p.ds[i][0], 0, p.ds[i][1] + .85), 'name', `${i ? 'B' : 'A'}의 잎${S[i ? 'ob' : 'oa'] && A[i ? 'ob' : 'oa'] >= 1 ? (i ? ' · <b>변화 없음</b>' : ' · <b>청람색</b>') : ''}`, 2); });
+  const dn = S.bd; DS.forEach((v, i) => { v.visible = v.sd.visible = !!dn; if (dn) tag('d' + i, at(p.ds[i][0], 0, p.ds[i][1] + .85), 'name', `${i ? 'B' : 'A'}의 잎${S[i ? 'ob' : 'oa'] && A[i ? 'ob' : 'oa'] >= 1 ? (i ? ' · <b>청람색 아님</b>' : ' · <b>청람색</b>') : ''}`, 2); });
   IO.visible = !!dn && !q; if (IO.visible) { if (hd('io')) { const k = lab.pick(d.x, d.y, p.io[1]); IO.top.position.set(k.x - p.io[0], Math.max(.95, k.y + .1), 0); } else IO.top.position.set(0, 1, 0); tag('io', at(p.io[0], 0, p.io[1] + .5), 'name', '아이오딘-<br>아이오딘화 칼륨 용액', 2); }
   const R = A.dr; DRP.visible = !!R && R.t < .35; if (R) { R.t += dt; live = Math.max(live, .1); const [x, z] = p.ds[R.k]; DRP.position.set(x, 1.1 - (R.t / .35) ** 2 * .9, z); if (R.t > .35) { const k = R.k ? 'ob' : 'oa'; A[k] = clamp((R.t - .35) / 1.6, 0, 1); paint(); if (A[k] >= 1) { A.dr = null; talk(); push(); } } } for (const [k, i] of [['oa', 0], ['ob', 1]]) if (S[k] && A[k] < 1 && (!R || R.k !== i)) { A[k] = Math.min(1, A[k] + dt / 1.6); paint(); if (A[k] >= 1) { talk(); push(); } }
   if (!q) { tag('hp', T && S.bd ? { x: at(p.hp[0], 0).x + 40, y: at(p.hp[0], 2.65, p.hp[1]).y - 66 } : at(p.hp[0], 0, p.hp[1] + 1), 'name', `물중탕${S.ba ? (S.bd ? ' · 에탄올은 초록색, 잎은 하얗게' : ' · 색이 빠지는 중') : ''}`, 8); if (!S.ba) tag('rk', at(p.rk[0], 0, p.rk[1] + .55), 'name', '에탄올에 넣은 검정말', 4); if (!S.bd) tag('sf', T ? { x: W.W / 2, y: W.top + 66 } : { x: W.W / 2, y: W.top + 14 }, 'name', '<small style="margin:0">에탄올은 불이 잘 붙어서 직접 가열하지 않고 물중탕해요</small>'); }

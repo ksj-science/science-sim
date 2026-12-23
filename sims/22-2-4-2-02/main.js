@@ -95,7 +95,7 @@ const MISSIONS = [
   { id: 'chg', tab: 'g1', label: '이온전하', text: '전자를 잃은 리튬은 어떤 전하를 띨까요? 카드를 끌어 놓아 보세요', ok: () => S.ch === 1, hint: () => look(ctr, '(+)와 (−)를 하나씩 짝지어, 남는 전하를 찾아봐요') },
   { id: 'f', tab: 'g1', label: '음이온', text: '이번에는 플루오린 원자예요. 그릇의 전자 1개를 원자에 넣어 보세요', ok: () => !!S.f, hint: toward },
   { id: 'mg', tab: 'g1', label: '마그네슘', text: '마그네슘 원자에서 전자 2개를 끌어내, 전하가 어떻게 되는지 보세요', ok: () => !!S.mg, hint: toward },
-  { id: 'same', tab: 'g1', label: '변하는것', text: '원자가 이온이 될 때 달라지는 것은 무엇일까요? 카드를 끌어 놓아 보세요', ok: () => S.nu === 1, hint: () => look(ctr, '이온을 만들 때 이온이 되기 전과 뒤의 개수를 견주어 봐요') },
+  { id: 'same', tab: 'g1', label: '변하는것', text: '원자가 이온이 될 때 달라지는 것은 무엇일까요? 카드를 끌어 놓아 보세요', ok: () => S.nu === 1, hint: () => look(ctr, '이온이 되기 전과 뒤의 개수를 견주어 봐요') },
   { id: 'na', tab: 'g2', label: '양이온식', text: '전자 1개를 잃은 나트륨 이온이에요. 기호 오른쪽 위에 전하를 놓아 이온식을 완성해 보세요', ok: () => !!S.s1, hint: signH },
   { id: 'ox', tab: 'g2', label: '음이온식', text: '산소 원자가 전자 2개를 얻으면 산화 이온이 돼요. 이온식을 완성해 보세요', ok: () => !!S.s2, hint: signH },
   { id: 'name', tab: 'g2', label: '이름', text: '염소 원자가 전자 1개를 얻은 이온이에요. 이름은 무엇일까요? 카드를 끌어 놓아 보세요', ok: () => S.nm === 1, hint: () => look(ctr, '산소가 전자를 얻었을 때의 이름을 떠올려 봐요') },
@@ -220,7 +220,7 @@ function formula(c, d) {
   const q = fS(), s = q.s; c.beginPath(); c.roundRect(W.W / 2 - s * 1.5, q.y - s * .74, s * 3, s * 1.42, 18); c.fillStyle = 'rgba(255,255,255,.95)'; c.fill(); c.fillStyle = '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.at, q.x - s * .1, q.y + 5);
   if (A.fd) { c.font = FN(s * .5, 700); c.fillStyle = '#1F6F5C'; c.fillText(NT[NQ.indexOf(EL[S.at][2])], q.bx, q.by + 2); } else { c.setLineDash([7, 6]); c.strokeStyle = d ? '#D88A00' : '#5E7269'; c.lineWidth = 3; c.beginPath(); c.roundRect(q.bx - q.bw / 2, q.by - q.bh / 2, q.bw, q.bh, 8); c.stroke(); c.setLineDash([]); NT.forEach((t, i) => { if (!(d && d.n === 'n' + i)) card(W, c, nH(i), t); }); }
 }
-const POLE = (i) => (i ? '<b>(−)극</b>' : '<b style="color:#B93A30">(+)극</b>'), ln_ = (c, x, o, t) => (x === null ? '' : `<br>${c} <b>${Math.floor(t)}분</b> 동안 <b>${Math.round(Math.abs(x - o))} mm</b>${Math.abs(x) >= XM ? ' <small>끝까지 감</small>' : ''}`);
+const POLE = (i) => (i ? '<b>(−)극</b>' : '<b style="color:#B93A30">(+)극</b>'), ln_ = (c, x, o, t) => (x === null ? '' : `<br>${c} <b>${Math.floor(t)}분</b> 동안 <b>${Math.round(Math.abs(x - o))} mm</b>${Math.abs(x) >= XM && Math.abs(x - o) >= 1 ? ' <small>끝까지 감</small>' : ''}`);
 function sPaper(V_, d, dt, idle) {
   const q = Q(), T = tall(); paper(); flow(dt); WIRE[0].visible = !S.sw; WIRE[1].visible = !!S.sw; CLIP.forEach((g, i) => { const o = i ? neg() : -neg(), hd = d && d.n === 'p' + i, p = hd ? lab.pick(d.x, d.y, CZ) : null; g.position.set(hd ? p.x : o * CX, hd ? Math.max(.3, p.y) : .24, CZ); g.y.visible = !q && (idle || !!hd) && !!S.mr; if (!hd) tag('e' + i, at(o * (CX + .1), .12, 1.2), 'name', POLE(i), 0); });
   if (A.vv !== S.V) { A.vv = S.V; const c = vc.getContext('2d'); c.fillStyle = '#1B2B26'; c.fillRect(0, 0, 256, 96); c.fillStyle = S.V ? '#8CF0C4' : '#5B7A6E'; c.font = '700 66px "IBM Plex Sans KR", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.V + ' V', 128, 52); VT.needsUpdate = true; live = Math.max(live, .1); } KNB.position.x = kX(S.V); KNB.material.emissiveIntensity = q ? 0 : .3;
