@@ -1484,7 +1484,27 @@
     "summary": "시차와 별까지의 거리",
     "web": [
       "star_distance"
-    ]
+    ],
+    "group": "22-2-8-1-01"
+  },
+  {
+    "id": "22-2-8-1-01",
+    "grade": 2,
+    "chapter": "Ⅷ. 별과 우주 · 1. 별",
+    "title": "2-8-1. 별까지의 거리_v3",
+    "summary": "두 눈으로 시차를 재고, 1월과 7월의 지구에서 찍은 사진을 겹쳐 연주 시차를 찾고, 가까운 별의 순서와 별빛이 오는 시간 견주기",
+    "path": "sims/22-2-8-1-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-8-1-01"
+    ],
+    "group": "22-2-8-1-01",
+    "page": 271,
+    "lesson": "01차시"
   },
   {
     "id": "chat-star-brightness",
