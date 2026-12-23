@@ -1,1873 +1,249 @@
-// 15-3-3-2-01 중력이 일을 하면 에너지가 생겨 (운동 에너지)
-import { sound } from '../../lib/sound.js';
-import { clamp, lerp, ease, toast, FpsMonitor } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
+// 중력이 한 일과 운동 에너지 — ① 수레와 나무 도막 ② 그래프 ③ 자유 낙하 실험 ④ 중력이 한 일과 운동 에너지 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-3-2-01';
-const G = 9.8;                     // 교과서: 중력이 한 일 = 9.8 × 질량 × 낙하한 거리
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const isLocked = () => document.documentElement.classList.contains('sim-locked');
-const r1 = v => Math.round(v * 10 + 1e-9) / 10;
-const r2 = v => Math.round(v * 100 + 1e-9) / 100;
-const f1 = v => r1(v).toFixed(1);
-const f2 = v => r2(v).toFixed(2);
-const fJ = v => {   // 학생 값 표시용 (불필요한 0 없이, 최대 소수 넷째 자리)
-  const s = (Math.round(v * 10000) / 10000).toString();
-  return s;
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+
+
+
+
+/* ①·② 책상: 1칸 = 10 cm. 나무 도막의 이동 거리(cm) = 4 × (질량 ÷ 300 g) × 속력². 화면 빠르기는 실제의 1/2 */
+const MG = [300, 600, 900], dst = (m, v) => 4 * (m + 1) * v * v, F0 = -5.6, CL = 2.2, STX = -9.9, f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2), f3 = (v) => v.toFixed(3);
+/* ③·④ 투명 관: 1칸 = 5 cm, 관 아래 끝 높이 Y0. 화면 빠르기는 실제의 1/6. 측정값 = √(2 × 9.8 × 높이) + 작은 측정 오차 */
+const Y0 = 2.5, yH = (h) => Y0 + h / 5, WG = [.1, .2], HS = [10, 20, 30], vth = (h) => Math.sqrt(.196 * h), ERR = [.01, -.02, .02, -.01, 0, .01, -.01], rkey = (m, h) => `${m}-${h}`, SL = 6;
+const QZ = {
+  ec: { t: ['0.6 J', '2.4 J', '1.2 J'], a: 2, w: ['속력을 두 번 곱했는지 확인해 봐요', '맨 앞의 ½을 곱했는지 확인해 봐요', ''] },
+  ap: { t: ['4802 J', '490 J', '9604 J'], a: 0, w: ['', '중력이 한 일은 9.8 × 질량 × 낙하한 거리예요', '중력이 한 일은 9.8 × 질량 × 낙하한 거리예요'] },
 };
+const fresh = () => ({ g: 'g1', m: 0, ct: [0, 0, 0, 0, 0, 0, 0, 0, 0], np: 0, lv: 0, ax: 0, xs: [0], rel: [0, 0], ec: -1, wm: 0, h: 0, rc: {}, nd: 0, bp: 0, br: 0, wk: [0, 0], ek: [0, 0], f1: 0, tr: [0, 0], f2: [0, 0, 0], m2: [0, 0], ap: -1 });
+/* m: 수레 위 원판 수, ct: 결과 표(질량 × 속력), np: 민 횟수, lv: 마지막 속력, ax: 그래프 가로축, xs: 본 가로축, rel·ec: 고른 답 / wm: 고른 추, h: 마지막 낙하 높이, rc: 측정 표, nd: 떨어뜨린 횟수, bp: 부딪친 값을 버림, br: 부딪친 값을 기록하려 함 / wk·ek·tr·m2·ap: 고른 답, f1: ④에서 100 g을 떨어뜨림, f2: ④에서 잰 200 g의 속력 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, on: 0, f: F0, v: 0, d: 0, ho: 0, bk: 0, av: 0, mt: 0, fa: 0, t: 0, y: 0, hh: 0, rd: null, vv: 0, au: 0, ed: 0, bu: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
 
-window.SimBridge && SimBridge.init(UNIT);
+const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), busy = () => A.on || A.ho > 0 || A.bk || A.fa || A.au, m3 = () => S.ct[0] && S.ct[3] && S.ct[6], s3v = () => S.ct[0] && S.ct[1] && S.ct[2], arr = (m, h) => S.rc[rkey(m, h)] || [], okA = (m, h) => arr(m, h).length >= 5, avg = (m, h) => (okA(m, h) ? +(arr(m, h).reduce((p, q) => p + q, 0) / 5).toFixed(2) : +vth(h).toFixed(2)), wkJ = (m, h) => 9.8 * WG[m] * h / 100, ekJ = (m, v) => .5 * WG[m] * v * v, all3 = () => [0, 1].some((m) => HS.every((h) => okA(m, h)));
+const PCS = { rel: { N: ['운동 에너지는 질량에', '운동 에너지는 속력의'], C: ['제곱에 비례한다', '반비례한다', '비례한다', '관계없이 일정하다'], a: [2, 0], w: ['가로축이 질량일 때 점들이 어떻게 놓이는지 봐요', '어느 가로축일 때 점들이 원점을 지나는 곧은 선 위에 놓이나요?'] },
+  wk: { N: ['9.8 × 질량(kg)', '× 낙하한 거리(m)'], C: ['100', '0.2', '20', '0.1'], a: [3, 1], w: ['질량의 단위를 kg으로 바꿔요. 100 g은 몇 kg인가요?', '거리의 단위를 m로 바꿔요. 20 cm는 몇 m인가요?'] },
+  ek: { N: ['½ × 질량(kg)', '× {속력(m/s)}²'], C: ['0.1', '0.2', '', '100'], a: [0, 2], w: ['질량의 단위를 kg으로 바꿔요', '20 cm에서 떨어뜨린 추의 평균 속력을 표에서 찾아봐요'] },
+  tr: { N: ['중력이 추에 한 일은', '두 값의 크기는'], C: ['열에너지로 전환된다', '거의 같다', '운동 에너지로 전환된다', '한쪽이 2배이다'], a: [2, 1], w: ['추가 떨어지는 동안 두 막대가 어떻게 변했나요?', '표에서 같은 높이의 두 값을 견주어 봐요'] },
+  m2: { N: ['200 g 추의 속력은', '200 g 추의 운동 에너지는'], C: ['100 g 추의 2배이다', '100 g 추의 4배이다', '100 g 추와 거의 같다'], a: [2, 0], w: ['표에서 같은 높이의 속력을 견주어 봐요', '표에서 같은 높이의 운동 에너지를 견주어 봐요'] } };
+const PCk = () => (S.g === 'g2' ? (S.xs.length > 2 && m3() && s3v() && !A.on && !full(S.rel) ? 'rel' : '') : S.g === 'g4' && !busy() ? (!full(S.wk) ? 'wk' : !full(S.ek) ? 'ek' : S.f1 && !full(S.tr) ? 'tr' : full(S.tr) && S.f2.some(Boolean) && !full(S.m2) ? 'm2' : '') : ''), PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); if (k === 'ek') PCS.ek.C[2] = f2(avg(0, 20)); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c' && kit.d.n[0] !== 'n') return null; if (S.g === 'g2') return full(S.rel) && S.ec !== 2 && !busy() ? ['ec', 'ec'] : null; if (S.g === 'g4') return full(S.m2) && S.ap !== 0 && !busy() ? ['ap', 'ap'] : null; return null; }, done = { g1: () => m3() && s3v(), g2: () => S.ec === 2, g3: () => all3() && !!S.bp, g4: () => S.ap === 0 };
+const qH = (i) => { const w = tall() ? 480 : 370; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 270, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 188 : 236) : n > 3 ? 280 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - (tall() && n > 3 ? 10 : 26), h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
+const bxm = (w, h, d, m, x = 0, y = 0, z = 0) => sh(mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z));
 
-// ── 공통 상태 ───────────────────────────────────────────
-const S = { tab: 'cart', paused: false, quality: 'high' };
-let needPush = true;
-const push = () => { needPush = true; };
-const dirty = { cart: true, graph: true, fall: true, bars: true };
+/* ───────── ①·② 책상, 수레, 나무 도막 ───────── */
+const DSK = GP(); lab.add(DSK); const STM = fl(0x8D9AA1, { metalness: .6, roughness: .35 }), DKM = fl(0x37434A, { roughness: .5 }), DWD = fl(0xE2B57F, { roughness: .65, clearcoat: .2 });
+{ const f = bxm(40, .5, 6.4, DWD, 0, -.25, .3); f.receiveShadow = true; DSK.add(f, bxm(40, 1.2, .2, fl(0xC4915A), 0, -1.05, 3.3)); }
+const RUL = mesh(new THREE.BoxGeometry(11.6, .06, 1.05), new THREE.MeshStandardMaterial({ map: tex(2320, 210, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#EEF1F2'); g.addColorStop(1, '#C9D0D3'); c.fillStyle = g; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#1B2A30'; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let i = 0; i <= 110; i++) { const x = (i / 10 + .3) * 200; c.lineWidth = i % 10 ? 2.5 : 5; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, i % 10 ? (i % 5 ? 34 : 54) : 72); c.stroke(); if (i % 10 === 0) { c.font = FN(74, 700); c.fillText(i, x + (i ? 0 : 6), 130); } } }), roughness: .35, metalness: .2 }), 5.5, .05, 1.75); DSK.add(sh(RUL));
+const CART = GP(); { const B = fl(0x3E7CB5, { roughness: .25, clearcoat: 1 }); CART.add(bxm(CL, .3, 1.3, B, 0, .42, 0), bxm(.12, .5, 1.3, DKM, CL / 2 - .06, .62, 0), bxm(CL * .92, .05, 1.1, DKM, 0, .6, 0)); const pg = rod(.06, .75, STM); pg.position.set(-.1, .95, 0); CART.add(pg); CART.w = []; for (const x of [-.72, .72]) for (const z of [-.68, .68]) { const w = GP(), t = mesh(new THREE.CylinderGeometry(.24, .24, .14, 28), DKM), h = mesh(new THREE.CylinderGeometry(.1, .1, .16, 16), STM), s = bxm(.07, .38, .15, STM); w.add(t, h); t.rotation.x = h.rotation.x = Math.PI / 2; w.add(s); w.position.set(x, .24, z); CART.add(sh(w)); CART.w.push(w); } DSK.add(CART); }
+const DSC = [0, 1].map(() => { const g = GP(), m = fl(0xE2B24E, { metalness: .35, roughness: .3 }); g.add(sh(mesh(lathe([[.1, -.13], [.58, -.13], [.62, -.09], [.62, .09], [.58, .13], [.1, .13], [.1, -.13]], 44), m))); g.y = ring(.72, .05); g.y.rotation.x = Math.PI / 2; g.add(g.y); DSK.add(g); return g; });
+const BLO = GP(); BLO.add(sh(rbox(1.4, .95, 1.3, .06, fl(0xC98A4B, { roughness: .8, clearcoat: .05 })))); BLO.children[0].position.y = .02; DSK.add(BLO); const LN0 = bxm(.05, .02, 3.1, MM(0xC93A2E), 0, .02, .7), LN1 = bxm(.05, .02, 3.1, MM(0x1F6F5C), 0, .03, .7); DSK.add(LN0, LN1);
+{ const s = GP(), p = rod(.07, 2.5, STM); p.position.y = 1.25; s.add(p, bxm(.7, .1, .7, DKM, 0, .05, 0)); s.position.set(-2.2, 0, -1.6); const r = rod(.06, 1.7, STM); r.rotation.x = Math.PI / 2; r.position.set(0, 2.35, .8); s.add(r, bxm(1, .55, .5, DKM, 0, 2.05, 1.5), bxm(.8, .3, .02, MM(0xCFE8C8), 0, 2.1, 1.76)); DSK.add(sh(s)); }
+const arw = (c, l, w = .13) => { const g = GP(), m = fl(c, { emissive: c, emissiveIntensity: .25 }), s = mesh(new THREE.CylinderGeometry(w, w, l - w * 3.6, 18), m, 0, (l - w * 3.6) / 2), h = mesh(new THREE.ConeGeometry(w * 2.3, w * 4, 24), m, 0, l - w * 2); g.add(sh(s), sh(h)); return g; };
+const VAR = arw(0x2F7FC4, 1, .09), FAR = arw(0xC93A2E, 1, .09); for (const g of [VAR, FAR]) { g.rotation.z = -Math.PI / 2; DSK.add(g); }
 
-// ════════════════════════════════════════════════════════
-//  실험 1 — 수레와 나무 도막
-// ════════════════════════════════════════════════════════
-// 세계 좌표(cm): 나무 도막 앞 모서리의 처음 위치 = 0, 오른쪽이 +
-const CART_L = 22;         // 수레 길이
-const BLOCK_W = 12;        // 나무 도막 길이
-const BLOCK_H = 9;
-const CF0 = -74;           // 수레 앞 끝 처음 위치
-const METER_X = -40;       // 속력 측정기 위치
-const CONTACT = -BLOCK_W;  // 수레 앞 끝이 나무 도막에 닿는 위치
-const SLOW1 = 4;           // 화면 속도 = 실제의 1/4
-const PUSH_T = 0.45;       // 손이 미는 시간(화면 s)
-const MASS_COL = { 300: '#2f6fdb', 600: '#1a8f5a', 900: '#e07b00' };
+/* ───────── ③·④ 스탠드, 투명 관, 추 ───────── */
+const TUB = GP(); lab.add(TUB);
+{ const f = mesh(new THREE.CylinderGeometry(7, 7, .1, 64), fl(0xDDE5E3, { roughness: .9, clearcoat: 0 }), .4, -.05, 0); f.receiveShadow = true; const p = rod(.12, 10.6, STM); p.position.set(-.1, 5.3, -1.5); TUB.add(f, sh(rbox(5.6, .3, 3.6, .1, DKM)), sh(p)); TUB.children[1].position.set(.5, 0, -.2);
+  for (const y of [2.9, 5.7, 9]) { const r = rod(.08, 1, STM), t = mesh(new THREE.TorusGeometry(.62, .07, 10, 40), STM, 0, y, 0); r.rotation.x = Math.PI / 2; r.position.set(-.05, y, -1.05); t.rotation.x = Math.PI / 2; TUB.add(sh(r), sh(t), sh(bxm(.3, .36, .3, DKM, -.1, y, -1.5))); }
+  for (const s of [THREE.BackSide, THREE.FrontSide]) { const m = mesh(new THREE.CylinderGeometry(.55, .55, 7.1, 44, 1, true), glassMat({ side: s, min: .07, edge: .6 }), 0, Y0 + 3.55, 0); m.renderOrder = s === THREE.BackSide ? 2 : 8; TUB.add(m); }
+  const cup = (s) => { const m = mesh(new THREE.CylinderGeometry(.78, .56, 1.3, 40, 1, true), fl(0xF7F3EA, { roughness: .9, clearcoat: 0, side: s, transparent: s === THREE.FrontSide, opacity: s === THREE.FrontSide ? .6 : 1 }), 0, .98, 0); m.renderOrder = s === THREE.FrontSide ? 6 : 0; return m; }; TUB.add(cup(THREE.BackSide), cup(THREE.FrontSide));
+  const mt = mesh(new THREE.TorusGeometry(.66, .2, 14, 40), DKM, 0, Y0 - .22, 0); mt.rotation.x = Math.PI / 2; TUB.add(sh(mt), sh(bxm(1.5, .7, .5, DKM, 1.45, Y0 - .22, .2)), bxm(1.25, .46, .02, MM(0xCFE8C8), 1.45, Y0 - .22, .47)); }
+const RU2 = mesh(new THREE.BoxGeometry(.8, 6.6, .05), new THREE.MeshStandardMaterial({ map: tex(160, 1320, (c, w, h) => { c.fillStyle = '#FBF6E2'; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#20312A'; c.textAlign = 'left'; c.textBaseline = 'middle'; for (let i = 0; i <= 30; i++) { const y = h - (i / 5 + .3) * 200; c.lineWidth = i % 5 ? 3 : 6; c.beginPath(); c.moveTo(w, y); c.lineTo(w - (i % 5 ? 24 : 42), y); c.stroke(); if (i % 5 === 0) { c.font = FN(58, 700); c.fillText(i, 12, y); } } }), roughness: .6 }), -1.2, Y0 + 3, 0); TUB.add(sh(RU2));
+const wtG = (h, t, o) => { const g = GP(), m = fl(0xE2B24E, { metalness: .35, roughness: .3, ...(o ? { transparent: true, opacity: .3 } : {}) }), c = mesh(new THREE.CylinderGeometry(.36, .36, h, 36), m, 0, h / 2, 0), k = mesh(new THREE.CylinderGeometry(.12, .2, .16, 24), m, 0, h + .08, 0); g.add(o ? c : sh(c), k); if (!o) { const l = mesh(new THREE.PlaneGeometry(.62, .34), MM(0xffffff, { map: tex(124, 68, (x, w, q) => { x.clearRect(0, 0, w, q); x.fillStyle = '#3A2A0A'; x.font = FN(38, 700); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, w / 2, q / 2); }), transparent: true }), 0, h / 2, .37); g.add(l); g.y = ring(.62, .05); g.y.position.y = h / 2; g.add(g.y); g.s = rod(.018, 1, MM(0x7A8790)); TUB.add(g.s); } TUB.add(g); return g; };
+const WT = [wtG(.62, '100 g'), wtG(1.24, '200 g')], WG_ = [0, 1].map((k) => [0, 1, 2, 3, 4, 5, 6].map(() => wtG(k ? 1.24 : .62, '', 1))), GRA = arw(0xC93A2E, 1.2, .1); GRA.rotation.x = Math.PI; TUB.add(GRA);
 
-const C = {
-  mass: 300, speed: 1,
-  phase: 'idle',           // idle | push | roll | slide | stopped | return
-  t: 0, cf: CF0, disp: 0, handX: CF0 - CART_L,
-  meter: null, meterFlash: 0, beam: 0,
-  live: null,              // 미끄러지는 동안 이동 거리
-  lastDist: null,
-  table: {}, lastKey: null, pushes: 0,
-  graphX: 'speed', graphXUsed: ['speed'], showF: false,
-  ret: null, pendingPush: false, hl: 0, discAnim: 1,
-  slideT: 0, slideA: 0,
-};
-let engineSnd = null;
-const vsOf = v => v * 100 / SLOW1;                 // 화면 속 cm/s
-const distOf = (m, v) => 4 * (m / 300) * v * v;     // = ½mv² ÷ 3.75 N × 100
-const cartEk = () => 0.5 * (C.mass / 1000) * C.speed * C.speed;
+/* ───────── 자리 ───────── */
+const top_ = () => S.g === 'g1' || S.g === 'g2', cb = () => (PC() ? (tall() ? 262 : 206) : Q() ? (tall() ? 300 : 142) : 14), SR = () => { const T = tall(), h = W.H - W.top - cb(); return top_() ? { x: 0, y: W.top - 6, w: W.W, h: T ? 250 : clamp(h * .4, 150, 236) } : { x: 8, y: W.top - (T ? 0 : 8), w: T ? 306 : Math.max(400, W.W * .34), h }; }, RR = () => { const T = tall(), s = SR(), h = W.H - W.top - cb(); return top_() ? { x: 12, y: s.y + s.h + 8, w: W.W - 24, h: h - s.h - 4 } : { x: s.x + s.w + 10, y: W.top + 4, w: W.W - s.x - s.w - 22, h: h - 8 }; };
+const gR = () => { const r = RR(), T = tall(); return T ? { x: r.x, y: r.y + 52, w: r.w, h: Math.min(340, r.h - (Q() ? 96 : cm_() ? 52 : full(S.rel) ? 300 : 250)) } : { x: r.x, y: r.y, w: r.w * .62, h: r.h }; }, AX = () => [[1000, 100, 300], [3.5, .5, 1], [10, 1, 1]][S.ax], gx = (t) => { const g = gR(); return g.x + 56 + t / AX()[0] * (g.w - 90); }, gy = (v) => { const g = gR(); return g.y + g.h - 40 - v / 120 * (g.h - 78); }, gp = (t, v) => ({ x: gx(t), y: gy(v) });
+const bX = () => Math.max(0, A.on === 2 || A.ho || A.bk ? A.f : 0), cX = () => A.f - CL / 2, avP = () => at(cX() + CL / 2 + .1, .62, .75), avT = (v) => { const p = avP(); return { x: p.x + v * avU(), y: p.y }; }, avU = () => (tall() ? 52 : 74), dcY = (i) => .76 + i * .27, dcP = (k) => (k ? at(cX() - .1, dcY(S.m - 1), .3) : at(STX, .16 + (1 - S.m) * .27, 1.2)), ctP = () => at(cX() - .1, .9, .3), stk = () => at(STX, .3, 1.2);
+const wtP = (k = S.wm) => (k === S.wm ? at(0, A.y + (k ? .62 : .31), .4) : at(2.55, .3 + (k ? .62 : .31), .3)), hP = (h) => at(0, yH(h) + (S.wm ? .62 : .31), .4), rdP = () => (tall() ? { x: at(1.45, 0, 0).x + 10, y: at(0, Y0 + 1.2, 0).y } : at(2.1, Y0 + 1.3, .3)), trP = () => at(tall() ? 2.5 : 2.9, 7.6, 0), tbP = () => { const r = RR(); return { x: r.x + r.w / 2, y: r.y + (tall() ? 40 : 14) }; }, tbC = () => { const p = tbP(); return { x: p.x, y: p.y + 120 }; };
+const BT = () => { if (shell.locked) return []; if (S.g === 'g2') return [['n0', '질량', S.ax === 0], ['n1', '속력', S.ax === 1], ['n2', '(속력)²', S.ax === 2]]; if (S.g === 'g3' && !A.fa && !A.rd && !A.au && S.h && arr(S.wm, S.h).length && !okA(S.wm, S.h) && [0, 1].some((m) => HS.some((h) => okA(m, h)))) return [['n5', `${S.h} cm에서 남은 횟수 이어 재기`]]; return []; };
+const bP = (n) => { if (n === 'n5') { const r = RR(); return { x: r.x + r.w / 2, y: W.H - 60, w: 320, h: 48 }; } const g = gR(), i = +n[1]; return tall() ? { x: g.x + 180 + i * 130, y: g.y - 27, w: 118, h: 42 } : { x: g.x + g.w - 330 + i * 118, y: g.y + 24, w: 108, h: 38 }; };
+function frame(snap) {
+  const F = (f, pi) => lab.frame(f, SR(), { snap, pitch: pi }); if (top_()) return F({ x: tall() ? .1 : -.2, y: .95, z: 0, w: tall() ? 25.4 : 23, h: 4.3 }, .42); F({ x: tall() ? .75 : .9, y: 5.1, z: 0, w: tall() ? 6.5 : 7.6, h: 11.4 }, .08);
+}
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
-function stopEngine() { if (engineSnd) { engineSnd.stop(); engineSnd = null; } }
-
-function cartStartPush() {
-  C.phase = 'push'; C.t = 0; C.cf = CF0; C.disp = 0; C.meter = null; C.live = null;
-  C.pushes++; push();
-  sound.whoosh();
-  stopEngine();
-  engineSnd = sound.engine(C.speed / 3);
-  if (S.paused) setPaused(false);
-  dirty.cart = true;
-}
-function cartReturn(thenPush = false) {
-  stopEngine();
-  const atStart = Math.abs(C.cf - CF0) < 0.01 && C.disp < 0.01;
-  C.pendingPush = thenPush;
-  if (atStart && (C.phase === 'idle' || C.phase === 'return')) {
-    C.phase = 'idle'; C.ret = null;
-    if (thenPush) cartStartPush();
-    return;
-  }
-  C.ret = { cf: C.cf, disp: C.disp, hand: C.handX };
-  C.phase = 'return'; C.t = 0; C.live = null;
-  dirty.cart = true;
-}
-function cartPush() {
-  if (isLocked()) return;
-  if (C.phase === 'idle') cartStartPush();
-  else cartReturn(true);
-  if (S.paused) setPaused(false);
-}
-
-function cartFinish() {
-  const d = r1(distOf(C.mass, C.speed));
-  C.disp = d; C.cf = CONTACT + d;
-  C.phase = 'stopped'; C.live = d; C.lastDist = d;
-  const key = `${C.mass}-${C.speed}`;
-  C.table[key] = d; C.lastKey = key;
-  stopEngine();
-  sound.arrive();
-  renderCartTable(true);
-  dirty.graph = true; push();
-}
-
-function updateCart(dt) {
-  const vs = vsOf(C.speed);
-  if (C.hl > 0) { C.hl = Math.max(0, C.hl - dt); dirty.cart = true; }
-  if (C.meterFlash > 0) { C.meterFlash = Math.max(0, C.meterFlash - dt); dirty.cart = true; }
-  if (C.beam > 0) C.beam = Math.max(0, C.beam - dt);
-  if (C.discAnim < 1) { C.discAnim = Math.min(1, C.discAnim + dt * 3); dirty.cart = true; }
-  switch (C.phase) {
-    case 'push': {
-      C.t += dt;
-      const dp = vs * PUSH_T / 2;
-      const k = Math.min(1, C.t / PUSH_T);
-      C.cf = CF0 + dp * k * k;
-      C.handX = C.cf - CART_L;
-      if (C.t >= PUSH_T) { C.phase = 'roll'; C.t = 0; }
-      dirty.cart = true; break;
-    }
-    case 'roll': {
-      const prev = C.cf;
-      C.cf += vs * dt;
-      if (prev < METER_X && C.cf >= METER_X) {
-        C.meter = C.speed; C.meterFlash = 0.6; C.beam = 0.25; sound.beep(1900);
-      }
-      if (C.cf >= CONTACT) {
-        const over = C.cf - CONTACT;
-        C.cf = CONTACT; C.phase = 'slide';
-        const d = distOf(C.mass, C.speed);
-        C.slideA = vs * vs / (2 * d);
-        C.slideT = over / vs;
-        sound.thud((C.mass - 300) / 600);
-        sound.swish(Math.min(2.5, 2 * d / vs));
-      }
-      dirty.cart = true; break;
-    }
-    case 'slide': {
-      C.slideT += dt;
-      const d = distOf(C.mass, C.speed), T = vs / C.slideA;
-      if (C.slideT >= T) { cartFinish(); break; }
-      const s = vs * C.slideT - 0.5 * C.slideA * C.slideT * C.slideT;
-      C.disp = Math.min(d, s); C.cf = CONTACT + C.disp; C.live = C.disp;
-      if (engineSnd) engineSnd.set(C.speed / 3 * (1 - C.slideT / T));
-      dirty.cart = true; break;
-    }
-    case 'return': {
-      C.t += dt;
-      const k = ease.inOutCubic(Math.min(1, C.t / 0.7));
-      C.cf = lerp(C.ret.cf, CF0, k); C.disp = lerp(C.ret.disp, 0, k);
-      C.handX = lerp(C.ret.hand, CF0 - CART_L, k);
-      if (C.t >= 0.7) {
-        C.phase = 'idle'; C.cf = CF0; C.disp = 0; C.handX = CF0 - CART_L; C.ret = null; C.meter = null;
-        if (C.pendingPush) { C.pendingPush = false; cartStartPush(); }
-      }
-      dirty.cart = true; break;
-    }
-  }
-  // 손: 밀고 난 뒤에는 조금 물러남
-  if (C.phase === 'roll' || C.phase === 'slide' || C.phase === 'stopped') {
-    const target = CF0 - CART_L + vsOf(C.speed) * PUSH_T / 2 - 6;
-    const nx = C.handX + (target - C.handX) * Math.min(1, dt * 6);
-    if (Math.abs(nx - C.handX) > 0.01) { C.handX = nx; dirty.cart = true; }
-  }
-}
-
-function setCartMass(m) {
-  if (isLocked()) return;
-  sound.click();
-  const same = m === C.mass;
-  if (!same) { C.mass = m; C.discAnim = 0; if (C.phase !== 'idle') cartReturn(); }
-  C.hl = 0.8; dirty.cart = true;
-  updateSegs(); updateFormula(); renderCartTable(false); push();
-}
-function setCartSpeed(v) {
-  if (isLocked()) return;
-  sound.tick(v / 3);
-  const same = v === C.speed;
-  if (!same) { C.speed = v; if (C.phase !== 'idle') cartReturn(); }
-  C.hl = 0.8; dirty.cart = true;
-  updateSegs(); updateFormula(); renderCartTable(false); push();
-}
-function setGraphX(x) {
-  if (isLocked()) return;
-  sound.tick(x === 'mass' ? 0.2 : x === 'speed' ? 0.5 : 0.8);
-  C.graphX = x;
-  if (!C.graphXUsed.includes(x)) C.graphXUsed.push(x);
-  pulse($('#cartGraphPanel'));
-  updateSegs(); dirty.graph = true; push();
-}
-function updateFormula() {
-  const el = $('#cartFormula');
-  el.parentElement.classList.toggle('on', C.showF);
-  if (C.showF) {
-    el.innerHTML = `수레의 운동 에너지 = ½ × ${(C.mass / 1000).toFixed(1)} kg × (${C.speed} m/s)² = <b>${f2(cartEk())} J</b>`;
-  } else {
-    el.textContent = '버튼을 켜면 지금 고른 수레의 운동 에너지를 식으로 볼 수 있어요.';
-  }
-}
-
-// 결과 표
-function renderCartTable(flashNew) {
-  const tb = $('#cartTable tbody');
-  let html = '';
-  for (const m of [300, 600, 900]) {
-    html += `<tr class="m${m}"><th scope="row">${m} g</th>`;
-    for (const v of [1, 2, 3]) {
-      const key = `${m}-${v}`, val = C.table[key];
-      const cls = [];
-      if (v === 1 || m === 300) cls.push('tb');
-      if (m === C.mass && v === C.speed) cls.push('cur');
-      if (flashNew && key === C.lastKey) cls.push('flash');
-      let inner;
-      if (val == null) inner = '<div class="val empty">–</div>';
-      else {
-        const tags = [];
-        const left = C.table[`${m}-1`], up = C.table[`300-${v}`];
-        if (v > 1 && left != null) tags.push(`<span class="tr">←×${trimNum(val / left)}</span>`);
-        if (m > 300 && up != null) tags.push(`<span class="td">↑×${trimNum(val / up)}</span>`);
-        inner = `<div class="val">${f1(val)}</div>` + (tags.length ? `<div class="tags">${tags.join('')}</div>` : '');
-      }
-      html += `<td class="${cls.join(' ')}" aria-label="${m} g, ${v} m/s: ${val == null ? '아직 안 잼' : f1(val) + ' cm'}">${inner}</td>`;
-    }
-    html += '</tr>';
-  }
-  tb.innerHTML = html;
-}
-const trimNum = x => { const r = Math.round(x * 10) / 10; return Number.isInteger(r) ? String(r) : r.toFixed(1); };
-
-// ── 실험 1 그리기 ───────────────────────────────────────
-const cvCart = $('#cvCart'), cxCart = cvCart.getContext('2d');
-function fit(cv) {
-  const r = cv.getBoundingClientRect();
-  const dpr = S.quality === 'high' ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  return { W: r.width, H: r.height, dpr };
-}
-function rr(ctx, x, y, w, h, r) {
-  r = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
-}
-function arrow(ctx, x1, y1, x2, y2, color, w = 3, head = 10) {
-  const a = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1);
-  if (L < 2) return;
-  const hh = Math.min(head, L * 0.6);
-  ctx.save();
-  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - Math.cos(a) * hh * 0.8, y2 - Math.sin(a) * hh * 0.8); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(x2, y2);
-  ctx.lineTo(x2 - Math.cos(a - 0.42) * hh, y2 - Math.sin(a - 0.42) * hh);
-  ctx.lineTo(x2 - Math.cos(a + 0.42) * hh, y2 - Math.sin(a + 0.42) * hh);
-  ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
-function dimArrow(ctx, x1, y1, x2, y2, color, w = 1.6) {
-  const a = Math.atan2(y2 - y1, x2 - x1), L = Math.hypot(x2 - x1, y2 - y1), h = Math.min(7, L / 2.5);
-  ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = w;
-  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  for (const [px, py, s] of [[x1, y1, 1], [x2, y2, -1]]) {
-    ctx.beginPath(); ctx.moveTo(px, py);
-    ctx.lineTo(px + s * Math.cos(a - 0.45) * h, py + s * Math.sin(a - 0.45) * h);
-    ctx.lineTo(px + s * Math.cos(a + 0.45) * h, py + s * Math.sin(a + 0.45) * h);
-    ctx.closePath(); ctx.fill();
-  }
-  ctx.restore();
-}
-function pill(ctx, text, x, y, { color = '#1d2433', bg = 'rgba(255,255,255,.92)', border = null, align = 'center', size = 13, weight = 700, W = Infinity } = {}) {
-  ctx.save();
-  ctx.font = `${weight} ${size}px Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`;
-  const tw = ctx.measureText(text).width, ph = size + 8, pw = tw + 12;
-  let left = align === 'center' ? x - pw / 2 : align === 'left' ? x : x - pw;
-  left = clamp(left, 3, W - pw - 3);
-  ctx.fillStyle = bg; rr(ctx, left, y - ph / 2, pw, ph, ph / 2); ctx.fill();
-  if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1.2; ctx.stroke(); }
-  ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, left + 6, y + 0.5);
-  ctx.restore();
-  return { left, right: left + pw, top: y - ph / 2, bottom: y + ph / 2 };
-}
-function fitText(ctx, text, x, y, maxW, size) {
-  let sz = size;
-  ctx.font = FONT(800, sz);
-  while (sz > 9 && ctx.measureText(text).width > maxW) { sz -= 0.5; ctx.font = FONT(800, sz); }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y);
-}
-const FONT = (w, s) => `${w} ${s}px Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`;
-
-function cartGeom(W, H) {
-  const xmin = -103, xmax = 121;
-  const ppc = W / (xmax - xmin);
-  const trackY = Math.round(clamp(H * 0.62, 150, H - 110));
-  const X = cm => (cm - xmin) * ppc;
-  const Y = cm => trackY - cm * ppc;
-  const rulerTop = trackY + 12, rulerH = clamp(ppc * 7, 22, 34);
-  const front = rulerTop + rulerH + 46;
-  let zh = Math.min(clamp(W * 0.3, 160, 300) * 0.56, trackY - 14 * ppc - 44);
-  zh = Math.max(70, zh);
-  const zw = zh / 0.56;
-  return { W, H, ppc, trackY, X, Y, rulerTop, rulerH, front, zoom: { x: W - zw - 10, y: 10, w: zw, h: zh, k: 3 } };
-}
-
-function drawCartWorld(ctx, g, zoom) {
-  const { W, H, X, Y, ppc, trackY, rulerTop, rulerH, front } = g;
-  const hi = S.quality === 'high';
-  // 벽
-  let gr = ctx.createLinearGradient(0, 0, 0, trackY);
-  gr.addColorStop(0, '#dfe7f2'); gr.addColorStop(1, '#f1f5fa');
-  ctx.fillStyle = gr; ctx.fillRect(-W, -H, W * 3, trackY - 6 + H);
-  // 책상 윗면
-  gr = ctx.createLinearGradient(0, trackY - 6, 0, front);
-  gr.addColorStop(0, '#c9a37b'); gr.addColorStop(0.2, '#dab68e'); gr.addColorStop(1, '#cfa476');
-  ctx.fillStyle = gr; ctx.fillRect(-W, trackY - 6, W * 3, front - trackY + 6);
-  if (hi && !zoom) {
-    ctx.save(); ctx.lineWidth = 1;
-    for (let i = 0; i < 14; i++) {
-      const y = trackY + 2 + ((Math.sin(i * 91.7) + 1) / 2) * (front - trackY - 6);
-      ctx.strokeStyle = `rgba(120,78,40,${0.05 + ((Math.sin(i * 13.3) + 1) / 2) * 0.07})`;
-      ctx.beginPath(); ctx.moveTo(0, y);
-      for (let x = 0; x <= W; x += 40) ctx.lineTo(x, y + Math.sin(x / 80 + i) * 1.8);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-  ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(-W, trackY - 6, W * 3, 1.5);
-  // 책상 앞면
-  gr = ctx.createLinearGradient(0, front, 0, H);
-  gr.addColorStop(0, '#9a6a3e'); gr.addColorStop(1, '#6d4524');
-  ctx.fillStyle = gr; ctx.fillRect(-W, front, W * 3, H * 2);
-
-  // 쇠자 0~110 cm
-  const x0 = X(-3), x1 = X(118.5);
-  ctx.save();
-  if (hi && !zoom) { ctx.shadowColor = 'rgba(60,40,20,.3)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3; }
-  gr = ctx.createLinearGradient(0, rulerTop, 0, rulerTop + rulerH);
-  gr.addColorStop(0, '#f4f6f9'); gr.addColorStop(0.5, '#dfe4ea'); gr.addColorStop(1, '#c3cad3');
-  ctx.fillStyle = gr; rr(ctx, x0, rulerTop, x1 - x0, rulerH, 3); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#8b949f'; ctx.lineWidth = zoom ? 0.5 : 1; rr(ctx, x0, rulerTop, x1 - x0, rulerH, 3); ctx.stroke();
-  ctx.strokeStyle = '#2b3340';
-  for (let c = 0; c <= 110; c++) {
-    const L = c % 10 === 0 ? 0.5 : c % 5 === 0 ? 0.36 : 0.22;
-    ctx.lineWidth = zoom ? 0.45 : (c % 10 === 0 ? 1.2 : 0.8);
-    const x = X(c);
-    ctx.beginPath(); ctx.moveTo(x, rulerTop); ctx.lineTo(x, rulerTop + rulerH * L); ctx.stroke();
-  }
-  ctx.fillStyle = '#1f2632';
-  ctx.font = FONT(700, clamp(rulerH * 0.4, 10, 13)); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  for (let c = 0; c <= 110; c += 10) ctx.fillText(String(c), X(c), rulerTop + rulerH - 1.5);
-  ctx.textAlign = 'left'; ctx.font = FONT(600, clamp(rulerH * 0.36, 10, 12));
-  ctx.fillText('(cm)', X(112.2), rulerTop + rulerH - 1.5);
-
-  // 속력 측정기 스탠드 (수레 뒤쪽)
-  const rodX = X(METER_X - 13);
-  ctx.fillStyle = '#7c8594';
-  rr(ctx, rodX - 9 * ppc / 3.9, trackY - 9, 18 * ppc / 3.9 + 4, 5, 2); ctx.fill();
-  gr = ctx.createLinearGradient(rodX - 3, 0, rodX + 3, 0);
-  gr.addColorStop(0, '#a9b1bd'); gr.addColorStop(0.5, '#e8ecf1'); gr.addColorStop(1, '#8e97a4');
-  ctx.fillStyle = gr; ctx.fillRect(rodX - 2.5, Y(40), 5, trackY - 6 - Y(40));
-  ctx.fillStyle = '#9aa3af'; ctx.fillRect(rodX - 2, Y(36.6), X(METER_X) - rodX + 2, 4);
-  ctx.fillStyle = '#5d6673'; rr(ctx, rodX - 5, Y(37.4), 10, 8, 2); ctx.fill();
-  ctx.fillStyle = '#9aa3af'; ctx.fillRect(X(METER_X) - 1.5, Y(36.6), 3, Y(31) - Y(36.6));
-  // 측정기 상자
-  const mx = X(METER_X - 9), mw = 18 * ppc, my = Y(31), mh = 10 * ppc;
-  ctx.save();
-  if (hi && !zoom) { ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
-  ctx.fillStyle = '#252a33'; rr(ctx, mx, my, mw, mh, 5); ctx.fill();
-  ctx.restore();
-  const sx = mx + mw * 0.09, sw = mw * 0.82, sy = my + mh * 0.18, sh = mh * 0.55;
-  ctx.fillStyle = C.meterFlash > 0 ? '#264d2c' : '#1a2b1d'; rr(ctx, sx, sy, sw, sh, 3); ctx.fill();
-  ctx.fillStyle = C.meter != null ? '#7dff9a' : '#4f7a58';
-  fitText(ctx, C.meter != null ? `${C.meter.toFixed(1)} m/s` : '-.- m/s', sx + sw / 2, sy + sh / 2 + 1, sw - 6, clamp(sh * 0.62, 11, 17));
-  ctx.fillStyle = '#e5533d'; ctx.beginPath(); ctx.arc(X(METER_X), my + mh - 2, 2.4, 0, Math.PI * 2); ctx.fill();
-  // 감지 빛줄기
-  ctx.save();
-  ctx.strokeStyle = C.beam > 0 ? 'rgba(255,70,50,.85)' : 'rgba(229,83,61,.28)';
-  ctx.lineWidth = C.beam > 0 ? 2 : 1; ctx.setLineDash([4, 4]);
-  ctx.beginPath(); ctx.moveTo(X(METER_X), my + mh); ctx.lineTo(X(METER_X), trackY - 2); ctx.stroke();
-  ctx.restore();
-  if (!zoom) {
-    ctx.fillStyle = '#3c4658'; ctx.font = FONT(700, 12); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('속력 측정기', mx + mw + 6, my + mh / 2);
-  }
-
-  // 나무 도막
-  const bx = X(C.disp - BLOCK_W), bw = BLOCK_W * ppc, by = Y(BLOCK_H), bh = BLOCK_H * ppc;
-  ctx.save();
-  if (hi && !zoom) { ctx.shadowColor = 'rgba(70,40,10,.35)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 3; }
-  gr = ctx.createLinearGradient(0, by, 0, by + bh);
-  gr.addColorStop(0, '#e3b779'); gr.addColorStop(1, '#b9844a');
-  ctx.fillStyle = gr; rr(ctx, bx, by, bw, bh, 2); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 1; rr(ctx, bx, by, bw, bh, 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(120,70,25,.35)'; ctx.lineWidth = 1;
-  for (let i = 1; i < 4; i++) {
-    ctx.beginPath(); ctx.moveTo(bx + 2, by + bh * i / 4);
-    ctx.bezierCurveTo(bx + bw * 0.3, by + bh * i / 4 - 2, bx + bw * 0.7, by + bh * i / 4 + 2, bx + bw - 2, by + bh * i / 4);
-    ctx.stroke();
-  }
-
-  // 수레
-  drawCart(ctx, g, zoom);
-}
-
-function drawCart(ctx, g, zoom) {
-  const { X, Y, ppc } = g;
-  const hi = S.quality === 'high';
-  const rear = X(C.cf - CART_L), len = CART_L * ppc;
-  const bodyTop = Y(8), bodyBot = Y(2.6);
-  // 원판 추
-  const n = C.mass / 300 - 1;
-  for (let i = 0; i < n; i++) {
-    const drop = i === n - 1 ? (1 - ease.outCubic(C.discAnim)) * 6 * ppc : 0;
-    const dy = Y(8 + 1.9 * (i + 1)) - drop;
-    const dx = rear + len * 0.16, dw = len * 0.68, dh = 1.9 * ppc;
-    const gr = ctx.createLinearGradient(0, dy, 0, dy + dh);
-    gr.addColorStop(0, '#d9dde3'); gr.addColorStop(0.5, '#9aa2ad'); gr.addColorStop(1, '#6f7783');
-    ctx.fillStyle = gr; rr(ctx, dx, dy, dw, dh - 0.6, dh / 2.2); ctx.fill();
-    ctx.strokeStyle = '#59606b'; ctx.lineWidth = 0.8; ctx.stroke();
-  }
-  // 몸체
-  ctx.save();
-  if (hi && !zoom) { ctx.shadowColor = 'rgba(20,40,90,.35)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 3; }
-  const gr = ctx.createLinearGradient(0, bodyTop, 0, bodyBot);
-  gr.addColorStop(0, '#5a8ff0'); gr.addColorStop(1, '#2554b8');
-  ctx.fillStyle = gr; rr(ctx, rear, bodyTop, len, bodyBot - bodyTop, 4); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#1c3f8c'; ctx.lineWidth = 1; rr(ctx, rear, bodyTop, len, bodyBot - bodyTop, 4); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(rear + 4, bodyTop + 2, len - 8, 2);
-  // 범퍼
-  ctx.fillStyle = '#1c2a44'; rr(ctx, rear + len - 3, bodyTop + 3, 4, bodyBot - bodyTop - 6, 1.5); ctx.fill();
-  // 바퀴
-  const rot = (C.cf / 2) % (Math.PI * 2);
-  for (const wx of [rear + 4.2 * ppc, rear + len - 4.2 * ppc]) {
-    const wy = Y(2.1), r = 2.1 * ppc;
-    ctx.fillStyle = '#2a2f37'; ctx.beginPath(); ctx.arc(wx, wy, r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#aab2bd'; ctx.beginPath(); ctx.arc(wx, wy, r * 0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#5b636e'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(wx + Math.cos(rot) * r * 0.42, wy + Math.sin(rot) * r * 0.42);
-    ctx.lineTo(wx - Math.cos(rot) * r * 0.42, wy - Math.sin(rot) * r * 0.42); ctx.stroke();
-  }
-  if (!zoom) {
-    ctx.fillStyle = '#fff'; ctx.font = FONT(800, clamp(ppc * 3.2, 11, 14)); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(`수레 ${C.mass} g`, rear + len / 2, (bodyTop + bodyBot) / 2 + 0.5);
-  }
-  if (C.hl > 0 && !zoom) {
-    const a = Math.min(1, C.hl / 0.4);
-    ctx.save(); ctx.strokeStyle = `rgba(255,190,40,${0.85 * a})`; ctx.lineWidth = 3;
-    rr(ctx, rear - 4, Y(8 + 1.9 * n) - 6, len + 8, bodyBot - Y(8 + 1.9 * n) + 2.1 * ppc + 12, 8); ctx.stroke();
-    ctx.restore();
-  }
-}
-
-function drawHand(ctx, g) {
-  const { Y, X, ppc } = g;
-  const hx = X(C.handX) - 1, hy = Y(5.2);
-  const s = ppc / 3.9;
-  ctx.save();
-  // 소매
-  ctx.fillStyle = '#4b5a78';
-  rr(ctx, -20, hy - 9 * s, hx - 18 * s + 20, 18 * s, 6 * s); ctx.fill();
-  ctx.fillStyle = '#3a4762'; ctx.fillRect(hx - 22 * s, hy - 10 * s, 6 * s, 20 * s);
-  // 손바닥
-  ctx.fillStyle = '#f2c6a0'; ctx.strokeStyle = '#c98e66'; ctx.lineWidth = 1.2;
-  rr(ctx, hx - 17 * s, hy - 11 * s, 17 * s, 22 * s, 7 * s); ctx.fill(); ctx.stroke();
-  // 엄지
-  ctx.beginPath(); ctx.ellipse(hx - 9 * s, hy - 12 * s, 7 * s, 3.6 * s, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  // 손가락 마디선
-  ctx.strokeStyle = 'rgba(170,110,70,.6)'; ctx.lineWidth = 1;
-  for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(hx - 6 * s, hy + i * 5 * s); ctx.lineTo(hx - 1, hy + i * 5 * s); ctx.stroke(); }
-  ctx.restore();
-}
-
-function drawCartScene() {
-  const { W, H, dpr } = fit(cvCart);
-  const ctx = cxCart;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const g = cartGeom(W, H);
-  drawCartWorld(ctx, g, false);
-  drawHand(ctx, g);
-  const { X, Y, ppc, trackY, rulerTop, rulerH } = g;
-
-  // 처음 위치 점선
-  ctx.save(); ctx.strokeStyle = 'rgba(60,70,90,.55)'; ctx.lineWidth = 1.2; ctx.setLineDash([5, 4]);
-  const yA = rulerTop + rulerH + 10;
-  ctx.beginPath(); ctx.moveTo(X(0), Y(BLOCK_H + 3)); ctx.lineTo(X(0), yA + 6); ctx.stroke(); ctx.restore();
-  pill(ctx, '처음 위치', X(0) - 4, yA, { size: 12, color: '#4a5468', align: 'right', bg: 'rgba(255,255,255,.88)', W });
-
-  // 운동 방향 (수레가 움직이는 동안)
-  const moving = C.phase === 'push' || C.phase === 'roll' || C.phase === 'slide';
-  const cxm = X(C.cf - CART_L / 2);
-  if (moving) {
-    const ax1 = cxm - 6 * ppc, ax2 = cxm + 8 * ppc, ay = Y(16.5);
-    arrow(ctx, ax1, ay, ax2, ay, '#1f6feb', 3.5, 11);
-    pill(ctx, '운동 방향', ax1 - 4, ay, { size: 12, color: '#1f4fb8', align: 'right', bg: 'rgba(255,255,255,.88)', W });
-  }
-  // 수레가 나무 도막을 미는 힘
-  if (C.phase === 'slide') {
-    const bx = X(C.disp - BLOCK_W);
-    arrow(ctx, bx, Y(BLOCK_H / 2), bx + Math.max(BLOCK_W * ppc + 10, 64), Y(BLOCK_H / 2), '#e0352b', 4, 12);
-    pill(ctx, '수레가 나무 도막을 미는 힘', bx, Y(BLOCK_H) - 13, { size: 12, color: '#b32018', align: 'left', bg: 'rgba(255,255,255,.9)', W });
-  }
-  if (C.phase === 'stopped') {
-    pill(ctx, '정지', cxm, Y(8 + 1.9 * (C.mass / 300 - 1)) - 14, { size: 13, color: '#fff', bg: '#4a5468', W });
-  }
-  // 나무 도막의 이동 거리
-  if (C.live != null && C.live > 0.05) {
-    dimArrow(ctx, X(0), yA, X(C.live), yA, '#b32018', 1.8);
-    ctx.save(); ctx.strokeStyle = 'rgba(179,32,24,.6)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-    ctx.beginPath(); ctx.moveTo(X(C.live), Y(0)); ctx.lineTo(X(C.live), yA + 4); ctx.stroke(); ctx.restore();
-    pill(ctx, `나무 도막의 이동 거리 ${f1(C.live)} cm`, Math.max(X(C.live / 2), X(0) + 4 + 105), yA + 23,
-      { size: 13, color: '#8f1d14', bg: '#fff', border: '#e8b4ad', W });
-  }
-  // 느린 화면 표시
-  pill(ctx, '느린 화면 · 실제의 1/4 빠르기', 10, 18, { size: 12, color: '#4a5468', align: 'left', bg: 'rgba(255,255,255,.85)', W });
-  if (C.phase === 'idle' && C.pushes === 0) {
-    pill(ctx, '질량과 속력을 고르고 [밀기]를 눌러 보세요', 10, 44, { size: 13, color: '#1f4fb8', align: 'left', bg: '#eaf1ff', W });
-  }
-
-  // 확대 창
-  const z = g.zoom, cxw = X(C.disp), cyw = (trackY + rulerTop + rulerH * 0.7) / 2 + 2;
-  // 확대 영역 표시
-  ctx.save(); ctx.strokeStyle = 'rgba(31,111,235,.55)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-  ctx.strokeRect(cxw - z.w / z.k / 2, cyw - z.h / z.k / 2, z.w / z.k, z.h / z.k); ctx.restore();
-  ctx.save();
-  if (S.quality === 'high') { ctx.shadowColor = 'rgba(20,30,60,.3)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3; }
-  ctx.fillStyle = '#fff'; rr(ctx, z.x - 3, z.y - 3, z.w + 6, z.h + 6, 10); ctx.fill();
-  ctx.restore();
-  ctx.save();
-  rr(ctx, z.x, z.y, z.w, z.h, 8); ctx.clip();
-  ctx.translate(z.x + z.w / 2, z.y + z.h / 2); ctx.scale(z.k, z.k); ctx.translate(-cxw, -cyw);
-  drawCartWorld(ctx, g, true);
-  ctx.strokeStyle = '#e0352b'; ctx.lineWidth = 0.7;
-  ctx.beginPath(); ctx.moveTo(cxw, Y(BLOCK_H) - 4); ctx.lineTo(cxw, rulerTop + rulerH); ctx.stroke();
-  ctx.restore();
-  ctx.strokeStyle = '#1f6feb'; ctx.lineWidth = 2; rr(ctx, z.x, z.y, z.w, z.h, 8); ctx.stroke();
-  pill(ctx, '확대 ×3 · 나무 도막 앞 모서리', z.x + 6, z.y + 14, { size: 12, color: '#1f4fb8', align: 'left', bg: 'rgba(255,255,255,.9)', W });
-  dirty.cart = false;
-}
-
-// ── 결과 그래프 ─────────────────────────────────────────
-const cvGraph = $('#cvGraph'), cxGraph = cvGraph.getContext('2d');
-function drawGraph() {
-  const { W, H, dpr } = fit(cvGraph);
-  const ctx = cxGraph;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  const L = 50, R = 14, T = 30, B = 40;
-  const pw = W - L - R, ph = H - T - B;
-  const mode = C.graphX;
-  const xr = mode === 'mass' ? { max: 1000, step: 200, lab: '수레의 질량 (g)', fmt: v => v }
-    : mode === 'speed' ? { max: 3.5, step: 0.5, lab: '수레의 속력 (m/s)', fmt: v => (Number.isInteger(v) ? v : v.toFixed(1)) }
-      : { max: 10, step: 1, lab: '(수레의 속력)² ((m/s)²)', fmt: v => v };
-  const PX = x => L + (x / xr.max) * pw, PY = y => T + ph - (y / 120) * ph;
-  // 격자
-  ctx.strokeStyle = '#e8ecf2'; ctx.lineWidth = 1;
-  ctx.font = FONT(600, 12); ctx.fillStyle = '#5b6577';
-  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let y = 0; y <= 120; y += 20) {
-    ctx.beginPath(); ctx.moveTo(L, PY(y)); ctx.lineTo(L + pw, PY(y)); ctx.stroke();
-    ctx.fillText(String(y), L - 6, PY(y));
-  }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (let x = 0; x <= xr.max + 1e-9; x += xr.step) {
-    const xx = r2(x);
-    ctx.beginPath(); ctx.moveTo(PX(xx), T); ctx.lineTo(PX(xx), T + ph); ctx.stroke();
-    if (mode === 'speed2' && xx % 2 !== 0 && pw < 320) continue;
-    ctx.fillText(String(xr.fmt(xx)), PX(xx), T + ph + 5);
-  }
-  ctx.strokeStyle = '#7b8494'; ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.moveTo(L, T - 4); ctx.lineTo(L, T + ph); ctx.lineTo(L + pw + 4, T + ph); ctx.stroke();
-  ctx.fillStyle = '#3c4658'; ctx.font = FONT(700, 12.5);
-  ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
-  ctx.fillText(xr.lab, L + pw, H - 2);
-  ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-  ctx.fillText('나무 도막의 이동 거리 (cm)', 6, T - 9);
-  // 범례
-  ctx.font = FONT(700, 12); ctx.textBaseline = 'middle';
-  let lx = W - R - 3 * 64 + 6;
-  for (const m of [300, 600, 900]) {
-    ctx.fillStyle = MASS_COL[m]; ctx.beginPath(); ctx.arc(lx, T - 15, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3c4658'; ctx.textAlign = 'left'; ctx.fillText(`${m} g`, lx + 8, T - 15);
-    lx += 64;
-  }
-  const xOf = (m, v) => (mode === 'mass' ? m : mode === 'speed' ? v : v * v);
-  // (속력)² 모드: 같은 질량 점과 원점을 잇는 옅은 직선
-  if (mode === 'speed2') {
-    for (const m of [300, 600, 900]) {
-      const pts = [1, 2, 3].filter(v => C.table[`${m}-${v}`] != null);
-      if (pts.length < 2) continue;
-      const vmax = Math.max(...pts), k = C.table[`${m}-${vmax}`] / (vmax * vmax);
-      let xe = xr.max, ye = k * xe;
-      if (ye > 120) { ye = 120; xe = 120 / k; }
-      ctx.save(); ctx.strokeStyle = MASS_COL[m]; ctx.globalAlpha = 0.35; ctx.lineWidth = 2.2;
-      ctx.beginPath(); ctx.moveTo(PX(0), PY(0)); ctx.lineTo(PX(xe), PY(ye)); ctx.stroke(); ctx.restore();
-    }
-  }
-  // 점
-  let count = 0;
-  for (const m of [300, 600, 900]) for (const v of [1, 2, 3]) {
-    const d = C.table[`${m}-${v}`]; if (d == null) continue;
-    count++;
-    const px = PX(xOf(m, v)), py = PY(d);
-    ctx.fillStyle = MASS_COL[m]; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    if (`${m}-${v}` === C.lastKey) {
-      ctx.strokeStyle = MASS_COL[m]; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(px, py, 10, 0, Math.PI * 2); ctx.stroke();
-    }
-  }
-  const msg = $('#graphMsg');
-  msg.textContent = count === 0 ? '수레를 밀면 결과가 점으로 찍혀요.'
-    : mode === 'speed2' ? '같은 색 점들이 원점을 지나는 곧은 선 위에 놓이는지 살펴보세요.'
-      : mode === 'speed' ? '같은 색(같은 질량) 점들이 어떤 모양으로 늘어서는지 살펴보세요. 가로축을 바꿔 비교해 봐요.'
-        : '같은 속력에서 질량이 2배, 3배일 때 이동 거리를 비교해 보세요.';
-  dirty.graph = false;
-}
-
-// ════════════════════════════════════════════════════════
-//  실험 2 — 자유 낙하
-// ════════════════════════════════════════════════════════
-const TUBE_H = 35, TUBE_R = 2, CUP_TOP = -8, CUP_BOT = -18, HAND_Y = 41;
-const GCM = 980;                   // cm/s² (화면 움직임 계산용)
-const wLen = m => (m === 100 ? 2.5 : 5);
-const W_R = 1.25;
-const F = {
-  mass: 100, h: 10, slow: true, transfer: false,
-  phase: 'hang',                   // hang | fall | landed | return
-  y: 10, v: 0, x: 0, crossed: false, reading: null, meter: null, meterFlash: 0,
-  bumpThis: false, bumped: false, bumpAt: 2 + Math.floor(Math.random() * 5), bumpHappened: false,
-  yb: 0, bumpC: 1, wobT: 0, bumpTag: 0,
-  trail: [], trailT: 0, ret: null, t: 0, hl: 0,
-  drag: null,
-  pending: null,                   // { v, bump, key }
-  rec: {},                         // key → [{ v, bump }]
-  sel: null,                       // { key, i }
-  drops: 0, bumpRecorded: 0, bumpDiscarded: 0, bumpFixed: 0,
-  work: {}, ek: {}, correct: {}, unitMistakes: 0, transferUsed: 0,
-  lastMeter: null, landT: 0,
-};
-const fKey = (m = F.mass, h = F.h) => `${m}-${h}`;
-const theoryV = h => Math.sqrt(2 * G * h / 100);   // m/s (화면에 숫자로 나오지 않음)
-function avgOf(key) {
-  const a = F.rec[key];
-  if (!a || a.length < 5) return null;
-  return r2(a.reduce((s, r) => s + r.v, 0) / a.length);
-}
-function gauss() {
-  let u = 0, v = 0;
-  while (u === 0) u = Math.random();
-  while (v === 0) v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
-function fallSetHang() {
-  F.phase = 'hang'; F.y = F.h; F.v = 0; F.x = 0; F.crossed = false; F.bumped = false; F.bumpThis = false;
-  F.trail = []; F.ret = null; F.wobT = 0;
-  dirty.fall = true;
-}
-function fallReturn() {
-  if (F.phase === 'hang') { F.y = F.h; dirty.fall = true; return; }
-  if (F.phase === 'fall') { fallSetHang(); return; }
-  F.ret = { y: F.y }; F.phase = 'return'; F.t = 0; F.trail = []; F.x = 0;
-  dirty.fall = true;
-}
-function drop() {
-  if (isLocked()) return;
-  if (F.phase === 'fall') return;
-  if (F.pending) { F.pending = null; setJbMsg('기록하지 않은 값은 버렸어요.', ''); }
-  fallSetHang();
-  F.drops++;
-  const th = theoryV(F.h);
-  let val;
-  if (!F.bumpHappened && F.drops >= F.bumpAt && !F.transfer) {
-    F.bumpThis = true; F.bumpHappened = true;
-    val = th * (0.82 + Math.random() * 0.06);
-  } else {
-    val = th + clamp(gauss() * 0.015, -0.04, 0.04);
-  }
-  F.reading = r2(val);
-  if (F.bumpThis) {
-    const f = F.reading / th;
-    F.yb = F.h * 0.5;
-    F.bumpC = Math.sqrt(Math.max(0.05, 2 * f * f - 1));
-  }
-  F.phase = 'fall'; F.meter = null; F.trailT = 0;
-  sound.tick(0.9);
-  const fallReal = Math.sqrt(2 * (F.h - CUP_BOT) / GCM);
-  sound.swish(Math.min(2.4, fallReal * (F.slow ? 10 : 1)));
-  if (F.transfer) { F.transferUsed++; sound.rise(); }
-  if (S.paused) setPaused(false);
-  renderJustBox(); push();
-}
-function updateFall(dt) {
-  if (F.hl > 0) { F.hl = Math.max(0, F.hl - dt); dirty.fall = true; }
-  if (F.meterFlash > 0) { F.meterFlash = Math.max(0, F.meterFlash - dt); dirty.fall = true; }
-  if (F.bumpTag > 0) { F.bumpTag = Math.max(0, F.bumpTag - dt); dirty.fall = true; }
-  if (F.phase === 'fall') {
-    let real = dt * (F.slow ? 0.1 : 1);
-    // 잘게 나누어 계산 (측정기·부딪침 순간을 놓치지 않게)
-    const n = Math.max(1, Math.ceil(real / 0.002));
-    const h = real / n;
-    for (let i = 0; i < n && F.phase === 'fall'; i++) {
-      F.y -= F.v * h + 0.5 * GCM * h * h; F.v += GCM * h;
-      if (F.bumpThis && !F.bumped && F.y <= F.yb) {
-        F.bumped = true; F.v *= F.bumpC; F.wobT = 0; F.bumpTag = 2; sound.tap();
-      }
-      if (F.bumped) F.wobT += h;
-      if (F.slow && F.y > CUP_TOP + 1) {
-        F.trailT += h;
-        if (F.trailT >= 0.02) { F.trailT -= 0.02; F.trail.push({ y: F.y, x: F.x }); }
-      }
-      if (!F.crossed && F.y <= 0) {
-        F.crossed = true; F.meter = F.reading; F.lastMeter = F.reading; F.meterFlash = 0.8;
-        sound.beep(2100); push();
-      }
-      if (F.y <= CUP_BOT + 0.6) {
-        F.y = CUP_BOT + 0.6; F.phase = 'landed'; F.v = 0; F.landT = 0;
-        sound.softLow();
-        F.pending = { v: F.reading, bump: F.bumpThis, key: fKey() };
-        renderJustBox(); push();
-      }
-    }
-    F.x = F.bumped ? 0.55 * Math.exp(-22 * F.wobT) * Math.sin(140 * F.wobT) : 0;
-    if (F.y < 0) F.x *= Math.max(0, 1 + F.y / 4);
-    dirty.fall = true; dirty.bars = true;
-  } else if (F.phase === 'return') {
-    F.t += dt;
-    const k = ease.inOutCubic(Math.min(1, F.t / 0.55));
-    F.y = lerp(F.ret.y, F.h, k);
-    if (F.t >= 0.55) fallSetHang();
-    dirty.fall = true;
-  } else if (F.phase === 'hang' && !F.drag) {
-    if (Math.abs(F.y - F.h) > 0.01) { F.y += (F.h - F.y) * Math.min(1, dt * 12); dirty.fall = true; }
-  }
-}
-
-function setFallMass(m) {
-  if (isLocked()) return;
-  sound.click();
-  if (m !== F.mass) {
-    F.mass = m; F.sel = null;
-    if (F.pending) { F.pending = null; setJbMsg('추를 바꿔서 기록하지 않은 값은 버렸어요.', ''); }
-    fallReturn();
-    renderMeasure(); renderSummary(); dirty.bars = true;
-  }
-  F.hl = 0.8; dirty.fall = true;
-  pulse($('#measurePanel'));
-  updateSegs(); renderJustBox(); updateTransferBtn(); push();
-}
-function setFallH(h, quiet) {
-  if (isLocked()) return;
-  if (!quiet) sound.tick(h / 30);
-  if (h !== F.h) {
-    F.h = h;
-    if (F.pending) { F.pending = null; setJbMsg('높이를 바꿔서 기록하지 않은 값은 버렸어요.', ''); }
-    if (F.phase !== 'hang') fallReturn();
-    renderMeasure();
-  }
-  F.hl = 0.8; dirty.fall = true;
-  updateSegs(); renderJustBox(); updateTransferBtn(); push();
-}
-
-// ── 측정 표 ─────────────────────────────────────────────
-function renderMeasure() {
-  const tb = $('#measureTable tbody');
-  let html = '';
-  for (let i = 0; i < 5; i++) {
-    html += `<tr><th scope="row">${i + 1}회</th>`;
-    for (const h of [10, 20, 30]) {
-      const key = fKey(F.mass, h), a = F.rec[key] || [], r = a[i];
-      const cur = h === F.h ? ' class="colcur"' : '';
-      if (r) {
-        const sel = F.sel && F.sel.key === key && F.sel.i === i ? ' sel' : '';
-        const isNew = F.justAdded && F.justAdded.key === key && F.justAdded.i === i ? ' new' : '';
-        html += `<td${cur}><button class="rec${sel}${isNew}" data-key="${key}" data-i="${i}" aria-label="${h} cm ${i + 1}회 ${f2(r.v)} m/s${r.bump ? ', 관에 부딪친 값' : ''}">${f2(r.v)}${r.bump ? '<span class="bang" aria-hidden="true">!</span>' : ''}</button></td>`;
-      } else html += `<td${cur}><span class="emp">·</span></td>`;
-    }
-    html += '</tr>';
-  }
-  html += '<tr class="avg"><th scope="row">평균</th>';
-  for (const h of [10, 20, 30]) {
-    const a = avgOf(fKey(F.mass, h));
-    html += `<td${h === F.h ? ' class="colcur"' : ''}>${a == null ? '<span class="emp">·</span>' : f2(a)}</td>`;
-  }
-  html += '</tr>';
-  tb.innerHTML = html;
-  F.justAdded = null;
-  $('#sumMassLbl').textContent = `추 ${F.mass} g`;
-}
-function setJbMsg(text, kind) {
-  const el = $('#jbMsg'); el.textContent = text; el.className = 'jb-msg' + (kind ? ' ' + kind : '');
-}
-function renderJustBox() {
-  const p = F.pending;
-  const val = $('#jbVal'), sub = $('#jbSub');
-  if (p) {
-    val.textContent = `${f2(p.v)} m/s`;
-    val.classList.toggle('bump', !!p.bump);
-    const [m, h] = p.key.split('-');
-    sub.textContent = `추 ${m} g · 낙하 높이 ${h} cm`;
-    $('#jbBtns').hidden = false;
-  } else {
-    val.textContent = F.phase === 'fall' ? '재는 중…' : (F.lastMeter != null ? `${f2(F.lastMeter)} m/s` : '–');
-    val.classList.remove('bump');
-    sub.textContent = F.phase === 'fall' ? '추가 떨어지고 있어요.' : '추를 떨어뜨려 재 보세요.';
-    $('#jbBtns').hidden = true;
-  }
-  const sel = F.sel && F.rec[F.sel.key] && F.rec[F.sel.key][F.sel.i];
-  $('#jbSel').hidden = !sel;
-  if (sel) {
-    const h = F.sel.key.split('-')[1];
-    $('#jbSelTxt').textContent = `${h} cm ${F.sel.i + 1}회 (${f2(sel.v)} m/s)`;
-  }
-}
-function record() {
-  if (isLocked() || !F.pending) return;
-  const p = F.pending;
-  const a = F.rec[p.key] || (F.rec[p.key] = []);
-  if (a.length >= 5) {
-    setJbMsg('이 높이는 5회를 모두 채웠어요. 표의 칸을 눌러 지운 뒤 다시 잴 수 있어요.', 'warn');
-    sound.soft(); return;
-  }
-  a.push({ v: p.v, bump: p.bump });
-  F.justAdded = { key: p.key, i: a.length - 1 };
-  F.pending = null;
-  sound.record();
-  if (p.bump) {
-    F.bumpRecorded++;
-    setJbMsg('실험 길잡이: 관에 부딪친 결과는 버리고 다시 실험해요. (표의 ! 칸을 눌러 지울 수 있어요)', 'warn');
-  } else if (a.length === 5) {
-    setJbMsg('5회를 모두 재서 평균이 나왔어요! 정리 표를 채워 보세요.', 'good');
-    setTimeout(() => sound.chime(), 160);
-  } else setJbMsg(`${a.length}회째를 기록했어요. 같은 높이에서 ${5 - a.length}번 더 재요.`, '');
-  if (p.bump && a.length === 5) setTimeout(() => sound.chime(), 160);
-  delete F.correct[p.key];
-  fallReturn();
-  renderMeasure(); renderJustBox(); renderSummary(); updateTransferBtn(); dirty.bars = true; push();
-}
-function discard() {
-  if (isLocked() || !F.pending) return;
-  if (F.pending.bump) F.bumpDiscarded++;
-  F.pending = null;
-  sound.softLow();
-  setJbMsg('버렸어요. 같은 높이에서 다시 떨어뜨려 보세요.', '');
-  fallReturn();
-  renderJustBox(); push();
-}
-function deleteSel() {
-  if (isLocked() || !F.sel) return;
-  const a = F.rec[F.sel.key];
-  if (a && a[F.sel.i] && a[F.sel.i].bump) F.bumpFixed++;
-  if (a) a.splice(F.sel.i, 1);
-  delete F.correct[F.sel.key];
-  F.sel = null;
-  sound.softLow();
-  setJbMsg('지웠어요. 다시 재서 채워 보세요.', '');
-  renderMeasure(); renderJustBox(); renderSummary(); updateTransferBtn(); dirty.bars = true; push();
-}
-
-// ── 정리 표 ─────────────────────────────────────────────
-const num = s => (s == null || s === '' || s === '.' ? null : parseFloat(s));
-function renderSummary() {
-  for (const th of $$('#summaryTable thead th[data-h]')) {
-    const a = avgOf(fKey(F.mass, +th.dataset.h));
-    th.querySelector('small').textContent = a == null ? '먼저 5번 재요' : `평균 ${f2(a)} m/s`;
-  }
-  for (const inp of $$('#summaryTable .cell')) {
-    const key = fKey(F.mass, +inp.dataset.h), r = inp.dataset.r;
-    const hasAvg = avgOf(key) != null;
-    inp.disabled = !hasAvg;
-    inp.placeholder = hasAvg ? '' : '–';
-    const store = r === 'work' ? F.work : F.ek;
-    const v = store[key] ?? '';
-    if (document.activeElement !== inp) inp.value = v;
-    const c = F.correct[key];
-    inp.classList.toggle('ok', !!(c && c[r] === true));
-    inp.classList.toggle('fix', !!(c && c[r] === false && c.checked && (store[key] ?? '') !== ''));
-  }
-}
-function onCellInput(e) {
-  const inp = e.target;
-  if (!inp.classList.contains('cell')) return;
-  if (isLocked()) return;
-  let s = inp.value.replace(/[^0-9.]/g, '');
-  const dot = s.indexOf('.');
-  if (dot >= 0) s = s.slice(0, dot + 1) + s.slice(dot + 1).replace(/\./g, '');
-  if (s.length > 9) s = s.slice(0, 9);
-  const key = fKey(F.mass, +inp.dataset.h), r = inp.dataset.r;
-  const store = r === 'work' ? F.work : F.ek;
-  inp.value = s;
-  if (s === '') delete store[key]; else store[key] = s;
-  if (F.correct[key]) { F.correct[key][r] = false; F.correct[key].checked = false; }
-  inp.classList.remove('ok', 'fix');
-  updateTransferBtn(); dirty.bars = true; push();
-}
-function nearRatio(x, ref) {
-  if (x == null || !(ref > 0) || !(x > 0)) return false;
-  const q = x / ref;
-  return [10, 100, 1000, 10000, 100000].some(k => Math.abs(q / k - 1) < 0.08);
-}
-function checkSummary() {
-  if (isLocked()) return;
-  const m = F.mass, hints = new Set();
-  let avail = 0, ok = 0;
-  for (const h of [10, 20, 30]) {
-    const key = fKey(m, h), avg = avgOf(key);
-    if (avg == null) continue;
-    avail += 2;
-    const W = G * (m / 1000) * (h / 100);
-    const E = 0.5 * (m / 1000) * avg * avg;
-    const w = num(F.work[key]), e = num(F.ek[key]);
-    const res = { work: w != null && Math.abs(w - W) <= 0.001 + 1e-9, ek: e != null && Math.abs(e - E) <= 0.005 + 1e-9, checked: true };
-    for (const [part, val, ref] of [['work', w, W], ['ek', e, E]]) {
-      if (res[part]) { ok++; continue; }
-      if (val == null) { hints.add('빈 칸을 채워요.'); continue; }
-      if (nearRatio(val, ref) || val > 10) { F.unitMistakes++; hints.add('질량은 kg, 거리는 m로 바꿔 넣어요 (100 g = 0.1 kg, 20 cm = 0.2 m).'); continue; }
-      if (part === 'work') hints.add('중력이 한 일 = 9.8 × 질량(kg) × 낙하한 거리(m)');
-      else hints.add('운동 에너지 = ½ × 질량(kg) × (평균 속력)² — 측정 표의 평균 속력을 써요.');
-    }
-    F.correct[key] = res;
-  }
-  const msg = $('#sumMsg');
-  if (!avail) {
-    msg.textContent = '먼저 측정 표에서 한 높이를 5회 재어 평균을 구해요.'; msg.className = 'smsg fix'; sound.soft();
-  } else if (ok === avail) {
-    msg.textContent = '모두 맞았어요! 아래 막대에서 두 값을 비교해 보세요. [전환 보기]도 켤 수 있어요.'; msg.className = 'smsg good'; sound.ding();
-  } else {
-    msg.textContent = `고칠 칸이 있어요 (주황색). ${[...hints].join(' · ')}`; msg.className = 'smsg fix'; sound.soft();
-  }
-  renderSummary(); updateTransferBtn(); dirty.bars = true; push();
-}
-function transferOk() {
-  const c = F.correct[fKey()];
-  return !!(c && c.work && c.ek);
-}
-function updateTransferBtn() {
-  const b = $('#btnTransfer');
-  const ok = transferOk();
-  b.disabled = !ok;
-  if (!ok && F.transfer) { F.transfer = false; dirty.fall = true; }
-  b.setAttribute('aria-pressed', String(F.transfer));
-  b.title = ok ? '떨어지는 동안 중력이 한 일과 운동 에너지가 함께 차오르는 모습을 봐요' : '정리 표에서 지금 고른 높이의 두 칸을 맞게 쓰면 열려요';
-}
-
-// ── 실험 2 그리기 ───────────────────────────────────────
-const cvFall = $('#cvFall'), cxFall = cvFall.getContext('2d');
-function fallGeom(W, H) {
-  const top = 51, bot = -22;
-  const ppc = Math.min((H - 14) / (top - bot), W / 34);
-  const tubeX = W < 420 ? W * 0.5 : W * 0.33;
-  const Y = cm => 8 + (top - cm) * ppc;
-  const X = cm => tubeX + cm * ppc;
-    const bx = X(TUBE_R + 6.2) + 140;
-  const bars = W - bx > 120 ? { x: bx, w: Math.min(190, W - bx - 14) } : { x: 6, w: Math.max(60, X(-13.5) - 14) };
-  return { W, H, ppc, tubeX, X, Y, bars };
-}
-function drawWeight(ctx, g, y, x, alpha = 1) {
-  const { X, Y, ppc } = g;
-  const len = wLen(F.mass);
-  const left = X(x - W_R), w = W_R * 2 * ppc, top = Y(y + len), h = len * ppc;
-  ctx.save(); ctx.globalAlpha = alpha;
-  const gr = ctx.createLinearGradient(left, 0, left + w, 0);
-  gr.addColorStop(0, '#8a6420'); gr.addColorStop(0.35, '#f3d27a'); gr.addColorStop(0.6, '#d6a840'); gr.addColorStop(1, '#7d5a1a');
-  ctx.fillStyle = gr; rr(ctx, left, top, w, h, 2.5); ctx.fill();
-  if (alpha === 1) {
-    ctx.strokeStyle = '#6b4c15'; ctx.lineWidth = 1; rr(ctx, left, top, w, h, 2.5); ctx.stroke();
-    ctx.strokeStyle = 'rgba(90,60,10,.45)';
-    ctx.beginPath(); ctx.moveTo(left, top + h * 0.2); ctx.lineTo(left + w, top + h * 0.2); ctx.stroke();
-    // 고리
-    ctx.strokeStyle = '#6b4c15'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.arc(X(x), top - 0.5 * ppc, 0.5 * ppc, 0, Math.PI * 2); ctx.stroke();
-  }
-  ctx.restore();
-}
-function drawFallScene() {
-  const { W, H, dpr } = fit(cvFall);
-  const ctx = cxFall;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const g = fallGeom(W, H); FG = g;
-  const { X, Y, ppc } = g;
-  const hi = S.quality === 'high';
-  // 배경
-  let gr = ctx.createLinearGradient(0, 0, 0, H);
-  gr.addColorStop(0, '#e4ebf4'); gr.addColorStop(1, '#f4f7fb');
-  ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
-  // 책상
-  const deskY = Y(-20.6);
-  gr = ctx.createLinearGradient(0, deskY, 0, H);
-  gr.addColorStop(0, '#d7b28a'); gr.addColorStop(1, '#b88a5c');
-  ctx.fillStyle = gr; ctx.fillRect(0, deskY, W, H - deskY);
-  // 스탠드 받침·기둥
-  ctx.save();
-  if (hi) { ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
-  ctx.fillStyle = '#4a515c'; rr(ctx, X(-17), Y(-18.2), 30 * ppc, 2.4 * ppc, 4); ctx.fill();
-  ctx.restore();
-  const rodX = X(-12);
-  gr = ctx.createLinearGradient(rodX - 4, 0, rodX + 4, 0);
-  gr.addColorStop(0, '#9aa3af'); gr.addColorStop(0.5, '#eef1f5'); gr.addColorStop(1, '#848d99');
-  ctx.fillStyle = gr; ctx.fillRect(rodX - 0.45 * ppc, Y(45), 0.9 * ppc, Y(-18.2) - Y(45));
-  // 집게 3개
-  for (const cy of [31, 16, -2.6]) {
-    ctx.fillStyle = '#6b7380'; ctx.fillRect(rodX, Y(cy) - 0.45 * ppc, X(-TUBE_R) - rodX, 0.9 * ppc);
-    ctx.fillStyle = '#3f4651'; rr(ctx, rodX - 0.9 * ppc, Y(cy) - 1.1 * ppc, 1.8 * ppc, 2.2 * ppc, 2); ctx.fill();
-    ctx.fillStyle = '#c0392b'; rr(ctx, X(-TUBE_R) - 1.2 * ppc, Y(cy) - 1.1 * ppc, 1.3 * ppc, 2.2 * ppc, 2); ctx.fill();
-  }
-  // 종이컵
-  const cupTopW = 7.5, cupBotW = 5.4;
-  ctx.beginPath();
-  ctx.moveTo(X(-cupTopW / 2), Y(CUP_TOP)); ctx.lineTo(X(cupTopW / 2), Y(CUP_TOP));
-  ctx.lineTo(X(cupBotW / 2), Y(CUP_BOT)); ctx.lineTo(X(-cupBotW / 2), Y(CUP_BOT)); ctx.closePath();
-  gr = ctx.createLinearGradient(X(-cupTopW / 2), 0, X(cupTopW / 2), 0);
-  gr.addColorStop(0, '#e9e4d8'); gr.addColorStop(0.4, '#fffdf7'); gr.addColorStop(1, '#ddd6c6');
-  ctx.fillStyle = gr; ctx.fill(); ctx.strokeStyle = '#b7ad98'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = '#d7cdb8'; ctx.fillRect(X(-cupTopW / 2) - 1, Y(CUP_TOP) - 1.5, cupTopW * ppc + 2, 3);
-
-  // 세로 자 0~30 cm (관 아래 끝 = 0)
-  const rx0 = X(-TUBE_R - 3.1), rw = 2.8 * ppc;
-  ctx.save();
-  if (hi) { ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 4; ctx.shadowOffsetX = 1; }
-  gr = ctx.createLinearGradient(rx0, 0, rx0 + rw, 0);
-  gr.addColorStop(0, '#fff8d9'); gr.addColorStop(1, '#efd98f');
-  ctx.fillStyle = gr; rr(ctx, rx0, Y(31.2), rw, Y(-0.8) - Y(31.2), 2); ctx.fill();
-  ctx.restore();
-  ctx.strokeStyle = '#b89a4c'; ctx.lineWidth = 1; rr(ctx, rx0, Y(31.2), rw, Y(-0.8) - Y(31.2), 2); ctx.stroke();
-  ctx.strokeStyle = '#3a3324';
-  for (let c = 0; c <= 30; c++) {
-    const L = c % 5 === 0 ? 0.5 : 0.25;
-    ctx.lineWidth = c % 5 === 0 ? 1.2 : 0.8;
-    ctx.beginPath(); ctx.moveTo(rx0 + rw, Y(c)); ctx.lineTo(rx0 + rw - rw * L, Y(c)); ctx.stroke();
-  }
-  ctx.fillStyle = '#2b2618'; ctx.font = FONT(700, clamp(ppc * 1.25, 10, 12)); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  for (let c = 0; c <= 30; c += 5) ctx.fillText(String(c), rx0 + 2, Y(c));
-  ctx.font = FONT(600, 11); ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-  ctx.fillText('(cm)', rx0 + rw / 2, Y(31.2) - 2);
-
-  // 잔상
-  for (const t of F.trail) drawWeight(ctx, g, t.y, t.x, 0.16);
-  // 추 (관 뒤쪽 면 다음, 앞쪽 유리 전에)
-  const tubeL = X(-TUBE_R), tubeW = TUBE_R * 2 * ppc;
-  ctx.fillStyle = 'rgba(160,205,235,.22)'; ctx.fillRect(tubeL, Y(TUBE_H), tubeW, Y(0) - Y(TUBE_H));
-  // 실
-  const len = wLen(F.mass);
-  const hookY = Y(F.y + len) - 1 * ppc;
-  ctx.strokeStyle = '#efe9dc'; ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  if (F.phase === 'hang' || F.phase === 'return') {
-    ctx.moveTo(X(0), Y(HAND_Y - 1)); ctx.lineTo(X(F.x), hookY);
-  } else {
-    ctx.moveTo(X(F.x), hookY);
-    ctx.quadraticCurveTo(X(F.x + 1.2), hookY - 2 * ppc, X(F.x + 0.4), hookY - 4 * ppc);
-  }
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(90,80,60,.5)'; ctx.lineWidth = 0.6; ctx.stroke();
-  drawWeight(ctx, g, F.y, F.x);
-  if (F.hl > 0) {
-    const a = Math.min(1, F.hl / 0.4);
-    ctx.save(); ctx.strokeStyle = `rgba(255,190,40,${0.9 * a})`; ctx.lineWidth = 3;
-    rr(ctx, X(F.x - W_R) - 5, Y(F.y + len) - 1.6 * ppc - 4, W_R * 2 * ppc + 10, (len + 1.6) * ppc + 9, 6); ctx.stroke();
-    ctx.restore();
-  }
-  // 관 앞면 (투명)
-  gr = ctx.createLinearGradient(tubeL, 0, tubeL + tubeW, 0);
-  gr.addColorStop(0, 'rgba(120,180,220,.35)'); gr.addColorStop(0.18, 'rgba(255,255,255,.45)');
-  gr.addColorStop(0.3, 'rgba(170,215,240,.12)'); gr.addColorStop(0.85, 'rgba(150,200,230,.16)'); gr.addColorStop(1, 'rgba(100,160,205,.4)');
-  ctx.fillStyle = gr; ctx.fillRect(tubeL, Y(TUBE_H), tubeW, Y(0) - Y(TUBE_H));
-  ctx.strokeStyle = 'rgba(80,140,185,.7)'; ctx.lineWidth = 1.2;
-  ctx.strokeRect(tubeL, Y(TUBE_H), tubeW, Y(0) - Y(TUBE_H));
-  ctx.fillStyle = 'rgba(80,140,185,.35)'; ctx.fillRect(tubeL - 1, Y(TUBE_H) - 2, tubeW + 2, 3);
-  // 관 위쪽 집게(빨간 턱)는 앞에 다시
-  for (const cy of [31, 16]) { ctx.fillStyle = '#c0392b'; rr(ctx, X(-TUBE_R) - 1.2 * ppc, Y(cy) - 1.1 * ppc, 1.3 * ppc, 2.2 * ppc, 2); ctx.fill(); }
-
-  // 속력 측정기 (관 아래 끝)
-  const mL = X(-TUBE_R - 1.4), mR = X(TUBE_R + 10.5), mT = Y(0), mB = Y(-5);
-  ctx.save();
-  if (hi) { ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2; }
-  ctx.fillStyle = '#23272e'; rr(ctx, mL, mT, mR - mL, mB - mT, 4); ctx.fill();
-  ctx.restore();
-  // 추가 지나가는 구멍
-  ctx.fillStyle = '#0e1013'; ctx.fillRect(tubeL + 1, mT, tubeW - 2, mB - mT);
-  if (F.y < 0 && F.y > -5 - wLen(F.mass)) drawWeight(ctx, g, F.y, F.x, 0.9);
-  ctx.fillStyle = '#e5533d'; ctx.beginPath(); ctx.arc(tubeL - 0.6 * ppc, mT + 1.2 * ppc, 1.8, 0, Math.PI * 2); ctx.fill();
-  const dX = X(TUBE_R + 1.1), dW = mR - dX - 0.8 * ppc, dY = mT + 0.8 * ppc, dH = mB - mT - 1.6 * ppc;
-  ctx.fillStyle = F.meterFlash > 0 ? '#2b5630' : '#17261a'; rr(ctx, dX, dY, dW, dH, 3); ctx.fill();
-  ctx.fillStyle = F.meter != null ? '#7dff9a' : '#4f7a58';
-  fitText(ctx, F.meter != null ? `${f2(F.meter)} m/s` : '-.-- m/s', dX + dW / 2, dY + dH / 2 + 1, dW - 8, clamp(dH * 0.62, 11, 18));
-  ctx.fillStyle = '#3c4658'; ctx.font = FONT(700, 12); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillText('속력 측정기', (mL + mR) / 2 + 2 * ppc, mB + 3);
-  // 컵에 떨어진 추는 컵 안에 보이게 (컵 앞면 일부를 다시)
-  if (F.y < CUP_TOP) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(X(-cupTopW / 2), Y(CUP_TOP)); ctx.lineTo(X(cupTopW / 2), Y(CUP_TOP));
-    ctx.lineTo(X(cupBotW / 2), Y(CUP_BOT)); ctx.lineTo(X(-cupBotW / 2), Y(CUP_BOT)); ctx.closePath();
-    ctx.fillStyle = 'rgba(250,247,238,.82)'; ctx.fill(); ctx.strokeStyle = '#b7ad98'; ctx.stroke();
-    ctx.restore();
-  }
-
-  // 손 (장갑)
-  const hx = X(0), hy = Y(HAND_Y);
-  const open = F.phase === 'fall' || F.phase === 'landed';
-  ctx.save();
-  ctx.fillStyle = '#5b6b8a'; rr(ctx, hx - 1.5 * ppc, hy - 9 * ppc, 9 * ppc, 5 * ppc, 2 * ppc);
-  ctx.fill();
-  ctx.fillStyle = '#dfe6f0'; ctx.strokeStyle = '#9aa8bd'; ctx.lineWidth = 1.2;
-  rr(ctx, hx - 2.6 * ppc, hy - 5 * ppc, 5.6 * ppc, 4.4 * ppc, 1.6 * ppc); ctx.fill(); ctx.stroke();
-  // 엄지·검지
-  const gap = open ? 1.4 * ppc : 0;
-  ctx.beginPath(); ctx.ellipse(hx - 1.0 * ppc - gap, hy - 0.6 * ppc, 1 * ppc, 1.6 * ppc, open ? 0.5 : 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(hx + 1.0 * ppc + gap, hy - 0.6 * ppc, 1 * ppc, 1.6 * ppc, open ? -0.5 : -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.restore();
-
-  // 낙하 높이 표시 (매달려 있을 때)
-  const lineEnd = X(TUBE_R + 3.4);
-  if (F.phase === 'hang' || F.phase === 'return') {
-    ctx.save(); ctx.strokeStyle = 'rgba(40,60,110,.75)'; ctx.lineWidth = 1.2; ctx.setLineDash([4, 3]);
-    ctx.beginPath(); ctx.moveTo(rx0 + rw, Y(F.y)); ctx.lineTo(lineEnd, Y(F.y)); ctx.stroke(); ctx.restore();
-    pill(ctx, `낙하 높이 ${Math.round(F.y)} cm`, lineEnd + 4, Y(F.y), { size: 13, color: '#1f3f8a', align: 'left', bg: '#eef4ff', border: '#b9cdf2', W });
-    pill(ctx, `추 ${F.mass} g`, lineEnd + 4, Y(F.y + wLen(F.mass)) - 16, { size: 12, color: '#7a5200', align: 'left', bg: '#fff6dc', W });
-  }
-  // 낙하 중: 중력 화살표 + 낙하한 거리
-  if (F.phase === 'fall' && F.y > -4) {
-    const ax = X(F.x), ay = Y(F.y);
-    arrow(ctx, ax, ay, ax, ay + 6 * ppc, '#e0352b', 3.2, 10);
-    pill(ctx, '중력', ax + TUBE_R * ppc + 3, ay + 4 * ppc, { size: 12, color: '#b32018', align: 'left', bg: 'rgba(255,255,255,.9)', W });
-  }
-  if ((F.phase === 'fall' || F.phase === 'landed')) {
-    const yCur = Math.max(0, F.y);
-    const dx = X(TUBE_R + 6.2);
-    if (F.h - yCur > 0.4) {
-      ctx.save(); ctx.strokeStyle = 'rgba(40,60,110,.5)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(X(TUBE_R), Y(F.h)); ctx.lineTo(dx + 4, Y(F.h)); ctx.stroke(); ctx.restore();
-      dimArrow(ctx, dx, Y(F.h), dx, Y(yCur), '#1f3f8a', 1.6);
-      pill(ctx, `낙하한 거리 ${f1(F.h - yCur)} cm`, dx + 5, (Y(F.h) + Y(yCur)) / 2, { size: 12, color: '#1f3f8a', align: 'left', bg: 'rgba(255,255,255,.92)', W });
-    }
-  }
-  // 전환 보기 막대
-  if (F.transfer) drawTransferBars(ctx, g);
-  // 표시들
-  let ty = 16;
-  if (F.slow) { pill(ctx, '느린 동작 · 실제의 1/10 빠르기', 8, ty, { size: 12, color: '#7a5200', align: 'left', bg: '#fff4d6', W }); ty += 26; }
-  if (F.bumpTag > 0) {
-    ctx.save(); ctx.globalAlpha = Math.min(1, F.bumpTag / 0.3);
-    pill(ctx, '관에 부딪쳤어요!', X(TUBE_R) + 6, Y(F.yb + 2), { size: 14, color: '#fff', align: 'left', bg: '#e0552b', W });
-    ctx.restore();
-  }
-  if (F.drops === 0 && F.phase === 'hang') {
-    pill(ctx, '추를 위아래로 끌어 높이를 고를 수 있어요', 8, ty, { size: 12, color: '#1f4fb8', align: 'left', bg: '#eaf1ff', W });
-  }
-  dirty.fall = false;
-}
-let FG = null;
-function drawTransferBars(ctx, g) {
-  const { bars, H, ppc, Y } = g;
-  const m = F.mass / 1000;
-  let d = 0, v2 = 0;
-  if (F.phase === 'fall' || F.phase === 'landed') {
-    d = clamp(F.h - Math.max(0, F.y), 0, F.h) / 100;
-    v2 = 2 * G * d;                                    // 이론값 (공기 저항 없음)
-  }
-  const work = G * m * d, ek = 0.5 * m * v2;
-  const top = Y(30), bot = Y(0), hgt = bot - top;
-  const x0 = bars.x, w = bars.w;
-  const bw = Math.min(34, (w - 30) / 2.6);
-  ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,.88)'; rr(ctx, x0 - 6, top - 44, w + 8, hgt + 96, 10); ctx.fill();
-  ctx.strokeStyle = '#d9dee7'; ctx.stroke();
-  ctx.fillStyle = '#3c4658'; ctx.font = FONT(800, 12); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillText('전환 보기', x0 + w / 2 - 2, top - 38);
-  // 눈금 0~0.6 J
-  ctx.font = FONT(600, 11); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#5b6577';
-  const axX = x0 + 26;
-  for (let j = 0; j <= 6; j++) {
-    const yy = bot - hgt * j / 6;
-    ctx.strokeStyle = '#e6eaf0'; ctx.beginPath(); ctx.moveTo(axX, yy); ctx.lineTo(x0 + w - 4, yy); ctx.stroke();
-    if (j % 2 === 0) ctx.fillText((j / 10).toFixed(1), axX - 3, yy);
-  }
-  ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText('(J)', axX - 10, top - 6);
-  const cols = [['중력이', '한 일', work, '#7c3aed'], ['운동', '에너지', ek, '#ea7a12']];
-  cols.forEach(([a, b, val, col], i) => {
-    const bx = axX + 8 + i * (bw + 10);
-    const hh = hgt * clamp(val / 0.6, 0, 1);
-    ctx.fillStyle = '#f1f3f7'; ctx.fillRect(bx, top, bw, hgt);
-    ctx.fillStyle = col; ctx.fillRect(bx, bot - hh, bw, hh);
-    ctx.fillStyle = '#2c3547'; ctx.font = FONT(700, 11); ctx.textBaseline = 'top';
-    ctx.fillText(a, bx + bw / 2, bot + 4); ctx.fillText(b, bx + bw / 2, bot + 17);
-    ctx.font = FONT(800, 11); ctx.fillStyle = col; ctx.textBaseline = 'bottom';
-    ctx.fillText(val.toFixed(3), bx + bw / 2, bot - hh - 2);
-  });
-  ctx.fillStyle = '#5b6577'; ctx.font = FONT(600, 11); ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  wrapText(ctx, '실제 측정값은 조금씩 달라서 표의 두 값이 완전히 같지는 않아요.', x0, bot + 34, w - 4, 14);
-  ctx.restore();
-  void H; void ppc;
-}
-function wrapText(ctx, text, x, y, maxW, lh) {
-  let line = '';
-  for (const ch of text) {
-    if (ctx.measureText(line + ch).width > maxW && line) { ctx.fillText(line, x, y); y += lh; line = ch; }
-    else line += ch;
-  }
-  if (line) ctx.fillText(line, x, y);
-}
-
-// ── 에너지 막대 그림 ────────────────────────────────────
-const cvBars = $('#cvBars'), cxBars = cvBars.getContext('2d');
-function drawBars() {
-  const { W, H, dpr } = fit(cvBars);
-  const ctx = cxBars;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
-  const L = 46, R = 10, T = 14, B = 22;
-  const pw = W - L - R, ph = H - T - B;
-  const PY = v => T + ph - clamp(v / 0.6, 0, 1.04) * ph;
-  ctx.font = FONT(600, 12); ctx.fillStyle = '#5b6577'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-  for (let j = 0; j <= 6; j++) {
-    const v = j / 10, y = PY(v);
-    ctx.strokeStyle = j === 0 ? '#7b8494' : '#e8ecf2'; ctx.lineWidth = j === 0 ? 1.4 : 1;
-    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
-    if (ph > 90 || j % 2 === 0) ctx.fillText(v.toFixed(1), L - 6, y);
-  }
-  ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3c4658'; ctx.font = FONT(700, 12);
-  ctx.fillText('(J)', 4, 0);
-  const other = F.mass === 100 ? 200 : 100;
-  $('#lgOther').textContent = `${other} g`;
-  const gw = pw / 3;
-  let any = false;
-  [10, 20, 30].forEach((h, gi) => {
-    const cx = L + gw * (gi + 0.5);
-    const key = fKey(F.mass, h), okey = fKey(other, h);
-    const cMain = F.correct[key], cOther = F.correct[okey];
-    const bothOk = cMain && cMain.work && cMain.ek && cOther && cOther.work && cOther.ek;
-    const bw = Math.min(44, gw * (bothOk ? 0.17 : 0.24));
-    const items = [
-      [num(F.work[key]), '#7c3aed', false, cMain && cMain.work],
-      [num(F.ek[key]), '#ea7a12', false, cMain && cMain.ek],
-    ];
-    if (bothOk) items.push([num(F.work[okey]), '#7c3aed', true, true], [num(F.ek[okey]), '#ea7a12', true, true]);
-    const total = items.length * bw + (items.length - 1) * 6 + (bothOk ? 8 : 0);
-    let x = cx - total / 2;
-    items.forEach(([val, col, striped, ok], i) => {
-      if (bothOk && i === 2) x += 8;
-      if (val != null) {
-        any = true;
-        const y = PY(val), hh = T + ph - y;
-        ctx.fillStyle = striped ? stripe(ctx, col) : col;
-        ctx.globalAlpha = striped ? 0.9 : 1;
-        ctx.fillRect(x, y, bw, hh);
-        ctx.globalAlpha = 1;
-        if (ok) { ctx.strokeStyle = '#1a8f5a'; ctx.lineWidth = 2.2; ctx.strokeRect(x - 1, y - 1, bw + 2, hh + 1); }
-        if (val > 0.62) { ctx.fillStyle = '#b25a12'; ctx.font = FONT(800, 12); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('↑ 너무 큼', x + bw / 2, T + 2); }
-        else if (!striped) {
-          ctx.fillStyle = '#2c3547'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-          let fs = 11.5; ctx.font = FONT(700, fs);
-          while (fs > 9 && ctx.measureText(fJ(val)).width > bw + 4) { fs -= 0.5; ctx.font = FONT(700, fs); }
-          ctx.fillText(fJ(val), x + bw / 2, y - 2);
-        }
-      }
-      x += bw + 6;
-    });
-    ctx.fillStyle = '#3c4658'; ctx.font = FONT(700, 12); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.fillText(`${h} cm`, cx, T + ph + 4);
-  });
-  if (!any) {
-    ctx.fillStyle = '#7a8394'; ctx.font = FONT(600, 13); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('정리 표에 값을 쓰면 막대로 비교할 수 있어요.', L + pw / 2, T + ph * 0.45);
-  }
-  dirty.bars = false;
-}
-const stripeCache = {};
-function stripe(ctx, col) {
-  const k = col;
-  if (!stripeCache[k]) {
-    const c = document.createElement('canvas'); c.width = 8; c.height = 8;
-    const x = c.getContext('2d');
-    x.fillStyle = '#fff'; x.fillRect(0, 0, 8, 8);
-    x.strokeStyle = col; x.lineWidth = 3;
-    x.beginPath(); x.moveTo(-2, 10); x.lineTo(10, -2); x.moveTo(-2, 2); x.lineTo(2, -2); x.moveTo(6, 10); x.lineTo(10, 6); x.stroke();
-    stripeCache[k] = c;
-  }
-  return ctx.createPattern(stripeCache[k], 'repeat');
-}
-
-// ════════════════════════════════════════════════════════
-//  공통 조작
-// ════════════════════════════════════════════════════════
-function pulse(el) { if (!el) return; el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
-function updateSegs() {
-  const set = (sel, attr, val) => $$(`${sel} button`).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(val))));
-  set('#segCartMass', 'm', C.mass); set('#segCartSpeed', 'v', C.speed); set('#segGraphX', 'x', C.graphX);
-  set('#segFallMass', 'm', F.mass); set('#segTableMass', 'm', F.mass); set('#segFallH', 'h', F.h);
-  $('#btnFormula').setAttribute('aria-pressed', String(C.showF));
-  $('#btnSlow').setAttribute('aria-pressed', String(F.slow));
-  $('#btnTransfer').setAttribute('aria-pressed', String(F.transfer));
-  $('#tabCart').setAttribute('aria-pressed', String(S.tab === 'cart'));
-  $('#tabFall').setAttribute('aria-pressed', String(S.tab === 'fall'));
-}
-function setTab(t, quiet = false) {
-  if (t === S.tab) { if (!quiet) { pulse($(t === 'cart' ? '#tabCart' : '#tabFall')); sound.soft(); } return; }
-  S.tab = t; if (!quiet) { sound.whoosh(); sound.tick(0.5); }
-  $('#app').className = 'mode-' + t;
-  closeCalc();
-  Object.keys(dirty).forEach(k => { dirty[k] = true; });
-  updateSegs(); push();
-  guide && guide.refresh();
-}
-function setPaused(p) {
-  S.paused = p;
-  const b = $('#btnPlay');
-  b.innerHTML = p ? '▶ <span class="lbl">재생</span>' : '⏸ <span class="lbl">일시정지</span>';
-  b.classList.toggle('paused', p);
-  if (p) stopEngine();
-  else if (C.phase === 'roll' || C.phase === 'slide' || C.phase === 'push') engineSnd = engineSnd || sound.engine(C.speed / 3);
-}
-function resetScene() {
-  if (isLocked()) return;
-  sound.reset();
-  if (S.tab === 'cart') {
-    stopEngine();
-    C.mass = 300; C.speed = 1; C.discAnim = 1; C.pendingPush = false;
-    C.phase = 'idle'; C.cf = CF0; C.disp = 0; C.handX = CF0 - CART_L; C.meter = null; C.live = null; C.ret = null;
-    renderCartTable(false); updateFormula();
-    dirty.cart = true;
-  } else {
-    F.mass = 100; F.h = 10; F.slow = true; F.transfer = false; F.pending = null; F.sel = null; F.meter = null; F.bumpTag = 0;
-    fallSetHang(); renderMeasure(); renderSummary(); renderJustBox(); updateTransferBtn(); setJbMsg('', '');
-    dirty.bars = true;
-  }
-  if (S.paused) setPaused(false);
-  toast('장면을 처음으로 되돌렸어요 (표의 기록은 그대로예요)');
-  updateSegs(); push();
-}
-
-// 버튼 연결
-$('#tabCart').addEventListener('click', () => setTab('cart'));
-$('#tabFall').addEventListener('click', () => setTab('fall'));
-$('#btnPlay').addEventListener('click', () => { if (isLocked()) return; setPaused(!S.paused); sound.soft(); });
-$('#btnReset').addEventListener('click', resetScene);
-$('#btnQuality').addEventListener('click', () => setQuality(S.quality === 'high' ? 'low' : 'high', true));
-$('#btnMute').addEventListener('click', () => {
-  const m = sound.toggleMute();
-  $('#btnMute').textContent = m ? '🔇' : '🔊';
-  if (!m) sound.soft();
-});
-$('#btnMute').textContent = sound.muted ? '🔇' : '🔊';
-function setQuality(q, byUser) {
-  S.quality = q;
-  $('#qualityLbl').textContent = q === 'high' ? '품질: 높음' : '품질: 낮음';
-  Object.keys(dirty).forEach(k => { dirty[k] = true; });
-  if (byUser) sound.click();
-}
-
-$('#segCartMass').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCartMass(+b.dataset.m); });
-$('#segCartSpeed').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setCartSpeed(+b.dataset.v); });
-$('#segGraphX').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setGraphX(b.dataset.x); });
-$('#btnPush').addEventListener('click', cartPush);
-$('#btnPlace').addEventListener('click', () => {
-  if (isLocked()) return;
-  sound.soft();
-  if (C.phase === 'idle') { C.hl = 0.8; dirty.cart = true; return; }
-  cartReturn(false);
-});
-$('#btnFormula').addEventListener('click', () => {
-  if (isLocked()) return;
-  C.showF = !C.showF; sound.soft(); updateFormula(); updateSegs(); push();
-});
-$('#btnCartClear').addEventListener('click', () => { if (isLocked()) return; $('#cartConfirm').hidden = false; sound.soft(); });
-$('#cartNo').addEventListener('click', () => { $('#cartConfirm').hidden = true; sound.soft(); });
-$('#cartYes').addEventListener('click', () => {
-  if (isLocked()) return;
-  C.table = {}; C.lastKey = null; $('#cartConfirm').hidden = true; sound.softLow();
-  renderCartTable(false); dirty.graph = true; push();
-});
-
-$('#segFallMass').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setFallMass(+b.dataset.m); });
-$('#segTableMass').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setFallMass(+b.dataset.m); });
-$('#segFallH').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setFallH(+b.dataset.h); });
-$('#btnDrop').addEventListener('click', drop);
-$('#btnSlow').addEventListener('click', () => {
-  if (isLocked()) return;
-  F.slow = !F.slow; sound.soft(); updateSegs(); dirty.fall = true; push();
-});
-$('#btnTransfer').addEventListener('click', () => {
-  if (isLocked() || !transferOk()) return;
-  F.transfer = !F.transfer; F.transfer ? sound.rise() : sound.soft();
-  updateSegs(); dirty.fall = true; push();
-});
-$('#btnRecord').addEventListener('click', record);
-$('#btnDiscard').addEventListener('click', discard);
-$('#btnDelCell').addEventListener('click', deleteSel);
-$('#measureTable').addEventListener('click', e => {
-  const b = e.target.closest('.rec'); if (!b || isLocked()) return;
-  const key = b.dataset.key, i = +b.dataset.i;
-  F.sel = F.sel && F.sel.key === key && F.sel.i === i ? null : { key, i };
-  sound.soft(); renderMeasure(); renderJustBox();
-});
-$('#btnFallClear').addEventListener('click', () => {
-  if (isLocked()) return;
-  $('#fallConfirmTxt').textContent = `추 ${F.mass} g 측정 표와 정리 표를 비울까요?`;
-  $('#fallConfirm').hidden = false; sound.soft();
-});
-$('#fallNo').addEventListener('click', () => { $('#fallConfirm').hidden = true; sound.soft(); });
-$('#fallYes').addEventListener('click', () => {
-  if (isLocked()) return;
-  for (const h of [10, 20, 30]) { const k = fKey(F.mass, h); delete F.rec[k]; delete F.work[k]; delete F.ek[k]; delete F.correct[k]; }
-  F.sel = null; $('#fallConfirm').hidden = true; sound.softLow();
-  $('#sumMsg').textContent = '측정 표의 평균이 나온 높이만 쓸 수 있어요.'; $('#sumMsg').className = 'smsg';
-  renderMeasure(); renderSummary(); renderJustBox(); updateTransferBtn(); dirty.bars = true; push();
-});
-$('#summaryTable').addEventListener('input', onCellInput);
-$('#summaryTable').addEventListener('keydown', e => { if (e.key === 'Enter') checkSummary(); });
-$('#btnCheck').addEventListener('click', checkSummary);
-
-// ── 계산기 ──────────────────────────────────────────────
-let calcExpr = '';
-function openCalc() {
-  if (isLocked()) return;
-  const c = $('#calc');
-  if (!c.hidden) { closeCalc(); return; }
-  c.hidden = false; $('#btnCalc').setAttribute('aria-pressed', 'true'); sound.rise();
-  const r = $('#summaryPanel').getBoundingClientRect();
-  const cw = 236, chh = 300;
-  let left = r.right - cw - 8, top = r.top - chh + 40;
-  if (innerWidth < 900) { left = innerWidth - cw - 12; top = Math.max(60, r.top - chh - 6); }
-  c.style.left = clamp(left, 8, innerWidth - cw - 8) + 'px';
-  c.style.top = clamp(top, 56, innerHeight - chh - 8) + 'px';
-  c.style.right = 'auto'; c.style.bottom = 'auto';
-}
-function closeCalc() { $('#calc').hidden = true; $('#btnCalc').setAttribute('aria-pressed', 'false'); }
-function calcEval(expr) {
-  const toks = expr.match(/(\d*\.?\d+(?:e[-+]?\d+)?|[+\-*/])/g);
-  if (!toks) return null;
-  const nums = [], ops = [];
-  let expectNum = true, neg = false;
-  for (const t of toks) {
-    if (expectNum) {
-      if (t === '-') { neg = !neg; continue; }
-      if ('+*/'.includes(t)) return null;
-      nums.push(neg ? -parseFloat(t) : parseFloat(t)); neg = false; expectNum = false;
-    } else { ops.push(t); expectNum = true; }
-  }
-  if (expectNum) ops.pop();
-  // × ÷ 먼저
-  const n2 = [nums[0]], o2 = [];
-  for (let i = 0; i < ops.length; i++) {
-    if (nums[i + 1] == null) break;
-    if (ops[i] === '*') n2[n2.length - 1] *= nums[i + 1];
-    else if (ops[i] === '/') n2[n2.length - 1] /= nums[i + 1];
-    else { o2.push(ops[i]); n2.push(nums[i + 1]); }
-  }
-  let v = n2[0];
-  for (let i = 0; i < o2.length; i++) v = o2[i] === '+' ? v + n2[i + 1] : v - n2[i + 1];
-  return Number.isFinite(v) ? v : null;
-}
-const calcShow = s => s.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
-const calcFmt = v => String(Math.round(v * 1e9) / 1e9);
-$('#btnCalc').addEventListener('click', openCalc);
-$('#calcClose').addEventListener('click', () => { closeCalc(); sound.soft(); });
-$('#calcKeys').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || isLocked()) return;
-  const k = b.dataset.k;
-  sound.tick(0.6);
-  if (k === 'C') calcExpr = '';
-  else if (k === 'B') calcExpr = calcExpr.slice(0, -1);
-  else if (k === '=') { const v = calcEval(calcExpr); calcExpr = v == null ? '' : calcFmt(v); if (v == null) { $('#calcOut').textContent = '식을 확인해요'; return; } }
-  else if (k === 'sq') {
-    const mm = calcExpr.match(/(\d*\.?\d+)$/);
-    if (mm) calcExpr = calcExpr.slice(0, -mm[1].length) + calcFmt(parseFloat(mm[1]) ** 2);
-  } else {
-    if ('+-*/'.includes(k) && /[+\-*/]$/.test(calcExpr) && k !== '-') calcExpr = calcExpr.slice(0, -1);
-    if (k === '.') { const last = calcExpr.split(/[+\-*/]/).pop(); if (last.includes('.')) return; }
-    if (calcExpr.length < 40) calcExpr += k;
-  }
-  $('#calcOut').textContent = calcExpr ? calcShow(calcExpr) : '0';
-});
-
-// ── 장면 끌기 (실험 2: 추 높이) ──────────────────────────
-function fallPointer(e) {
-  const r = cvFall.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
-}
-function overWeight(p) {
-  if (!FG || F.phase !== 'hang') return false;
-  const { X, Y, ppc } = FG;
-  const len = wLen(F.mass);
-  return p.x > X(-W_R) - 14 && p.x < X(W_R) + 14 && p.y > Y(F.y + len) - 2 * ppc - 8 && p.y < Y(F.y) + 12;
-}
-cvFall.addEventListener('pointerdown', e => {
-  if (isLocked()) return;
-  const p = fallPointer(e);
-  if (!overWeight(p)) return;
-  F.drag = { id: e.pointerId, y0: p.y, h0: F.y };
-  cvFall.setPointerCapture(e.pointerId);
-  cvFall.classList.add('dragging');
-  sound.click();
-  e.preventDefault();
-});
-cvFall.addEventListener('pointermove', e => {
-  const p = fallPointer(e);
-  if (F.drag && e.pointerId === F.drag.id && FG) {
-    const ny = clamp(F.drag.h0 - (p.y - F.drag.y0) / FG.ppc, 5, 30);
-    const snap = [10, 20, 30].reduce((a, b) => (Math.abs(b - ny) < Math.abs(a - ny) ? b : a));
-    F.y = ny; dirty.fall = true;
-    if (snap !== F.h) { setFallH(snap, true); sound.tick(snap / 30); F.y = ny; }
-  } else cvFall.classList.toggle('can-drag', overWeight(p));
-});
-const endDrag = e => {
-  if (!F.drag || e.pointerId !== F.drag.id) return;
-  F.drag = null; cvFall.classList.remove('dragging');
-  sound.tick(F.h / 30); dirty.fall = true;
-};
-cvFall.addEventListener('pointerup', endDrag);
-cvFall.addEventListener('pointercancel', endDrag);
-cvFall.addEventListener('keydown', e => {
-  if (isLocked()) return;
-  const hs = [10, 20, 30], i = hs.indexOf(F.h);
-  if (e.key === 'ArrowUp') { setFallH(hs[Math.min(2, i + 1)]); e.preventDefault(); }
-  else if (e.key === 'ArrowDown') { setFallH(hs[Math.max(0, i - 1)]); e.preventDefault(); }
-  else if (e.key === 'Enter') { drop(); e.preventDefault(); }
-});
-cvCart.addEventListener('keydown', e => {
-  if (isLocked()) return;
-  const ms = [300, 600, 900], vs = [1, 2, 3];
-  if (e.key === 'ArrowRight') { setCartSpeed(vs[Math.min(2, vs.indexOf(C.speed) + 1)]); e.preventDefault(); }
-  else if (e.key === 'ArrowLeft') { setCartSpeed(vs[Math.max(0, vs.indexOf(C.speed) - 1)]); e.preventDefault(); }
-  else if (e.key === 'ArrowUp') { setCartMass(ms[Math.min(2, ms.indexOf(C.mass) + 1)]); e.preventDefault(); }
-  else if (e.key === 'ArrowDown') { setCartMass(ms[Math.max(0, ms.indexOf(C.mass) - 1)]); e.preventDefault(); }
-  else if (e.key === 'Enter') { cartPush(); e.preventDefault(); }
-});
-cvCart.addEventListener('pointerdown', () => { if (!isLocked()) cvCart.focus(); });
-
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    closeCalc(); $('#cartConfirm').hidden = true; $('#fallConfirm').hidden = true; closeMissions(); closeRestart();
-    return;
-  }
-  if (e.code === 'Space') {
-    const t = e.target;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'BUTTON' || t.tagName === 'TEXTAREA')) return;
-    if (isLocked()) return;
-    e.preventDefault();
-    setPaused(!S.paused); sound.soft();
-  }
-});
-
-// 잠금 신호
-if (window.SimBridge) SimBridge.onLock = () => {
-  closeCalc(); stopEngine();
-  $$('#summaryTable .cell').forEach(i => { i.readOnly = true; i.blur(); });
-};
-
-// ── 웹앱으로 보내기 ─────────────────────────────────────
-function pushState() {
-  needPush = false;
-  if (!window.SimBridge) { checkMissions(); return; }
-  const records = {}, avg = {}, work = {}, ek = {}, corr = {};
-  for (const [k, a] of Object.entries(F.rec)) if (a.length) records[k] = a.map(r => r.v);
-  for (const k of Object.keys(F.rec)) { const v = avgOf(k); if (v != null) avg[k] = v; }
-  for (const [k, s] of Object.entries(F.work)) { const v = num(s); if (v != null) work[k] = v; }
-  for (const [k, s] of Object.entries(F.ek)) { const v = num(s); if (v != null) ek[k] = v; }
-  for (const [k, c] of Object.entries(F.correct)) corr[k] = { work: !!c.work, ek: !!c.ek };
-  if (!isLocked()) SimBridge.setState({
-    tab: S.tab,
-    cartMassG: C.mass, cartSpeed: C.speed, lastBlockDist: C.lastDist,
-    cartTable: { ...C.table }, cartPushes: C.pushes,
-    graphX: C.graphX, graphXUsed: [...C.graphXUsed],
-    showEkFormula: C.showF, cartEk: C.showF ? r2(cartEk()) : null,
-    fallMassG: F.mass, fallHeightCm: F.h, lastMeterSpeed: F.lastMeter,
-    fallRecords: records, fallAvg: avg, drops: F.drops,
-    bumpHappened: F.bumpHappened, bumpRecorded: F.bumpRecorded, bumpDiscarded: F.bumpDiscarded,
-    workInput: work, ekInput: ek, summaryCorrect: corr, unitMistakes: F.unitMistakes,
-    transferViewUsed: F.transferUsed, slowMotion: F.slow,
-  });
-  checkMissions();
-  if (!isLocked()) save.saveSoon(snapshot);
-}
-
-// ════════════════════════════════════════════════════════
-//  미션 (학생 진행 표시 + SimBridge.progress) · 지금 할 일·힌트 · 이어 하기
-// ════════════════════════════════════════════════════════
-const sfx = {
-  mission() { [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); },
-};
-const HS = [10, 20, 30];
-const hasCart = k => C.table[k] != null;
-const avgCount = m => HS.filter(h => avgOf(fKey(m, h)) != null).length;
-const okCell = k => !!(F.correct[k] && F.correct[k].work && F.correct[k].ek);
-const anyRec = () => Object.values(F.rec).some(a => a && a.length);
-const anyAvg = () => Object.keys(F.rec).some(k => avgOf(k) != null);
-const fullSum = m => HS.every(h => okCell(fKey(m, h)));
-
-const GROUPS = [
-  { tab: 'cart', name: '① 수레와 나무 도막' },
-  { tab: 'fall', name: '② 자유 낙하' },
-];
-const TABNUM = { cart: '①', fall: '②' };
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' });
+const pushH = (v) => (busy() ? look(() => at(1, .5, 0), '나무 도막이 어디까지 밀려가는지 봐요') : H(avP, () => avT(v), '노란 점을 오른쪽으로 끌었다 놓아 수레를 밀어요. 길게 끌수록 빨라요')), dcH = (k) => H(() => dcP(k), () => (k ? stk() : ctP()), k ? '원판을 내려놓아요' : '300 g 원판을 수레에 올려요');
+const mH = () => { if (busy()) return pushH(1); const i = [0, 3, 6].findIndex((k) => !S.ct[k]); return S.m < i ? dcH(0) : S.m > i ? dcH(1) : pushH(1); }, sH = () => { if (busy()) return pushH(1); if (S.m) return dcH(1); return pushH([0, 1, 2].find((k) => !S.ct[k]) + 1); };
+const fallH = () => { if (A.fa || A.au) return look(() => wtP(), '추가 관을 지나는 모습을 봐요'); if (A.rd) return A.rd.b ? look(rdP, '추가 관에 부딪쳤어요. 이 값을 어디에 놓을지 골라요') : H(rdP, tbC, '잰 값을 표로 끌어요'); const h = HS.find((q) => arr(S.wm, q).length && !okA(S.wm, q)) || HS.find((q) => !okA(S.wm, q)) || 20; return BT().length ? btH('n5', '눌러서 남은 횟수를 이어 재요') : H(wtP, () => hP(h), '추를 눈금까지 끌어 올렸다가 놓아요'); };
 const MISSIONS = [
-  { id: 'cFirst', label: '첫밀기', tab: 'cart', text: '수레를 밀어 나무 도막의 이동 거리 재기', ok: () => Object.keys(C.table).length > 0 },
-  { id: 'cSpeed', label: '속력바꿈', tab: 'cart', text: '300 g 수레를 1·2·3 m/s로 모두 밀어 보기', ok: () => [1, 2, 3].every(v => hasCart(`300-${v}`)) },
-  { id: 'cMass', label: '질량바꿈', tab: 'cart', text: '1 m/s로 300·600·900 g 수레를 모두 밀어 보기', ok: () => [300, 600, 900].every(m => hasCart(`${m}-1`)) },
-  { id: 'cGraph', label: '그래프', tab: 'cart', text: '그래프 가로축을 질량·(속력)²으로 바꿔 보기', ok: () => C.graphXUsed.includes('mass') && C.graphXUsed.includes('speed2') },
-  { id: 'cFormula', label: '식보기', tab: 'cart', text: '운동 에너지 식 보기를 켜서 수레의 운동 에너지 보기', ok: () => C.showF },
-  { id: 'fDrop', label: '첫낙하', tab: 'fall', text: '추를 떨어뜨려 속력 측정기 값을 표에 기록하기', ok: anyRec },
-  { id: 'fFive', label: '5회평균', tab: 'fall', text: '한 높이에서 5회 재어 평균 구하기', ok: anyAvg },
-  { id: 'fBump', label: '부딪침', tab: 'fall', text: '관에 부딪친 결과는 버리고 다시 재기', ok: () => F.bumpDiscarded > 0 || F.bumpFixed > 0 },
-  { id: 'fSum', label: '정리표', tab: 'fall', text: '정리 표에 한 높이의 두 값을 계산해 쓰고 확인하기', ok: () => Object.keys(F.correct).some(okCell) },
-  { id: 'fTransfer', label: '전환보기', tab: 'fall', text: '[전환 보기]를 켜고 추 떨어뜨리기', ok: () => F.transferUsed > 0 },
-  { id: 'fHeights', label: '세높이', tab: 'fall', text: '같은 추로 10·20·30 cm 모두 평균 구하기', ok: () => avgCount(100) === 3 || avgCount(200) === 3 },
-  { id: 'fSumAll', label: '정리완성', tab: 'fall', text: '정리 표 세 높이를 모두 맞게 채우기', ok: () => fullSum(100) || fullSum(200) },
-  { id: 'f200', label: '200g', tab: 'fall', text: '200 g 추로도 한 높이에서 5회 재어 평균 구하기', ok: () => avgCount(200) > 0 },
+  { id: 'push1', tab: 'g1', label: '첫밀기', text: '수레 앞의 노란 점을 오른쪽으로 끌었다 놓아 수레를 밀어 보세요', ok: () => S.np > 0 && S.ct.some(Boolean), hint: () => pushH(1) },
+  { id: 'mass3', tab: 'g1', label: '질량바꿈', text: '속력은 1 m/s로 같게 하고, 원판을 올려 수레의 질량을 300, 600, 900 g으로 바꿔 보세요', ok: () => !!m3(), hint: mH },
+  { id: 'speed3', tab: 'g1', label: '속력바꿈', text: '이번에는 300 g 수레를 1, 2, 3 m/s로 밀어 이동 거리를 견주어 보세요', ok: () => !!s3v(), hint: sH },
+  { id: 'axes', tab: 'g2', label: '가로축', text: '그래프의 가로축을 세 가지로 바꿔 보며 점들이 놓인 모양을 견주어 보세요', ok: () => S.xs.length > 2 && m3() && s3v(), hint: () => (!m3() ? mH() : !s3v() ? sH() : btH('n' + [0, 1, 2].find((k) => !S.xs.includes(k)), '눌러서 가로축을 바꿔요')) },
+  { id: 'relate', tab: 'g2', label: '비례관계', text: '이동 거리는 수레의 운동 에너지에 비례해요. 운동 에너지는 질량, 속력과 어떤 관계인가요?', ok: () => full(S.rel), hint: () => look(() => gp(AX()[0] / 2, 60), '가로축을 바꿔 보며 점들이 놓인 모양을 봐요') },
+  { id: 'ekCalc', tab: 'g2', label: '식계산', text: '질량 0.6 kg인 수레가 2 m/s로 움직여요. 수레의 운동 에너지는 몇 J인가요?', ok: () => S.ec === 2, hint: () => look(() => { const r = RR(); return tall() ? { x: r.x + r.w / 2, y: r.y } : { x: r.x + r.w * .81, y: r.y + 150 }; }, '식에 질량과 속력을 넣어 계산해요') },
+  { id: 'drop1', tab: 'g3', label: '첫낙하', text: '추를 관 위쪽으로 끌어 올렸다가 놓고, 잰 속력을 표에 옮겨 보세요', ok: () => Object.values(S.rc).some((q) => q.length), hint: fallH },
+  { id: 'bump', tab: 'g3', label: '부딪침', text: '같은 높이에서 되풀이해 재요. 추가 관에 부딪쳐 잘못 잰 값은 휴지통에 버리세요', ok: () => !!S.bp, hint: fallH },
+  { id: 'avg5', tab: 'g3', label: '5회평균', text: '한 높이에서 다섯 번 재어 평균을 구해 보세요', ok: () => [0, 1].some((m) => HS.some((h) => okA(m, h))), hint: fallH },
+  { id: 'heights', tab: 'g3', label: '세높이', text: '같은 추로 10, 20, 30 cm에서 떨어뜨렸을 때의 평균 속력을 모두 구해 보세요', ok: () => all3(), hint: fallH },
+  { id: 'work', tab: 'g4', label: '중력의일', text: '100 g 추가 20 cm 낙하하는 동안 중력이 한 일을 구해요. 식에 알맞은 수를 넣으세요', ok: () => full(S.wk), hint: () => look(() => b2G(0), '질량은 kg, 거리는 m로 바꾼 수를 넣어요') },
+  { id: 'kinetic', tab: 'g4', label: '운동E', text: '이 추의 운동 에너지를 구해요. 식에 알맞은 수를 넣으세요', ok: () => full(S.ek), hint: () => look(tbC, '표에서 20 cm일 때의 평균 속력을 찾아봐요') },
+  { id: 'transfer', tab: 'g4', label: '전환보기', text: '100 g 추를 끌어 올려 떨어뜨리며 두 막대가 변하는 모습을 견주어 보세요', ok: () => !!S.f1, hint: () => (A.fa ? fallH() : S.wm ? H(() => wtP(0), () => wtP(1), '100 g 추를 관 아래 컵으로 끌어요') : H(wtP, () => hP(30), '추를 눈금까지 끌어 올렸다가 놓아요')) },
+  { id: 'same', tab: 'g4', label: '일과E', text: '중력이 한 일과 운동 에너지는 어떤 관계인가요?', ok: () => full(S.tr), hint: () => look(tbC, '표에서 같은 높이의 두 값을 견주어 봐요') },
+  { id: 'mass200', tab: 'g4', label: '200g', text: '이번에는 200 g 추로 바꿔 떨어뜨려 보세요', ok: () => S.f2.some(Boolean), hint: () => (A.fa ? fallH() : S.wm ? H(wtP, () => hP(20), '추를 눈금까지 끌어 올렸다가 놓아요') : H(() => wtP(1), () => wtP(0), '200 g 추를 관 아래 컵으로 끌어요')) },
+  { id: 'cmp200', tab: 'g4', label: '추비교', text: '같은 높이에서 떨어뜨린 두 추를 견주어 정리해 보세요', ok: () => full(S.m2), hint: () => look(tbC, '표에서 같은 높이의 두 추를 견주어 봐요') },
+  { id: 'apply', tab: 'g4', label: '매문제', text: '질량 1 kg인 매가 정지 상태에서 490 m를 자유 낙하 해요. 이때 매의 운동 에너지는 몇 J인가요?', ok: () => S.ap === 0, hint: () => look(qS, '매가 낙하하는 동안 중력이 한 일을 구해 봐요') },
 ];
+const GROUPS = [{ id: 'g1', tab: '1 수레 밀기', name: '수레로 나무 도막 밀기' }, { id: 'g2', tab: '2 그래프', name: '운동 에너지와 질량, 속력' }, { id: 'g3', tab: '3 자유 낙하', name: '떨어지는 추의 속력 재기' }, { id: 'g4', tab: '4 일과 에너지', name: '중력이 한 일과 운동 에너지' }];
+const shell = new StageShell({
+  unit: '15-3-3-2-01', title: '운동 에너지', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ cartCells: S.ct.filter(Boolean).length, fallAvgs: [0, 1].flatMap((m) => HS.map((h) => okA(m, h))).filter(Boolean).length, bumpTried: S.br }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+function push() {
+  const ct = {}, fr_ = {}, fa = {}, wi = {}, ei = {}, W4 = full(S.wk) && full(S.ek); S.ct.forEach((q, i) => { if (q) ct[`${MG[Math.floor(i / 3)]}-${i % 3 + 1}`] = dst(Math.floor(i / 3), i % 3 + 1); }); [0, 1].forEach((m) => HS.forEach((h, i) => { const k = `${m ? 200 : 100}-${h}`; if (arr(m, h).length) fr_[k] = arr(m, h); if (okA(m, h)) fa[k] = avg(m, h); if (W4 && (!m || S.f2[i])) { wi[k] = +f3(wkJ(m, h)); ei[k] = +f3(ekJ(m, m ? S.f2[i] : avg(0, h))); } }));
+  if (!shell.locked) window.SimBridge.setState({ tab: top_() ? 'cart' : 'fall', cartMassG: MG[S.m], cartSpeed: S.lv || null, lastBlockDist: A.d ? A.d : null, cartTable: ct, cartPushes: S.np, graphX: ['mass', 'speed', 'speed2'][S.ax], graphXUsed: S.xs.map((k) => ['mass', 'speed', 'speed2'][k]), showEkFormula: full(S.rel), cartEk: full(S.rel) && S.lv ? +(.5 * MG[S.m] / 1000 * S.lv ** 2).toFixed(2) : null, fallMassG: S.wm ? 200 : 100, fallHeightCm: S.h || null, lastMeterSpeed: A.vv || null, fallRecords: fr_, fallAvg: fa, drops: S.nd, bumpHappened: S.nd > 2, bumpRecorded: S.br, bumpDiscarded: S.bp, workInput: wi, ekInput: ei, transferViewUsed: S.f1 });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['운동하는 물체가 가지는 에너지를 <b>운동 에너지</b>라고 해요. 수레의 운동 에너지가 나무 도막을 밀고 가는 일로 전환되므로, 운동 에너지가 클수록 이동 거리가 길어요', 'g2'], g2: ['½ × 0.6 kg × (2 m/s)² = 1.2 J이에요. 운동 에너지는 질량에 비례하고 속력의 제곱에 비례해요', 'g3'], g3: ['여러 번 재어 평균을 내면 측정 오차를 줄일 수 있어요. 이제 떨어지는 추의 에너지를 구해 봐요', 'g4'], g4: ['9.8 × 1 × 490 = 4802 J이에요. 자유 낙하 하는 동안 중력이 한 일은 운동 에너지로 전환돼요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
-/* 힌트 — 무엇을 어떻게만 (정답·결과는 말하지 않음) */
-const dropOrRecord = (txt) => F.pending
-  ? { target: '#btnRecord', text: '방금 잰 값을 <b>[표에 기록]</b>해요.' }
-  : { target: '#btnDrop', text: txt };
-const btn = (seg, attr, v) => () => $(`${seg} [data-${attr}="${v}"]`);
-function cartRowHint(kind) {
-  // kind 'speed': 300 g 고정, 속력 바꾸기 / 'mass': 1 m/s 고정, 질량 바꾸기
-  if (kind === 'speed' && C.mass !== 300) return { target: btn('#segCartMass', 'm', 300), text: '수레의 질량을 <b>300 g</b>으로 골라요.' };
-  if (kind === 'mass' && C.speed !== 1) return { target: btn('#segCartSpeed', 'v', 1), text: '밀기 속력을 <b>1 m/s</b>로 골라요.' };
-  if (!hasCart(`${C.mass}-${C.speed}`)) return { target: '#btnPush', text: '<b>[밀기]</b>를 눌러 나무 도막이 얼마나 밀려나는지 봐요.' };
-  if (kind === 'speed') {
-    const v = [1, 2, 3].find(x => !hasCart(`300-${x}`));
-    return { target: btn('#segCartSpeed', 'v', v), text: '아직 안 민 <b>속력</b>을 골라 다시 밀어요.' };
-  }
-  const m = [300, 600, 900].find(x => !hasCart(`${x}-1`));
-  return { target: btn('#segCartMass', 'm', m), text: '아직 안 민 <b>질량</b>(추 얹기)을 골라 다시 밀어요.' };
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi({ x: W.W / 2, y: qS().y - 110 }, Z.w[i], 3800); return; } S[s] = i; if (S.g === 'g4') S.pk = `${S.ob}|${S.air}`; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else sound.chime(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function bt(n) { if (n === 'n5') { A.au = 1; A.t = 0; } else { S.ax = +n[1]; if (!S.xs.includes(S.ax)) S.xs.push(S.ax); } sound.tock(); live = 1.2; }
+const start = (v) => { S.np++; S.lv = v; A.on = 1; A.f = F0; A.v = v; A.mt = 0; A.d = 0; sound.ding(); }, fall = (h) => { S.h = h; S.nd++; A.hh = h; A.t = 0; A.fa = 1; A.ed = 0; A.vv = 0; A.bu = S.g === 'g3' && S.nd === 3 ? 1 : 0; sound.tock(); };
+const meas = (m, h, n) => +(vth(h) + ERR[(n + h / 10 + m * 2) % 5]).toFixed(2), rec = (v) => { const k = rkey(S.wm, S.h); (S.rc[k] = arr(S.wm, S.h)).push(v); if (S.rc[k].length === 5) sound.chime(); else sound.ding(); };
+function tick(dt) {
+  if (A.on === 1) { const o = A.f; A.f = Math.min(0, A.f + 5 * A.v * dt); run = .1; if (o < -2.2 && A.f >= -2.2) { A.mt = A.v; sound.tap(); } if (A.f >= 0) { A.on = 2; sound.tock(); } }
+  else if (A.on === 2) { const m = S.m, e = dst(m, S.lv) / 10; A.v = Math.max(0, A.v - 12.5 / (m + 1) * dt / 2); A.f = Math.min(e, A.f + 5 * A.v * dt); run = .1; if (A.v <= 0 || A.f >= e) { A.f = e; A.on = 0; A.ho = 3.2; A.d = dst(m, S.lv); S.ct[m * 3 + S.lv - 1] = 1; sound.ding(); talk(); push(); } }
+  else if (A.ho > 0) { A.ho -= dt; run = .1; if (A.ho <= 0) { A.ho = 0; A.bk = 1; A.d = 0; } } else if (A.bk) { A.f = damp(A.f, F0, 9, dt); run = .1; if (A.f - F0 < .02) { A.f = F0; A.bk = 0; A.mt = 0; talk(); } }
+  if (A.fa) { const T = vth(A.hh) / 9.8, o = A.t; A.t += dt / SL; run = .1; const s = 490 * A.t * A.t; A.y = s < A.hh ? yH(A.hh - s) : Math.max(.42, Y0 - (s - A.hh) / 5); if (A.bu && s > A.hh * .45 && A.bu < 2) { A.bu = 2; sound.wood?.(); hi({ x: at(0, 0, 0).x + 60, y: at(0, yH(A.hh * .5), 0).y - 40 }, '추가 관에 부딪쳤어요!', 2600); } if (o < T && A.t >= T) { A.vv = A.bu ? +(vth(A.hh) * .85).toFixed(2) : meas(S.wm, A.hh, S.g === 'g4' ? 4 : arr(S.wm, A.hh).length); sound.tap(); } if (A.y <= .42 && A.t > T) { A.fa = 0; A.ed = 1; sound.tock(); if (S.g === 'g3') { if (okA(S.wm, A.hh)) hi({ x: W.W / 2, y: W.top + 100 }, '이 높이는 이미 다섯 번 쟀어요', 2000); else A.rd = { v: A.vv, b: A.bu ? 1 : 0 }; } else if (S.wm) S.f2[A.hh / 10 - 1] = A.vv; else S.f1 = 1; talk(); push(); } }
+  if (A.au) { run = .1; A.t += dt; if (A.t > .45) { A.t = 0; S.nd++; const v = meas(S.wm, S.h, arr(S.wm, S.h).length); A.vv = v; rec(v); if (okA(S.wm, S.h)) { A.au = 0; talk(); push(); } } }
 }
-function sumHint(allH) {
-  const m = F.mass;
-  const cols = HS.filter(h => avgOf(fKey(m, h)) != null && !okCell(fKey(m, h)));
-  if (!cols.length) {
-    if (allH) {
-      const h = HS.find(x => avgOf(fKey(m, x)) == null);
-      if (h != null && h !== F.h && !F.pending) return { target: btn('#segFallH', 'h', h), text: '평균이 아직 없는 <b>높이</b>를 골라 5회 재요.' };
-    }
-    return dropOrRecord('먼저 측정 표에서 5회 재어 <b>평균</b>을 구해요.');
-  }
-  const inp = cols.flatMap(h => [`#summaryTable .cell[data-h="${h}"][data-r="work"]`, `#summaryTable .cell[data-h="${h}"][data-r="ek"]`])
-    .map(s => $(s)).find(i => i && !i.disabled && (i.value === '' || i.classList.contains('fix')));
-  if (inp) return { target: inp, action: 'type', text: '질량은 kg, 거리는 m로 바꿔 <b>계산한 값</b>을 써요. (🧮 계산기를 써도 돼요)' };
-  return { target: '#btnCheck', text: '다 썼으면 <b>[계산 확인]</b>을 눌러요.' };
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const near = (n, p, r = 30) => { const e = Math.hypot(x - p.x, y - p.y); return e < r ? { n, x: p.x, y: p.y, e } : null; };
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (A.ho > 0) A.ho = .01; if (busy()) return null;
+  if (top_()) return best([near('v0', avP(), 34), S.m < 2 ? near('m0', dcP(0), 36) : null, S.m ? near('m1', dcP(1), 34) : null]);
+  if (A.rd) return bx('r0', { ...rdP(), w: 110, h: 50 });
+  return best([near('w0', wtP(), 40), near('w1', wtP(1 - S.wm), 40)]);
 }
-const HINTS = {
-  cFirst: () => (C.phase !== 'idle'
-    ? { target: '#btnPush', text: '<b>[밀기]</b>를 누르고 나무 도막이 멈출 때까지 봐요.' }
-    : { target: '#btnPush', text: '질량과 속력을 고르고 <b>[밀기]</b>를 눌러요.' }),
-  cSpeed: () => cartRowHint('speed'),
-  cMass: () => cartRowHint('mass'),
-  cGraph: () => ({ target: btn('#segGraphX', 'x', C.graphXUsed.includes('mass') ? 'speed2' : 'mass'), text: '결과 그래프의 <b>가로축</b> 단추를 바꿔 점이 어떻게 놓이는지 비교해요.' }),
-  cFormula: { target: '#btnFormula', text: '<b>[운동 에너지 식 보기]</b>를 눌러 켜요.' },
-  fDrop: () => dropOrRecord('높이를 고르고 <b>[떨어뜨리기]</b>를 눌러요.'),
-  fFive: () => {
-    const n = (F.rec[fKey()] || []).length;
-    return dropOrRecord(`같은 높이에서 계속 떨어뜨려 <b>5회</b> 기록해요. (지금 높이 ${n}/5)`);
-  },
-  fBump: () => {
-    if (F.pending && F.pending.bump) return { target: '#justBox', action: 'look', text: '추가 관에 부딪쳤어요. 실험 길잡이대로 이 값을 어떻게 할지 골라요.' };
-    const s = F.sel && F.rec[F.sel.key] && F.rec[F.sel.key][F.sel.i];
-    if (s && s.bump) return { target: '#btnDelCell', text: '<b>[이 값 지우기]</b>를 눌러요.' };
-    const b = $('#measureTable .rec .bang');
-    if (b) return { target: b.closest('.rec'), text: '<b>!</b> 표시 칸은 관에 부딪친 값이에요. 눌러서 지워요.' };
-    return dropOrRecord('계속 재다가 추가 <b>관에 부딪치면</b> 그 값은 표에 넣지 않아요.');
-  },
-  fSum: () => sumHint(false),
-  fTransfer: () => {
-    if (transferOk()) return F.transfer ? { target: '#btnDrop', text: '<b>[떨어뜨리기]</b>를 눌러 두 막대가 차오르는 모습을 봐요.' } : { target: '#btnTransfer', text: '<b>[전환 보기]</b>를 켜요.' };
-    const h = HS.find(x => okCell(fKey(F.mass, x)));
-    if (h != null) return { target: btn('#segFallH', 'h', h), text: '정리 표를 맞게 쓴 <b>높이</b>를 고르면 [전환 보기]가 열려요.' };
-    return sumHint(false);
-  },
-  fHeights: () => {
-    const h = HS.find(x => avgOf(fKey(F.mass, x)) == null);
-    if (h != null && h !== F.h && !F.pending && avgOf(fKey()) != null) return { target: btn('#segFallH', 'h', h), text: '평균이 아직 없는 <b>낙하 높이</b>를 골라요.' };
-    const n = (F.rec[fKey()] || []).length;
-    return dropOrRecord(`이 높이에서 <b>5회</b> 재어 기록해요. (지금 ${n}/5)`);
-  },
-  fSumAll: () => sumHint(true),
-  f200: () => {
-    if (F.mass !== 200 && !F.pending) return { target: btn('#segFallMass', 'm', 200), text: '추를 <b>200 g</b>으로 바꿔요.' };
-    const n = (F.rec[fKey()] || []).length;
-    return dropOrRecord(`200 g 추로 한 높이에서 <b>5회</b> 재어 기록해요. (지금 ${n}/5)`);
-  },
+function grab(d) { live = .3; if (d && d.n === 'w0') { A.ed = 0; A.vv = 0; } }
+function move(d) {
+  live = .3; const n = d.n;
+  if (n === 'v0') { const v = clamp(Math.round((d.x - avP().x) / avU()), 0, 3); if (v !== A.av) { A.av = v; sound.tap(); } }
+  else if (n === 'w0') { const y = lab.pick(d.x, d.y, 0).y - (S.wm ? .62 : .31), h = clamp(Math.round((y - Y0) / 2) * 10, 0, 30); if (h !== A.hh) { A.hh = h; if (h) sound.tap(); } A.y = h ? yH(h) : clamp(y, .42, Y0 - .1); }
+}
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n[1]; live = .8; if (cancel) { A.av = 0; if (n === 'w0') A.y = .42; talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n === 'v0') { const v = A.av; A.av = 0; if (v) start(v); else hi({ x: d.x + 60, y: d.y - 80 }, '오른쪽으로 길게 끌어요', 1800); }
+  else if (n === 'm0') { const p = ctP(); if (Math.hypot(d.x - p.x, d.y - p.y) < Math.max(70, lab.u * 1.7)) { S.m++; A.d = 0; sound.ding(); } else hi({ x: d.x, y: d.y - 80 }, '수레 위로 끌어요', 1800); }
+  else if (n === 'm1') { if (Math.abs(d.x - ctP().x) > lab.u * 1.3 || still === false && d.y > ctP().y + 60) { S.m--; A.d = 0; sound.tock(); } }
+  else if (n === 'r0') { const t = trP(), r = RR(); if (Math.hypot(d.x - t.x, d.y - t.y) < 62) { if (A.rd.b) { S.bp++; sound.chime(); hi({ x: t.x, y: t.y + 60 }, '잘못 잰 값을 버렸어요. 같은 높이에서 다시 재요', 2600); } else sound.tock(); A.rd = null; } else if (d.x > r.x - 10) { if (A.rd.b) { S.br++; wrong(); hi({ x: d.x, y: d.y - 90 }, '추가 관에 부딪쳤을 때 잰 값이에요. 이 값을 평균에 넣어도 될까요?', 3400); } else { rec(A.rd.v); A.rd = null; } } else hi({ x: d.x + 60, y: d.y - 80 }, '표나 휴지통으로 끌어요', 1800); }
+  else if (n === 'w0') { if (A.hh) fall(A.hh); else { A.y = .42; hi({ x: d.x + 80, y: d.y - 90 }, '10 cm 눈금보다 높이 끌어 올려요', 2000); } }
+  else if (n === 'w1') { const p = at(0, 1.4, 0); if (Math.hypot(d.x - p.x, d.y - p.y) < lab.u * 1.8) { S.wm ^= 1; A.vv = 0; A.ed = 0; sound.ding(); } else hi({ x: d.x, y: d.y - 90 }, '관 아래의 컵으로 끌어요', 1800); }
+  talk(); push();
+}
+function key() {
+  const P = PC(); if (busy()) return; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (top_()) { const i = [0, 3, 6, 1, 2].find((k) => !S.ct[k]); if (i === undefined) { if (S.g === 'g2' && S.xs.length < 3) bt('n' + [0, 1, 2].find((k) => !S.xs.includes(k))); else start(1); } else { S.m = Math.floor(i / 3); start(i % 3 + 1); } }
+  else if (A.rd) { if (A.rd.b) S.bp++; else rec(A.rd.v); A.rd = null; sound.ding(); } else if (BT().length) bt('n5');
+  else if (S.g === 'g3') fall(HS.find((h) => !okA(S.wm, h)) || 20); else { if (S.f1 && !S.f2.some(Boolean)) S.wm = 1; fall(20); }
+  live = 1.2; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const dot = (c, p, r = 14) => { c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+const hide = () => { DSK.visible = TUB.visible = false; }, cm_ = () => !!(Q() || PC()), CO = ['#2F7FC4', '#2E8B57', '#D2603A'], pt = (c, p, col, r = 7) => { c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+/* 책상 장면 */
+function desk(V_, d) {
+  DSK.visible = true; const T = tall(), fre = !shell.locked && !cm_() && !busy(), x = cX(); CART.position.set(x, 0, 0); CART.w.forEach((w) => { w.rotation.z = -(x - F0) / .24; }); BLO.position.set(bX() + .7, 0, 0); LN0.position.x = 0; LN1.visible = !!(A.ho > 0); LN1.position.x = bX();
+  DSC.forEach((g, i) => { const on = i < S.m, dr = d && ((d.n === 'm0' && i === S.m) || (d.n === 'm1' && i === S.m - 1)); if (dr) { const p = lab.pick(d.x, d.y, .8); g.position.set(p.x, Math.max(.3, p.y), .8); } else g.position.set(on ? x - .1 : STX, on ? dcY(i) : .14 + (1 - i) * .27, on ? 0 : .9); g.y.visible = !!(fre && (dr || (!d && (i === S.m || i === S.m - 1)))); });
+  const v = A.on ? A.v : A.av; VAR.visible = !!(v > .2); if (VAR.visible) { VAR.position.set(x - .4, 1.95, .1); VAR.scale.y = v * (A.on ? 1 : avU() / lab.u); } FAR.visible = A.on === 2; if (FAR.visible) { FAR.position.set(bX() + .2, 1.35, .1); FAR.scale.y = 1.6; nm('ff', at(bX() + 1.2, 1.6, 0), '수레가 나무 도막을 미는 힘', -62); }
+  if (fre || (d && d.n === 'v0')) V_.front = (c) => { const p = avP(); if (d && d.n === 'v0') { c.strokeStyle = '#F2B138'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(Math.max(p.x, d.x), p.y); c.stroke(); for (let k = 1; k < 4; k++) { c.fillStyle = k <= A.av ? '#1F6F5C' : '#fff'; c.strokeStyle = '#1F6F5C'; c.lineWidth = 2; c.beginPath(); c.arc(p.x + k * avU(), p.y, 5, 0, 7); c.fill(); c.stroke(); } dot(c, { x: clamp(d.x, p.x, p.x + avU() * 3.3), y: p.y }, 13); } else dot(c, p, 13); };
+  if (!(A.ho > 0)) nm('cm', at(x - .1, 0, .7), `수레 <b>${MG[S.m]} g</b>`, 12); if (!A.on && !A.ho && !A.bk && S.m < 2) nm('ds', at(STX, 0, 1.2), '원판 300 g', 12); if (d && d.n === 'v0') nm('sv', at(x, 2, 0), A.av ? `<b style="font-size:20px">${A.av} m/s</b>` : '오른쪽으로 끌기', -34); nm('mt', at(-2.2, 2.35, .6), A.mt ? `<b>${f1(A.mt)} m/s</b>` : '속력 측정기', -30);
+  if (A.ho > 0) nm('rs', at(bX() / 2 + (bX() < 3 ? 2.6 : 0), 0, 1.75), `나무 도막의 이동 거리 <b style="font-size:20px">${f1(A.d)} cm</b>`, bX() < 3 ? -46 : -46);
+}
+const cell = (m, v) => { const k = m * 3 + v - 1, now = A.ho > 0 && S.m === m && S.lv === v; return td(S.ct[k] ? `<b>${dst(m, v)}</b>` : '&nbsp;', 'text-align:center;' + (now ? 'background:#FBE3A8;' : (m === 0 || v === 1) ? 'background:#EEF6F2;' : '')); };
+const ctab = (p, sz, pd) => tag('tb', p, 'name', tb(`<tr>${td('', '')}${[1, 2, 3].map((v) => td(`${v} m/s`, 'text-align:center')).join('')}</tr>` + [0, 1, 2].map((m) => `<tr>${td(`<b style="color:${CO[m]}">수레 ${MG[m]} g</b>`)}${[1, 2, 3].map((v) => cell(m, v)).join('')}</tr>`).join(''), sz).replaceAll('padding:4px 9px', `padding:${pd}`));
+function s1(V_, d) {
+  hide(); desk(V_, d); const r = RR(), T = tall(), L_ = W.H < 700; nm('tt', { x: r.x + r.w / 2, y: r.y + (T ? 24 : 6) }, '나무 도막의 이동 거리(cm)', 0); ctab({ x: r.x + r.w / 2, y: r.y + (T ? 64 : 42) }, T ? 20 : L_ ? 18 : 22, T ? '14px 32px' : L_ ? '8px 44px' : '14px 54px');
+}
+function s2(V_, d) {
+  hide(); desk(V_, d); const r = RR(), T = tall(), g = gR(), [xm, xs, xl] = AX(), kx = (m, v) => [MG[m], v, v * v][S.ax];
+  under(V_, (c) => {
+    c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(g.x, g.y, g.w, g.h, 14); c.fill(); c.lineJoin = c.lineCap = 'round'; c.font = FN(14, 600); c.textBaseline = 'middle'; const ln = (t, v, s, w, col, k = 1) => { c.strokeStyle = col; c.lineWidth = k; c.beginPath(); c.moveTo(gx(t), gy(v)); c.lineTo(gx(s), gy(w)); c.stroke(); };
+    for (let t = 0; t <= xm + 1e-6; t += xs) { const b = Math.abs(t / xl - Math.round(t / xl)) < 1e-6; ln(t, 0, t, 120, b ? '#D6E0DB' : '#EDF1EF'); if (b) { c.fillStyle = '#54655D'; c.textAlign = 'center'; c.fillText(Math.round(t), gx(t), gy(0) + 16); } } for (let v = 0; v <= 120; v += 20) { ln(0, v, xm, v, '#D6E0DB'); if (v && (g.h > 170 || v % 40 === 0)) { c.fillStyle = '#54655D'; c.textAlign = 'right'; c.fillText(v, gx(0) - 7, gy(v)); } }
+    ln(0, 0, xm, 0, '#54655D', 1.6); ln(0, 0, 0, 120, '#54655D', 1.6); c.fillStyle = '#20312A'; c.textAlign = 'left'; c.fillText('이동 거리(cm)', g.x + 10, g.y + 16); c.textAlign = 'right'; if (!T) c.fillText('가로축', g.x + g.w - 392, g.y + 24); c.fillText(['수레의 질량(g)', '수레의 속력(m/s)', '(속력)²'][S.ax], g.x + g.w - 12, g.y + g.h - 9);
+    const U = [0, 1, 2]; if (S.ax === 0) U.forEach((v) => { const k = U.filter((m) => S.ct[m * 3 + v]); if (k.length > 1) { const m = Math.max(...k); ln(0, 0, MG[m], dst(m, v + 1), '#A9B8B0', 2); c.fillStyle = '#54655D'; c.textAlign = 'left'; c.fillText(`${v + 1} m/s`, gx(MG[m]) + 10, gy(dst(m, v + 1))); } });
+    else U.forEach((m) => { const k = U.filter((v) => S.ct[m * 3 + v]); if (k.length > 1) { const v = Math.max(...k) + 1; c.strokeStyle = CO[m]; c.lineWidth = 2; c.setLineDash([6, 6]); c.beginPath(); for (let i = 0; i <= 40; i++) { const u = v * i / 40; c.lineTo(gx(S.ax === 1 ? u : u * u), gy(dst(m, u))); } c.stroke(); c.setLineDash([]); c.fillStyle = CO[m]; c.textAlign = 'left'; c.fillText(`${MG[m]} g`, gx(kx(m, v)) + 10, gy(dst(m, v))); } });
+    S.ct.forEach((q, i) => { if (q) { const m = Math.floor(i / 3), v = i % 3 + 1; pt(c, gp(kx(m, v), dst(m, v)), CO[m]); } }); c.restore();
+  });
+  if (T) nm('ax', { x: g.x + 60, y: g.y - 40 }, '가로축', 0); btns(V_); const show = !T || !cm_(), F_ = full(S.rel), p = T ? { x: r.x + r.w / 2, y: g.y + g.h + 14 } : { x: g.x + g.w + (r.w - g.w) / 2, y: r.y + (F_ ? 0 : 4) };
+  if (show) { ctab({ x: p.x, y: p.y }, T ? 17 : 16, T ? '6px 26px' : g.h < 260 ? '4px 18px' : '8px 20px'); }
+  if (F_) { const e = !T ? { x: p.x, y: p.y + (g.h < 260 ? 126 : 156) } : cm_() ? { x: p.x, y: g.y + g.h + 8 } : { x: p.x, y: p.y + 156 }; nm('fm', e, `<b>운동 에너지(J) = ½ × 질량(kg) × {속력(m/s)}²</b>${!cm_() && S.lv ? `<br>마지막에 민 수레: ½ × ${f1(MG[S.m] / 1000)} × ${S.lv}² = <b>${f2(.5 * MG[S.m] / 1000 * S.lv ** 2)} J</b>` : ''}`, 0); }
+}
+/* 투명 관 장면 */
+function tube(V_, d) {
+  TUB.visible = true; const T = tall(), fre = !shell.locked && !cm_() && !busy() && !A.rd, w = S.wm, t = A.t; if (!A.fa && !(d && d.n === 'w0')) A.y = .42; const dr = d && d.n === 'w0', wob = A.fa && A.bu > 1 ? Math.sin(t * 160) * .16 * Math.exp(-(t - .1) * 6) : 0;
+  WT.forEach((g, k) => { const me = k === w; if (d && d.n === 'w1' && !me) { const p = lab.pick(d.x, d.y, .6); g.position.set(p.x, p.y - .4, .6); } else g.position.set(me ? wob : 2.55, me ? A.y : .3, 0); g.rotation.z = me ? wob * .8 : 0; g.y.visible = !!(fre && (!d || (me ? dr : d.n === 'w1'))); face(g.y); g.s.visible = !!(me && dr && A.hh); if (g.s.visible) { const a_ = A.y + (k ? 1.4 : .78), b = 10.2; g.s.position.set(0, (a_ + b) / 2, 0); g.s.scale.set(1, b - a_, 1); } });
+  WG_.forEach((q, k) => q.forEach((g, i) => { const s = 490 * (i * .04) ** 2; g.visible = !!(k === w && (A.fa || A.ed) && !A.bu && t > i * .04 + .004 && s < A.hh); g.position.set(0, yH(A.hh - s), -.02); }));
+  GRA.visible = !!(A.fa && A.y > Y0); if (GRA.visible) { GRA.position.set(.95, A.y + .6, .2); nm('gr', at(1.7, A.y + .2, .2), '중력', -12); } if ((dr || A.fa) && A.hh) { nm('hh', at(1.75, yH(A.hh), 0), `낙하 높이 <b>${A.hh} cm</b>`, -34); }
+  under(V_, (c) => { if ((dr || A.fa || A.ed) && A.hh) { const p = at(-.8, yH(A.hh), 0), q = at(1, yH(A.hh), 0); c.strokeStyle = '#C93A2E'; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); c.setLineDash([]); } });
+  nm('ru', at(-1.2, Y0 + 6.3, 0), '높이(cm)', -26); nm('me', at(1.45, Y0 - .22, .5), A.vv ? `<b>${f2(A.vv)} m/s</b>` : '속력 측정기', -13); if (!d && !busy()) nm('w1', at(2.55, .3, .4), `${w ? 100 : 200} g 추`, 10);
+}
+function s3(V_, d) {
+  hide(); tube(V_, d); const p = tbP(), T = tall(), L_ = W.H < 700, m = S.wm, rows = [0, 1, 2, 3, 4].map((i) => `<tr>${td(`${i + 1}회`)}${HS.map((h) => td(arr(m, h)[i] ? B_(f2(arr(m, h)[i])) : '&nbsp;', 'text-align:center')).join('')}</tr>`).join('');
+  tag('tb', p, 'name', `<div style="text-align:center;font-size:${T ? 15 : 18}px;padding:4px 0"><b>${m ? 200 : 100} g 추</b>의 속력(m/s)</div>` + tb(`<tr>${td('낙하 높이')}${HS.map((h) => td(`${h} cm`, 'text-align:center')).join('')}</tr>${rows}<tr style="background:#E4F1EA">${td('<b>평균</b>')}${HS.map((h) => td(okA(m, h) ? `<b>${f2(avg(m, h))}</b>` : '&nbsp;', 'text-align:center')).join('')}</tr>`, T ? 17 : L_ ? 18 : 21).replaceAll('padding:4px 9px', T ? 'padding:10px 16px' : L_ ? 'padding:7px 34px' : 'padding:10px 40px'));
+  const q = rdP(), t = trP(); if (A.rd) under(V_, (c) => { c.save(); c.translate(t.x, t.y); c.strokeStyle = c.fillStyle = '#54655D'; c.lineWidth = 3.5; c.lineJoin = c.lineCap = 'round'; c.beginPath(); c.moveTo(-18, -14); c.lineTo(-14, 24); c.lineTo(14, 24); c.lineTo(18, -14); c.moveTo(-24, -14); c.lineTo(24, -14); c.moveTo(-8, -14); c.lineTo(-8, -21); c.lineTo(8, -21); c.lineTo(8, -14); for (const x of [-6, 0, 6]) { c.moveTo(x, -5); c.lineTo(x * .8, 16); } c.stroke(); c.restore(); });
+  if (A.rd) { nm('tr', t, '휴지통', 30); V_.front = (c) => card(W, c, { x: d && d.n === 'r0' ? d.x : q.x, y: d && d.n === 'r0' ? d.y : q.y, w: 104, h: 46 }, f2(A.rd.v) + ' m/s'); } btns(V_);
+}
+function s4(V_, d) {
+  hide(); tube(V_, d); const r = RR(), T = tall(), p = tbP(), W4 = full(S.wk) && full(S.ek), low = r.h < 330, HH = T ? 250 : low ? 0 : Math.min(290, r.h - 246), by = r.y + r.h - 6, bh = HH - 58;
+  const rw = (m, h, i) => { const on = m ? S.f2[i] : 1, v = m ? S.f2[i] : avg(0, h), wv = (full(S.wk) && (h === 20 || W4)) && on, ev = W4 && on; return `<tr${A.hh === h && S.wm === m && A.ed ? ' style="background:#FBE3A8"' : ''}>${td(`<b style="color:${m ? '#8A5A00' : '#2F6B8F'}">${m ? 200 : 100} g</b>`)}${td(h + ' cm')}${td(on ? B_(f2(v)) : '&nbsp;')}${td(wv ? B_(f3(wkJ(m, h))) : '&nbsp;')}${td(ev ? B_(f3(ekJ(m, v))) : '&nbsp;')}</tr>`; };
+  tag('tb', { x: p.x, y: r.y + (T ? 60 : 0) }, 'name', tb(thd(['추', '낙하<br>높이', '속력<br>(m/s)', '중력이<br>한 일(J)', '운동<br>에너지(J)']) + HS.map((h, i) => rw(0, h, i)).join('') + (full(S.tr) || S.f2.some(Boolean) ? HS.map((h, i) => rw(1, h, i)).join('') : ''), T ? 14 : low ? 14 : 16).replaceAll('padding:4px 9px', `text-align:center;padding:${T ? '4px 7px' : low ? '1px 20px' : '3px 24px'}`));
+  if (HH > 120 && W4) { const s = A.fa || A.ed ? Math.min(A.hh, 490 * A.t * A.t) : 0, e = 9.8 * WG[S.wm] * s / 100, X_ = r.x + r.w / 2, w = T ? 60 : 90, y0 = by - 34, sc = (bh - 10) / .6; under(V_, (c) => { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(X_ - (T ? 205 : 270), by - HH, T ? 410 : 540, HH, 14); c.fill(); const x0 = X_ - (T ? 150 : 200), x1 = X_ + (T ? 190 : 250); c.font = FN(14, 600); c.textBaseline = 'middle'; for (let k = 0; k <= 6; k += 1) { const y = y0 - k / 10 * sc; c.strokeStyle = k ? '#E3EAE6' : '#54655D'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); if (k % 2 === 0) { c.fillStyle = '#54655D'; c.textAlign = 'right'; c.fillText(f1(k / 10), x0 - 8, y); } } c.textAlign = 'left'; c.fillText('에너지(J)', x0 - 44, by - HH + 15); [['중력이 한 일', '#7A55B5'], ['운동 에너지', '#D2603A']].forEach((q, i) => { const x = X_ + (i ? 1 : -1) * (T ? 80 : 110) + 15; c.fillStyle = q[1]; c.fillRect(x - w / 2, y0 - e * sc, w, e * sc); c.fillStyle = '#20312A'; c.textAlign = 'center'; c.font = FN(16, 700); c.fillText(q[0], x, y0 + 17); if (e > .001) c.fillText(f3(e), x, y0 - e * sc - 12); }); c.restore(); }); }
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; if (!shell.locked) tick(Math.min(.05, dt) * TS);
+  const md = S.g + (Q() || '') + (PC()?.k || '') + S.ax + S.wm + S.m; if (md !== mdk) { mdk = md; live = 1; } lab.scene.background.set(0xE9EFF0);
+  frame(); ({ g1: s1, g2: s2, g3: s3, g4: s4 })[S.g](V_, d, Math.min(.1, dt * TS));
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-let guide = null;
-function progressExtra() {
-  const fAvg = Object.keys(F.rec).filter(k => avgOf(k) != null).length;
-  return {
-    cartCells: `${Object.keys(C.table).length}/9`,
-    fallAvgs: `${fAvg}/6`,
-    sumOk: `${Object.keys(F.correct).filter(okCell).length}/6`,
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-  };
-}
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!isLocked() && window.SimBridge) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  } else if (guide) guide.refresh();
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 2개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    save.saveNow(snapshot);
-  }
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  for (const g of GROUPS) {
-    const b = $(g.tab === 'cart' ? '#tabCart' : '#tabFall'), d = groupDone(g);
-    b.classList.toggle('done', d); b.title = d ? '대미션 완료!' : '';
-  }
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  guide && guide.refresh();
-}
-function openMissions() {
-  renderMissions();
-  const cr = $('#btnMission').getBoundingClientRect();
-  const pop = $('#missionPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.style.left = `${Math.round(Math.max(8, cr.left))}px`;
-  pop.hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft();
-}
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => { const b = e.target.closest('.mitem'); if (!b) return; closeMissions(); setTab(b.dataset.tab); });
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
-  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
-});
 
-/* 이어 하기 (SimSave, 키 science-sim:save:15-3-3-2-01, version 1) */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  return {
-    tab: S.tab, quality: S.quality, missions: [...MDONE],
-    cart: { mass: C.mass, speed: C.speed, table: { ...C.table }, lastKey: C.lastKey, lastDist: C.lastDist, pushes: C.pushes,
-      graphX: C.graphX, graphXUsed: [...C.graphXUsed], showF: C.showF },
-    fall: { mass: F.mass, h: F.h, slow: F.slow, rec: F.rec, drops: F.drops, bumpAt: F.bumpAt, bumpHappened: F.bumpHappened,
-      bumpRecorded: F.bumpRecorded, bumpDiscarded: F.bumpDiscarded, bumpFixed: F.bumpFixed, work: F.work, ek: F.ek, correct: F.correct,
-      unitMistakes: F.unitMistakes, transferUsed: F.transferUsed, lastMeter: F.lastMeter },
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    if (!d.keepMissions && d.cart && d.fall) {
-      const c = d.cart, f = d.fall, pick = (v, ok, def) => (ok.includes(v) ? v : def);
-      C.mass = pick(c.mass, [300, 600, 900], 300); C.speed = pick(c.speed, [1, 2, 3], 1);
-      C.table = c.table || {}; C.lastKey = c.lastKey || null; C.lastDist = c.lastDist ?? null; C.pushes = c.pushes || 0;
-      C.graphX = pick(c.graphX, ['mass', 'speed', 'speed2'], 'speed'); C.graphXUsed = Array.isArray(c.graphXUsed) ? c.graphXUsed : ['speed'];
-      C.showF = !!c.showF;
-      F.mass = pick(f.mass, [100, 200], 100); F.h = pick(f.h, HS, 10); F.slow = f.slow !== false;
-      F.rec = f.rec || {}; F.drops = f.drops || 0; F.bumpAt = f.bumpAt || F.bumpAt; F.bumpHappened = !!f.bumpHappened;
-      F.bumpRecorded = f.bumpRecorded || 0; F.bumpDiscarded = f.bumpDiscarded || 0; F.bumpFixed = f.bumpFixed || 0;
-      F.work = f.work || {}; F.ek = f.ek || {}; F.correct = f.correct || {};
-      F.unitMistakes = f.unitMistakes || 0; F.transferUsed = f.transferUsed || 0; F.lastMeter = f.lastMeter ?? null;
-      fallSetHang();
-      dirty.graph = true;
-    }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() {
-  const cr = $('#btnRestart').getBoundingClientRect(), pop = $('#restartPop');
-  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft();
-}
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); });
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', () => {
-  if (isLocked()) return;
-  // 실험 조작·표만 지우고 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: S.quality, tab: S.tab, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-$('#rsAll').addEventListener('click', () => {
-  if (isLocked()) return;
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-
-/* 잠금 뒤에는 저장 내용을 바꾸지 않음 */
-let lockedNow = false;
-function applyLock(on) {
-  if (on === lockedNow) return;
-  if (on) { save.saveNow(snapshot); closeMissions(); closeRestart(); }
-  lockedNow = on; save.paused = on;
-}
-new MutationObserver(() => applyLock(isLocked())).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-// ── 반복 ────────────────────────────────────────────────
-const fpsMon = new FpsMonitor(() => {
-  if (S.quality === 'high') { setQuality('low'); toast('화면이 느려서 그래픽 품질을 낮췄어요 (위쪽 버튼으로 바꿀 수 있어요)'); }
-}, { threshold: 32, window: 4 });
-const ro = new ResizeObserver(() => { Object.keys(dirty).forEach(k => { dirty[k] = true; }); });
-[cvCart, cvGraph, cvFall, cvBars].forEach(c => ro.observe(c));
-
-let last = performance.now();
-let lastFallPhase = F.phase;
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (!document.hidden) fpsMon.update(dt);
-  if (!S.paused) { updateCart(dt); updateFall(dt); }
-  if (F.phase !== lastFallPhase) { lastFallPhase = F.phase; renderJustBox(); }
-  if (S.tab === 'cart') {
-    if (dirty.cart) drawCartScene();
-    if (dirty.graph) drawGraph();
-  } else {
-    if (dirty.fall) drawFallScene();
-    if (dirty.bars) drawBars();
-  }
-  if (needPush) pushState();
-  requestAnimationFrame(frame);
-}
-
-// 시작
-const restored = restoreSaved();
-renderCartTable(false); updateFormula(); renderMeasure(); renderSummary(); renderJustBox(); updateTransferBtn(); updateSegs();
-if (restored && restored.tab === 'fall') setTab('fall', true);
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => S.tab,
-  tabButton: t => $(t === 'cart' ? '#tabCart' : '#tabFall'), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => isLocked(),
-  onShow: () => { if (!isLocked() && window.SimBridge) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-checkMissions(true); pushState(); renderMissions();
-const hasData = MDONE.size || Object.keys(C.table).length || Object.keys(F.rec).length;
-if (restored && (restored.keepMissions || hasData)) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 확인용
-window.__sim = { S, C, F, missions: MDONE, guide, save };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, bP, avP, avT, dcP, ctP, stk, wtP, hP, rdP, trP, tbC, dx: (q, x, y = 0) => ({ x: q.x + x, y: q.y + y }) } };   // 자동 점검용

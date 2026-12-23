@@ -1,4 +1,4 @@
-/* 15-3-3-2-01 운동 에너지 — 화면 배치 */
+/* 15-3-3-2-01-old 운동 에너지 — 화면 배치 */
 html, body { overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: #eef1f6; }
 
