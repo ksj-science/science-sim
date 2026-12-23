@@ -1335,7 +1335,7 @@
     "summary": "소금과 모래를 거르고 증발시켜 나누고, 온도를 바꾸어 질산 칼륨을 재결정하고, 용해도 곡선에서 생기는 결정의 양을 재요",
     "path": "sims/22-2-1-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,

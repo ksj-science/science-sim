@@ -18,12 +18,12 @@ const MK = 30, MC = 1, CK = '#C2412D', CC = '#1C6AA3', CN = '#B4671F';   // ② 
 const LEFT = ['황산 구리(Ⅱ)', '둘 다 섞인 것', '질산 칼륨'], LEFTA = 2, HOW = ['0 ℃까지 식혀요', '물을 증발시켜요', '더 빠르게 저어요'], HOWA = 1;
 const STEP = ['물에 녹이기', '거르기', '물 증발시키기'], SSH = [1, 2, 0], USE = [['원유에서 휘발유 얻기', 1], ['천일염을 깨끗한 소금으로', 0], ['탁한 술로 맑은 소주 만들기', 1], ['약의 재료를 재결정하기', 0], ['소금과 모래 나누기', 0], ['바닷물에서 마실 물 얻기', 1]];
 
-const fresh = () => ({ g: 'g1', a: 0, hot: false, T: 10, cold: false, filt: false, left: -1, v: 100, read: false, how: -1, st: [0, 0, 0], us: Array(6).fill(0) });
+const fresh = () => ({ g: 'g1', a: 0, f1: 0, hot: false, T: 10, cold: false, filt: false, left: -1, v: 100, read: false, how: -1, st: [0, 0, 0], us: Array(6).fill(0) });
 let S = fresh(), spoken = '', an = 1, fa = 1, Tn = 10;   // an: ① 진행 중인 움직임 0~1, fa: ② 거르는 움직임
 const wrong = () => sound.softLow(), crys = (T) => Math.max(0, MK - sol(K, T)), ph4 = () => (S.st.every(Boolean) && performance.now() > seen ? 1 : 0); let seen = 0;   // seen: 완성한 순서를 보여 주는 동안
 
 /* ───────── 3D 기구(장면마다 자리를 바꿔 씀) ───────── */
-const X1 = { J: -4.35, A: -2.45, F: .55, P: 3.35 }, X2 = { rig: -2.25, F: 1.45 }, X4 = [-3.3, -.35, 3.1], DY = .5, BLUE = '#4FA3E6', CLEAR = '#8CC8E2';
+const X1 = { J: -4.35, A: -2.45, F: .55, P: 3.35 }, X2 = { rig: -2.25, F: 1.45 }, X4 = [-3.2, -.1, 3], DY = .5, BLUE = '#4FA3E6', CLEAR = '#8CC8E2';
 const J = lab.add(beaker(.5, 1.2, { liquid: '#8CCAE4' })), A = lab.add(beaker(.72, 1.5, { liquid: CLEAR })), R = lab.add(beaker(.6, 1.08, { liquid: CLEAR })), D = lab.add(dish(.95, .42, { liquid: CLEAR })), F = lab.add(new FunnelStand()), P = lab.add(new HotPlate(2)), B = lab.add(bowl(1.2, .66, { liquid: '#A5D4E6' })), C = lab.add(beaker(.66, 1.55, { liquid: BLUE })), Q3 = lab.add(beaker(1, 2, { liquid: CLEAR })), TH = lab.add(thermometer(2.15)), ST = lab.add(stream()), VP = lab.add(new Steam(12, .55)), BU = lab.add(new Bubbles(30, .62));
 const SANDC = ['#C9A36A', '#B98D50', '#E0C28E', '#9A7340', '#D8B57C'], WH = ['#FFFFFF', '#F2F7FA', '#E6EFF4'], cm = { roughness: .3, emissive: 0x9FB3BC, emissiveIntensity: .28 };
 const sand = new Grains(GEO.sand, 760, SANDC, { seed: 2, shadow: true }), salt = new Grains(GEO.salt, 300, WH, { seed: 7, mat: cm }), sandM = mound('#B98D50', .69); A.inside.add(sand, salt, sandM);
@@ -73,7 +73,7 @@ const MISSIONS = [
   { id: 'hot', tab: 'g2', label: '모두녹이기', text: '질산 칼륨에 황산 구리(Ⅱ)가 조금 섞였어요. 온도를 높여 모두 녹여 보세요', ok: () => S.hot, hint: () => kH(.12, '손잡이를 오른쪽으로 끌며 바닥에 남은 고체를 살펴봐요') },
   { id: 'cold', tab: 'g2', label: '식히기', text: '이제 0 ℃까지 식혀 보세요. 무엇이 생기나요?', ok: () => S.cold, hint: () => kH(-.16, '손잡이를 왼쪽 끝까지 끌며 비커 바닥을 살펴봐요') },
   { id: 'filt', tab: 'g2', label: '결정거르기', text: '비커를 거름 장치로 끌어 결정을 걸러 내세요', ok: () => S.filt && fa >= 1, hint: () => H(bkH, funT, '비커를 깔때기 위로 끌어요') },
-  { id: 'left', tab: 'g2', label: '결정의정체', text: '거름종이에 남은 하얀 결정은 무엇일까요? 카드를 놓아 보세요', ok: () => S.left === LEFTA, hint: () => look(() => { const q = W.graphXY(gr()); return { x: q.X(30), y: q.Y(48) }; }, '점선은 넣은 양이에요. 0 ℃에서 용해도 곡선이 같은 색 점선보다 아래로 내려간 물질을 찾아요') },
+  { id: 'left', tab: 'g2', label: '결정의정체', text: '거름종이에 남은 결정은 무엇일까요? 카드를 놓아 보세요', ok: () => S.left === LEFTA, hint: () => look(() => { const q = W.graphXY(gr()); return { x: q.X(30), y: q.Y(48) }; }, '점선은 넣은 양이에요. 0 ℃에서 용해도 곡선이 같은 색 점선보다 아래로 내려간 물질을 찾아요') },
   { id: 'read', tab: 'g3', label: '결정의양', text: '60 ℃ 물 100 g에 질산 칼륨 100 g을 녹이고 20 ℃로 식혔어요. 점을 끌어 결정이 몇\u00a0g 생길지 재 보세요', ok: () => S.read, hint: () => H(hd, () => ({ x: hd().x, y: hd().y + 80 * W.k }), '점을 아래로 끌어 20 ℃에서 녹아 있을 수 있는 양까지 내려요') },
   { id: 'how', tab: 'g3', label: '소금얻기', text: '소금(염화 나트륨)의 곡선을 보세요. 소금물에서 소금을 얻으려면 어떻게 할까요?', ok: () => S.how === HOWA, hint: () => look(() => { const q = W.graphXY(gr()); return { x: q.X(30), y: q.Y(sol(NA, 30)) }; }, '온도가 낮아질 때 녹을 수 있는 소금의 양이 얼마나 줄어드는지 곡선에서 읽어 봐요') },
   { id: 'step', tab: 'g4', label: '소금정제', text: '천일염에는 흙이 조금 섞여 있어요. 깨끗한 소금을 얻는 순서대로 카드를 놓아 보세요', ok: () => S.st.every(Boolean), hint: () => look(() => sS(0), '소금과 모래를 나누던 순서를 떠올려, 첫 칸부터 놓아요') },
@@ -90,10 +90,10 @@ shell.onLock = () => kit.end_(true);
 
 /* ───────── 장면 ───────── */
 function push() {
-  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, saltSand: ['섞여 있음', '물 부음', '거름', '증발시킴'][S.a], temperature: Math.round(S.T), crystals: +(S.hot ? crys(S.T) : 0).toFixed(1), filtered: S.filt, residue: S.left < 0 ? '' : LEFT[S.left], readMass: Math.round(100 - S.v), saltMethod: S.how < 0 ? '' : HOW[S.how], steps: S.st.filter(Boolean).length, uses: S.us.filter(Boolean).length });
+  if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, saltSand: ['섞여 있음', '물 부음', '거름', '증발시킴'][S.a], temperature: Math.round(S.T), firstCrystalT: S.f1, crystals: +(S.hot ? crys(S.T) : 0).toFixed(1), filtered: S.filt, residue: S.left < 0 ? '' : LEFT[S.left], readMass: Math.round(100 - S.v), saltMethod: S.how < 0 ? '' : HOW[S.how], steps: S.st.filter(Boolean).length, uses: S.us.filter(Boolean).length });
   lab.touch(600); shell.check();
 }
-const KEYS = { g1: ['a'], g2: ['hot', 'T', 'cold', 'filt', 'left'], g3: ['v', 'read', 'how'], g4: ['st', 'us'] };
+const KEYS = { g1: ['a'], g2: ['f1', 'hot', 'T', 'cold', 'filt', 'left'], g3: ['v', 'read', 'how'], g4: ['st', 'us'] };
 function go(g) { kit.end_(true); const f = fresh(); if (shell.groupDone(g)) KEYS[g].forEach((k) => { S[k] = f[k]; }); S.g = g; enter(); }
 function enter() {
   W.deskTall = { g1: .58, g2: .5, g3: .56, g4: .56 }[S.g]; W.size(); lab.home(); frame(true); cp.fill(0); from = null;
@@ -102,7 +102,7 @@ function enter() {
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && S.a === 3 && an >= 1) return say('g1', '소금은 물에 녹고 모래는 녹지 않아요. 이 <b>용해도 차</b>로 두 물질을 나누었어요', '다음', () => go('g2'));
-  if (S.g === 'g2' && S.left === LEFTA) return say('g2', '녹였다가 식혀 순수한 결정을 얻는 방법이 <b>재결정</b>이에요. 적은 양의 황산 구리(Ⅱ)는 계속 녹아 있어요', '다음', () => go('g3'));
+  if (S.g === 'g2' && S.left === LEFTA) return say('g2', '녹였다가 식혀 순수한 결정을 얻는 방법이 <b>재결정</b>이에요. 걸러 낸 물에는 황산 구리(Ⅱ)와 남은 질산 칼륨이 녹아 있어요', '다음', () => go('g3'));
   if (S.g === 'g3' && S.how === HOWA) return say('g3', '온도에 따라 용해도가 <b>크게 달라지는</b> 물질은 식혀서, 거의 그대로인 물질은 물을 증발시켜 얻어요', '다음', () => go('g4'));
   if (S.g === 'g4' && S.us.every(Boolean)) return say('g4', '섞인 물질의 어떤 <b>특성이 다른지</b> 알면, 알맞은 분리 방법을 고를 수 있어요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
@@ -117,7 +117,7 @@ function pick(x, y) {
   if (S.g === 'g3') return !S.read ? it('hd', hd(), 54) : S.how === HOWA ? null : any(3, (i) => box('h' + i, cH(i)));
   return !ph4() ? any(3, (j) => (S.st[SSH[j]] ? null : box('s' + SSH[j], sH(j)))) : any(6, (i) => (S.us[i] ? null : box('u' + i, uH(i))));
 }
-function setT(v) { S.T = clamp(v, 0, 60); if (!S.hot && crys(S.T) <= 0) { S.hot = true; sound.chime(); push(); } }
+function setT(v) { S.T = clamp(v, 0, 60); if (S.hot && !S.cold && !S.f1 && crys(S.T) > .3) { S.f1 = Math.round(S.T); const q = at(X2.rig + .5, 3.1); hi(q.x, Math.max(q.y, W.top + 70), '결정이 보이기 시작했어요. 지금 온도를 그래프에서 찾아봐요', 3000); } if (!S.hot && crys(S.T) <= 0) { S.hot = true; sound.chime(); push(); } }
 function move(d) { if (d.n === 'kn') { const s = sl(); setT((d.x - s.x0) / (s.x1 - s.x0) * 60); } if (d.n === 'hd') { const q = W.graphXY(gr()); S.v = clamp((q.Y(0) - d.y) / (q.Y(0) - q.Y(100)) * 100, 0, 100); } }
 function drop(d, cancel) {
   const n = d.n, i = +n[1], k = W.k; if (cancel) return; shell.clearBubbles();
@@ -153,7 +153,7 @@ const drop1 = (V, d, T) => V.rings.push({ ...T, r: Math.max(34, lab.u * .4), hot
 /* 소금과 모래 더미: wet 0~1 물에 잠김, gone 0~1 따라 나감 */
 function setMix(wet, gone, muddy) {
   const n = sand.n, m = Math.round(n * (1 - gone * .97)), h = .4 - .12 * wet;
-  for (let i = 0; i < n; i++) { const p = heap(sand.u[i], .66, h); sand.at(i, p[0], p[1], p[2], i < m ? .032 : 0); } sand.flush(); sandM.set(gone > .5 ? 0 : h * .82 * (1 - gone));
+  for (let i = 0; i < n; i++) { const p = heap(sand.u[i], .66, h); sand.at(i, p[0], p[1], p[2], i < m && gone < .995 ? .032 : 0); } sand.flush(); sandM.set(gone > .5 ? 0 : h * .82 * (1 - gone));
   salt.visible = !muddy && wet < .98; if (salt.visible) { for (let i = 0; i < salt.n; i++) { const u = salt.u[i], p = heap(u, .64, .42), l = clamp(wet * 1.5 - u[3] * .5, 0, 1); salt.at(i, p[0], p[1] + .02 + Math.sin(l * 3.1) * .3 * u[2], p[2], .024 * (1 - l)); } salt.flush(); }
 }
 const setDry = (f) => { dry.visible = f > 0; if (f > 0) { for (let i = 0; i < dry.n; i++) { const u = dry.u[i], r = Math.sqrt(u[0]) * .74, a = u[1] * TAU; dry.at(i, Math.cos(a) * r, .035 + (r / .95) ** 2 * .27 + u[2] * .05 * (1 - r), Math.sin(a) * r, .03 * clamp(f * 1.8 - u[3] * .8, 0, 1)); } dry.flush(); } };
@@ -174,7 +174,7 @@ function g1(V, dt, d) {
   if (!shell.locked && an >= 1 && a < 3) [J, A, R][a].halo.visible = true;
   tag('n0', X1.A, 0, .75, 'name', a === 0 ? '소금 + 모래' : a === 1 ? (an < 1 ? '소금이 녹고 있어요' : '소금은 녹고 모래는 가라앉아요') : '빈 비커', 12); tag('n1', X1.F, 0, .75, 'name', '거름 장치', 12); tag('n2', X1.P, 0, .95, 'name', '증발 접시', 12);
   if (a === 0 && !h) tag('w', X1.J, 0, 1, 'name', '물', 14); if (a > 2 || a === 2 && an > .6) tag('r', X1.F - 1.25, 2.6, 0, 'pill', '모래'); if (a === 3 && t > .5) tag('s', X1.P, 2.15, 0, 'pill', an < 1 ? '물이 날아가요' : '소금');
-  if (h) drop1(V, d, T1()); if (a === 0 && !h) kit.note('빈 곳을 끌면 실험대를 돌려 볼 수 있어요');
+  if (h) drop1(V, d, T1()); if (a === 0 && !h) kit.note('빈 곳을 끌면 돌려 보고, 두 번 누르면 처음 각도로 돌아와요');
 }
 let k2 = '';
 function g2(V, dt, d, k) {
@@ -195,8 +195,8 @@ function g2(V, dt, d, k) {
     if (S.filt && fa >= 1 && !ok) LEFT.forEach((t, i) => { if (i !== li) card(W, c, c2(i), t); });
   };
   { const p = at(rx, 2.75); kit.label('T', p.x, Math.max(W.top + 6, p.y - 74), 'pill', `${Math.round(Tn)} ℃`); if (x > .5 && !S.filt) tag('c', rx, 3.02, 0, 'name', `<small>${S.hot ? '생긴 결정' : '녹지 않은 고체'}</small> ${x.toFixed(0)} g`); }
-  kit.label('k', Q.X(53), Q.Y(MK) + 8, 'name', '<small>넣은 양</small> 30 g'); kit.label('u', Q.X(48), Q.Y(MC) - 40, 'name', '<small>넣은 양</small> 1 g'); kit.label('y', Q.X(30), Q.Y(9) - 14, 'name', `<span style="color:${CK}">●</span> <small>녹아 있는 질산 칼륨</small> ${Math.min(MK, sol(K, S.filt ? 0 : Tn)).toFixed(0)} g`);
-  if (ok) tag('r', X2.F - .1, 3.05, 0, 'pill', '질산 칼륨', -16); tag('b', X2.F, 0, .75, 'name', S.filt && fa >= 1 ? (ok ? '황산 구리(Ⅱ)가 녹아 있는 물' : '거른 액체') : '거름 장치', 8); tag('m', rx, 0, 1, 'name', S.filt ? '얼음물' : '물 100 g', 8);
+  kit.label('k', Q.X(53), Q.Y(MK) + 8, 'name', '<small>넣은 양</small> 30 g'); kit.label('u', Q.X(48), Q.Y(MC) - 40, 'name', '<small>넣은 양</small> 1 g'); kit.label('y', Q.X(24), Q.Y(9) - 14, 'name', `<small>녹아 있는 질산 칼륨</small> ${Math.min(MK, sol(K, S.filt ? 0 : Tn)).toFixed(0)} g`);
+  if (ok) tag('r', X2.F - .1, 3.05, 0, 'pill', '질산 칼륨', -16); tag('b', X2.F, 0, .75, 'name', S.filt && fa >= 1 ? (ok ? '<small>녹아 있는 것</small> 질산 칼륨 13 g, 황산 구리(Ⅱ) 1 g' : '거른 액체') : '거름 장치', 8); tag('m', rx, 0, 1, 'name', S.filt ? '얼음물' : '물 100 g', 8);
   if (!S.cold) V.tools.push({ ...kn(), r: 30, art: 'lr', held: kit.held('kn') }); if (h) drop1(V, d, funT()); if (li >= 0) { V.front = (c) => card(W, c, { ...c2(0), x: d.x, y: d.y }, LEFT[li]); V.rings.push({ ...resT(), r: 46 * k, hot: Math.abs(d.x - resT().x) < 190 * k && Math.abs(d.y - resT().y) < 190 * k }); }
 }
 let k3 = '';
@@ -210,7 +210,7 @@ function g3(V, dt, d, k) {
     if (p1) { if (ok) card(W, c, qS(), HOW[HOWA], true); else { slot(c, qS(), hh >= 0); HOW.forEach((t, i) => { if (i !== hh) card(W, c, cH(i), t); }); } }
   };
   kit.label('a', Q.X(43), Q.Y(100) - 40, 'name', '<small>60 ℃에서 녹인 양</small> 100 g'); if (n > .5) kit.label('n', Q.X(20) - 74, Q.Y((100 + S.v) / 2) - 18, 'pill', `${Math.round(n)} g`);
-  if (!p1) { tag('b', 0, 0, 1.1, 'name', '20 ℃ 물 100 g', 6); tag('c', 0, 2.1, 0, 'name', `<small>생기는 결정</small> ${Math.round(n)} g`, -46); V.tools.push({ ...hd(), r: 28, art: 'ud', held: kit.held('hd') }); } else kit.label('q', qS().x, qS().y - 70, 'name', '소금물에서 소금을 얻으려면'); if (p1 && !ok) tag('b', 0, 0, 1.1, 'name', '소금물', 0); if (ok) tag('b', 0, 0, 1.1, 'name', '소금', 0);
+  if (!p1) { tag('b', 0, 0, 1.1, 'name', '20 ℃ 물 100 g', 6); tag('c', 0, 2.1, 0, 'name', `<small>점선에서 점까지</small> ${Math.round(n)} g`, -46); V.tools.push({ ...hd(), r: 28, art: 'ud', held: kit.held('hd') }); } else kit.label('q', qS().x, qS().y - 70, 'name', '소금물에서 소금을 얻으려면'); if (p1 && !ok) tag('b', 0, 0, 1.1, 'name', '소금물', 0); if (ok) tag('b', 0, 0, 1.1, 'name', '소금', 0);
   if (hh >= 0) V.front = (c) => card(W, c, { ...cH(0), x: d.x, y: d.y }, HOW[hh]);
 }
 let k4 = '';
@@ -225,7 +225,7 @@ function g4(V, dt, d, k) {
     };
     [0, 1, 2].forEach((i) => kit.label('o' + i, at(X4[i], 0).x, W.top + 4, 'name', ['첫째', '둘째', '셋째'][i])); if (h >= 0) V.front = (c) => card(W, c, { ...sH(0), x: d.x, y: d.y }, STEP[h]); return;
   }
-  show(); const h = d && d.n[0] === 'u' ? +d.n[1] : -1; V.back = (c) => { [0, 1].forEach((i) => { const b = bin(i), hot = h >= 0 && d.x > b.x && d.x < b.x + b.w && d.y < b.y + b.h + 20 * k; c.fillStyle = hot ? '#fff' : 'rgba(255,255,255,.78)'; c.strokeStyle = [MAIN, CC][i]; c.lineWidth = hot ? 7 : 4; c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, 24 * k); c.fill(); c.stroke(); let j = 0; USE.forEach((u, m) => { if (u[1] !== i) return; const y = b.y + 100 * k + (j++ + .5) * (b.h - 116 * k) / 3; if (S.us[m]) card(W, c, { x: b.x + b.w / 2, y, w: Math.min(320, b.w - 24), h: 54 }, u[0], true); }); }); USE.forEach((u, i) => { if (!S.us[i] && h !== i) card(W, c, uH(i), u[0]); }); };
+  show(); if (k4 !== 'use') { k4 = 'use'; lab.touch(400); } const h = d && d.n[0] === 'u' ? +d.n[1] : -1; V.back = (c) => { [0, 1].forEach((i) => { const b = bin(i), hot = h >= 0 && d.x > b.x && d.x < b.x + b.w && d.y < b.y + b.h + 20 * k; c.fillStyle = hot ? '#fff' : 'rgba(255,255,255,.78)'; c.strokeStyle = [MAIN, CC][i]; c.lineWidth = hot ? 7 : 4; c.beginPath(); c.roundRect(b.x, b.y, b.w, b.h, 24 * k); c.fill(); c.stroke(); let j = 0; USE.forEach((u, m) => { if (u[1] !== i) return; const y = b.y + 100 * k + (j++ + .5) * (b.h - 116 * k) / 3; if (S.us[m]) card(W, c, { x: b.x + b.w / 2, y, w: Math.min(320, b.w - 24), h: 54 }, u[0], true); }); }); USE.forEach((u, i) => { if (!S.us[i] && h !== i) card(W, c, uH(i), u[0]); }); };
   [0, 1].forEach((i) => kit.label('b' + i, binC(i).x, bin(i).y + 12 * k, 'pill', ['용해도 차', '끓는점 차'][i])); if (h >= 0) V.front = (c) => card(W, c, { ...uH(0), x: d.x, y: d.y }, USE[h][0]);
 }
 
