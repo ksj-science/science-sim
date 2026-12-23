@@ -18,17 +18,17 @@ const QZ = {
   pd: { t: ['(+)극 쪽으로', '(−)극 쪽으로', '움직이지 않아요'], a: -1 },
   wy: { t: ['(+)전하를 띠어서', '(−)전하를 띠어서', '색을 띠어서'], a: 0, w: ['', '푸른색은 (−)극 쪽으로 움직였어요. 서로 끌어당기는 전하를 떠올려 봐요', '색이 없는 이온들도 함께 움직이고 있었어요'] },
 };
-const fresh = () => ({ g: 'g1', at: 'Li', e: 3, l: 0, ch: -1, f: 0, mg: 0, nu: -1, s1: 0, s2: 0, nm: -1, rd: -1, dx: [], cu: null, mn: null, tc: 0, tm: 0, V: 0, sw: 0, d1: 0, pd: -1, run: 0, see: 0, wy: -1, d2: 0, mr: 0, s0: 0, mb: 0, sr: 0, vi: '' });
+const fresh = () => ({ g: 'g1', at: 'Li', e: 3, l: 0, ch: -1, f: 0, mg: 0, nu: -1, s1: 0, s2: 0, nm: -1, rd: -1, dx: [], cu: null, mn: null, tc: 0, tm: 0, V: 0, sw: 0, d1: 0, pd: -1, run: 0, see: 0, wy: -1, d2: 0, mr: 0, s0: 0, mb: 0, sr: 0, w0: 0, oc: 0, om: 0, fc: 0, fm: 0, vi: '' });
 /* at: 지금 원자, e: 전자 수, l·f·mg: 리튬·플루오린·마그네슘을 이온으로, ch·nu·nm·rd·pd·wy: 카드 답, s1·s2: 나트륨·산화 이온의 이온식, dx: 만든 이온, cu·mn: 푸른색·보라색의 자리(mm, 오른쪽 +, null = 없음), tc·tm: 떨어뜨린 뒤 시간(분), V: 전압, sw: 전극을 바꾸어 연결, d1·d2: 떨어뜨린 적, run·mr·sr: 이동을 확인, see: 돋보기, s0: 바꾼 적, mb: 바꾼 뒤 움직인 거리, vi: 돋보기로 보는 수용액 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, jt: 0, P: [], rot: 0, ph: '', lx: null, z: 0, pk: '' }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
-const V0 = 15, MM = .06, XM = 30, neg = () => (S.sw ? 1 : -1);   // neg: (−)극이 있는 쪽(-1 왼쪽)
+const YE_ = '#F2B138', V0 = 15, MM = .06, XM = 30, neg = () => (S.sw ? 1 : -1);   // neg: (−)극이 있는 쪽(-1 왼쪽)
 
 /* ───────── ①② 원자 모형 ───────── */
 const AG = new THREE.Group(); lab.add(AG); const CY = 2.62, R0 = 2.05, ER = .17;
 const spr = (t, col, w = 128, s = 78) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, map: tex(w, 128, (c) => { c.fillStyle = col; c.font = `700 ${s}px "IBM Plex Sans KR", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, w / 2, 68); }) })); m.renderOrder = 7; return m; };
-const NUC = mesh(new THREE.SphereGeometry(.4, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xE2574C, roughness: .35, clearcoat: .5 }), 0, CY), NL = {}; AG.add(NUC); for (const [k, v] of Object.entries(EL)) { NL[k] = spr('+' + v[1], '#fff', 160, 82); NL[k].scale.set(.7 * 1.25, .7, 1); AG.add(NL[k]); }
+const NUC = mesh(new THREE.SphereGeometry(.4, 40, 28), new THREE.MeshPhysicalMaterial({ color: 0xE2574C, roughness: .35, clearcoat: .5 }), 0, CY), NL = {}; AG.add(NUC); for (const [k, v] of Object.entries(EL)) { NL[k] = spr('+' + v[1], '#fff', 160, 82); NL[k].material.depthTest = false; NL[k].renderOrder = 9; NL[k].scale.set(.7 * 1.25, .7, 1); AG.add(NL[k]); }
 const EM = new THREE.MeshPhysicalMaterial({ color: 0x2F6FC4, roughness: .3, clearcoat: .6 }), EG = new THREE.SphereGeometry(ER, 22, 16), MINUS = spr('−', '#fff', 128, 120).material; const el = () => { const g = new THREE.Group(), m = mesh(EG, EM), s = new THREE.Sprite(MINUS); s.scale.setScalar(ER * 1.9); s.renderOrder = 7; g.add(m, s); g.s = s; g.r = ER; return g; };
 const EP = Array.from({ length: 24 }, () => { const m = el(); AG.add(m); return m; }), EH = el(); EH.visible = false; EH.scale.setScalar(1.25); lab.add(EH);
 const RING = SHELL.map(([, r]) => { const m = mesh(new THREE.SphereGeometry(r, 48, 32), new THREE.MeshBasicMaterial({ color: 0x4F93AE, transparent: true, opacity: .1, depthWrite: false }), 0, CY); m.renderOrder = 1; AG.add(m); return m; });
@@ -43,9 +43,9 @@ const pc = document.createElement('canvas'); pc.width = PW * PX; pc.height = PD 
 /** 거름종이: 눈금과 번진 색 */
 function paper() {
   const k = `${S.cu === null ? '-' : S.cu.toFixed(1) + S.tc.toFixed(1)}|${S.mn === null ? '-' : S.mn.toFixed(1) + S.tm.toFixed(1)}`; if (A.pk === k) return; A.pk = k; const c = pc.getContext('2d'), w = pc.width, h = pc.height, mm = MM * PX, cx = w / 2; c.fillStyle = '#F1F1EA'; c.fillRect(0, 0, w, h); const r = rnd(6); c.fillStyle = 'rgba(120,130,120,.06)'; for (let i = 0; i < 900; i++) c.fillRect(r() * w, r() * h, 2 + r() * 9, 1.5);
-  c.strokeStyle = '#7C8A83'; c.fillStyle = '#44534C'; c.font = '600 25px "IBM Plex Sans KR", sans-serif'; c.textAlign = 'center'; for (let i = -35; i <= 35; i++) { const x = cx + i * mm; c.lineWidth = i % 5 ? 1.5 : 3; c.beginPath(); c.moveTo(x, h); c.lineTo(x, h - (i % 10 ? i % 5 ? 10 : 16 : 22)); c.stroke(); if (i % 10 === 0) c.fillText(Math.abs(i), x, h - 28); }
+  c.strokeStyle = '#7C8A83'; c.fillStyle = '#44534C'; c.font = '700 34px "IBM Plex Sans KR", sans-serif'; c.textAlign = 'center'; for (let i = -35; i <= 35; i++) { const x = cx + i * mm; c.lineWidth = i % 5 ? 1.5 : 3; c.beginPath(); c.moveTo(x, h); c.lineTo(x, h - (i % 10 ? i % 5 ? 10 : 16 : 22)); c.stroke(); if (i % 10 === 0) c.fillText(Math.abs(i), x, h - 28); }
   c.setLineDash([8, 7]); c.lineWidth = 2; c.strokeStyle = '#9AA8A1'; c.beginPath(); c.moveTo(cx, 14); c.lineTo(cx, h - 60); c.stroke(); c.setLineDash([]);
-  for (const n of ['cu', 'mn']) { if (S[n] === null) continue; const t = n === 'cu' ? S.tc : S.tm, [R, G_, B] = SOL[n].c, sg = Math.sqrt(9 + .4 * t), a = clamp(1.15 - sg * .06, .55, .9), y = h / 2 + LZ[n] * PX, x = cx + S[n] * mm, rr = Math.min(sg * mm * 1.7, 96); if (Math.abs(S[n]) > 1) { const g = c.createLinearGradient(cx, 0, x, 0); g.addColorStop(0, `rgba(${R},${G_},${B},.06)`); g.addColorStop(1, `rgba(${R},${G_},${B},.3)`); c.fillStyle = g; c.beginPath(); c.roundRect(Math.min(cx, x), y - rr * .42, Math.abs(x - cx), rr * .84, rr * .3); c.fill(); }
+  for (const n of ['cu', 'mn']) { if (S[n] === null) continue; const t = n === 'cu' ? S.tc : S.tm, [R, G_, B] = SOL[n].c, sg = Math.sqrt(9 + .4 * Math.min(60, n === 'cu' ? S.fc : S.fm)), a = clamp(1.15 - sg * .06, .55, .9), y = h / 2 + LZ[n] * PX, x = cx + S[n] * mm, rr = Math.min(sg * mm * 1.7, 96); if (Math.abs(S[n]) > 1) { const g = c.createLinearGradient(cx, 0, x, 0); g.addColorStop(0, `rgba(${R},${G_},${B},.06)`); g.addColorStop(1, `rgba(${R},${G_},${B},.3)`); c.fillStyle = g; c.beginPath(); c.roundRect(Math.min(cx, x), y - rr * .42, Math.abs(x - cx), rr * .84, rr * .3); c.fill(); }
     const g = c.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, `rgba(${R},${G_},${B},${a})`); g.addColorStop(.5, `rgba(${R},${G_},${B},${a * .6})`); g.addColorStop(1, `rgba(${R},${G_},${B},0)`); c.fillStyle = g; c.beginPath(); c.ellipse(x, y, rr, rr * .92, 0, 0, 7); c.fill(); }
   PT.needsUpdate = true; lab.touch(120);
 }
@@ -92,21 +92,21 @@ const toward = () => { const n = plan()[1], g = EL[S.at][1] - EL[S.at][2]; retur
 const runH = (n) => () => (S.vi ? backH() : S[n] === null ? dropH(n) : S.V < 1 ? voltH() : look(() => laP(n), '색이 처음 자리에서 어느 쪽으로 움직이는지 지켜봐요')), signH = () => look(numP, '짝이 없는 전하를 세어, 알맞은 조각을 이 칸으로 끌어요');
 const MISSIONS = [
   { id: 'li', tab: 'g1', label: '리튬이온', text: '리튬 원자는 양성자와 전자가 3개씩이에요. 전자 1개를 바깥으로 끌어내 보세요', ok: () => !!S.l, hint: toward },
-  { id: 'chg', tab: 'g1', label: '이온전하', text: '전자를 잃은 리튬은 어떤 전하를 띨까요? 카드를 놓아 보세요', ok: () => S.ch === 1, hint: () => look(ctr, '(+)와 (−)를 하나씩 짝지어, 남는 전하를 찾아봐요') },
+  { id: 'chg', tab: 'g1', label: '이온전하', text: '전자를 잃은 리튬은 어떤 전하를 띨까요? 카드를 끌어 놓아 보세요', ok: () => S.ch === 1, hint: () => look(ctr, '(+)와 (−)를 하나씩 짝지어, 남는 전하를 찾아봐요') },
   { id: 'f', tab: 'g1', label: '음이온', text: '이번에는 플루오린 원자예요. 그릇의 전자 1개를 원자에 넣어 보세요', ok: () => !!S.f, hint: toward },
   { id: 'mg', tab: 'g1', label: '마그네슘', text: '마그네슘 원자에서 전자 2개를 끌어내, 전하가 어떻게 되는지 보세요', ok: () => !!S.mg, hint: toward },
-  { id: 'same', tab: 'g1', label: '변하는것', text: '원자가 이온이 될 때 달라지는 것은 무엇일까요? 카드를 놓아 보세요', ok: () => S.nu === 1, hint: () => look(ctr, '이온을 만들 때 무엇을 끌어 옮겼는지 떠올려 봐요') },
+  { id: 'same', tab: 'g1', label: '변하는것', text: '원자가 이온이 될 때 달라지는 것은 무엇일까요? 카드를 끌어 놓아 보세요', ok: () => S.nu === 1, hint: () => look(ctr, '이온을 만들 때 이온이 되기 전과 뒤의 개수를 견주어 봐요') },
   { id: 'na', tab: 'g2', label: '양이온식', text: '전자 1개를 잃은 나트륨 이온이에요. 기호 오른쪽 위에 전하를 놓아 이온식을 완성해 보세요', ok: () => !!S.s1, hint: signH },
   { id: 'ox', tab: 'g2', label: '음이온식', text: '산소 원자가 전자 2개를 얻으면 산화 이온이 돼요. 이온식을 완성해 보세요', ok: () => !!S.s2, hint: signH },
-  { id: 'name', tab: 'g2', label: '이름', text: '염소 원자가 전자 1개를 얻은 이온이에요. 이름은 무엇일까요? 카드를 놓아 보세요', ok: () => S.nm === 1, hint: () => look(ctr, '산소가 전자를 얻었을 때의 이름을 떠올려 봐요') },
-  { id: 'read', tab: 'g2', label: '식읽기', text: '칼슘 이온 Ca²⁺은 칼슘 원자가 어떻게 되어 만들어졌을까요? 카드를 놓아 보세요', ok: () => S.rd === 0, hint: () => look(ctr, '오른쪽 위의 수와 부호가 무엇을 뜻하는지 떠올려 봐요') },
+  { id: 'name', tab: 'g2', label: '이름', text: '염소 원자가 전자 1개를 얻은 이온이에요. 이름은 무엇일까요? 카드를 끌어 놓아 보세요', ok: () => S.nm === 1, hint: () => look(ctr, '산소가 전자를 얻었을 때의 이름을 떠올려 봐요') },
+  { id: 'read', tab: 'g2', label: '식읽기', text: '칼슘 이온 Ca²⁺은 칼슘 원자가 어떻게 되어 만들어졌을까요? 카드를 끌어 놓아 보세요', ok: () => S.rd === 0, hint: () => look(ctr, '오른쪽 위의 수와 부호가 무엇을 뜻하는지 떠올려 봐요') },
   { id: 'cu', tab: 'g3', label: '구리떨구기', text: '스포이트로 푸른색 황산 구리(Ⅱ) 수용액을 거름종이 가운데에 떨어뜨려 보세요', ok: () => !!S.d1, hint: () => dropH('cu') },
-  { id: 'pred', tab: 'g3', label: '예상', text: '푸른색은 구리 이온(Cu²⁺)의 색이에요. 전류가 흐르면 어디로 움직일까요? 예상 카드를 놓아 보세요', ok: () => S.pd >= 0, hint: () => look(() => laP('cu'), '구리 이온의 전하와 두 전극을 견주어 봐요') },
+  { id: 'pred', tab: 'g3', label: '예상', text: '푸른색은 구리 이온(Cu²⁺)의 색이에요. 전류가 흐르면 어디로 움직일까요? 예상 카드를 끌어 놓아 보세요', ok: () => S.pd >= 0, hint: () => look(() => laP('cu'), '구리 이온의 전하와 두 전극을 견주어 봐요') },
   { id: 'run', tab: 'g3', label: '구리이동', text: '전원 장치의 전압을 올려, 푸른색이 어느 쪽으로 움직이는지 확인해 보세요', ok: () => !!S.run, hint: () => runH('cu')() },
-  { id: 'see', tab: 'g3', label: '이온보기', text: '돋보기를 푸른색 자리에 놓아, 이온들이 어느 쪽으로 가는지 들여다보세요', ok: () => !!S.see, hint: () => (S.vi ? backH() : S.cu === null || S.V < 1 ? runH('cu')() : H(lnP, () => laP('cu'), '돋보기를 끌어 푸른색 위에 놓아요')) },
-  { id: 'why', tab: 'g3', label: '이동까닭', text: '구리 이온은 왜 (−)극 쪽으로 움직였을까요? 카드를 놓아 보세요', ok: () => S.wy === 0, hint: () => (S.vi ? backH() : look(() => laP('cu'), '서로 다른 전하 사이에는 끌어당기는 힘이 작용해요')) },
+  { id: 'see', tab: 'g3', label: '이온보기', text: '돋보기를 푸른색 자리에 놓아, 이온들이 가는 쪽을 살펴본 뒤 실험대로 돌아오세요', ok: () => !!S.see, hint: () => (S.vi ? (A.t - (A.z0 || 0) < 6 ? look(() => at(0, ZY), '이온마다 어느 쪽으로 움직이는지 살펴봐요') : backH()) : S.cu === null || S.V < 1 ? runH('cu')() : H(lnP, () => laP('cu'), '돋보기를 끌어 푸른색 위에 놓아요')) },
+  { id: 'why', tab: 'g3', label: '이동까닭', text: '구리 이온은 왜 (−)극 쪽으로 움직였을까요? 카드를 끌어 놓아 보세요', ok: () => S.wy === 0, hint: () => (S.vi ? backH() : look(() => laP('cu'), '서로 다른 전하 사이에는 끌어당기는 힘이 작용해요')) },
   { id: 'mn', tab: 'g3', label: '보라이동', text: '보라색은 과망가니즈산 이온(MnO₄⁻)의 색이에요. 떨어뜨리고 어느 쪽으로 가는지 보세요', ok: () => !!S.mr, hint: () => runH('mn')() },
-  { id: 'swap', tab: 'g3', label: '전극바꾸기', text: '전극에 물린 집게를 반대쪽으로 끌어 바꾸어 연결하면, 색은 어떻게 움직일까요?', ok: () => !!S.sr, hint: () => (S.vi ? backH() : !S.s0 ? H(() => cp(0), () => cp(1), '집게를 끌어 반대쪽 전극에 놓아요') : S.cu === null && S.mn === null ? dropH('mn') : S.V < 1 ? voltH() : look(() => laP(S.mn === null ? 'cu' : 'mn'), '색이 움직이는 쪽이 달라졌는지 지켜봐요')) },
+  { id: 'swap', tab: 'g3', label: '전극바꾸기', text: '전극에 물린 집게를 반대쪽으로 끌어 바꾸어 연결하면, 색은 어떻게 움직일까요?', ok: () => !!S.sr, hint: () => (S.vi ? backH() : S.sw === S.w0 ? H(() => cp(0), () => cp(1), '집게를 끌어 반대쪽 전극에 놓아요') : S.cu === null && S.mn === null ? dropH('mn') : S.V < 1 ? voltH() : look(() => laP(S.mn === null ? 'cu' : 'mn'), '색이 움직이는 쪽이 달라졌는지 지켜봐요')) },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 이온 만들기', name: '전자를 잃거나 얻어 이온 만들기' }, { id: 'g2', tab: '2 이온식', name: '이온을 이온식으로 나타내기' }, { id: 'g3', tab: '3 이온의 이동', name: '전류를 흘려 이온의 이동 관찰하기' }];
 const shell = new StageShell({
@@ -148,13 +148,13 @@ function settle() { A.jt = 0; A.fd = ''; stage(); shell.clearBubbles(); }
 function sign(i) {
   const u = EL[S.at][2], q = NQ[i]; if (q !== u) { wrong(); hi(upP(), q * u < 0 ? '양성자와 전자 가운데 어느 쪽이 더 많은가요?' : '짝이 없는 전하는 몇 개인가요?', 2800); return; } A.fd = S.at; if (S.at === 'Na') S.s1 = 1; else S.s2 = 1; if (!S.dx.includes(S.at)) S.dx.push(S.at); A.jt = A.t + 2.8; sound.chime(); if (S.at === 'Na') hi(upP(), '1은 쓰지 않고 +만 써요', 2600);
 }
-function put(n) { if (n === 'mn' && S.wy !== 0) { wrong(); hi(drP(n), '먼저 푸른색 황산 구리(Ⅱ) 수용액으로 실험해요', 2400); return; } S[n] = 0; S[n === 'cu' ? 'tc' : 'tm'] = 0; if (n === 'cu') S.d1 = 1; else S.d2 = 1; sound.ding(); A.pk = ''; }
-function see(n) { S.vi = n; A.lx = null; A.z = 0; sound.chime(); shell.clearBubbles(); frame(true); if (S.V >= 1) S.see = 1; else hi({ x: W.W / 2, y: W.top + 120 }, '전류가 흐르지 않아서 한쪽으로 움직이지 않아요', 3200); }
-function swap() { if (S.V > 0) A.off = 1; S.V = 0; S.sw = S.sw ? 0 : 1; S.s0 = 1; S.mb = 0; sound.tap(); hi(cp(0), A.off ? '전원을 끄고 바꾸어 연결했어요. 전압을 다시 올려 봐요' : '바꾸어 연결했어요', 2600); A.off = 0; }
+function put(n) { if (n === 'mn' && S.wy !== 0) { wrong(); hi(drP(n), '먼저 푸른색 황산 구리(Ⅱ) 수용액으로 실험해요', 2400); return; } S[n] = 0; for (const k of n === 'cu' ? ['tc', 'oc', 'fc'] : ['tm', 'om', 'fm']) S[k] = 0; if (n === 'cu') S.d1 = 1; else S.d2 = 1; sound.ding(); A.pk = ''; }
+function see(n) { S.vi = n; A.lx = null; A.z = 0; sound.chime(); shell.clearBubbles(); frame(true); A.z0 = A.t; if (S.V < 1) hi({ x: W.W / 2, y: W.top + 120 }, '전류가 흐르지 않아서 한쪽으로 움직이지 않아요', 3200); }
+function swap() { if (S.V > 0) A.off = 1; S.V = 0; S.sw = S.sw ? 0 : 1; S.s0 = 1; S.mb = S.tc = S.tm = 0; S.oc = S.cu || 0; S.om = S.mn || 0; sound.tap(); hi(cp(0), A.off ? '전원을 끄고 바꾸어 연결했어요. 전압을 다시 올려 봐요' : '바꾸어 연결했어요', 2600); A.off = 0; }
 /** 전류가 흐르는 동안 색 있는 이온이 움직임(1초 = 실험 1분) */
 function flow(dt) {
-  if (S.V <= 0 || Q()) return; let m = 0; for (const n of ['cu', 'mn']) { if (S[n] === null) continue; const o = SOL[n], x = clamp(S[n] + o.q * neg() * o.k * S.V * dt, -XM, XM); m = Math.max(m, Math.abs(x - S[n])); S[n] = x; S[n === 'cu' ? 'tc' : 'tm'] = Math.min(60, S[n === 'cu' ? 'tc' : 'tm'] + dt); } if (!m) return; S.mb += m; live = Math.max(live, .1);
-  let ok = 0; if (!S.run && S.pd >= 0 && S.cu !== null && Math.abs(S.cu) >= 8) ok = S.run = 1; if (!S.mr && S.wy === 0 && S.mn !== null && Math.abs(S.mn) >= 8) ok = S.mr = 1; if (!S.sr && S.mr && S.s0 && S.mb >= 8) ok = S.sr = 1; if (ok) { sound.chime(); talk(); push(); } else if ((A.sv = (A.sv || 0) + dt) > 3) { A.sv = 0; push(); }
+  if (S.V <= 0 || Q()) return; let m = 0; for (const n of ['cu', 'mn']) { if (S[n] === null) continue; const o = SOL[n], x = clamp(S[n] + o.q * neg() * o.k * S.V * dt, -XM, XM); if (x === S[n]) continue; m = Math.max(m, Math.abs(x - S[n])); S[n] = x; S[n === 'cu' ? 'tc' : 'tm'] += dt; S[n === 'cu' ? 'fc' : 'fm'] += dt; } if (!m) return; S.mb += m; live = Math.max(live, .1);
+  let ok = 0; if (!S.run && S.pd >= 0 && S.cu !== null && Math.abs(S.cu) >= 8) { ok = S.run = 1; hi({ x: laP('cu').x, y: laP('cu').y - 84 }, `내 예상은 '${QZ.pd.t[S.pd]}', 결과는 '(−)극 쪽'이에요`, 4200); } if (!S.mr && S.wy === 0 && S.mn !== null && Math.abs(S.mn) >= 8) { ok = S.mr = 1; S.w0 = S.sw; S.mb = 0; } if (!S.sr && S.mr && S.sw !== S.w0 && S.mb >= 8) ok = S.sr = 1; if (ok) { sound.chime(); talk(); push(); } else if ((A.sv = (A.sv || 0) + dt) > 3) { A.sv = 0; push(); }
 }
 
 /* ───────── 끌기 ───────── */
@@ -176,14 +176,15 @@ function drop(d, cancel) {
   else if (n[0] === 'n') { const p = numP(); if (Math.hypot(d.x - p.x, d.y - p.y) < 95) sign(i); else hi({ x: d.x, y: d.y - 60 }, '기호 오른쪽 위의 점선 칸으로 끌어 놓아요', 1800); }
   else if (n[0] === 'k') { if (still) { S.at = KEY[i]; S.e = EL[S.at][1]; A.P = []; sync(); sound.tap(); } }
   else if (n[0] === 'd') { const p = at(0, .13, 0); if (Math.abs(d.x - p.x) < lab.u * 2.3 && Math.abs(d.y + lab.u * .35 - p.y) < lab.u * 1.25) put(d.k); else hi({ x: d.x, y: d.y - 90 }, '거름종이 위로 끌어요', 1800); }
+  else if (n[0] === 'p' && !S.mr) { hi(cp(i), '보라색이 움직이는 쪽까지 확인한 뒤에 바꾸어 연결해요', 2600); }
   else if (n[0] === 'p') { const p = lab.pick(d.x, d.y, CZ), o = i ? neg() : -neg(); if (p.x * o < 0) swap(); else if (!still) hi(cp(i), '반대쪽 전극으로 끌어요', 1800); }
   else if (n === 'ln') { let b = '', m = lab.u * .85; for (const k of ['cu', 'mn']) { if (S[k] === null) continue; const p = laP(k), q = Math.hypot(d.x - p.x, d.y - p.y); if (q < m) { m = q; b = k; } } if (b) see(b); else { A.lx = null; if (!still) hi({ x: d.x, y: d.y - 80 }, S.cu === null && S.mn === null ? '먼저 수용액을 떨어뜨려요' : '색이 있는 자리에 놓아요', 1800); } }
-  else if (n === 'sw') { if (still) { S.vi = ''; sound.tap(); shell.clearBubbles(); frame(true); } }
+  else if (n === 'sw') { if (still) { S.vi = ''; if (S.V >= 1) S.see = 1; sound.tap(); shell.clearBubbles(); frame(true); } }
   talk(); push();
 }
 function key() {
   if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
-  else if (S.g === 'g3') { if (S.vi) { S.vi = ''; frame(true); } else if (S.cu === null) put('cu'); else if (S.V < 1) { S.V = 12; sound.tap(); } else if (S.run && !S.see) see('cu'); else if (S.wy === 0 && S.mn === null) put('mn'); else if (S.mr) swap(); }
+  else if (S.g === 'g3') { if (S.vi) { S.vi = ''; if (S.V >= 1) S.see = 1; frame(true); } else if (S.cu === null) put('cu'); else if (S.V < 1) { S.V = 12; sound.tap(); } else if (S.run && !S.see) see('cu'); else if (S.wy === 0 && S.mn === null) put('mn'); else if (S.mr) swap(); }
   else if (fillOn()) { if (!A.fd) sign(NQ.indexOf(EL[S.at][2])); }
   else if (!A.jt) { if (free() && isIon()) { S.at = KEY[(KEY.indexOf(S.at) + 1) % 8]; S.e = EL[S.at][1]; A.P = []; sync(); } else if (qOf() < EL[S.at][2]) { S.e--; sync(); judge(false); } else gain({ x: 1.6, y: CY - .6, z: .3 }); }
   talk(); push();
@@ -211,7 +212,7 @@ function sAtom(V_, d, dt, idle) {
   }
   EH.visible = !!d && (d.n[0] === 'a' || d.n === 't'); if (EH.visible) { const p = lab.pick(d.x, d.y, 1); EH.position.set(p.x, p.y, 1); faceCam(EH); }
   if (fz) tag('dx', T ? { x: W.W / 2, y: W.H - 100 } : { x: W.W / 2 + Rpx() + 200, y: W.top + 44 }, 'name', `<b>만든 이온 ${S.dx.length}/8</b>${T ? ' &nbsp;' : '<br>'}${KEY.map((k, i) => `<span style="font-size:17px;font-weight:700;color:${S.dx.includes(k) ? '#1F6F5C' : '#9AA8A1'}">${S.dx.includes(k) ? ion(k) : '?'}</span>${!T && i === 3 ? '<br>' : ' &nbsp;'}`).join('')}`);
-  V_.back = (c) => { if (!hid) pairs(c); if (EH.visible) { const p = ctr(); c.setLineDash([12, 9]); c.strokeStyle = '#1F6F5C'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, Rpx(), 0, 7); c.stroke(); c.setLineDash([]); } if (fz) KEY.forEach((k, i) => { const p = elH(i); btn(c, p, k, 19); if (k === S.at) { c.fillStyle = '#1F6F5C'; c.fill(); c.fillStyle = '#fff'; c.fillText(k, p.x, p.y + 1); } }); if (fo) formula(c, d); };
+  const pl = plan(); V_.back = (c) => { if (!hid) pairs(c); if (pl && !q && !fo && idle && !hid && !A.jt && S.e > EL[S.at][1] - EL[S.at][2]) { const p = atP(front()); c.strokeStyle = YE_; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, lab.u * ER + 5, 0, 7); c.stroke(); } if (EH.visible) { const p = ctr(); c.setLineDash([12, 9]); c.strokeStyle = '#1F6F5C'; c.lineWidth = 4; c.beginPath(); c.arc(p.x, p.y, Rpx(), 0, 7); c.stroke(); c.setLineDash([]); } if (fz) KEY.forEach((k, i) => { const p = elH(i); btn(c, p, k, 19); if (k === S.at) { c.fillStyle = '#1F6F5C'; c.fill(); c.fillStyle = '#fff'; c.fillText(k, p.x, p.y + 1); } }); if (fo) formula(c, d); };
   if (fo && d && d.n[0] === 'n') V_.front = (c) => card(W, c, { ...nH(0), x: d.x, y: d.y }, NT[+d.n[1]]);
 }
 /** 이온식 칠판: 기호와 전하를 놓을 칸 */
@@ -219,19 +220,20 @@ function formula(c, d) {
   const q = fS(), s = q.s; c.beginPath(); c.roundRect(W.W / 2 - s * 1.5, q.y - s * .74, s * 3, s * 1.42, 18); c.fillStyle = 'rgba(255,255,255,.95)'; c.fill(); c.fillStyle = '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.at, q.x - s * .1, q.y + 5);
   if (A.fd) { c.font = FN(s * .5, 700); c.fillStyle = '#1F6F5C'; c.fillText(NT[NQ.indexOf(EL[S.at][2])], q.bx, q.by + 2); } else { c.setLineDash([7, 6]); c.strokeStyle = d ? '#D88A00' : '#5E7269'; c.lineWidth = 3; c.beginPath(); c.roundRect(q.bx - q.bw / 2, q.by - q.bh / 2, q.bw, q.bh, 8); c.stroke(); c.setLineDash([]); NT.forEach((t, i) => { if (!(d && d.n === 'n' + i)) card(W, c, nH(i), t); }); }
 }
-const POLE = (i) => (i ? '<b>(−)극</b>' : '<b style="color:#B93A30">(+)극</b>'), minT = () => Math.floor(S.cu !== null && S.mn === null ? S.tc : S.mn !== null ? S.tm : 0);
+const POLE = (i) => (i ? '<b>(−)극</b>' : '<b style="color:#B93A30">(+)극</b>'), ln_ = (c, x, o, t) => (x === null ? '' : `<br>${c} <b>${Math.floor(t)}분</b> 동안 <b>${Math.round(Math.abs(x - o))} mm</b>${Math.abs(x) >= XM ? ' <small>끝까지 감</small>' : ''}`);
 function sPaper(V_, d, dt, idle) {
   const q = Q(), T = tall(); paper(); flow(dt); WIRE[0].visible = !S.sw; WIRE[1].visible = !!S.sw; CLIP.forEach((g, i) => { const o = i ? neg() : -neg(), hd = d && d.n === 'p' + i, p = hd ? lab.pick(d.x, d.y, CZ) : null; g.position.set(hd ? p.x : o * CX, hd ? Math.max(.3, p.y) : .24, CZ); g.y.visible = !q && (idle || !!hd) && !!S.mr; if (!hd) tag('e' + i, at(o * (CX + .1), .12, 1.2), 'name', POLE(i), 0); });
   if (A.vv !== S.V) { A.vv = S.V; const c = vc.getContext('2d'); c.fillStyle = '#1B2B26'; c.fillRect(0, 0, 256, 96); c.fillStyle = S.V ? '#8CF0C4' : '#5B7A6E'; c.font = '700 66px "IBM Plex Sans KR", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(S.V + ' V', 128, 52); VT.needsUpdate = true; live = Math.max(live, .1); } KNB.position.x = kX(S.V); KNB.material.emissiveIntensity = q ? 0 : .3;
-  for (const n of ['cu', 'mn']) { const g = DR[n], hd = d && d.n === 'd' + n; g.visible = !q; if (hd) { const p = lab.pick(d.x, d.y, g.position.z), k = at(0, .13, 0); g.top.position.set(p.x - g.position.x, Math.max(.9, p.y + .1), Math.abs(d.y - k.y) < lab.u * 1.6 ? 0 : 0); } else g.top.position.set(0, .92, 0); if (!q) tag('d' + n, at(g.position.x, 0, g.position.z + .45), 'name', `${SOL[n].nm.replace(' 수용액', '')}<br>수용액`, 0); }
-  if (!q) { tag('pp', at(0, 0, 1.3), 'name', '<small style="margin:0">질산 칼륨 수용액을 적신 거름종이 (눈금 mm)</small>', 2); if (S.cu !== null || S.mn !== null) tag('tm', T ? { x: W.W / 2, y: W.top + 62 } : { x: 164, y: W.top + 40 }, 'name', `지난 시간 <b>${minT()}분</b> <small>실제보다 60배 빠르게</small>${S.cu === null ? '' : `<br>푸른색이 움직인 거리 <b>${Math.abs(Math.round(S.cu))} mm</b>`}${S.mn === null ? '' : `<br>보라색이 움직인 거리 <b>${Math.abs(Math.round(S.mn))} mm</b>`}`); }
+  for (const n of ['cu', 'mn']) { const g = DR[n], hd = d && d.n === 'd' + n; g.visible = !q; if (hd) { const p = lab.pick(d.x, d.y, g.position.z), k = at(0, .13, 0); g.top.position.set(p.x - g.position.x, Math.max(.9, p.y + .1), Math.abs(d.y - k.y) < lab.u * 1.6 ? 0 : 0); } else g.top.position.set(0, .92, 0); const bl = g.top.children[2]; bl.userData.m ??= bl.material; bl.material = n === 'mn' && S.wy !== 0 ? GR : bl.userData.m; if (!q) tag('d' + n, at(g.position.x, 0, g.position.z + .45), 'name', `${SOL[n].nm.replace(' 수용액', '')}<br>수용액`, 0); }
+  if (!q) { tag('pp', at(0, 0, 1.3), 'name', '<small style="margin:0">질산 칼륨 수용액을 적신 거름종이 (눈금 mm)</small>', 2); if (S.cu !== null || S.mn !== null) tag('tm', T ? { x: W.W / 2, y: W.top + 62 } : { x: 176, y: W.top + 44 }, 'name', `<b>${S.s0 && S.sw !== S.w0 ? '바꾼 뒤 ' : ''}움직인 거리</b> <small>실제보다 60배 빠르게</small>${ln_('푸른색', S.cu, S.oc, S.tc)}${ln_('보라색', S.mn, S.om, S.tm)}`); }
   V_.back = (c) => { if (!q) btn(c, npP(), '새 거름종이'); }; V_.front = (c) => { if (Q()) return; const p = lnP(), R = LR(); c.lineCap = 'round'; c.strokeStyle = '#8A5A2B'; c.lineWidth = 15; c.beginPath(); c.moveTo(p.x + R * .74, p.y + R * .74); c.lineTo(p.x + R * 1.3, p.y + R * 1.3); c.stroke(); c.beginPath(); c.arc(p.x, p.y, R, 0, 7); c.fillStyle = 'rgba(214,240,246,.45)'; c.fill(); c.strokeStyle = '#F2B138'; c.lineWidth = 8; c.stroke(); c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, R * .74, 3.5, 4.4); c.stroke(); };
 }
+const GR = mat(0x8B958F, { roughness: .6 });
 function sZoom(V_, d, dt) {
   const v = S.vi; fill(v); A.z = Math.min(1, A.z + dt * 1.8); A.fc = ((A.fc || 0) + 1) % (W.low ? 3 : 2); if (!A.fc || A.z < 1) live = Math.max(live, .001); const pop = 1 - (1 - A.z) ** 3, sp = S.V / 12 * .62; flow(dt * .25);
   ZM.forEach((m) => { m.x += m.q * neg() * sp * dt; if (m.x > 3.5) m.x = -3.5; if (m.x < -3.5) m.x = 3.5; m.g.position.x = m.x + Math.sin(A.t * 1.7 + m.h) * .09; m.g.position.y = ZY + m.y + Math.cos(A.t * 1.4 + m.h * 2) * .09; m.g.scale.setScalar(pop); faceCam(m.g); });
   const T = tall(), C = at(0, ZY), R = lab.u * 3.02, o = SOL[v]; tag('zi', T ? { x: W.W / 2, y: W.top + 62 } : { x: C.x + R + (W.W - C.x - R) / 2, y: C.y + 30 }, 'name', `<div style="width:${T ? 560 : Math.min(290, (W.W - 2 * R) / 2 - 60)}px;white-space:normal;word-break:keep-all;text-align:left;font-weight:600;line-height:1.5"><b style="font-size:20px">${o.nm}</b><br>${o.tx}</div>`);
-  if (!T) tag('zs', { x: (C.x - R) / 2, y: C.y + 30 }, 'name', '<div style="white-space:normal;word-break:keep-all;width:230px;text-align:left;font-weight:600;line-height:1.5">거름종이에 적신 질산 칼륨의 K<sup>+</sup>, NO<sub>3</sub><sup>−</sup>도 있어요. 모두 색이 없어요</div>');
+  tag('zs', T ? { x: W.W / 2, y: C.y + R + 26 } : { x: (C.x - R) / 2, y: C.y + 30 }, 'name', '<div style="white-space:normal;word-break:keep-all;width:' + (T ? 560 : 230) + 'px;text-align:left;font-weight:600;line-height:1.5">거름종이에 적신 질산 칼륨의 K<sup>+</sup>, NO<sub>3</sub><sup>−</sup>도 있어요. 모두 색이 없어요</div>');
   [0, 1].forEach((i) => { const e = i ? neg() : -neg(); tag('zp' + i, T ? { x: C.x + e * R * .72, y: C.y + R * .86 } : { x: C.x + e * (R + (W.W / 2 - R) / 2), y: C.y - 60 }, 'pill', `${e < 0 ? '← ' : ''}${i ? '(−)극 쪽' : '(+)극 쪽'}${e > 0 ? ' →' : ''}`); });
   V_.back = (c) => { c.save(); c.beginPath(); c.rect(0, 0, W.W, W.H); c.moveTo(C.x + R, C.y); c.arc(C.x, C.y, R, 0, Math.PI * 2); c.fillStyle = '#D5E4DF'; c.fill('evenodd'); c.restore(); c.strokeStyle = '#20312A'; c.lineWidth = 12; c.beginPath(); c.arc(C.x, C.y, R, 0, 7); c.stroke(); c.strokeStyle = '#7C9189'; c.lineWidth = 3; c.beginPath(); c.arc(C.x, C.y, R - 6, 0, 7); c.stroke(); btn(c, swP(), '실험대로 돌아가기'); };
 }

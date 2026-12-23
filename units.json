@@ -834,7 +834,7 @@
     "path": "sims/22-2-4-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -901,7 +901,7 @@
     "summary": "원자 공을 결합해 분자 모형을 만들고 분자식으로 나타낸 뒤, 물·공기·드라이아이스 속 분자를 들여다봐요",
     "path": "sims/22-2-4-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -960,6 +960,24 @@
     "web": [
       "ion"
     ]
+  },
+  {
+    "id": "22-2-5-1-01",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 1. 광합성",
+    "title": "2-5-1. 광합성으로 만들어지는 물질_v3",
+    "summary": "검정말로 향불·아이오딘 반응·현미경 관찰을 하며 광합성으로 산소와 포도당(녹말)이 만들어짐을 확인하기",
+    "path": "sims/22-2-5-1-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-1-01"
+    ],
+    "page": 161,
+    "lesson": "01차시"
   },
   {
     "id": "chat-photo-product",

@@ -47,7 +47,7 @@ let ZM = [], zk = -2;
 /** 물질마다 분자를 놓음 */
 function fill(v) {
   if (zk === v) return; zk = v; const r = rnd(21 + v), L = []; if (v === 0) { for (let i = -5; i <= 5; i++) for (let j = -3; j <= 3; j++) for (let q = 0; q <= 0; q++) L.push({ k: 'H2O', x: i * 1.3 + (j & 1) * .65 + (r() - .5) * .22, y: j * 1.12 + (r() - .5) * .2, z: (r() - .5) * .5 }); }
-  else if (v === 2) { for (let i = -3; i <= 3; i++) for (let j = -4; j <= 4; j++) for (let q = -1; q <= 0; q++) L.push({ k: 'CO2', x: i * 1.42 + q * .71, y: j * .92 + q * .46, z: q * .95, a: i & 1 ? .6 : -.6 }); }
+  else if (v === 2) { for (let i = -3; i <= 3; i++) for (let j = -4; j <= 4; j++) for (let q = 0; q <= 0; q++) L.push({ k: 'CO2', x: i * 1.85 + (j & 1) * .5, y: j * 1.3 + (i & 1) * .3, z: 0, a: i & 1 ? .6 : -.6 }); }
   else for (let i = 0; i < 10; i++) { const a = i * 2.4, d = Math.sqrt((i + .5) / 10) * 2.5; L.push({ k: v === 3 ? 'He' : i % 5 === 2 ? 'O2' : 'N2', x: Math.cos(a) * d * 1.25, y: Math.sin(a) * d * .8, z: (r() - .5) * 1.2, vx: (r() - .5), vy: (r() - .5) }); L[i].s = .8 / (Math.hypot(L[i].vx, L[i].vy) || 1); }
   L.forEach((m) => { m.q = new THREE.Quaternion().setFromEuler(m.a !== undefined ? new THREE.Euler(0, 0, m.a) : new THREE.Euler(r() * 6, r() * 6, r() * 6)); m.w = new V3(r() - .5, r() - .5, r() - .5).normalize(); m.h = r() * 6.28; }); ZM = L;
 }
@@ -82,17 +82,17 @@ const MISSIONS = [
   { id: 'prop', tab: 'g1', label: '분자성질', text: '물 분자가 쪼개졌어요. 물의 성질은 어떻게 될까요? 카드를 끌어 놓아 보세요', ok: () => S.pr === 1, hint: () => look(ctr, '남은 조각이 물 분자와 같은지 견주어 봐요') },
   { id: 'o2', tab: 'g1', label: '산소만들기', text: '산소 원자 2개를 결합해 보세요. 우리가 숨 쉴 때 쓰는 산소 분자예요', ok: () => !!S.o2, hint: () => toward('O2') },
   { id: 'o3', tab: 'g1', label: '오존만들기', text: '산소 원자를 하나 더 결합해 보세요. 어떤 분자가 될까요?', ok: () => !!S.o3, hint: () => toward('O3') },
-  { id: 'diff', tab: 'g1', label: '다른까닭', text: '산소와 오존은 서로 다른 물질이에요. 왜 다를까요? 카드를 놓아 보세요', ok: () => S.df === 2, hint: () => look(ctr, '산소 분자와 오존 분자를 만들 때 무엇이 달랐는지 떠올려 봐요') },
+  { id: 'diff', tab: 'g1', label: '다른까닭', text: '산소와 오존은 서로 다른 물질이에요. 왜 다를까요? 카드를 끌어 놓아 보세요', ok: () => S.df === 2, hint: () => look(ctr, '산소 분자와 오존 분자를 만들 때 무엇이 달랐는지 떠올려 봐요') },
   { id: 'f1', tab: 'g2', label: '물분자식', text: '분자식은 원소 기호와 원자의 수로 분자를 나타내요. 숫자 조각을 끌어 물의 분자식을 완성해 보세요', ok: () => !!S.f1, hint: fillH },
   { id: 'f2', tab: 'g2', label: '메테인식', text: '도시가스의 주성분인 메테인이에요. 모형을 보고 분자식을 완성해 보세요', ok: () => !!S.f2, hint: fillH },
   { id: 'm1', tab: 'g2', label: 'CO₂만들기', text: '이번에는 거꾸로! 분자식 CO₂를 보고 이산화 탄소 분자를 만들어 보세요', ok: () => !!S.m1, hint: () => toward('CO2', '기호 옆의 작은 수가 원자의 수예요. 수가 없으면 1개예요') },
   { id: 'm2', tab: 'g2', label: 'NH₃만들기', text: '분자식 NH₃를 보고 암모니아 분자를 만들어 보세요', ok: () => !!S.m2, hint: () => toward('NH3', '기호 옆의 작은 수가 원자의 수예요. 수가 없으면 1개예요') },
-  { id: 'read', tab: 'g2', label: '식읽기', text: '분자식이 N₂H₄인 분자 하나는 원자 몇 개로 이루어져 있을까요? 카드를 놓아 보세요', ok: () => S.rd === 2, hint: () => look(() => at(0, CY + 1.55), '두 원소의 원자 수를 모두 더해 봐요') },
+  { id: 'read', tab: 'g2', label: '식읽기', text: '분자식이 N₂H₄인 분자 하나는 원자 몇 개로 이루어져 있을까요? 카드를 끌어 놓아 보세요', ok: () => S.rd === 2, hint: () => look(() => at(0, CY + 1.55), '두 원소의 원자 수를 모두 더해 봐요') },
   { id: 'water', tab: 'g3', label: '물보기', text: '돋보기를 물이 든 컵으로 끌어, 물이 무엇으로 이루어져 있는지 들여다보세요', ok: () => !!(S.vz & 1), hint: seeH(0) },
   { id: 'air', tab: 'g3', label: '공기보기', text: '공기가 든 병을 들여다보고, 몇 가지 분자가 있는지 찾아보세요', ok: () => !!(S.vz & 2), hint: seeH(1) },
   { id: 'dry', tab: 'g3', label: '드라이아이스', text: '하얀 드라이아이스는 어떤 분자로 이루어져 있을까요? 돋보기로 들여다보세요', ok: () => !!(S.vz & 4), hint: seeH(2) },
   { id: 'he', tab: 'g3', label: '헬륨보기', text: '풍선 속 헬륨은 다른 물질과 무엇이 다를까요? 돋보기로 들여다보세요', ok: () => !!(S.vz & 8), hint: seeH(3) },
-  { id: 'same', tab: 'g3', label: '한방울', text: '물 한 컵과 물 한 방울은 분자가 어떻게 다를까요? 카드를 놓아 보세요', ok: () => S.sm === 2, hint: () => (S.vi >= 0 ? btnH(swP, '실험대로 돌아가요') : look(() => obP(0), '컵 속의 물을 한 방울만 덜어 냈다고 생각해 봐요')) },
+  { id: 'same', tab: 'g3', label: '한방울', text: '물 한 컵과 물 한 방울은 분자가 어떻게 다를까요? 카드를 끌어 놓아 보세요', ok: () => S.sm === 2, hint: () => (S.vi >= 0 ? btnH(swP, '실험대로 돌아가요') : look(() => obP(0), '컵 속의 물을 한 방울만 덜어 냈다고 생각해 봐요')) },
 ];
 const GROUPS = [{ id: 'g1', tab: '1 분자 만들기', name: '원자를 결합해 분자 만들기' }, { id: 'g2', tab: '2 분자식', name: '분자를 분자식으로 나타내기' }, { id: 'g3', tab: '3 물질 속 분자', name: '물질을 이루는 입자 들여다보기' }];
 const shell = new StageShell({
