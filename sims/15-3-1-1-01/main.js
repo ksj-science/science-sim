@@ -1,1371 +1,218 @@
-// 화학 반응식 만들기 — 1단계(이름과 기호) → 2단계(화학식) → 3단계(계수 맞추기), 분자 모형으로 계수비 = 분자 수의 비 확인
-// 계수의 정답은 어디에도 적지 않는다. 완성 판정은 화살표 양쪽 원소별 원자 수 비교 + 계수의 최대공약수로만 계산한다.
-import { sound } from '../../lib/sound.js';
-import { ease, clamp, lerp } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
+// 화학 반응식 만들기 — ① 물질과 화학식 ② 계수 맞추기 ③ 화학식은 그대로 ④ 계수비와 분자 수의 비 ⑤ 여러 반응 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-1-1-01';
-window.SimBridge.init(UNIT);
-
-const $ = s => document.querySelector(s);
-const locked = () => document.documentElement.classList.contains('sim-locked') || window.SimBridge.locked;
-
-// ───────────────────── 소리 ─────────────────────
-const T = o => { if (!locked()) sound._tone(o); };
-const Nz = o => { if (!locked()) sound._noise(o); };
-const sfx = {
-  pick: () => T({ freq: 880, freq2: 1180, type: 'sine', dur: 0.05, vol: 0.14 }),
-  place: () => { T({ freq: 520, type: 'triangle', dur: 0.08, vol: 0.2 }); T({ freq: 780, type: 'sine', dur: 0.1, vol: 0.12, delay: 0.03 }); },
-  wrongDrop: () => T({ freq: 170, freq2: 115, type: 'sine', dur: 0.2, vol: 0.16 }),
-  ding: () => { if (!locked()) sound.ding(); },
-  buzz: () => { T({ freq: 150, type: 'square', dur: 0.13, vol: 0.05 }); T({ freq: 140, type: 'sawtooth', dur: 0.13, vol: 0.03 }); },
-  up: () => T({ freq: 480, freq2: 900, type: 'sine', dur: 0.09, vol: 0.18 }),
-  down: () => T({ freq: 820, freq2: 420, type: 'sine', dur: 0.09, vol: 0.16 }),
-  ting: i => T({ freq: [1175, 1397, 1568, 1760][i % 4], type: 'sine', dur: 0.4, vol: 0.12 }),
-  warn: () => { for (let k = 0; k < 4; k++) T({ freq: k % 2 ? 250 : 300, freq2: k % 2 ? 300 : 250, type: 'triangle', dur: 0.12, vol: 0.12, delay: k * 0.1 }); },
-  rewind: () => Nz({ dur: 0.25, from: 2600, to: 500, vol: 0.12 }),
-  ticks: n => { for (let k = 0; k < n; k++) T({ freq: 1300 + (k % 3) * 160, type: 'triangle', dur: 0.04, vol: 0.09, delay: k * 0.06 }); },
-  swish: () => Nz({ dur: 0.9, from: 400, to: 2200, vol: 0.07 }),
-  snap: n => { for (let k = 0; k < n; k++) T({ freq: 720, freq2: 480, type: 'square', dur: 0.035, vol: 0.06, delay: k * 0.08 }); },
-  thud2: () => { T({ freq: 115, freq2: 75, type: 'sine', dur: 0.22, vol: 0.28 }); T({ freq: 115, freq2: 75, type: 'sine', dur: 0.22, vol: 0.28, delay: 0.26 }); },
-  complete: () => { [523, 659, 784].forEach(f => T({ freq: f, type: 'triangle', dur: 0.7, vol: 0.1 })); T({ freq: 1046, type: 'sine', dur: 0.6, vol: 0.08, delay: 0.12 }); },
-  step: () => { T({ freq: 660, type: 'triangle', dur: 0.12, vol: 0.14 }); T({ freq: 990, type: 'triangle', dur: 0.18, vol: 0.14, delay: 0.1 }); },
-  reset: () => { if (!locked()) sound.reset(); },
-  soft: () => { if (!locked()) sound.soft(); },
-  mission: () => { [880, 1319].forEach((f, i) => T({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint: () => { [660, 990].forEach((f, i) => T({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => T({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); T({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
+const G = ['g1', 'g2', 'g3', 'g4', 'g5'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
+/* 원자: 색·반지름(모양을 알아보기 위한 견줌 값) */
+const EL = { H: { c: 0xE9EDF0, r: .3, t: '#33413B' }, C: { c: 0x4A5157, r: .44, t: '#fff' }, O: { c: 0xDE4B3C, r: .42, t: '#fff' }, N: { c: 0x3F78D0, r: .43, t: '#fff' }, Cu: { c: 0xD0803F, r: .5, t: '#2A1405' }, Mg: { c: 0xA9B4BC, r: .52, t: '#26332D' }, Cl: { c: 0x7DBE4E, r: .5, t: '#1E2B24' } };
+/* 분자 모형: [원자, 오른쪽, 위, 앞] — 앞은 보는 쪽 */
+const MO = {
+  CH4: { n: '메테인', f: 'CH₄', a: [['C', 0, 0, 0], ['H', -.42, 0, .32], ['H', .42, 0, .32], ['H', 0, .44, -.28], ['H', 0, -.44, -.1]] },
+  O2: { n: '산소', f: 'O₂', a: [['O', -.31, 0, 0], ['O', .31, 0, 0]] }, CO2: { n: '이산화 탄소', f: 'CO₂', a: [['C', 0, 0, 0], ['O', -.64, 0, 0], ['O', .64, 0, 0]] },
+  H2O: { n: '물', f: 'H₂O', a: [['O', 0, .1, 0], ['H', -.4, -.2, .06], ['H', .4, -.2, .06]] }, H2O2: { n: '과산화 수소', f: 'H₂O₂', a: [['O', -.3, 0, 0], ['O', .3, 0, 0], ['H', -.6, .3, .06], ['H', .6, -.3, .06]] },
+  N2: { n: '질소', f: 'N₂', a: [['N', -.31, 0, 0], ['N', .31, 0, 0]] }, H2: { n: '수소', f: 'H₂', a: [['H', -.22, 0, 0], ['H', .22, 0, 0]] }, NH3: { n: '암모니아', f: 'NH₃', a: [['N', 0, .08, 0], ['H', -.43, -.14, .1], ['H', .43, -.14, .1], ['H', 0, -.36, .2]] },
+  Cu: { n: '구리', f: 'Cu', a: [['Cu', 0, 0, 0]] }, CuO: { n: '산화 구리(Ⅱ)', f: 'CuO', a: [['Cu', -.36, 0, 0], ['O', .44, 0, 0]] },
+  Mg: { n: '마그네슘', f: 'Mg', a: [['Mg', 0, 0, 0]] }, HCl: { n: '염산', f: 'HCl', a: [['Cl', .12, 0, 0], ['H', -.5, 0, .05]] }, MgCl2: { n: '염화 마그네슘', f: 'MgCl₂', a: [['Mg', 0, 0, 0], ['Cl', -.8, 0, 0], ['Cl', .8, 0, 0]] },
 };
-
-// ───────────────────── 화학 자료 ─────────────────────
-const SUBS = '₀₁₂₃₄₅₆₇₈₉';
-const subU = n => String(n).split('').map(d => SUBS[+d]).join('');
-
-const ELEM = {
-  C: { name: '탄소', color: '#4b5058', hi: '#a2a8b1', dk: '#24272c', r: 0.86, ink: '#fff' },
-  H: { name: '수소', color: '#d3d9e1', hi: '#ffffff', dk: '#8d98a6', r: 0.56, ink: '#2a3140' },
-  O: { name: '산소', color: '#dc3d34', hi: '#ffa49a', dk: '#8f1d17', r: 0.78, ink: '#fff' },
-  N: { name: '질소', color: '#2f62d0', hi: '#9ab9ff', dk: '#173882', r: 0.8, ink: '#fff' },
-  Cu: { name: '구리', color: '#c96a2b', hi: '#ffc590', dk: '#7d3a10', r: 0.95, ink: '#fff' },
-  Mg: { name: '마그네슘', color: '#a9b2bc', hi: '#f4f7fa', dk: '#66707c', r: 0.95, ink: '#1d2433' },
-  Cl: { name: '염소', color: '#84c548', hi: '#dcf7b8', dk: '#4b7e1f', r: 0.9, ink: '#1d2433' },
+const RX = { me: { L: ['CH4', 'O2'], R: ['CO2', 'H2O'], n: '메테인의 연소' }, wa: { L: ['H2', 'O2'], R: ['H2O'], n: '물의 생성' }, am: { L: ['N2', 'H2'], R: ['NH3'], n: '암모니아의 생성' }, cu: { L: ['Cu', 'O2'], R: ['CuO'], n: '구리의 가열' }, mg: { L: ['Mg', 'HCl'], R: ['MgCl2', 'H2'], n: '마그네슘과 염산' }, hp: { L: ['H2O2'], R: ['H2O', 'O2'], n: '과산화 수소의 분해' } }, R5 = ['cu', 'mg', 'hp'];
+const NA = ['이산화 탄소', '산소', '불꽃', '메테인', '물'], NM = ['CO2', 'O2', '', 'CH4', 'H2O'], FA = ['H2O', 'CH4', 'CO2', 'H2O2', 'O2'];   // ① 카드
+const QZ = {
+  cf: { t: ['수소 원자가 2개 있다', '물 분자가 2개 있다', '산소 원자가 2개 붙어 있다'], a: 1, w: ['오른쪽 쟁반에서 물 분자의 수를 세어 봐요', '', '오른쪽 쟁반에서 물 분자의 수를 세어 봐요'] },
+  wy: { t: ['원자가 사라지기 때문이다', '식이 너무 길어지기 때문이다', '다른 물질이 되기 때문이다'], a: 2, w: ['원자의 수는 그대로예요. 물질의 이름을 다시 봐요', '물질의 이름이 어떻게 달라졌나요?', ''] },
 };
+const fresh = () => ({ g: 'g1', nm: [-1, -1, -1, -1], fm: [0, 0, 0, 0], c: { me: [1, 1, 1, 1], wa: [1, 1, 1], am: [1, 1, 1], cu: [1, 1, 1], mg: [1, 1, 1, 1], hp: [1, 1, 1] }, rd: 0, cf: -1, sb: 0, wy: -1, ok: { me: 0, wa: 0, am: 0, cu: 0, mg: 0, hp: 0 }, k: 1, nn: [0, 0, 0], rt: [0, 0], r5: 'cu', un: 0 });
+/* nm·fm: ①의 칸에 놓은 이름·화학식 / c: 반응마다 계수, ok: 식을 완성했나, rd: 메테인 식대로 반응시켜 봄, sb: 남은 산소를 물에 붙임, k·nn: 반응한 횟수와 해 본 횟수, rt: 정리, r5: ⑤에서 고른 반응, un: 맞지 않은 채 반응시켜 봄 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, r: 0, to: 0, sc: {}, say: '' }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), cnt = (a) => a.filter(Boolean).length, gcd = (p, q) => (q ? gcd(q, p % q) : p);
+const rx = () => ({ g2: 'me', g3: 'wa', g4: 'am' })[S.g] || S.r5, rs = (k = rx()) => [...RX[k].L, ...RX[k].R], sd = (i, k = rx()) => (i < RX[k].L.length ? 0 : 1), kk = () => (S.g === 'g4' && S.ok.am ? S.k : 1);
+const atoms = (k = rx()) => { const o = {}; rs(k).forEach((m, i) => MO[m].a.forEach(([e]) => { (o[e] ||= [0, 0])[sd(i, k)] += S.c[k][i]; })); return o; }, even = (k = rx()) => Object.values(atoms(k)).every(([p, q]) => p === q), simp = (k = rx()) => S.c[k].reduce(gcd) === 1, subM = () => S.g === 'g3' && S.wy !== 2;
+const PCS = { rt: { N: ['반응식의 계수의 비는', '반응 전과 후에 분자의 수는'], C: ['늘 같다', '분자 수의 비와 같다', '달라질 수 있다'], a: [1, 2], w: ['표에서 분자의 수를 가장 간단한 비로 나타내 봐요', '표에서 반응 전과 후의 분자 수를 더해 견주어 봐요'] } };
+const PCk = () => (S.g === 'g4' && full(S.nn) && !full(S.rt) && !A.go ? 'rt' : ''), PC = () => { const k = PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; const k = S.g === 'g2' ? (S.rd && S.cf !== 1 && !A.go ? 'cf' : '') : S.g === 'g3' ? (S.sb && S.wy !== 2 ? 'wy' : '') : ''; return k ? [k, k] : null; }, done = { g1: () => full(S.fm), g2: () => S.cf === 1, g3: () => !!S.ok.wa, g4: () => full(S.rt), g5: () => R5.every((k) => S.ok[k]) };
+const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 260 : 290), y: W.H - (tall() ? 172 : 122), w: 230, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? 236 : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - 26, h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
 
-const SPECIES = {
-  CH4: { name: '메테인', mol: true, choices: ['CH4', 'C4H', 'CH2'] },
-  O2: { name: '산소', mol: true, choices: ['O', 'O2', 'O3'] },
-  CO2: { name: '이산화 탄소', mol: true, choices: ['CO2', 'CO', 'C2O'] },
-  H2O: { name: '물', mol: true, choices: ['H2O', 'HO2', 'H2O2'] },
-  Cu: { name: '구리', mol: false, choices: ['Cu', 'Cu2', 'C'] },
-  CuO: { name: '산화 구리(Ⅱ)', mol: false, choices: ['CuO', 'Cu2O', 'CuO2'] },
-  Mg: { name: '마그네슘', mol: false, choices: ['Mg', 'Mn', 'Mg2'] },
-  HCl: { name: '염산', mol: false, choices: ['HCl', 'HCl2', 'H2Cl'] },
-  MgCl2: { name: '염화 마그네슘', mol: false, choices: ['MgCl2', 'MgCl', 'Mg2Cl'] },
-  H2: { name: '수소', mol: true, choices: ['H2', 'H', 'H3'] },
-  N2: { name: '질소', mol: true, choices: ['N2', 'N', 'NO'] },
-  NH3: { name: '암모니아', mol: true, choices: ['NH3', 'N3H', 'NH4'] },
-  H2O2: { name: '과산화 수소', mol: true, choices: ['H2O2', 'H2O', 'HO'] },
-};
-const OTHER_NAMES = { O3: '오존', CO: '일산화 탄소' };
+/* ───────── 원자 그리기: 원소마다 InstancedMesh(알갱이·글자) ───────── */
+const MAXA = 220, INS = {}, TX = (e) => tex(128, 128, (x) => { x.clearRect(0, 0, 128, 128); x.fillStyle = EL[e].t; x.font = FN(e.length > 1 ? 74 : 88, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(e, 64, 70); }), AT = GP(); lab.add(AT);
+Object.keys(EL).forEach((e) => { const g = new THREE.SphereGeometry(EL[e].r, 30, 22), q = new THREE.PlaneGeometry(EL[e].r * 1.1, EL[e].r * 1.1), I = (geo, m, s) => { const x = new THREE.InstancedMesh(geo, m, MAXA); x.frustumCulled = false; x.castShadow = !!s; x.count = 0; AT.add(x); return x; }; INS[e] = { s: I(g, new THREE.MeshPhysicalMaterial({ color: EL[e].c, roughness: .3, clearcoat: .7, clearcoatRoughness: .25 }), 1), h: I(g, new THREE.MeshPhysicalMaterial({ color: e === 'H' ? 0x9FB0BA : EL[e].c, roughness: .6, transparent: true, opacity: .38, depthWrite: false })), t: I(q, MM(0xffffff, { map: TX(e), transparent: true, depthWrite: false })), n: [0, 0, 0] }; INS[e].h.renderOrder = 1; INS[e].t.renderOrder = 3; });
+const DM = new THREE.Object3D(), CD = new V3(); function a0() { Object.values(INS).forEach((o) => { o.n = [0, 0, 0]; }); lab.cam.getWorldDirection(CD); } function a1() { Object.values(INS).forEach((o) => [o.s, o.h, o.t].forEach((m, i) => { m.count = Math.min(MAXA, o.n[i]); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; })); }
+function atom(e, p, s = 1, gh = 0) { const o = INS[e], k = gh ? 1 : 0; if (s < .02 || o.n[k] >= MAXA) return; DM.position.set(...p); DM.quaternion.identity(); DM.scale.setScalar(s); DM.updateMatrix(); (gh ? o.h : o.s).setMatrixAt(o.n[k]++, DM.matrix); if (gh) return; const r = EL[e].r * s * 1.01; DM.position.set(p[0] - CD.x * r, p[1] - CD.y * r, p[2] - CD.z * r); DM.quaternion.copy(lab.cam.quaternion); DM.updateMatrix(); o.t.setMatrixAt(o.n[2]++, DM.matrix); }
+const cy = .72, sy = .69, off = ([, x, u, f]) => [x, u * cy + f * sy, f * cy - u * sy], MW = (m) => Math.max(...MO[m].a.map(([e, x]) => Math.abs(x) + EL[e].r)), LIFT = (m) => Math.max(...MO[m].a.map((q) => EL[q[0]].r - off(q)[1])), mol = (m, p, s = 1, gh = 0) => MO[m].a.forEach((q) => { const o = off(q); atom(q[0], [p[0] + o[0] * s, p[1] + (LIFT(m) + o[1]) * s, p[2] + o[2] * s], s, gh); });
 
-const REACTIONS = [
-  { id: 'methane', name: '메테인의 연소', text: '천연가스의 주성분인 메테인이 산소와 반응하여 연소한다.', L: ['CH4', 'O2'], R: ['CO2', 'H2O'] },
-  { id: 'copper', name: '구리의 가열', text: '붉은색 구리판을 공기 중에서 가열하면 검은색 산화 구리(Ⅱ)로 변한다.', L: ['Cu', 'O2'], R: ['CuO'], extra: [{ key: 'heat', name: '가열(불꽃)' }] },
-  { id: 'mg_hcl', name: '마그네슘과 염산', text: '마그네슘을 염산에 넣으면 수소 기체가 발생하고 염화 마그네슘이 생성된다.', L: ['Mg', 'HCl'], R: ['MgCl2', 'H2'] },
-  { id: 'ammonia', name: '암모니아 생성', text: '질소와 수소가 반응하여 암모니아가 생성된다.', L: ['N2', 'H2'], R: ['NH3'] },
-  { id: 'water', name: '물의 생성', text: '수소와 산소가 반응하여 물이 생성된다.', L: ['H2', 'O2'], R: ['H2O'] },
-  { id: 'h2o2', name: '과산화 수소의 분해', text: '과산화 수소가 분해되어 물과 산소가 생성된다.', L: ['H2O2'], R: ['H2O', 'O2'] },
+/* ───────── 실험대: 쟁반 둘과 분자 접시 ───────── */
+const TT = GP(), TX_ = 4.9, TW = 7.4, TD = 6.9, TZ = -1.1; lab.add(TT); { const t = rbc(19.6, .3, 11.3, .14, WOOD); t.position.set(0, -.26, .75); TT.add(sh(t)); [-1, 1].forEach((s) => { const b = rbc(TW, .16, TD, .1, fl(s < 0 ? 0xDCE8F6 : 0xF7E6D6)); b.position.set(s * TX_, -.08, TZ); const r = rbc(TW + .24, .12, TD + .24, .06, fl(s < 0 ? 0x5E8CC4 : 0xD08B54)); r.position.set(s * TX_, -.14, TZ); TT.add(sh(b), sh(r)); }); const p = new THREE.Shape(); [[-.75, -.22], [.1, -.22], [.1, -.55], [.8, 0], [.1, .55], [.1, .22], [-.75, .22]].forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); const m = new THREE.Mesh(new THREE.ExtrudeGeometry(p, { depth: .14, bevelEnabled: true, bevelSize: .03, bevelThickness: .03, bevelSegments: 2 }), fl(0x33453D)); m.rotation.x = -Math.PI / 2; m.position.set(0, -.02, TZ); TT.add(sh(m)); }
+const PAD = [0, 1, 2, 3].map(() => { const g = GP(), d = mesh(new THREE.CylinderGeometry(.98, 1.06, .2, 48), fl(0xB9CBC4), 0, -.02); g.y = ring(1.02, .05); g.y.rotation.x = Math.PI / 2; g.y.position.y = .1; g.add(sh(d), g.y); TT.add(g); return g; });
+const padX = (i, k = rx()) => { const s = sd(i, k), n = s ? RX[k].R.length : RX[k].L.length, j = s ? i - RX[k].L.length : i; return [(s ? 1 : -1) * TX_ + (n > 1 ? (j - .5) * 3.5 : 0), .1, 4.2]; };
+const MS = 1.25, cell = (i, j, k = rx()) => { const s = sd(i, k), n = s ? RX[k].R.length : RX[k].L.length, z = s ? i - RX[k].L.length : i, w = MW(rs(k)[i]) * 2 * MS + .16, col = Math.max(1, Math.floor((TW - .5) / w)), dz = n > 1 ? 1.15 : 1.6, r = Math.floor(j / col), c = j % col; return [(s ? 1 : -1) * TX_ - (TW - .5) / 2 + w * (c + .5), .02, TZ - TD / 2 + 1 + (n > 1 ? z * TD / 2 : .5) + r * dz]; };
+
+/* ───────── 배경 기구 ───────── */
+const flame = (s) => { const g = GP(), M = (c, o) => MM(c, { transparent: true, opacity: o, depthWrite: false, toneMapped: false }); [[.34, 1.3, 0x3F7BFF, .45], [.2, .8, 0x9FD0FF, .75]].forEach(([r, h, c, o]) => { const m = mesh(new THREE.ConeGeometry(r * s, h * s, 24, 1, true), M(c, o), 0, h * s / 2); g.add(m); }); return g; };
+const STV = GP(), FLM = []; { const b = rbc(4.6, .7, 3.2, .16, fl(0x59656B)); b.position.y = .35; const k = mesh(new THREE.CylinderGeometry(1.05, 1.2, .3, 48), BLK, 0, .84); STV.add(sh(b), sh(k)); for (let i = 0; i < 16; i++) { const f = flame(.62), t = i / 16 * 6.283; f.position.set(Math.cos(t) * .98, .92, Math.sin(t) * .98); f.rotation.set(Math.sin(t) * .35, 0, -Math.cos(t) * .35); FLM.push(f); STV.add(f); } const n = mesh(new THREE.CylinderGeometry(.24, .24, .22, 28), steel, 1.7, .36, 1.66); n.rotation.x = Math.PI / 2; STV.add(sh(n)); lab.add(STV); }
+const PRP = { cu: GP(), mg: GP(), hp: GP() }, BUB = []; Object.values(PRP).forEach((g) => lab.add(g)); { const b = mesh(new THREE.CylinderGeometry(.2, .5, 1, 32), steel, 0, .4); PRP.cu.add(sh(b)); PRP.cu.f = flame(1.1); PRP.cu.f.position.y = .85; PRP.cu.add(PRP.cu.f); const p = rbc(1.5, .1, 1, .03, fl(0xC4703A, { metalness: .6, roughness: .35 })); p.position.set(0, 2.1, 0); p.rotation.z = .1; PRP.cu.add(sh(p)); PRP.cu.p = p;
+  const q = beaker(.95, 1.9); PRP.mg.add(q); const lq = mesh(new THREE.CylinderGeometry(.86, .86, 1.2, 40), new THREE.MeshPhysicalMaterial({ color: 0xCFE6EE, transparent: true, opacity: .5, depthWrite: false }), 0, .68); PRP.mg.add(lq); const r = rbc(.24, 1.9, .05, .02, fl(0xC3CBD0, { metalness: .7, roughness: .4 })); r.position.set(.1, 1.3, 0); r.rotation.z = .25; PRP.mg.add(sh(r)); for (let i = 0; i < 26; i++) { const m = mesh(new THREE.SphereGeometry(.05, 10, 8), fl(0xffffff, { transparent: true, opacity: .8 })); m.s = i / 26; PRP.mg.add(m); BUB.push(m); }
+  const o = mesh(lathe([[0, 0], [.75, 0], [.8, .08], [.8, 1.4], [.32, 1.85], [.32, 2.15], [0, 2.15]], 48), fl(0x8A5226, { transparent: true, opacity: .92 })), c = mesh(new THREE.CylinderGeometry(.38, .38, .34, 32), fl(0xF3F4F2), 0, 2.28); PRP.hp.add(sh(o), sh(c)); Object.values(PRP).forEach((g) => { g.position.set(0, -.1, 4); g.scale.setScalar(.95); }); }
+
+/* ───────── 자리 ───────── */
+const SX = [-7.2, -2.6, 2.6, 7.2], sl4 = (i) => { const T = tall(), g = T ? 184 : 270; return { x: row(i, 4, g), y: W.H - (T ? 178 : 124), w: T ? 144 : 190, h: 54 }; }, ca5 = (i) => { const T = tall(), g = T ? 148 : 190; return { x: row(i, 5, g), y: W.H - (T ? 78 : 42), w: g - 14, h: 54 }; }, g1f = () => S.nm.every((v) => v >= 0), CA = () => (g1f() ? FA.map((m) => MO[m].f) : NA), used = (i) => (g1f() ? S.fm.some((v, k) => v && NM[S.nm[k]] === FA[i]) : S.nm.includes(i));
+const pdP = (i) => { const p = padX(i); return at(p[0], .6, p[2]); }, trP = (s) => at(s * TX_, .2, TZ), mlP = (i, j) => { const p = cell(i, j); return at(p[0], .4, p[2]); }, topP = () => ({ x: eqP().x, y: W.top + (tall() ? 300 : 196) }), lfP = () => { const p = cell(1, 0); return at(p[0] + .39, .5, p[2]); }, h2P = () => { const p = cell(2, 0); return at(p[0], .4, p[2]); };
+const drg = () => S.g !== 'g1' && !subM() && !Q() && !PC() && !(S.g === 'g4' && S.ok.am) && !A.go;
+const BT = () => { if (S.g === 'g1' || Q() || PC() || subM()) return []; if (S.g === 'g4' && S.ok.am) return [1, 2, 3].map((k) => ['n' + k, k + '번 반응', S.k === k && A.to ? 1 : 0]); const L = [['n0', A.to ? '반응 전으로' : '반응시키기', 0]]; if (S.g === 'g5') R5.forEach((k, i) => L.push(['n' + (i + 5), (S.ok[k] ? '✓ ' : '') + RX[k].n, S.r5 === k ? 1 : 0])); return L; };
+const bP = (n) => { const L = BT(), T = tall(), i = Math.max(0, L.findIndex((b) => b[0] === n)), w = L.length > 3 ? (T ? 170 : 210) : 180; return { x: row(i, L.length || 1, w + 14), y: W.H - (T ? 60 : 36), w, h: 46 }; };
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), b0 = q ? (T ? 300 : 145) : p ? (T ? 260 : 200) : 0, F = (f, b, pi, tp, rr = 0) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - rr, h: h - t - b - tp }, { snap, pitch: pi });
+  if (S.g === 'g1') return F({ x: 0, y: 1.2, z: 0, w: 19, h: T ? 9 : 6.2 }, T ? 240 : 190, .5, T ? 60 : 60);
+  F({ x: 0, y: .1, z: .85, w: T ? 18.6 : 19, h: T ? 12 : 8.5 }, b0 || (T ? 110 : 72), T ? .95 : .82, (T ? 250 : 124) + (S.g === 'g4' && S.ok.am && T ? 40 : 0), T || subM() ? 0 : 250);
+}
+W.onSize = () => { lab.y0 = 0; lab.yaw = 0; frame(true); lab.touch(600); };
+
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), tbB = () => ({ x: tbP().x, y: tbP().y + 60 });
+const balH = () => { if (A.to) return btH('n0', '눌러서 반응 전으로 되돌려요'); const o = atoms(), e = Object.keys(o).find((x) => o[x][0] !== o[x][1]); if (!e) return look(tbB, '모든 계수를 같은 수로 나눌 수 있어요. 분자를 빼서 더 간단하게 만들어요'); const s = o[e][0] < o[e][1] ? 0 : 1, i = rs().findIndex((m, j) => sd(j) === s && MO[m].a.some((q) => q[0] === e)); return H(() => pdP(i), () => trP(s ? 1 : -1), `${e} 원자의 수가 달라요. 분자를 쟁반에 더하며 견주어요`); };
+const MISSIONS = [
+  { id: 'nm', tab: 'g1', label: '이름', text: '메테인이 산소와 만나 타면 이산화 탄소와 물이 생겨요. 물질의 이름을 알맞은 칸에 놓아 보세요', ok: g1f, hint: () => ({ ...look(() => ca5(Math.max(0, NM.findIndex((m, i) => m && !S.nm.includes(i)))), '반응 전 물질은 화살표 왼쪽, 생긴 물질은 오른쪽 칸으로 끌어요'), bubble: 'above' }) },
+  { id: 'fm', tab: 'g1', label: '화학식', text: '모형에서 원자의 종류와 수를 세어, 물질의 이름을 화학식으로 바꾸어 보세요', ok: () => full(S.fm), hint: () => look(() => at(SX[Math.max(0, S.fm.indexOf(0))], 1.2, 1.6), '원자의 종류와 수를 세고, 맞는 화학식을 아래 칸에 놓아요') },
+  { id: 'bal', tab: 'g2', label: '계수', text: '화살표 양쪽 원자의 종류와 수가 같아지도록, 분자를 쟁반에 끌어 더해 보세요', ok: () => !!S.ok.me, hint: balH },
+  { id: 'run', tab: 'g2', label: '반응시키기', text: '[반응시키기]를 눌러 원자들이 어떻게 되는지 살펴보세요', ok: () => !!S.rd, hint: () => btH('n0', '눌러서 반응시켜요') },
+  { id: 'cf', tab: 'g2', label: '계수의뜻', text: '반응식의 2H₂O에서 앞에 붙은 2는 무엇을 뜻할까요?', ok: () => S.cf === 1, hint: () => look(() => trP(1), '물 분자가 몇 개 있나요?') },
+  { id: 'sub', tab: 'g3', label: '첨자바꾸기', text: '산소 원자가 하나 남았어요. 남은 원자를 물 분자에 끌어 붙이면 무엇이 될까요?', ok: () => !!S.sb, hint: () => H(lfP, h2P, '남은 산소 원자를 물 분자로 끌어요') },
+  { id: 'wy', tab: 'g3', label: '까닭', text: '원자의 수를 맞추려고 화학식을 바꾸면 안 되는 까닭은 무엇일까요?', ok: () => S.wy === 2, hint: () => look(h2P, '어떤 물질이 되었는지 이름을 봐요') },
+  { id: 'wb', tab: 'g3', label: '물반응식', text: '화학식은 그대로 두고, 분자의 수를 바꾸어 물이 생기는 반응식을 완성해 보세요', ok: () => !!S.ok.wa, hint: balH },
+  { id: 'ab', tab: 'g4', label: '암모니아', text: '질소와 수소가 반응하면 암모니아가 생겨요. 반응식을 완성해 보세요', ok: () => !!S.ok.am, hint: balH },
+  { id: 'n3', tab: 'g4', label: '여러번', text: '완성한 식대로 1번, 2번, 3번 반응시켜 분자의 수를 견주어 보세요', ok: () => full(S.nn), hint: () => btH('n' + (Math.max(0, S.nn.indexOf(0)) + 1), '눌러서 반응시켜요') },
+  { id: 'rt', tab: 'g4', label: '계수비', text: '표를 보고 알 수 있는 것은 무엇인가요? 카드를 놓아 보세요', ok: () => full(S.rt), hint: () => look(tbB, '표의 분자 수를 견주어 봐요') },
+  ...[['cu', '구리', '구리를 가열하면 산소와 반응해 검은색 산화 구리(Ⅱ)가 돼요. 반응식을 완성해 보세요'], ['mg', '마그네슘', '마그네슘을 염산에 넣으면 염화 마그네슘과 수소가 생겨요. 반응식을 완성해 보세요'], ['hp', '과산화수소', '과산화 수소가 분해되면 물과 산소가 생겨요. 반응식을 완성해 보세요']].map(([k, l, t], i) => ({ id: k, tab: 'g5', label: l, text: t, ok: () => !!S.ok[k], hint: () => (S.r5 !== k ? btH('n' + (i + 5), '눌러서 이 반응을 골라요') : balH()) })),
 ];
-REACTIONS.forEach(rx => { rx.slots = [...rx.L.map(k => ({ k, side: 'L' })), ...rx.R.map(k => ({ k, side: 'R' }))]; });
-
-// ───────────────────── 미션 (대미션 = 반응 6개, 소미션 = 그 반응의 단계) ─────────────────────
-// 판정은 화면에 보이는 결과와 같은 조건: 단계가 넘어감(1·2단계 ✓), 반응 목록 ✓(완성), 표가 채워짐, '다른 물질!' 카드.
-const GNUM = { methane: '①', copper: '②', mg_hcl: '③', ammonia: '④', water: '⑤', h2o2: '⑥' };
-const GSHORT = { methane: '메', copper: '구', mg_hcl: '마', ammonia: '암', water: '물', h2o2: '과' };
-const MISSIONS = [];
-REACTIONS.forEach(rx => {
-  const id = rx.id, g = GSHORT[id], st = () => STATES[id];
-  const add = m => MISSIONS.push({ tab: id, ...m });
-  add({ id: `${id}_1`, k: 1, no: '1', label: `${g}1기호`, step: '이름과 기호로 나타내기', text: `${rx.name}: 이름 카드를 반응물질·생성물질 칸에 놓기`, ok: () => st().step >= 2, kind: 's1' });
-  add({ id: `${id}_2`, k: 2, no: '2', label: `${g}2화학식`, step: '화학식으로 나타내기', text: `${rx.name}: 분자 모형을 보고 화학식 고르기`, ok: () => st().step >= 3, kind: 's2' });
-  if (id === 'water') add({ id: 'water_sub', k: 3, no: '★', label: '물첨자', step: '아래 첨자 바꿔 보기', text: `${rx.name}: 화학식의 아래 첨자를 바꿔 보고 무엇이 달라지는지 보기`, ok: () => st().subTried, kind: 'sub' });
-  add({ id: `${id}_3`, k: 3, no: '3', label: `${g}3계수`, step: '계수 맞추기', text: `${rx.name}: 계수를 맞춰 반응식 완성하기`, ok: () => !!st().solvedEq, kind: 's3' });
-  if (id === 'methane') add({ id: 'methane_run', k: 3, no: '★', label: '메반응', step: '반응시켜 표 채우기', text: `${rx.name}: 완성한 반응식으로 반응시켜 계수비 표 채우기`, ok: () => !!st().table, kind: 'run' });
-  if (id === 'ammonia') add({ id: 'ammonia_n', k: 3, no: '★', label: '암횟수', step: '반응 횟수 바꿔 반응시키기', text: `${rx.name}: 반응 횟수를 2번 이상으로 바꿔 반응시키기`, ok: () => !!st().table && st().table.n >= 2, kind: 'runN' });
+const GROUPS = [{ id: 'g1', tab: '1 물질과 화학식', name: '이름과 화학식으로 나타내기' }, { id: 'g2', tab: '2 계수 맞추기', name: '계수 맞추기' }, { id: 'g3', tab: '3 화학식은 그대로', name: '화학식을 바꾸지 않는 까닭' }, { id: 'g4', tab: '4 계수의 비', name: '계수의 비와 분자 수의 비' }, { id: 'g5', tab: '5 여러 반응', name: '여러 가지 반응식 완성하기' }];
+const shell = new StageShell({
+  unit: '15-3-1-1-01', title: '화학 반응식 만들기', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ solved: cnt(Object.values(S.ok)) + '/6', equation: eqT(), subscript: S.sb ? 'O' : 'X' }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = id => MISSIONS.filter(m => m.tab === id).every(m => MDONE.has(m.id));
+shell.onLock = () => { kit.end_(true); };
+const eqT = (k = rx()) => { const c = (m, i) => (S.c[k][i] > 1 ? S.c[k][i] : '') + MO[m].f, n = RX[k].L.length; return RX[k].L.map(c).join(' + ') + ' → ' + RX[k].R.map((m, i) => c(m, i + n)).join(' + '); };
+function push() {
+  if (!shell.locked) { const o = atoms(), k = rx(); window.SimBridge.setState({ tab: String(G.indexOf(S.g) + 1), reaction: k, coefs: S.c[k].join(','), equation: eqT(), balanced: even(), simplest: simp(), atomsLeft: Object.keys(o).map((e) => e + ':' + o[e][0]).join(','), atomsRight: Object.keys(o).map((e) => e + ':' + o[e][1]).join(','), reacted: !!A.to, runCount: S.k, subscriptTried: !!S.sb, unbalancedRunTried: !!S.un, namesPlaced: S.nm.filter((v) => v >= 0).length, formulasPlaced: cnt(S.fm), solved: Object.keys(S.ok).filter((x) => S.ok[x]).join(',') }); }
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); lab.y0 = 0; lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['반응 전 물질(<b>반응물질</b>)은 화살표 왼쪽, 생긴 물질(<b>생성물질</b>)은 오른쪽에 써요. 이제 원자의 수를 맞춰 볼까요?', 'g2'], g2: ['화학식 앞의 수가 <b>계수</b>예요. 원자는 새로 생기거나 없어지지 않으므로 양쪽 원자의 종류와 수가 같아요', 'g3'], g3: ['화학식은 그대로 두고 <b>계수</b>로 원자의 수를 맞춰요. 계수는 가장 간단한 정수로 나타내고 1은 쓰지 않아요', 'g4'], g4: ['화학 반응식의 <b>계수의 비는 분자 수의 비</b>와 같아요', 'g5'], g5: ['반응 전후 <b>원자의 종류와 수가 같도록</b> 여섯 가지 반응식을 모두 완성했어요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g5' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
-const parse = s => [...s.matchAll(/([A-Z][a-z]?)(\d*)/g)].map(m => [m[1], m[2] ? +m[2] : 1]);
-const fstr = g => g.map(([e, n]) => e + (n > 1 ? n : '')).join('');
-const fU = g => g.map(([e, n]) => e + (n > 1 ? subU(n) : '')).join('');
-const fHTML = g => g.map(([e, n]) => e + (n > 1 ? `<sub>${n}</sub>` : '')).join('');
-const countAtoms = g => { const o = {}; for (const [e, n] of g) o[e] = (o[e] || 0) + n; return o; };
-const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-const gcdAll = arr => arr.reduce((a, b) => gcd(a, b));
-const shuffle = a => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
-const nameOfFormula = s => (SPECIES[s] && SPECIES[s].name) || OTHER_NAMES[s] || null;
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; if (s === 'wy') { A.r = A.to = 0; } shell.clearBubbles(); sound.chime(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function place(i, k) {
+  const s = k < 2 ? 0 : 1, no = (t) => { wrong(); hi({ x: sl4(k).x, y: sl4(k).y - 100 }, t, 3400); };
+  if (!g1f()) { if (S.nm[k] >= 0) return; const m = NM[i]; if (!m) return no('불꽃은 물질이 아니라서 반응식에 쓰지 않아요'); if (RX.me.L.includes(m) !== !s) return no(s ? '화살표 오른쪽에는 반응으로 생긴 물질을 써요' : '화살표 왼쪽에는 반응하기 전의 물질을 써요'); S.nm[k] = i; if (g1f()) sound.chime(); else sound.ding(); }
+  else { if (S.fm[k]) return; const m = NM[S.nm[k]]; if (FA[i] !== m) return no(`이 칸의 모형에서 원자의 종류와 수를 다시 세어 봐요`); S.fm[k] = 1; if (full(S.fm)) sound.chime(); else sound.ding(); }
+  shell.clearBubbles();
+}
+function chg(i, v) {
+  const k = rx(), c = S.c[k]; if (v > 0 && c[i] >= 6) { hi(trP(sd(i) ? 1 : -1), '한 물질은 6개까지 놓을 수 있어요'); return; } if (v < 0 && c[i] <= 1) { hi(trP(sd(i) ? 1 : -1), '이 반응에 꼭 있어야 하는 물질이라 1개는 남겨요'); return; }
+  c[i] += v; A.r = A.to = 0; if (v > 0) sound.tock(); else sound.tap(); live = 1; if (even()) { if (simp()) { if (!S.ok[k]) sound.chime(); S.ok[k] = 1; shell.clearBubbles(); } else hi(topP(), `원자의 수는 같아요. 그런데 모든 계수를 ${c.reduce(gcd)}(으)로 나눌 수 있어요`, 4200); }
+}
+function react() { if (A.to) { A.to = 0; A.r = 0; live = 1; sound.whoosh(); return; } A.to = 1; A.r = 0; A.go = 1; sound.whoosh(); live = 1; if (!even()) S.un = 1; }
+function reacted() { A.go = 0; if (even()) { sound.chime(); if (S.g === 'g2' && S.ok.me) S.rd = 1; if (S.g === 'g4' && S.ok.am) S.nn[S.k - 1] = 1; } else { sound.softLow(); hi(topP(), '원자가 남거나 자리가 비었어요. 원자는 새로 생기거나 없어지지 않아요', 4600); } talk(); push(); }
+function bt(n) { const i = +n[1]; if (n === 'n0') react(); else if (i < 4) { S.k = i; A.to = 0; react(); } else { S.r5 = R5[i - 5]; A.r = A.to = A.go = 0; A.sc = {}; sound.tock(); live = 1; } }
 
-// ───────────────────── 분자 모양 (단위: 원자 반지름 기준 근삿값) ─────────────────────
-const SHAPES = {
-  CH4: [['H', -1.25, 0], ['H', 1.25, 0], ['H', 0, -1.25], ['H', 0, 1.25], ['C', 0, 0]],
-  O2: [['O', -0.6, 0], ['O', 0.6, 0]],
-  N2: [['N', -0.62, 0], ['N', 0.62, 0]],
-  H2: [['H', -0.42, 0], ['H', 0.42, 0]],
-  CO2: [['O', -1.3, 0], ['O', 1.3, 0], ['C', 0, 0]],
-  H2O: [['H', -0.82, 0.52], ['H', 0.82, 0.52], ['O', 0, -0.12]],
-  NH3: [['H', -0.92, 0.48], ['H', 0.92, 0.48], ['H', 0, 0.95], ['N', 0, -0.15]],
-  H2O2: [['H', -1.42, 0.62], ['H', 1.42, -0.62], ['O', -0.6, 0], ['O', 0.6, 0]],
-  HCl: [['H', -0.88, 0], ['Cl', 0.3, 0]],
-  CuO: [['Cu', -0.55, 0], ['O', 0.72, 0]],
-  MgCl2: [['Cl', -1.45, 0], ['Cl', 1.45, 0], ['Mg', 0, 0]],
-  Cu: [['Cu', 0, 0]], Mg: [['Mg', 0, 0]],
-  O3: [['O', -1.05, 0.42], ['O', 1.05, 0.42], ['O', 0, -0.15]],
-  CO: [['C', -0.6, 0], ['O', 0.62, 0]],
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(); if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (A.go) return null; const b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b;
+  if (S.g === 'g1') return full(S.fm) ? null : o([0, 1, 2, 3, 4].map((i) => !used(i) && bx('a' + i, ca5(i))));
+  if (subM()) return S.sb ? null : best([nr('o0', lfP(), .7)]);
+  if (!drg()) return null; const m = []; rs().forEach((_, i) => { for (let j = 0; j < S.c[rx()][i]; j++) m.push(nr('m' + i + j, mlP(i, j), .55)); }); return best(rs().map((_, i) => nr('s' + i, pdP(i), 1))) || (A.to ? null : best(m));
+}
+function grab() { live = .3; }
+function move() { live = .3; }
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n[1]; live = .6; if (cancel) { talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n[0] === 'a') { const k = [0, 1, 2, 3].find((j) => Math.abs(d.x - sl4(j).x) < sl4(j).w / 2 + 14 && Math.abs(d.y - sl4(j).y) < 46); if (k !== undefined) place(i, k); else hi({ x: W.W / 2, y: sl4(0).y - 90 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'o') { const p = h2P(); if (Math.hypot(d.x - p.x, d.y - p.y) < Math.max(60, lab.u * 1.6)) { S.sb = 1; sound.softLow(); live = 1; } else hi({ x: d.x, y: d.y - 80 }, '오른쪽 쟁반의 물 분자까지 끌어요', 2200); }
+  else { const s = sd(i), p = pk(d.x, d.y, .3), inn = Math.abs(p[0] - (s ? 1 : -1) * TX_) < TW / 2 + .4 && Math.abs(p[1] - TZ) < TD / 2 + .4, oth = Math.abs(p[0] + (s ? 1 : -1) * TX_) < TW / 2 && Math.abs(p[1] - TZ) < TD / 2; if (n[0] === 's') { if (inn) chg(i, 1); else if (oth) { wrong(); hi({ x: d.x, y: d.y - 80 }, s ? '이 물질은 반응으로 생긴 물질이라 오른쪽 쟁반에 놓아요' : '이 물질은 반응 전의 물질이라 왼쪽 쟁반에 놓아요', 2800); } else if (still) hi({ x: d.x, y: d.y - 80 }, '위쪽 쟁반으로 끌어 놓아요', 1800); } else if (!inn) chg(i, -1); else if (still) hi({ x: d.x, y: d.y - 70 }, '빼려면 쟁반 밖으로 끌어요', 1800); }
+  talk(); push();
+}
+function key() {
+  const P = PC(); if (A.go) return; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { if (!g1f()) { const k = S.nm.indexOf(-1), m = NM.findIndex((v, i) => v && !S.nm.includes(i) && RX.me.L.includes(v) === (k < 2)); place(m, k); } else { const k = S.fm.indexOf(0); if (k >= 0) place(FA.indexOf(NM[S.nm[k]]), k); else sound.tap(); } }
+  else if (subM()) { S.sb = 1; sound.softLow(); }
+  else if (S.g === 'g4' && S.ok.am) bt('n' + (full(S.nn) ? S.k % 3 + 1 : S.nn.indexOf(0) + 1));
+  else if (S.g === 'g5' && S.ok[S.r5] && R5.some((k) => !S.ok[k])) bt('n' + (R5.findIndex((k) => !S.ok[k]) + 5));
+  else if (even() || A.to) react();
+  else { const o = atoms(), e = Object.keys(o).find((x) => o[x][0] !== o[x][1] && x !== 'O') || 'O', s = o[e][0] < o[e][1] ? 0 : 1; chg(rs().findLastIndex((m, j) => sd(j) === s && MO[m].a.some((q) => q[0] === e)), 1); }
+  live = .6; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const tbP = () => (tall() ? { x: W.W / 2, y: W.top + 150 } : { x: S.g === 'g4' && S.ok.am ? W.W - 194 : W.W - 140, y: W.top + 74 }), eqP = () => ({ x: W.W / 2 - (tall() || subM() ? 0 : 125), y: W.top + (tall() ? 88 : 84) }), HL = 'background:#E4F1EA';
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+function s1(V_, d) {
+  const T = tall(), f = g1f(), h = d && d.n[0] === 'a' ? +d.n[1] : -1, C = CA(); STV.position.set(0, -.1, f ? -3.6 : -.6); FLM.forEach((m, i) => { m.scale.y = 1 + Math.sin(A.u * 9 + i * 1.7) * .12; }); run = .1; a0(); if (f) S.nm.forEach((v, k) => mol(NM[v], [SX[k], .1, 1.6], 1.75)); a1();
+  if (!f) { nm('bn', at(0, 0, 1.4), '가스레인지에서 타는 메테인', 10); } else S.nm.forEach((v, k) => nm('q' + k, at(SX[k], 0, 2.6), `<b>${MO[NM[v]].n}</b>`, T ? 2 : -4));
+  under(V_, (c) => { [0, 1, 2, 3].forEach((k) => { const v = S.nm[k], t = S.fm[k] ? MO[NM[v]].f : !f && v >= 0 ? NA[v] : ''; if (t) card(W, c, sl4(k), t, true); else slot(c, sl4(k), h >= 0); }); c.fillStyle = '#20312A'; c.font = FN(30, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; ['+', '→', '+'].forEach((t, k) => c.fillText(t, (sl4(k).x + sl4(k + 1).x) / 2, sl4(0).y)); if (!full(S.fm)) C.forEach((t, i) => { if (i !== h && !used(i)) card(W, c, ca5(i), t); }); }); if (h >= 0) V_.front = (c) => card(W, c, { ...ca5(0), x: d.x, y: d.y }, C[h]);
+  nm('bl', { x: (sl4(0).x + sl4(1).x) / 2, y: sl4(0).y - 58 }, '반응물질 <small>(반응 전)</small>'); nm('br', { x: (sl4(2).x + sl4(3).x) / 2, y: sl4(0).y - 58 }, '생성물질 <small>(반응 후)</small>');
+}
+const eas = (t) => (t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+function lab2(V_, d, dt) {
+  const T = tall(), k = rx(), N = rs(), C = S.c[k], sub = subM(), m = kk(), hs = d && d.n[0] === 's' ? +d.n[1] : -1, hm = d && d.n[0] === 'm' ? d.n.slice(1) : '', ho = d && d.n === 'o0', fre = drg() && !shell.locked;
+  if (A.to && A.r < 1) { A.r = Math.min(1, A.r + dt / 2.6); live = Math.max(live, .1); if (A.r >= 1 && A.go) reacted(); } if (sub) A.r = 1; const r = A.r;
+  PAD.forEach((g, i) => { g.visible = i < N.length && !sub && !(S.g === 'g4' && S.ok.am); if (g.visible) { const p = padX(i); g.position.set(p[0], -.02, p[2]); g.y.visible = fre && (!d || hs === i); } });
+  a0(); if (PAD[0].visible) N.forEach((q, i) => { const p = padX(i); mol(q, [p[0], .1, p[2]], 1.05); });
+  /* 쟁반의 원자: 왼쪽은 알갱이, 오른쪽은 생길 자리(흐린 모형) → 반응하면 왼쪽 원자가 같은 원소의 자리로 옮겨 감 */
+  const LA = {}, RA = {}; N.forEach((q, i) => { const s = sd(i); for (let j = 0; j < C[i] * m; j++) { const key_ = i + '_' + j; if (A.sc[key_] === undefined) A.sc[key_] = live > .4 || A.u > .5 ? .2 : 1; if (A.sc[key_] < .995) { A.sc[key_] = damp(A.sc[key_], 1, 9, dt); live = Math.max(live, .1); } const z = A.sc[key_] * MS, p = cell(i, j), q2 = s && sub && S.sb ? 'H2O2' : q; if (hm === i + '' + j) continue; MO[q2].a.forEach((e) => { const o = off(e); (s ? RA : LA)[e[0]] ||= []; (s ? RA : LA)[e[0]].push({ p: [p[0] + o[0] * z, p[1] + (LIFT(q2) + o[1]) * z, p[2] + o[2] * z], z }); }); } }); Object.keys(A.sc).forEach((x) => { const [i, j] = x.split('_'); if (+i >= N.length || +j >= C[i] * m) delete A.sc[x]; });
+  Object.keys({ ...LA, ...RA }).forEach((e) => { const p = LA[e] || [], q = RA[e] || []; q.forEach((x) => atom(e, x.p, x.z, r < 1 || !p[q.indexOf(x)] ? 1 : 0)); p.forEach((x, i) => { const y = q[i]; if (!r || !y) { const left = r > .9 && !y; if (sub && S.sb) return; if (sub && left) { atom(e, ho ? [...(() => { const g = pk(d.x, d.y, .9); return [g[0], .9, g[1]]; })()] : x.p, 1); return; } atom(e, x.p, x.z * (left ? 1 + Math.sin(A.u * 7) * .12 : 1)); if (left) run = .1; return; } atom(e, x.p, x.z, 1); const t = eas(clamp((r * 1.25 - (i % 7) * .035), 0, 1)), v = [0, 1, 2].map((c) => x.p[c] + (y.p[c] - x.p[c]) * t); v[1] += Math.sin(t * Math.PI) * 2.1; atom(e, v, 1); }); });
+  if (hs >= 0 || hm) { const g = pk(d.x, d.y, .6); mol(N[hs >= 0 ? hs : +hm[0]], [g[0], .5, g[1]], MS); } a1(); LFR.visible = !!(sub && !S.sb && !shell.locked); if (LFR.visible) { const p = cell(1, 0), o = off(MO.O2.a[1]); if (ho) { const g = pk(d.x, d.y, .9); LFR.position.set(g[0], .9, g[1]); } else LFR.position.set(p[0] + o[0] * MS, p[1] + (LIFT('O2') + o[1]) * MS, p[2] + o[2] * MS); face(LFR); }
+  Object.keys(PRP).forEach((x) => { PRP[x].visible = S.g === 'g5' && x === k; }); if (S.g === 'g5') { run = .1; if (k === 'cu') { PRP.cu.f.scale.y = 1 + Math.sin(A.u * 10) * .1; PRP.cu.p.material.color.setHex(0xC4703A).lerp(new THREE.Color(0x2A2320), r); } if (k === 'mg') BUB.forEach((b, i) => { const t = (b.s + A.u * .35) % 1; b.position.set(.1 + Math.sin(i * 7.1) * .3 - t * .1, .3 + t * .95, Math.cos(i * 3.7) * .3); }); }
+  /* 글자 */
+  const q2 = (q, i) => { const bad = sub && S.sb && i === N.length - 1; return `${C[i] > 1 ? `<b style="color:#1F7A56">${C[i]}</b>` : ''}<span style="${bad ? 'color:#C2372B' : ''}">${bad ? 'H₂O₂' : MO[q].f}</span>`; }, nl = RX[k].L.length; tag('eq', eqP(), 'name', `<span style="font-size:${T ? 25 : 28}px;font-weight:700;white-space:nowrap">${RX[k].L.map(q2).join(' + ')} &nbsp;→&nbsp; ${RX[k].R.map((q, i) => q2(q, i + nl)).join(' + ')}</span>`);
+  if (sub) nm('sn', at(cell(2, 0)[0], 0, cell(2, 0)[2] + .5), S.sb ? '<b style="color:#C2372B">과산화 수소</b> <small>물이 아니에요</small>' : '<b>물</b>', 8); if (sub && !S.sb && !d) nm('so', lfP(), '남은 산소 원자', 24);
+  if (PAD[0].visible) N.forEach((q, i) => nm('pd' + i, at(padX(i)[0], 0, padX(i)[2] + .9), `${MO[q].f} <small>${MO[q].n}</small>`, T ? 2 : 0));
+  nm('tl', at(-TX_, 0, TZ - TD / 2 - .2), '반응 전', T ? -30 : -28); nm('tr', at(TX_, 0, TZ - TD / 2 - .2), r === 1 || sub ? '반응 후' : '반응 후 <small>생길 자리</small>', T ? -30 : -28);
+  if (S.g === 'g4' && S.ok.am) { const R_ = (v, i) => `<tr style="${S.k === v ? HL : ''}">${td(v + '번 반응', 'color:#54655D')}${N.map((_, j) => td(S.nn[i] ? B_(C[j] * v + '개') : '', 'min-width:58px')).join('')}${td(S.nn[i] ? `${B_((C[0] + C[1]) * v)} → ${B_(C[2] * v)}개` : '', 'min-width:86px')}</tr>`; tag('tb', tbP(), 'name', tb(thd(['분자 수', ...N.map((q) => MO[q].f), '반응 전 → 후']) + [1, 2, 3].map(R_).join(''), 15)); }
+  else if (!sub) { const o = atoms(), E = Object.keys(o); tag('tb', tbP(), 'name', tb(thd(['원자 수', ...E]) + [0, 1].map((s) => `<tr>${td(s ? '반응 후' : '반응 전', 'color:#54655D')}${E.map((e) => td(B_(o[e][s] + '개'), 'min-width:44px;' + (o[e][0] === o[e][1] ? HL : 'background:#FBE6E2'))).join('')}</tr>`).join(''), T ? 15 : 16)); }
+  btns(V_);
+}
+const LFR = ring(.68, .05); lab.add(LFR);
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt;
+  const md = S.g + (Q() || '') + PCk() + subM() + S.r5; if (md !== mdk) { mdk = md; live = 1; }
+  frame(); const g1 = S.g === 'g1'; STV.visible = g1; TT.visible = !g1; LFR.visible = false; Object.values(PRP).forEach((g) => { g.visible = false; }); if (g1) s1(V_, d); else lab2(V_, d, dt * TS);
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-const R_ = el => (ELEM[el] ? ELEM[el].r : 0.8);
-function genericShape(groups) {
-  const list = []; groups.forEach(([e, n]) => { for (let i = 0; i < n; i++) list.push(e); });
-  if (list.length === 1) return [[list[0], 0, 0]];
-  const singles = groups.filter(g => g[1] === 1).sort((a, b) => R_(b[0]) - R_(a[0]));
-  if (singles.length && list.length <= 7) {
-    const c = singles[0][0]; const others = list.slice(); others.splice(others.indexOf(c), 1);
-    const k = others.length, out = [];
-    others.forEach((e, i) => {
-      const a = k === 2 ? Math.PI * i : -Math.PI / 2 + (i * 2 * Math.PI) / k + (k === 3 ? Math.PI / 6 * 0 : 0);
-      const d = (R_(c) + R_(e)) * 0.84;
-      out.push([e, Math.cos(a) * d, Math.sin(a) * d]);
-    });
-    out.push([c, 0, 0]);
-    return out;
-  }
-  // 사슬 모양
-  const out = []; let x = 0;
-  list.forEach((e, i) => { if (i) x += (R_(list[i - 1]) + R_(e)) * 0.8; out.push([e, x, i % 2 ? 0.3 : -0.3]); });
-  return out.map(([e, xx, y]) => [e, xx - x / 2, y]);
-}
-const shapeCache = {};
-function shapeOf(groups) {
-  const key = fstr(groups);
-  if (shapeCache[key]) return shapeCache[key];
-  const raw = SHAPES[key] || genericShape(groups);
-  const atoms = raw.map(([el, x, y]) => ({ el, x, y }));
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  atoms.forEach(a => { const r = R_(a.el); x0 = Math.min(x0, a.x - r); x1 = Math.max(x1, a.x + r); y0 = Math.min(y0, a.y - r); y1 = Math.max(y1, a.y + r); });
-  return (shapeCache[key] = { atoms, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 });
-}
 
-// ───────────────────── 상태 ─────────────────────
-const G = { // 반응과 상관없는 기록
-  runs: 0, unbalancedRunTried: false, subscriptTried: false, changedFormula: '', hintsUsed: 0, hintIdx: 0,
-};
-const STATES = {};
-function freshState(rx, keep) {
-  const cards = [...rx.slots.map(s => ({ key: s.k, name: SPECIES[s.k].name, side: s.side })), ...(rx.extra || []).map(e => ({ key: e.key, name: e.name, side: null }))];
-  return {
-    step: 1, placed: {}, cards: keep ? keep.cards : shuffle(cards), chosen: rx.slots.map(() => false),
-    choiceOrder: keep ? keep.choiceOrder : rx.slots.map(s => shuffle(SPECIES[s.k].choices)),
-    coefs: rx.slots.map(() => 1), groups: rx.slots.map(s => parse(s.k)),
-    n: 1, m1: 0, m2: 0, table: null, wasComplete: false, solvedEq: null, prevBal: {}, subTried: false,
-  };
-}
-REACTIONS.forEach(rx => { STATES[rx.id] = freshState(rx); });
-let curId = 'methane';
-const cur = () => REACTIONS.find(r => r.id === curId);
-const S = () => STATES[curId];
-let paused = false;
-let quality = 'high';
-let selCard = null;
-let run = null; // 반응 애니메이션
-let clock = 0;
-
-function elementOrder(rx) {
-  const out = [];
-  rx.slots.forEach(s => parse(s.k).forEach(([e]) => { if (!out.includes(e)) out.push(e); }));
-  return out;
-}
-const isMolRx = rx => rx.slots.every(s => SPECIES[s.k].mol);
-
-function evalRx() {
-  const rx = cur(), st = S();
-  const els = elementOrder(rx);
-  const L = {}, R = {};
-  let molL = 0, molR = 0;
-  rx.slots.forEach((s, i) => {
-    const cnt = countAtoms(st.groups[i]);
-    const m = st.coefs[i] * st.n;
-    if (s.side === 'L') molL += m; else molR += m;
-    for (const e in cnt) { const t = s.side === 'L' ? L : R; t[e] = (t[e] || 0) + m * cnt[e]; }
-  });
-  els.forEach(e => { L[e] = L[e] || 0; R[e] = R[e] || 0; });
-  const balanced = els.every(e => L[e] === R[e]);
-  const g = gcdAll(st.coefs);
-  const changed = st.groups.some((gr, i) => fstr(gr) !== rx.slots[i].k);
-  return { els, L, R, molL, molR, balanced, g, simplest: g === 1, changed, complete: balanced && g === 1 && !changed };
-}
-
-function eqText(withHTML) {
-  const rx = cur(), st = S();
-  const part = side => rx.slots.map((s, i) => ({ s, i })).filter(o => o.s.side === side).map(({ i }) => {
-    const c = st.coefs[i];
-    const f = withHTML ? fHTML(st.groups[i]) : fU(st.groups[i]);
-    return (c > 1 ? (withHTML ? `<span class="co">${c}</span>` : c) : '') + f;
-  }).join(' + ');
-  return part('L') + ' → ' + part('R');
-}
-
-// ───────────────────── SimBridge ─────────────────────
-let bridgeTimer = null;
-function buildState() {
-  const rx = cur(), st = S(), ev = evalRx();
-  const solved = REACTIONS.filter(r => STATES[r.id].solvedEq);
-  const atomStr = side => ev.els.map(e => `${e}:${side[e]}`).join(',');
-  return {
-    reaction: rx.id, step: st.step, coefs: st.coefs.join(','), equation: eqText(false),
-    balanced: ev.balanced, simplest: ev.simplest, formulaChanged: ev.changed,
-    subscriptTried: G.subscriptTried, changedFormula: G.changedFormula,
-    atomsLeft: atomStr(ev.L), atomsRight: atomStr(ev.R), moleculesLeft: ev.molL, moleculesRight: ev.molR,
-    runs: G.runs, unbalancedRunTried: G.unbalancedRunTried, runCount: st.n,
-    lastRun: G.lastRun || '', solved: solved.map(r => r.id).join(','), solvedEquations: solved.map(r => STATES[r.id].solvedEq).join(' / '),
-    step1Mistakes: st.m1, step2Mistakes: st.m2, hintsUsed: G.hintsUsed,
-  };
-}
-function flushState() {
-  if (!locked()) window.SimBridge.setState(buildState());
-  checkMissions();
-  if (!locked()) save.saveSoon(snapshot);
-}
-function pushState(now) {
-  clearTimeout(bridgeTimer);
-  if (now) { flushState(); return; }
-  bridgeTimer = setTimeout(flushState, 150);
-}
-
-// ───────────────────── 왼쪽 열 ─────────────────────
-function renderList() {
-  const box = $('#list');
-  if (!box.children.length) box.innerHTML = REACTIONS.map(rx => `<button class="rx" data-rx="${rx.id}"><span class="rn">${rx.name}<span class="ck"></span></span><span class="re" hidden></span></button>`).join('');
-  REACTIONS.forEach(rx => {
-    const st = STATES[rx.id], b = box.querySelector(`[data-rx="${rx.id}"]`);
-    b.classList.toggle('solved', !!st.solvedEq);
-    b.setAttribute('aria-current', String(rx.id === curId));
-    b.querySelector('.ck').textContent = st.solvedEq ? '✓' : '';
-    const gd = groupDone(rx.id);
-    let md = b.querySelector('.medal');
-    if (gd && !md) { md = document.createElement('span'); md.className = 'medal'; md.textContent = '🏅'; md.title = '대미션 완료!'; b.querySelector('.rn').insertBefore(md, b.querySelector('.ck')); }
-    if (!gd && md) md.remove();
-    const re = b.querySelector('.re'); re.hidden = !st.solvedEq; re.textContent = st.solvedEq || '';
-  });
-}
-$('#list').addEventListener('click', e => {
-  const b = e.target.closest('.rx'); if (!b || locked()) return;
-  if (b.dataset.rx === curId) { sfx.soft(); toast(`지금 '${cur().name}' 반응을 하고 있어요`); return; }
-  selectReaction(b.dataset.rx);
-});
-function selectReaction(id) {
-  curId = id; run = null; selCard = null; closePop();
-  sfx.soft(); setEqMsg('');
-  $('#hintText').textContent = '';
-  renderAll(true);
-}
-
-// 단계 목록 = 지금 반응(대미션)의 소미션 목록 — 화면 ✓와 미션 ✓가 늘 같음
-function renderSteps() {
-  const st = S();
-  const ms = MISSIONS.filter(m => m.tab === curId);
-  const now = ms.find(m => m.k === st.step && !MDONE.has(m.id)) || ms.find(m => m.k === st.step);
-  const html = ms.map(m => {
-    const done = MDONE.has(m.id);
-    const cls = (done ? 'done' : '') + (m === now ? ' now' : '');
-    return `<li class="${cls.trim()}" aria-label="${m.no} ${m.step}${done ? ' 완료' : ''}"><span class="no">${done ? '✓' : m.no}</span>${m.step}</li>`;
-  }).join('');
-  setHTML($('#steps'), html);
-}
-const TIPS = [
-  '이름 카드를 끌어 놓거나, 카드를 누른 뒤 칸을 눌러요. 반응물질은 화살표 왼쪽, 생성물질은 오른쪽이에요.',
-  '분자 모형 속 원자의 종류와 개수를 세어 알맞은 화학식을 골라요.',
-  '[−] [+]로 계수를 바꿔 화살표 양쪽 원자의 종류와 개수를 맞춰요. 원소 기호를 누르면 아래 첨자도 바꿔 볼 수 있어요.',
-];
-function renderSituation() {
-  $('#sitText').textContent = cur().text;
-  $('#sitTip').textContent = TIPS[S().step - 1];
-}
-
-// ───────────────────── 반응식 줄 ─────────────────────
-function setHTML(el, html) { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } }
-function setEqMsg(text, cls = '') { const m = $('#eqMsg'); m.textContent = text; m.className = cls; }
-function renderEq() {
-  const rx = cur(), st = S();
-  $('#eqStep').textContent = `${st.step}단계`;
-  const body = $('#eqBody');
-  if (st.step === 1) {
-    const pool = st.cards.filter(c => !st.placed[c.key]);
-    const zone = side => {
-      const inside = rx.slots.filter(s => s.side === side && st.placed[s.k] === side);
-      const label = side === 'L' ? '반응물질 (반응 전 물질)' : '생성물질 (반응으로 생긴 물질)';
-      const html = inside.length ? inside.map(s => `<span class="pc">${SPECIES[s.k].name}</span>`).join('<span class="plus">+</span>') : '<span class="zph">여기에 놓아요</span>';
-      return `<button class="zone ${side}" data-side="${side}" aria-label="${label} 칸"><span class="zl">${label}</span><span class="zin">${html}</span></button>`;
-    };
-    setHTML(body, `<div class="pool" id="pool">${pool.length ? pool.map(c => `<button class="ncard${selCard === c.key ? ' sel' : ''}" data-card="${c.key}">${c.name}</button>`).join('') : '<span class="pool-empty">모든 물질 카드를 놓았어요</span>'}</div>
-      <div class="zones">${zone('L')}<span class="arrow">→</span>${zone('R')}</div>`);
-    if (!$('#eqMsg').textContent) setEqMsg('이름 카드를 반응물질 칸과 생성물질 칸에 놓아 보세요.');
-  } else {
-    const parts = [];
-    rx.slots.forEach((s, i) => {
-      if (i > 0) parts.push(rx.slots[i - 1].side !== s.side ? '<span class="arrow">→</span>' : '<span class="plus">+</span>');
-      parts.push(st.step === 2 ? slot2HTML(i) : slot3HTML(i));
-    });
-    setHTML(body, `<div class="eqline">${parts.join('')}</div>`);
-    if (st.step === 2) { drawMinis(); if (!$('#eqMsg').textContent) setEqMsg('분자 모형을 보고 화학식을 골라 보세요.'); }
-    if (st.step === 3) { updateEq(); if (!$('#eqMsg').textContent) setEqMsg('계수를 바꿔 화살표 양쪽 원자 수를 맞춰 보세요.'); }
-  }
-}
-function slot2HTML(i) {
-  const rx = cur(), st = S(), s = rx.slots[i];
-  const sp = SPECIES[s.k];
-  const inner = st.chosen[i]
-    ? `<span class="fcard">${fHTML(parse(s.k))}</span>`
-    : `<div class="choices">${st.choiceOrder[i].map(c => `<button class="btn" data-choice="${c}" data-i="${i}" aria-label="${sp.name}의 화학식 ${c}">${fHTML(parse(c))}</button>`).join('')}</div>`;
-  return `<div class="slot ${s.side}" data-i="${i}"><span class="sname">${sp.name}</span><canvas class="mini" data-i="${i}" width="184" height="100"></canvas>${inner}</div>`;
-}
-function slot3HTML(i) {
-  const s = cur().slots[i];
-  return `<div class="slot ${s.side}" data-i="${i}">
-    <div class="coef"><button class="btn" data-cm="${i}" aria-label="${SPECIES[s.k].name} 계수 줄이기">−</button>
-      <span class="cval" data-cv="${i}" role="spinbutton" tabindex="0" aria-valuemin="1" aria-valuemax="6" aria-label="${SPECIES[s.k].name}의 계수"></span>
-      <button class="btn" data-cp="${i}" aria-label="${SPECIES[s.k].name} 계수 늘리기">+</button></div>
-    <span class="fcard" data-fc="${i}"></span>
-    <span class="sname" data-sn="${i}"></span>
-    <span class="omit" data-om="${i}"></span></div>`;
-}
-function updateEq() {
-  const rx = cur(), st = S();
-  if (st.step !== 3) return;
-  rx.slots.forEach((s, i) => {
-    const c = st.coefs[i];
-    const cv = document.querySelector(`[data-cv="${i}"]`); if (!cv) return;
-    cv.textContent = c; cv.classList.toggle('one', c === 1); cv.setAttribute('aria-valuenow', c);
-    document.querySelector(`[data-om="${i}"]`).textContent = c === 1 ? '1은 생략' : '';
-    document.querySelector(`[data-cm="${i}"]`).disabled = c <= 1;
-    document.querySelector(`[data-cp="${i}"]`).disabled = c >= 6;
-    const fc = document.querySelector(`[data-fc="${i}"]`);
-    const key = fstr(st.groups[i]);
-    if (fc.dataset.key !== key) {
-      fc.dataset.key = key;
-      fc.innerHTML = st.groups[i].map(([e, n], gi) => `<button class="elbtn${parse(s.k)[gi][1] !== n ? ' chg' : ''}" data-el="${i}:${gi}" title="${ELEM[e].name} 원자 수 바꿔 보기" aria-label="${fU(st.groups[i])}의 ${ELEM[e].name} 원자 수 바꿔 보기">${e}${n > 1 ? `<sub>${n}</sub>` : ''}</button>`).join('');
-    }
-    const changed = key !== s.k;
-    fc.classList.toggle('changed', changed);
-    const sn = document.querySelector(`[data-sn="${i}"]`);
-    if (changed) {
-      const nm = nameOfFormula(key);
-      sn.textContent = nm ? `다른 물질! ${nm}(${fU(st.groups[i])})` : '다른 물질! 이 반응에 나오지 않는 물질';
-      sn.classList.add('bad');
-    } else { sn.textContent = SPECIES[s.k].name; sn.classList.remove('bad'); }
-  });
-}
-
-// 2단계 미니 모형
-const miniFlash = {};
-function drawMinis(t = performance.now()) {
-  document.querySelectorAll('canvas.mini').forEach(c => {
-    const i = +c.dataset.i, g = c.getContext('2d');
-    const sh = shapeOf(parse(cur().slots[i].k));
-    g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, 92, 50);
-    const s = Math.min(84 / sh.w, 44 / sh.h, 20);
-    const ox = 46 - sh.cx * s, oy = 25 - sh.cy * s;
-    const fl = miniFlash[i];
-    sh.atoms.forEach((a, k) => {
-      drawAtom(g, ox + a.x * s, oy + a.y * s, R_(a.el) * s, a.el, 1, true);
-      if (fl) {
-        const idx = Math.floor((t - fl) / 260);
-        if (idx === k) { g.strokeStyle = '#f0b429'; g.lineWidth = 3; g.beginPath(); g.arc(ox + a.x * s, oy + a.y * s, R_(a.el) * s + 2, 0, Math.PI * 2); g.stroke(); }
-      }
-    });
-  });
-}
-function flashMini(i) {
-  miniFlash[i] = performance.now();
-  const n = shapeOf(parse(cur().slots[i].k)).atoms.length;
-  const loop = t => {
-    if (!miniFlash[i]) return;
-    drawMinis(t);
-    if (t - miniFlash[i] < n * 260 + 60) requestAnimationFrame(loop);
-    else { delete miniFlash[i]; drawMinis(); }
-  };
-  requestAnimationFrame(loop);
-}
-
-// 1단계: 카드 놓기 (끌기 + 누르기)
-function tryPlace(key, side) {
-  const rx = cur(), st = S();
-  const card = st.cards.find(c => c.key === key); if (!card) return;
-  selCard = null;
-  if (card.side === side) {
-    st.placed[key] = side; sfx.place();
-    setEqMsg(`${card.name}: ${side === 'L' ? '반응물질' : '생성물질'} 칸에 놓았어요.`, 'good');
-    const all = rx.slots.every(s => st.placed[s.k] === s.side);
-    renderEq(); refresh();
-    if (all) {
-      setEqMsg('잘했어요! 여러 가지 물질은 +로 이어요. 이제 화학식으로 나타내 봐요.', 'good');
-      setTimeout(() => { if (S() === st && st.step === 1) goStep(2); }, 900);
-    }
-  } else {
-    st.m1++; sfx.wrongDrop();
-    let why;
-    if (!card.side) why = '가열은 물질이 아니라서 반응식에 쓰지 않아요.';
-    else if (card.side === 'R') why = `${card.name}은(는) 반응으로 새로 생긴 물질이에요. 화살표는 반응물질이 생성물질로 변하는 방향이에요.`;
-    else why = `${card.name}은(는) 반응 전에 있던 물질이에요. 화살표 왼쪽에는 반응 전 물질을 써요.`;
-    setEqMsg(why, 'bad');
-    renderEq();
-    const b = document.querySelector(`.ncard[data-card="${key}"]`);
-    if (b) { b.classList.add('shake'); }
-    pushState();
-  }
-}
-const ghost = $('#dragGhost');
-let drag = null;
-$('#eqBody').addEventListener('pointerdown', e => {
-  const c = e.target.closest('.ncard'); if (!c || locked()) return;
-  drag = { key: c.dataset.card, el: c, x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
-  c.setPointerCapture(e.pointerId);
-});
-$('#eqBody').addEventListener('pointermove', e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) {
-    drag.moved = true; sfx.pick();
-    ghost.textContent = drag.el.textContent; ghost.style.display = 'block'; drag.el.classList.add('lifted');
-  }
-  if (drag.moved) {
-    ghost.style.left = e.clientX + 'px'; ghost.style.top = e.clientY + 'px';
-    const z = zoneAt(e.clientX, e.clientY);
-    document.querySelectorAll('.zone').forEach(zz => zz.classList.toggle('hot', zz === z));
-  }
-});
-const zoneAt = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest('.zone'); };
-function endDrag(e) {
-  if (!drag || e.pointerId !== drag.id) return;
-  const d = drag; drag = null;
-  ghost.style.display = 'none';
-  document.querySelectorAll('.zone').forEach(zz => zz.classList.remove('hot'));
-  d.el.classList.remove('lifted');
-  if (d.moved) {
-    const z = e.type === 'pointerup' ? zoneAt(e.clientX, e.clientY) : null;
-    if (z) tryPlace(d.key, z.dataset.side);
-    else { sfx.wrongDrop(); setEqMsg('칸 안에 놓아야 해요.'); }
-    d.el.dataset.noclick = '1';
-    setTimeout(() => { delete d.el.dataset.noclick; }, 50);
-  }
-}
-$('#eqBody').addEventListener('pointerup', endDrag);
-$('#eqBody').addEventListener('pointercancel', endDrag);
-
-$('#eqBody').addEventListener('click', e => {
-  if (locked()) return;
-  const st = S();
-  const card = e.target.closest('.ncard');
-  if (card) {
-    if (card.dataset.noclick) return;
-    selCard = selCard === card.dataset.card ? null : card.dataset.card;
-    if (selCard) { sfx.pick(); setEqMsg(`'${card.textContent}' 카드를 골랐어요. 놓을 칸을 눌러요.`); } else sfx.soft();
-    document.querySelectorAll('.ncard').forEach(b => b.classList.toggle('sel', b.dataset.card === selCard));
-    return;
-  }
-  const zone = e.target.closest('.zone');
-  if (zone) {
-    if (selCard) tryPlace(selCard, zone.dataset.side);
-    else { sfx.soft(); setEqMsg('먼저 위의 이름 카드를 누르거나 끌어 오세요.'); zone.classList.add('hot'); setTimeout(() => zone.classList.remove('hot'), 400); }
-    return;
-  }
-  const ch = e.target.closest('[data-choice]');
-  if (ch && st.step === 2) {
-    const i = +ch.dataset.i, s = cur().slots[i];
-    if (ch.dataset.choice === s.k) {
-      st.chosen[i] = true; sfx.ding();
-      setEqMsg(`맞아요! ${SPECIES[s.k].name}의 화학식은 ${fU(parse(s.k))}이에요.`, 'good');
-      renderEq(); refresh();
-      if (st.chosen.every(Boolean)) {
-        setEqMsg('화학식을 모두 골랐어요. 이제 계수를 맞춰 봐요.', 'good');
-        setTimeout(() => { if (S() === st && st.step === 2) goStep(3); }, 900);
-      }
-    } else {
-      st.m2++; sfx.buzz();
-      setEqMsg('모형에서 원자 수를 다시 세어 봐요.', 'bad');
-      ch.classList.remove('no'); void ch.offsetWidth; ch.classList.add('no');
-      flashMini(i); pushState();
-    }
-    return;
-  }
-  const cm = e.target.closest('[data-cm]'), cp = e.target.closest('[data-cp]');
-  if (cm) return changeCoef(+cm.dataset.cm, -1);
-  if (cp) return changeCoef(+cp.dataset.cp, +1);
-  const eb = e.target.closest('[data-el]');
-  if (eb) { const [i, gi] = eb.dataset.el.split(':').map(Number); openPop(i, gi, eb); }
-});
-$('#eqBody').addEventListener('keydown', e => {
-  const cv = e.target.closest('[data-cv]'); if (!cv || locked()) return;
-  const i = +cv.dataset.cv;
-  if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); changeCoef(i, +1); }
-  if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); changeCoef(i, -1); }
-});
-
-function goStep(k) {
-  const st = S(); st.step = k; run = null; sfx.step();
-  setEqMsg(k === 2 ? '분자 모형을 보고 화학식을 골라 보세요.' : '계수를 바꿔 화살표 양쪽 원자 수를 맞춰 보세요.');
-  renderAll(true);
-}
-
-// 3단계: 계수
-function changeCoef(i, d) {
-  const st = S();
-  const v = clamp(st.coefs[i] + d, 1, 6);
-  if (v === st.coefs[i]) return;
-  st.coefs[i] = v;
-  run = null;
-  (d > 0 ? sfx.up : sfx.down)();
-  const ev = evalRx();
-  if (!ev.complete) st.n = 1;
-  updateEq();
-  const cv = document.querySelector(`[data-cv="${i}"]`);
-  if (cv) { cv.classList.remove('bump'); void cv.offsetWidth; cv.classList.add('bump'); }
-  refresh();
-}
-
-// 아래 첨자 바꿔 보기
-const pop = $('#subPop');
-let popAt = null;
-function openPop(i, gi, anchor) {
-  popAt = { i, gi };
-  const g = S().groups[i][gi];
-  $('#spEl').innerHTML = `<span class="ball" style="${ballStyle(g[0])}">${g[0]}</span>`;
-  $('#spVal').textContent = g[1];
-  pop.hidden = false;
-  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
-  let x = clamp(r.left + r.width / 2 - pw / 2, 6, innerWidth - pw - 6);
-  let y = r.bottom + 8; if (y + ph > innerHeight - 6) y = r.top - ph - 8;
-  pop.style.left = x + 'px'; pop.style.top = y + 'px';
-  sfx.soft();
-  $('#spPlus').focus({ preventScroll: true });
-}
-function closePop() { pop.hidden = true; popAt = null; }
-function changeSub(d) {
-  if (!popAt || locked()) return;
-  const rx = cur(), st = S(); const { i, gi } = popAt;
-  const g = st.groups[i][gi];
-  const v = clamp(g[1] + d, 1, 4); if (v === g[1]) return;
-  st.groups[i] = st.groups[i].map((x, k) => (k === gi ? [x[0], v] : x));
-  $('#spVal').textContent = v;
-  run = null;
-  const key = fstr(st.groups[i]);
-  if (key !== rx.slots[i].k) { G.subscriptTried = true; st.subTried = true; G.changedFormula = fU(st.groups[i]); sfx.warn(); } else sfx.rewind();
-  if (!evalRx().complete) st.n = 1;
-  updateEq(); refresh();
-}
-$('#spPlus').addEventListener('click', () => changeSub(+1));
-$('#spMinus').addEventListener('click', () => changeSub(-1));
-$('#spClose').addEventListener('click', () => { closePop(); sfx.soft(); });
-document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('[data-el]')) closePop(); }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) closePop(); });
-
-$('#btnRevert').addEventListener('click', () => {
-  if (locked()) return;
-  const rx = cur(), st = S();
-  st.groups = rx.slots.map(s => parse(s.k)); run = null; closePop();
-  sfx.rewind(); updateEq(); refresh();
-});
-
-// ───────────────────── 오른쪽 열 ─────────────────────
-const ballStyle = el => { const E = ELEM[el]; return `background: radial-gradient(circle at 35% 32%, ${E.hi}, ${E.color} 55%, ${E.dk}); color: ${E.ink};`; };
-let openRow = null;
-function renderAtoms() {
-  const els = elementOrder(cur());
-  const box = $('#atomRows');
-  if (box.dataset.key === els.join(',')) {
-    box.querySelectorAll('.arow').forEach(b => b.setAttribute('aria-expanded', String(openRow === b.dataset.row)));
-    box.querySelectorAll('.adetail').forEach(d => { d.hidden = openRow !== d.dataset.det; });
-    return;
-  }
-  box.dataset.key = els.join(',');
-  box.innerHTML = els.map(e => `<button class="arow" data-row="${e}" aria-expanded="${openRow === e}" aria-label="${ELEM[e].name} 원자 수 내역 보기">
-      <span class="ball" style="${ballStyle(e)}">${e}</span>
-      <span class="track L"><i></i></span><b class="nl">0</b><span class="eqs">=</span><b class="nr">0</b><span class="track R"><i></i></span>
-    </button><div class="adetail" data-det="${e}" ${openRow === e ? '' : 'hidden'}></div>`).join('');
-}
-$('#atomRows').addEventListener('click', e => {
-  const b = e.target.closest('.arow'); if (!b || locked()) return;
-  openRow = openRow === b.dataset.row ? null : b.dataset.row;
-  sfx.soft(); renderAtoms(); updateAtoms();
-});
-function updateAtoms() {
-  const rx = cur(), st = S(), ev = evalRx();
-  const on = st.step === 3;
-  $('#atomsPanel').classList.toggle('dim', !on);
-  const max = Math.max(8, ...ev.els.map(e => Math.max(ev.L[e], ev.R[e])));
-  const trackW = (document.querySelector('.track') || { clientWidth: 80 }).clientWidth || 80;
-  const u = Math.max(2, Math.min(11, trackW / max));
-  ev.els.forEach((e, k) => {
-    const row = document.querySelector(`.arow[data-row="${e}"]`); if (!row) return;
-    const l = on ? ev.L[e] : 0, r = on ? ev.R[e] : 0;
-    row.querySelector('.nl').textContent = on ? l : '-';
-    row.querySelector('.nr').textContent = on ? r : '-';
-    const eq = row.querySelector('.eqs');
-    eq.textContent = !on ? '' : l === r ? '=' : '≠';
-    eq.className = 'eqs ' + (!on ? '' : l === r ? 'ok' : 'no');
-    row.querySelectorAll('.track i').forEach((bar, j) => { bar.style.setProperty('--u', (u - 1) + 'px'); bar.style.width = (j ? r : l) * u + 'px'; });
-    // 원소 하나가 막 균형이 된 순간 '팅'
-    const bal = on && l === r;
-    if (on && bal && st.prevBal[e] === false) sfx.ting(k);
-    st.prevBal[e] = on ? bal : undefined;
-    const det = document.querySelector(`[data-det="${e}"]`);
-    if (det && !det.hidden) {
-      const side = sd => rx.slots.map((s, i) => ({ s, i })).filter(o => o.s.side === sd).map(({ i }) => {
-        const c = countAtoms(st.groups[i])[e]; if (!c) return null;
-        const m = st.coefs[i] * st.n;
-        return `${fU(st.groups[i])} ${m}개 × ${c} = ${m * c}`;
-      }).filter(Boolean).join(', ') || '없음';
-      det.innerHTML = `<b>${e}(${ELEM[e].name})</b> <span class="bl">반응 전</span> ${side('L')}<br><span class="or">반응 후</span> ${side('R')}`;
-    }
-  });
-  const unit = isMolRx(rx) ? '분자' : '입자';
-  $('#totLabel').textContent = `${unit} 수 합계`;
-  $('#totL').textContent = on ? `${ev.molL}개` : '-';
-  $('#totR').textContent = on ? `${ev.molR}개` : '-';
-  $('#totNote').textContent = on && ev.balanced && ev.molL !== ev.molR ? `원자 수는 같지만 ${unit} 수는 달라질 수 있어요.` : '';
-}
-
-function renderTable() {
-  const rx = cur(), st = S();
-  const unit = isMolRx(rx) ? '분자' : '입자';
-  $('#tableTitle').textContent = `계수비와 ${unit} 수의 비`;
-  const t = st.table;
-  if (!t) {
-    $('#tableBox').innerHTML = `<div class="tb-empty">${st.step < 3 ? '3단계에서 계수를 맞추고 [반응시키기]를 누르면 표가 채워져요.' : '계수를 맞춘 뒤 [반응시키기]를 누르면 표가 채워져요.'}</div>`;
-    return;
-  }
-  const row = (label, vals) => `<tr><td>${label}</td>${vals.map((v, i) => (i ? '<td class="colon">:</td>' : '') + `<td><b>${v}</b></td>`).join('')}</tr>`;
-  const g = gcdAll(t.counts);
-  $('#tableBox').innerHTML = `<table class="rt"><thead><tr><th>물질</th>${t.formulas.map((f, i) => (i ? '<th></th>' : '') + `<th>${f}</th>`).join('')}</tr></thead><tbody>
-    ${row('계수비', t.coefs)}${row(`${unit} 수(개)`, t.counts)}${row(`${unit} 수의 비`, t.counts.map(c => c / g))}</tbody></table>
-    <div class="tb-note">반응 ${t.n}번 했을 때의 ${unit} 수예요.${unit === '입자' ? " 구리·마그네슘·염화 마그네슘처럼 분자가 아닌 물질이 섞인 반응은 모두 '입자'로 세어요. (염산은 염화 수소(HCl)가 물에 녹은 것이에요.)" : ''}</div>`;
-}
-
-function updateResult() {
-  const st = S(), ev = evalRx();
-  const fe = $('#finalEq'), vd = $('#verdict');
-  $('#btnRevert').hidden = !(st.step === 3 && ev.changed);
-  if (st.step < 3) {
-    fe.innerHTML = st.step === 1 ? '<span style="color:#9aa3b2">1단계 진행 중</span>' : '<span style="color:#9aa3b2">2단계 진행 중</span>';
-    fe.className = 'final-eq';
-    vd.textContent = st.step === 1 ? '반응물질과 생성물질을 먼저 구분해요.' : '화학식을 모두 고르면 계수를 맞출 수 있어요.';
-    vd.className = 'verdict';
-    return;
-  }
-  fe.innerHTML = eqText(true);
-  fe.className = 'final-eq' + (ev.complete ? ' ok' : '');
-  let msg, cls;
-  if (ev.changed) {
-    const i = S().groups.findIndex((gr, k) => fstr(gr) !== cur().slots[k].k);
-    const orig = SPECIES[cur().slots[i].k].name;
-    msg = ev.balanced ? `원자 수는 같지만 ${orig}이(가) 아니라 다른 물질의 반응식이에요. 화학식을 바꾸면 전혀 다른 물질이 돼요. 계수만 바꿔야 해요.`
-      : '화학식을 바꾸면 전혀 다른 물질이 돼요. 계수만 바꿔야 해요.';
-    cls = 'bad';
-  } else if (!ev.balanced) {
-    const e = ev.els.find(x => ev.L[x] !== ev.R[x]);
-    msg = `${e}(${ELEM[e].name}) 원자 수가 달라요 (반응 전 ${ev.L[e]}개, 반응 후 ${ev.R[e]}개).`; cls = 'warn';
-  } else if (ev.g > 1) {
-    msg = `원자 수는 같아요. 그런데 모든 계수를 ${ev.g}(으)로 나눌 수 있어요 — 가장 간단한 정수비로 나타내요.`; cls = 'warn';
-  } else { msg = '완성! 화살표 양쪽 원자의 종류와 개수가 같아요.'; cls = 'good'; }
-  vd.textContent = msg; vd.className = 'verdict ' + cls;
-}
-
-const HINTS = [
-  '한 물질에만 들어 있는 원자부터 맞춰 봐요.',
-  'O₂처럼 원소 하나로 된 물질은 마지막에 맞추면 쉬워요.',
-  '원자 수 세기에서 ≠ 인 원소를 찾고, 그 원자가 든 물질의 계수를 바꿔 봐요.',
-  '계수를 바꾸면 그 물질 속 모든 원자 수가 함께 늘어나요. 원소 줄을 누르면 내역이 보여요.',
-];
-$('#btnHint').addEventListener('click', () => {
-  if (locked()) return;
-  G.hintsUsed++;
-  const st = S();
-  $('#hintText').textContent = st.step < 3 ? `💡 ${TIPS[st.step - 1]}` : `💡 ${HINTS[G.hintIdx++ % HINTS.length]}`;
-  sfx.soft(); pushState();
-});
-
-function updateCtrl() {
-  const st = S(), ev = evalRx();
-  const on = st.step === 3;
-  $('#ctrl').classList.toggle('off', !on);
-  document.querySelectorAll('#runSeg button').forEach(b => {
-    b.disabled = !on || !ev.complete;
-    b.setAttribute('aria-pressed', String(+b.dataset.n === st.n));
-  });
-  $('#runNote').textContent = on && !ev.complete ? '번 (계수를 맞추면 켜져요)' : '번';
-  $('#btnRun').disabled = !on || (run && !run.done);
-  $('#btnBack').disabled = !on || !run;
-}
-$('#runSeg').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.disabled || locked()) return;
-  const st = S(); const n = +b.dataset.n; if (n === st.n) return;
-  st.n = n; run = null; sfx.up(); refresh();
-});
-$('#btnRun').addEventListener('click', () => { if (!locked()) startRun(); });
-$('#btnBack').addEventListener('click', () => {
-  if (locked() || !run) return;
-  run = null; sfx.rewind(); refresh();
-});
-
-// ───────────────────── 완성 판정 ─────────────────────
-function checkComplete() {
-  const st = S(), ev = evalRx();
-  if (st.step !== 3) return;
-  if (ev.complete && !st.wasComplete) {
-    // 반응 횟수 1 기준 반응식을 기록 (n은 계수와 상관없음)
-    st.solvedEq = eqText(false);
-    sfx.complete();
-    renderList();
-  }
-  st.wasComplete = ev.complete;
-}
-
-function refresh() {
-  checkComplete();
-  renderSteps(); renderSituation(); updateAtoms(); renderTable(); updateResult(); updateCtrl();
-  syncInstances(false);
-  kick();
-  pushState();
-}
-function renderAll(immediate) {
-  const st = S();
-  renderList(); renderEq(); renderAtoms();
-  checkComplete();
-  renderSteps(); renderSituation(); updateAtoms(); renderTable(); updateResult(); updateCtrl();
-  layoutDirty = true; syncInstances(immediate); kick();
-  pushState();
-}
-
-// ───────────────────── 모형 상자 (Canvas 2D) ─────────────────────
-const cv = $('#stage'), ctx = cv.getContext('2d');
-let CW = 600, CH = 300, DPR = 1, layoutDirty = true, LAY = null;
-function resize() {
-  const r = $('#stageWrap').getBoundingClientRect();
-  CW = Math.max(200, r.width); CH = Math.max(140, r.height);
-  DPR = quality === 'high' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR);
-  layoutDirty = true; syncInstances(true); kick();
-}
-new ResizeObserver(resize).observe($('#stageWrap'));
-
-function visibleCount(i) {
-  const st = S(), s = cur().slots[i];
-  if (st.step === 1) return st.placed[s.k] === s.side ? 1 : 0;
-  if (st.step === 2) return 1;
-  return st.coefs[i] * st.n;
-}
-function fit(k, sh, x, y, w, h) {
-  let best = { s: 0, cols: 1, rows: 1 };
-  for (let cols = 1; cols <= Math.max(1, k); cols++) {
-    const rows = Math.ceil(k / cols);
-    const s = Math.min(w / cols / (sh.w + 0.6), h / rows / (sh.h + 0.6));
-    if (s > best.s) best = { s, cols, rows };
-  }
-  const s = Math.min(best.s, 22);
-  const cw = (sh.w + 0.6) * s * 1.08, ch = (sh.h + 0.6) * s * 1.08;
-  const pos = [];
-  for (let j = 0; j < k; j++) {
-    const r = Math.floor(j / best.cols), c = j % best.cols;
-    const inRow = Math.min(best.cols, k - r * best.cols);
-    const gx = x + w / 2 + (c - (inRow - 1) / 2) * cw;
-    const gy = y + h / 2 + (r - (best.rows - 1) / 2) * ch;
-    pos.push({ x: gx - sh.cx * s, y: gy - sh.cy * s });
-  }
-  return { s, pos };
-}
-function layout() {
-  const rx = cur(), st = S();
-  const top = 30, head = 24, foot = 22;
-  const stripH = st.step === 3 ? 46 : 0;
-  const arrowW = clamp(CW * 0.1, 46, 86);
-  const sideW = (CW - arrowW - 24) / 2;
-  const sideH = CH - top - stripH - 10;
-  const regions = { L: { x: 12, y: top, w: sideW, h: sideH }, R: { x: 12 + sideW + arrowW, y: top, w: sideW, h: sideH } };
-  const cols = [];
-  ['L', 'R'].forEach(side => {
-    const idx = rx.slots.map((s, i) => ({ s, i })).filter(o => o.s.side === side).map(o => o.i);
-    const reg = regions[side];
-    const cwid = reg.w / idx.length;
-    idx.forEach((i, j) => {
-      const box = { x: reg.x + j * cwid + 4, y: reg.y + head, w: cwid - 8, h: reg.h - head - foot };
-      const sh = shapeOf(st.groups[i]);
-      const k = visibleCount(i);
-      // 계수 6까지 늘어도 모형 크기가 들쭉날쭉하지 않게, 크기는 '최소 4개'가 들어갈 크기 이하로
-      const f = fit(Math.max(k, 1), sh, box.x, box.y, box.w, box.h);
-      const f4 = fit(Math.max(k, Math.min(4, st.step === 3 ? 4 : 1)), sh, box.x, box.y, box.w, box.h);
-      const s = Math.min(f.s, f4.s);
-      const ff = s < f.s ? fitWith(k, sh, box, s) : f;
-      cols[i] = { i, side, box, s, pos: ff.pos, k, sh };
-    });
-  });
-  const strip = { x: 12, y: CH - stripH - 4, w: CW - 24, h: stripH };
-  const arrow = { x1: 12 + sideW + 8, x2: 12 + sideW + arrowW - 8, y: top + sideH / 2 };
-  return { regions, cols, strip, arrow };
-}
-function fitWith(k, sh, box, s) {
-  let best = null;
-  for (let cols = 1; cols <= Math.max(1, k); cols++) {
-    const rows = Math.ceil(k / cols);
-    if ((sh.w + 0.6) * s * cols <= box.w + 0.5 && (sh.h + 0.6) * s * rows <= box.h + 0.5) { best = { cols, rows }; break; }
-  }
-  if (!best) return fit(k, sh, box.x, box.y, box.w, box.h);
-  const cw = (sh.w + 0.6) * s * 1.06, ch = (sh.h + 0.6) * s * 1.06;
-  const pos = [];
-  for (let j = 0; j < k; j++) {
-    const r = Math.floor(j / best.cols), c = j % best.cols;
-    const inRow = Math.min(best.cols, k - r * best.cols);
-    pos.push({ x: box.x + box.w / 2 + (c - (inRow - 1) / 2) * cw - sh.cx * s, y: box.y + box.h / 2 + (r - (best.rows - 1) / 2) * ch - sh.cy * s });
-  }
-  return { s, pos };
-}
-
-// 분자 모형 인스턴스 (계수 변화 때 생기고 사라지는 애니메이션)
-let INST = [];
-let instKey = '';
-function syncInstances(immediate) {
-  LAY = layout(); layoutDirty = false;
-  const key = curId + ':' + S().step;
-  if (key !== instKey) { INST = []; instKey = key; immediate = true; }
-  LAY.cols.forEach(col => {
-    const i = col.i;
-    INST[i] = INST[i] || [];
-    const alive = INST[i].filter(o => o.dying == null);
-    while (alive.length < col.k) {
-      const p = col.pos[alive.length];
-      const o = { x: p.x, y: p.y, tx: p.x, ty: p.y, born: immediate ? -99 : clock, dying: null, s: col.s };
-      INST[i].push(o); alive.push(o);
-    }
-    while (alive.length > col.k) { const o = alive.pop(); o.dying = clock; }
-    alive.forEach((o, j) => { o.tx = col.pos[j].x; o.ty = col.pos[j].y; if (immediate) { o.x = o.tx; o.y = o.ty; o.s = col.s; } });
-    if (immediate) INST[i] = alive;
-  });
-}
-
-function drawAtom(g, x, y, r, el, alpha = 1, hiQ = quality === 'high') {
-  const E = ELEM[el] || { color: '#999', hi: '#ddd', dk: '#555', ink: '#fff' };
-  if (r <= 0.5) return;
-  g.globalAlpha = alpha;
-  if (hiQ) {
-    g.fillStyle = 'rgba(20,30,50,.16)';
-    g.beginPath(); g.ellipse(x + r * 0.12, y + r * 0.2, r, r * 0.96, 0, 0, Math.PI * 2); g.fill();
-    const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.08, x, y, r);
-    gr.addColorStop(0, E.hi); gr.addColorStop(0.55, E.color); gr.addColorStop(1, E.dk);
-    g.fillStyle = gr;
-  } else g.fillStyle = E.color;
-  g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = E.dk; g.lineWidth = 1; g.stroke();
-  if (r >= 7) {
-    g.fillStyle = E.ink; g.font = `800 ${Math.round(Math.max(9, r * (el.length > 1 ? 0.72 : 0.9)))}px ${getComputedStyle(document.body).fontFamily}`;
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(el, x, y + 0.5);
-  }
-  g.globalAlpha = 1;
-}
-function drawGhostAtom(x, y, r, alpha = 0.35, q = false) {
-  ctx.globalAlpha = alpha;
-  ctx.setLineDash([4, 3]); ctx.strokeStyle = '#8a95a8'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-  if (q) { ctx.fillStyle = '#8a95a8'; ctx.font = `800 ${Math.round(r)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('?', x, y + 1); }
-  ctx.globalAlpha = 1;
-}
-function drawMolecule(groups, x, y, s, alpha = 1, scale = 1) {
-  const sh = shapeOf(groups);
-  const cx = x + sh.cx * s, cy = y + sh.cy * s;
-  sh.atoms.forEach(a => drawAtom(ctx, cx + (a.x - sh.cx) * s * scale, cy + (a.y - sh.cy) * s * scale, R_(a.el) * s * scale, a.el, alpha));
-}
-function drawGhostMolecule(groups, x, y, s, alpha) {
-  shapeOf(groups).atoms.forEach(a => drawGhostAtom(x + a.x * s, y + a.y * s, R_(a.el) * s, alpha));
-}
-function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
-
-function label(rx, st, i) {
-  const s = rx.slots[i];
-  if (st.step === 1) return st.placed[s.k] ? SPECIES[s.k].name : '';
-  if (st.step === 2) return st.chosen[i] ? fU(parse(s.k)) : SPECIES[s.k].name;
-  return fU(st.groups[i]);
-}
-
-function draw() {
-  const rx = cur(), st = S();
-  if (layoutDirty || !LAY) syncInstances(true);
-  const L = LAY;
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.clearRect(0, 0, CW, CH);
-  const font = getComputedStyle(document.body).fontFamily;
-  // 영역
-  [['L', '#eef4ff', '#c9d9f7', '반응 전'], ['R', '#fff4e8', '#f3d3b0', '반응 후']].forEach(([k, bg, bd, t]) => {
-    const r = L.regions[k];
-    ctx.fillStyle = bg; roundRect(r.x, r.y - 22, r.w, r.h + 22, 12); ctx.fill();
-    ctx.strokeStyle = bd; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = k === 'L' ? '#1e56c4' : '#b35a0c'; ctx.font = `800 14px ${font}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(t, r.x + 10, r.y - 9);
-  });
-  // 열 머리·꼬리
-  L.cols.forEach(col => {
-    const b = col.box;
-    if (st.step > 1 && rx.slots.filter(s => s.side === col.side).length > 1 && rx.slots.findIndex((s, i) => s.side === col.side && i < col.i) >= 0) {
-      ctx.strokeStyle = 'rgba(120,130,150,.25)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(b.x - 4, b.y); ctx.lineTo(b.x - 4, b.y + b.h + 14); ctx.stroke(); ctx.setLineDash([]);
-    }
-    const lb = label(rx, st, col.i);
-    ctx.fillStyle = '#1d2433'; ctx.font = `800 16px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (lb) ctx.fillText(lb, b.x + b.w / 2, b.y - 8);
-    if (st.step === 3) {
-      ctx.fillStyle = col.side === 'L' ? '#1e56c4' : '#b35a0c'; ctx.font = `700 13.5px ${font}`;
-      const holes = run && run.done && col.side === 'R' && run.slots.some(sl => sl.col === col.i && !sl.filled);
-      const doneTxt = holes ? `${col.k}개 자리 (빈자리 있음)` : run && run.done && col.side === 'R' ? `${col.k}개 생성` : run && run.done ? `${col.k}개 반응` : `${col.k}개`;
-      ctx.fillText(doneTxt, b.x + b.w / 2, b.y + b.h + 10);
-    }
-  });
-  // 화살표
-  const a = L.arrow; const glow = run && !run.done ? (run.t / 2.4) : -1;
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#4a5870'; ctx.fillStyle = '#4a5870'; ctx.lineWidth = 8;
-  ctx.beginPath(); ctx.moveTo(a.x1, a.y); ctx.lineTo(a.x2 - 12, a.y); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(a.x2, a.y); ctx.lineTo(a.x2 - 18, a.y - 13); ctx.lineTo(a.x2 - 18, a.y + 13); ctx.closePath(); ctx.fill();
-  if (glow >= 0) {
-    const gx = lerp(a.x1 - 20, a.x2 + 20, glow);
-    const gr = ctx.createRadialGradient(gx, a.y, 1, gx, a.y, 26);
-    gr.addColorStop(0, 'rgba(255,230,120,.95)'); gr.addColorStop(1, 'rgba(255,230,120,0)');
-    ctx.fillStyle = gr; ctx.fillRect(a.x1 - 30, a.y - 28, a.x2 - a.x1 + 60, 56);
-  }
-  // 남은 원자 칸
-  if (st.step === 3) {
-    const s = L.strip;
-    ctx.fillStyle = '#f5f6f9'; roundRect(s.x, s.y, s.w, s.h, 10); ctx.fill();
-    ctx.strokeStyle = '#d6dce6'; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#5b6577'; ctx.font = `700 13px ${font}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('남은 원자', s.x + 12, s.y + s.h / 2);
-    if (!run || !run.done || !run.left.length) {
-      ctx.fillStyle = '#9aa3b2'; ctx.font = `500 12.5px ${font}`;
-      ctx.fillText(run && run.done ? '없음 — 모든 원자가 생성물질로 갔어요' : '반응시키면 짝이 없는 원자가 여기로 와요', s.x + 84, s.y + s.h / 2);
-    }
-  }
-  // 1단계: 아직 놓지 않은 칸 안내
-  if (st.step === 1) {
-    ['L', 'R'].forEach(side => {
-      if (L.cols.some(c => c.side === side && c.k > 0)) return;
-      const r = L.regions[side];
-      ctx.fillStyle = '#8a95a8'; ctx.font = `600 14px ${font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(side === 'L' ? '반응물질 카드를 놓으면' : '생성물질 카드를 놓으면', r.x + r.w / 2, r.y + r.h / 2 - 10);
-      ctx.fillText('분자 모형이 여기에 나와요', r.x + r.w / 2, r.y + r.h / 2 + 12);
-    });
-  }
-  // 분자
-  if (!run) {
-    L.cols.forEach(col => {
-      const i = col.i;
-      (INST[i] || []).forEach(o => {
-        let sc = 1, al = 1;
-        if (o.dying != null) { const k = clamp((clock - o.dying) / 0.25, 0, 1); sc = 1 - ease.outCubic(k); al = 1 - k; }
-        else { const k = clamp((clock - o.born) / 0.25, 0, 1); sc = outBack(k); }
-        const ghostR = st.step === 3 && col.side === 'R';
-        if (ghostR) drawGhostMolecule(st.groups[i], o.x, o.y, o.s, 0.5 * al * Math.min(1, sc));
-        else drawMolecule(st.groups[i], o.x, o.y, o.s, al, Math.max(0, sc));
-      });
-    });
-    if (st.step === 3) {
-      const r = L.regions.R;
-      ctx.fillStyle = 'rgba(179,90,12,.75)'; ctx.font = `600 12.5px ${font}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-      ctx.fillText('점선 = 반응시키면 생길 자리', r.x + r.w - 10, r.y - 9);
-    }
-  } else drawRun(font);
-}
-const outBack = k => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); };
-
-// ───────────────────── 반응 애니메이션 ─────────────────────
-function startRun() {
-  const rx = cur(), st = S();
-  if (st.step !== 3 || (run && !run.done)) return;
-  const ev = evalRx();
-  syncInstances(true);
-  const lay = LAY;
-  const atoms = [], slots = [], ghostsL = [];
-  lay.cols.forEach(col => {
-    const sh = shapeOf(st.groups[col.i]);
-    col.pos.forEach(p => {
-      const mc = { x: p.x + sh.cx * col.s, y: p.y + sh.cy * col.s };
-      sh.atoms.forEach(a => {
-        const o = { el: a.el, x: p.x + a.x * col.s, y: p.y + a.y * col.s, r: R_(a.el) * col.s, mc };
-        if (col.side === 'L') { atoms.push(o); ghostsL.push(o); } else slots.push({ ...o, filled: false, col: col.i });
-      });
-    });
-  });
-  // 원소별로 반응 전 원자 → 반응 후 빈자리 짝짓기 (순서대로)
-  const free = {}; slots.forEach((s, k) => { (free[s.el] = free[s.el] || []).push(k); });
-  const left = [];
-  atoms.forEach(at => {
-    const dx = at.x - at.mc.x, dy = at.y - at.mc.y, d = Math.hypot(dx, dy) || 1;
-    const ang = d > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
-    at.sx = at.x + Math.cos(ang) * (at.r * 0.6 + 5); at.sy = at.y + Math.sin(ang) * (at.r * 0.6 + 5);
-    at.delay = Math.random() * 0.2;
-    const q = free[at.el];
-    if (q && q.length) {
-      const k = q.shift(); const sl = slots[k]; sl.filled = true; at.slot = k;
-      at.tx = sl.x; at.ty = sl.y; at.tr = sl.r;
-      const ddx = sl.x - sl.mc.x, ddy = sl.y - sl.mc.y, dd = Math.hypot(ddx, ddy);
-      const an2 = dd > 1 ? Math.atan2(ddy, ddx) : ang;
-      at.ox = Math.cos(an2) * (sl.r * 0.5 + 4); at.oy = Math.sin(an2) * (sl.r * 0.5 + 4);
-      at.order = k;
-    } else { left.push(at); at.order = 1e4 + left.length; }
-  });
-  const strip = lay.strip;
-  const lr = Math.min(15, strip.h / 2 - 5);
-  left.forEach((at, k) => {
-    const sp = Math.min(2 * lr + 6, (strip.w - 110) / Math.max(1, left.length));
-    at.tx = strip.x + 100 + lr + k * sp; at.ty = strip.y + strip.h / 2; at.tr = lr; at.ox = 0; at.oy = 0; at.leftover = true;
-  });
-  atoms.sort((p, q) => p.order - q.order);
-  run = { t: 0, atoms, slots, ghostsL, left, done: false, fired: {}, balanced: ev.balanced && !ev.changed, complete: ev.complete, blinkUntil: 0 };
-  G.runs++;
-  if (!ev.balanced) G.unbalancedRunTried = true;
-  setEqMsg('반응 중… 원자들이 떨어졌다가 다시 결합해요.');
-  updateCtrl(); pushState(); kick();
-}
-function stepRun(dt) {
-  if (!run || run.done) return;
-  const t0 = run.t; run.t += dt;
-  const cross = x => t0 <= x && run.t > x;
-  if (t0 === 0 && run.t > 0 && !run.fired.a) { run.fired.a = 1; sfx.ticks(Math.min(8, run.atoms.length)); }
-  if (cross(0.6)) sfx.swish();
-  if (cross(1.8)) sfx.snap(Math.min(6, run.slots.filter(s => s.filled).length ? 4 : 1));
-  if (run.t >= 2.4) { run.t = 2.4; run.done = true; finishRun(); }
-}
-function finishRun() {
-  const rx = cur(), st = S();
-  const missing = run.slots.filter(s => !s.filled).length;
-  const formulas = rx.slots.map((s, i) => fU(st.groups[i]));
-  const counts = rx.slots.map((s, i) => st.coefs[i] * st.n);
-  G.lastRun = formulas.map((f, i) => `${f}:${counts[i]}`).join(',');
-  if (run.left.length || missing) {
-    sfx.thud2(); run.blinkUntil = clock + 3;
-    setEqMsg('원자는 반응 중에 새로 생기거나 없어지지 않아요. 계수를 다시 맞춰 봐요.', 'bad');
-  } else {
-    if (!locked()) sound.chime();
-    setEqMsg(run.complete ? '모든 원자가 같은 종류·같은 개수 그대로 자리만 바꿨어요.' : '원자는 모두 짝을 찾았어요. 화학식이나 계수비를 다시 확인해 봐요.', 'good');
-    if (run.complete) st.table = { formulas, coefs: st.coefs.slice(), counts, n: st.n };
-  }
-  renderTable(); updateCtrl(); pushState();
-}
-function drawRun(font) {
-  const st = S(), t = run.t;
-  // 반응 전 자리(점선)
-  run.ghostsL.forEach(g => drawGhostAtom(g.x, g.y, g.r, 0.28));
-  // 비어 있는 생성물질 자리
-  run.slots.forEach(sl => { if (!sl.filled) drawGhostAtom(sl.x, sl.y, sl.r, run.done ? 0.85 : 0.4, run.done); });
-  if (!run.done) run.slots.forEach(sl => { if (sl.filled) drawGhostAtom(sl.x, sl.y, sl.r, 0.18); });
-  // 결합이 끊기는 반짝임
-  if (t > 0.05 && t < 0.6) {
-    const k = t / 0.6;
-    ctx.strokeStyle = `rgba(255,200,60,${(1 - k) * 0.9})`; ctx.lineWidth = 2;
-    const seen = new Set();
-    run.atoms.forEach(at => {
-      if (seen.has(at.mc)) return; seen.add(at.mc);
-      for (let q = 0; q < 6; q++) {
-        const an = q * Math.PI / 3 + 0.3, r1 = 6 + k * 14, r2 = r1 + 6;
-        ctx.beginPath(); ctx.moveTo(at.mc.x + Math.cos(an) * r1, at.mc.y + Math.sin(an) * r1); ctx.lineTo(at.mc.x + Math.cos(an) * r2, at.mc.y + Math.sin(an) * r2); ctx.stroke();
-      }
-    });
-  }
-  run.atoms.forEach(at => {
-    let x, y, r = at.r, al = 1;
-    if (t < 0.6) {
-      const k = ease.outCubic(t / 0.6); x = lerp(at.x, at.sx, k); y = lerp(at.y, at.sy, k);
-    } else if (t < 1.8) {
-      const k = ease.inOutCubic(clamp((t - 0.6 - at.delay) / 1.0, 0, 1));
-      const ex = at.tx + at.ox, ey = at.ty + at.oy;
-      const mx = (at.sx + ex) / 2, my = Math.min(at.sy, ey) - 40 - Math.abs(ex - at.sx) * 0.08;
-      x = (1 - k) * (1 - k) * at.sx + 2 * (1 - k) * k * mx + k * k * ex;
-      y = (1 - k) * (1 - k) * at.sy + 2 * (1 - k) * k * my + k * k * ey;
-      r = lerp(at.r, at.tr, k);
-    } else {
-      const k = clamp((t - 1.8) / 0.6, 0, 1);
-      const e = Math.exp(-4 * k) * Math.cos(k * 9) * (1 - k);
-      x = at.tx + at.ox * e; y = at.ty + at.oy * e; r = at.tr;
-    }
-    if (at.leftover && run.done) {
-      al = clock < run.blinkUntil ? 0.55 + 0.45 * Math.cos((run.blinkUntil - clock) * 9) : 1;
-      ctx.strokeStyle = '#d63a2f'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, Math.PI * 2); ctx.stroke();
-    }
-    drawAtom(ctx, x, y, r, at.el, al);
-  });
-  if (run.done && run.slots.some(s => !s.filled)) {
-    const r = LAY.regions.R;
-    ctx.fillStyle = '#b3261e'; ctx.font = `700 12.5px ${font}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillText('? = 들어갈 원자가 없는 자리', r.x + r.w - 10, r.y - 9);
-  }
-}
-
-// ───────────────────── 그리기 루프 ─────────────────────
-let looping = false, last = 0;
-function busy() {
-  if (paused) return false;
-  if (run && !run.done) return true;
-  if (run && run.done && clock < run.blinkUntil) return true;
-  return INST.some(arr => arr && arr.some(o => o.dying != null || clock - o.born < 0.3 || Math.abs(o.x - o.tx) + Math.abs(o.y - o.ty) > 0.3 || Math.abs(o.s - (LAY.cols[INST.indexOf(arr)] || { s: o.s }).s) > 0.01));
-}
-function frame(ts) {
-  const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
-  if (!paused) {
-    clock += dt;
-    if (LAY) INST.forEach((arr, i) => {
-      if (!arr) return;
-      const ts2 = LAY.cols[i] ? LAY.cols[i].s : null;
-      arr.forEach(o => {
-        const k = 1 - Math.exp(-14 * dt);
-        o.x = lerp(o.x, o.tx, k); o.y = lerp(o.y, o.ty, k); if (ts2) o.s = lerp(o.s, ts2, k);
-      });
-      INST[i] = arr.filter(o => o.dying == null || clock - o.dying < 0.26);
-    });
-    stepRun(dt);
-  }
-  draw();
-  if (busy()) requestAnimationFrame(frame); else looping = false;
-}
-function kick() { if (!looping) { looping = true; last = performance.now(); requestAnimationFrame(frame); } }
-
-// ───────────────────── 위 띠 단추 ─────────────────────
-const btnPlay = $('#btnPlay');
-function setPaused(p) {
-  paused = p;
-  btnPlay.innerHTML = p ? '▶<span class="lbl">재생</span>' : '⏸<span class="lbl">일시정지</span>';
-  btnPlay.setAttribute('aria-pressed', String(p));
-  if (!p) kick();
-}
-btnPlay.addEventListener('click', () => { if (locked()) return; setPaused(!paused); sfx.soft(); });
-
-const btnMute = $('#btnMute');
-const paintMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', String(sound.muted)); };
-btnMute.addEventListener('click', () => { if (locked()) return; sound.toggleMute(); paintMute(); sfx.soft(); });
-paintMute();
-
-$('#btnQuality').addEventListener('click', () => {
-  if (locked()) return;
-  quality = quality === 'high' ? 'low' : 'high';
-  $('#qualityLbl').textContent = quality === 'high' ? '품질 높음' : '품질 낮음';
-  sfx.soft(); resize(); if (S().step === 2) drawMinis();
-});
-
-// 초기화: 지금 반응만 1단계부터 다시 (미션 기록은 그대로)
-$('#btnReset').addEventListener('click', () => {
-  if (locked()) return;
-  STATES[curId] = freshState(cur(), STATES[curId]);
-  run = null; selCard = null; closePop(); setEqMsg(''); $('#hintText').textContent = '';
-  sfx.reset(); toast('지금 반응을 1단계부터 다시 해요 · 미션 기록은 그대로예요');
-  renderAll(true);
-});
-
-let toastTimer;
-function toast(msg, ms = 2200) {
-  let el = document.querySelector('.toast');
-  if (!el) { el = document.createElement('div'); el.className = 'toast'; document.body.appendChild(el); }
-  el.textContent = msg; el.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
-}
-
-// ───────────────────── 미션 진행 표시 · SimBridge.progress ─────────────────────
-let missionKey = '';
-function progressExtra() {
-  const solved = REACTIONS.filter(r => STATES[r.id].solvedEq).length;
-  return {
-    solved: `${solved}/${REACTIONS.length}`,
-    subscriptTried: G.subscriptTried,
-    lastRun: G.lastRun || '',
-    bigMissions: REACTIONS.map(r => GNUM[r.id] + (groupDone(r.id) ? '✓' : '○')).join(' '),
-  };
-}
-function checkMissions(quiet = false) {
-  const fresh = [], before = REACTIONS.filter(r => groupDone(r.id)).map(r => r.id);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!locked()) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      window.SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, N = MISSIONS.length, m = fresh[fresh.length - 1];
-    const newBig = REACTIONS.filter(r => groupDone(r.id) && !before.includes(r.id));
-    if (n === N) { toast(`🎉 모든 미션 완료! 대미션 ${REACTIONS.length}개·소미션 ${N}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { const r = newBig[newBig.length - 1]; toast(`🏅 대미션 완료: ${GNUM[r.id]} ${r.name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${N})`, 3400); if (m.kind !== 's3') sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    renderList();
-    if (!locked()) save.saveNow(snapshot);
-  }
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = REACTIONS.filter(r => groupDone(r.id)).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${REACTIONS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = REACTIONS.map(r => {
-    const ms = MISSIONS.filter(m => m.tab === r.id), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.step}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${GNUM[r.id]} ${r.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-  if (guide) guide.refresh();
-}
-function openMissions() {
-  renderMissions();
-  const cr = $('#btnMission').getBoundingClientRect(), pop = $('#missionPop');
-  pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false;
-  $('#btnMission').setAttribute('aria-expanded', 'true'); sfx.soft();
-}
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('#missionPop').hidden) openMissions(); else { closeMissions(); sfx.soft(); } });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b) return;
-  closeMissions();
-  if (locked()) return;
-  if (b.dataset.tab !== curId) selectReaction(b.dataset.tab); else sfx.soft();
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
-
-// ───────────────────── 지금 할 일 · 힌트 (lib/sim-guide.js) ─────────────────────
-// 무엇을 어떻게 하는지만 알려 줌(어느 칸이 맞는지·계수 값은 말하지 않음)
-const firstVis = sel => [...document.querySelectorAll(sel)].find(el => el.getBoundingClientRect().width > 0) || null;
-function coefHint(ev) {
-  if (ev.changed) return { target: '#btnRevert', action: 'click', text: '화학식을 바꾸면 다른 물질이 돼요. <b>화학식 되돌리기</b>를 눌러요.' };
-  if (ev.balanced && ev.g > 1) return { target: () => firstVis('.eqline .coef'), action: 'click', text: '원자 수는 같아요. 모든 계수를 같은 수로 나눌 수 있으면 <b>가장 간단한 정수비</b>로 줄여요.' };
-  return { target: () => firstVis('.eqline .coef'), action: 'click', text: '오른쪽 <b>원자 수 세기</b>에서 ≠ 인 원소를 찾고, 그 원자가 든 물질의 <b>[−] [+]</b>로 계수를 바꿔요.' };
-}
-function missionHint(m) {
-  if (curId !== m.tab) {
-    const r = REACTIONS.find(x => x.id === m.tab);
-    return { target: `.rx[data-rx="${m.tab}"]`, action: 'click', text: `먼저 반응 목록에서 <b>${r.name}</b>을(를) 눌러요.` };
-  }
-  const st = S(), ev = evalRx();
-  switch (m.kind) {
-    case 's1':
-      if (selCard) return { target: '.zones', action: 'click', text: '고른 카드를 놓을 칸을 눌러요. <b>반응 전</b> 물질과 <b>반응으로 생긴</b> 물질을 구분해요.' };
-      return { target: () => firstVis('#pool .ncard'), action: 'drag', to: '.zones', text: '이름 카드를 끌어 화살표 왼쪽(반응물질)이나 오른쪽(생성물질) 칸에 놓아요.' };
-    case 's2':
-      return { target: () => firstVis('.eqline .choices'), action: 'click', text: '분자 모형 속 원자의 <b>종류와 개수</b>를 세어 알맞은 화학식 단추를 눌러요.' };
-    case 'sub':
-      if (!pop.hidden) return { target: '#spPlus', action: 'click', text: '<b>[+] [−]</b>로 원자 수를 바꿔 보고, 모형과 이름표가 어떻게 바뀌는지 봐요.' };
-      return { target: () => firstVis('.eqline .fcard .elbtn'), action: 'click', text: '화학식 카드의 <b>원소 기호</b>를 눌러 아래 첨자(원자 수)를 바꿔 봐요.' };
-    case 's3':
-      return coefHint(ev);
-    case 'run':
-    case 'runN':
-      if (!ev.complete) return coefHint(ev);
-      if (run && !run.done) return { target: '#stageWrap', action: 'look', text: '원자들이 떨어졌다가 다시 결합하는 모습을 지켜봐요.' };
-      if (m.kind === 'runN' && st.n < 2) return { target: '#runSeg', action: 'click', text: '<b>반응 횟수</b>를 2번 이상으로 골라요.' };
-      return { target: '#btnRun', action: 'click', text: '<b>반응시키기</b>를 눌러 분자 수를 표로 확인해요.' };
-  }
-  return null;
-}
-MISSIONS.forEach(m => { m.hint = () => missionHint(m); });
-let guide = null;
-
-// ───────────────────── 이어 하기 (SimSave, 키 science-sim:save:15-3-1-1-01, version 1) ─────────────────────
-const save = new SimSave(UNIT, { version: 1 });
-const SAVE_FIELDS = ['step', 'placed', 'cards', 'chosen', 'choiceOrder', 'coefs', 'groups', 'n', 'm1', 'm2', 'table', 'wasComplete', 'solvedEq', 'subTried'];
-function snapshot() {
-  const states = {};
-  REACTIONS.forEach(rx => { const st = STATES[rx.id], o = {}; SAVE_FIELDS.forEach(k => { o[k] = st[k]; }); states[rx.id] = o; });
-  const g = { ...G }; delete g.hintIdx;
-  return { cur: curId, quality, missions: [...MDONE], G: g, states };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (!d.keepMissions) {
-      REACTIONS.forEach(rx => {
-        const o = d.states && d.states[rx.id]; if (!o) return;
-        const st = freshState(rx);
-        SAVE_FIELDS.forEach(k => { if (o[k] !== undefined) st[k] = o[k]; });
-        if (!Array.isArray(st.coefs) || st.coefs.length !== rx.slots.length || !Array.isArray(st.groups) || st.groups.length !== rx.slots.length) return;
-        STATES[rx.id] = st;
-      });
-      if (d.G) Object.assign(G, d.G);
-      if (REACTIONS.some(r => r.id === d.cur)) curId = d.cur;
-    }
-    if (d.quality === 'low') { quality = 'low'; $('#qualityLbl').textContent = '품질 낮음'; }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function freshAll() {
-  REACTIONS.forEach(rx => { STATES[rx.id] = freshState(rx); });
-  Object.assign(G, { runs: 0, unbalancedRunTried: false, subscriptTried: false, changedFormula: '', hintsUsed: 0, hintIdx: 0, lastRun: '' });
-  run = null; selCard = null; closePop(); setEqMsg(''); $('#hintText').textContent = '';
-}
-function openRestart() {
-  const cr = $('#btnRestart').getBoundingClientRect(), p = $('#restartPop');
-  p.style.top = `${Math.round(cr.bottom + 6)}px`; p.hidden = false;
-  $('#btnRestart').setAttribute('aria-expanded', 'true'); sfx.soft();
-}
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', e => { e.stopPropagation(); if (locked()) return; closeMissions(); if ($('#restartPop').hidden) openRestart(); else { closeRestart(); sfx.soft(); } });
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sfx.soft(); });
-$('#rsSim').addEventListener('click', () => {
-  if (locked()) return;
-  closeRestart(); freshAll();
-  sfx.reset(); toast(`실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`, 3200);
-  renderAll(true); save.saveNow(snapshot);
-});
-$('#rsAll').addEventListener('click', () => {
-  if (locked()) return;
-  closeRestart(); freshAll(); MDONE.clear(); missionKey = '';
-  save.clear();
-  sfx.reset(); toast('미션 기록까지 모두 지우고 처음부터 시작해요', 3200);
-  renderAll(true);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
-
-// 잠금: 조작 막기 + 소리 끄기 + 저장 내용 그대로 두기
-let lockApplied = false;
-function applyLock() {
-  if (lockApplied) return;
-  clearTimeout(bridgeTimer); window.SimBridge.setState(buildState()); checkMissions(true); save.saveNow(snapshot);
-  lockApplied = true; save.paused = true;
-  closePop(); closeMissions(); closeRestart(); setPaused(true);
-  if (sound.master && sound.ctx) sound.master.gain.setTargetAtTime(0, sound.ctx.currentTime, 0.02);
-  document.querySelectorAll('#app button, #top button').forEach(b => b.setAttribute('tabindex', '-1'));
-}
-window.SimBridge.onLock = applyLock;
-new MutationObserver(() => { if (document.documentElement.classList.contains('sim-locked')) applyLock(); })
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-// ───────────────────── 시작 ─────────────────────
-const restored = restoreSaved();
-renderAll(true);
-resize();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => GNUM[m.tab], focus: () => curId,
-  sound: { hint: () => sfx.hint() }, locked: () => locked(),
-  onShow: () => { if (!locked()) window.SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-checkMissions(true); renderMissions();
-pushState(true);
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-
-// 점검용: 화면에 보이지 않는 읽기 전용 정보 (정답 없음)
-window.__sim = { evalRx: () => evalRx(), state: () => buildState(), missions: MDONE, guide: () => guide, cur: () => curId };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+lab.cam.far = 260; lab.cam.updateProjectionMatrix();
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, sl4, ca5, pdP, trP, mlP, lfP, h2P, bP } };   // 자동 점검용
