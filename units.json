@@ -595,7 +595,8 @@
     "summary": "대륙 퍼즐 — 대륙 이동설",
     "web": [
       "continental_drift"
-    ]
+    ],
+    "group": "22-2-2-3-01"
   },
   {
     "id": "chat-volcano-quake",
@@ -1410,7 +1411,7 @@
     "path": "sims/22-2-2-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1436,6 +1437,24 @@
     ],
     "page": 68,
     "lesson": "04차시"
+  },
+  {
+    "id": "22-2-2-3-01",
+    "grade": 2,
+    "chapter": "Ⅱ. 지권의 변화 · 3. 지권의 이동",
+    "title": "2-2-3. 대륙 이동설_v3",
+    "summary": "대륙 퍼즐을 맞추고 화석과 빙하의 흔적을 이은 뒤, 지구본에서 판게아가 갈라지는 모습을 봐요",
+    "path": "sims/22-2-2-3-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-2-3-01"
+    ],
+    "page": 73,
+    "lesson": "01차시"
   },
   {
     "id": "15-3-3-1-01",
