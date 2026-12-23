@@ -894,6 +894,24 @@
     ]
   },
   {
+    "id": "22-2-4-2-01",
+    "grade": 2,
+    "chapter": "Ⅳ. 물질의 구성 · 2. 분자와 이온",
+    "title": "2-4-2. 분자_v3",
+    "summary": "원자 공을 결합해 분자 모형을 만들고 분자식으로 나타낸 뒤, 물·공기·드라이아이스 속 분자를 들여다봐요",
+    "path": "sims/22-2-4-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-4-2-01"
+    ],
+    "page": 143,
+    "lesson": "01차시"
+  },
+  {
     "id": "chat-molecule",
     "grade": 2,
     "chapter": "Ⅳ. 물질의 구성 · 2. 분자와 이온",
