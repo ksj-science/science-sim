@@ -833,7 +833,7 @@
     "summary": "연필심을 1조 배까지 확대해 원자핵을 찾고, 양성자·중성자·전자를 끌어 넣어 여러 가지 원자를 만들어 봐요",
     "path": "sims/22-2-4-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -868,7 +868,7 @@
     "path": "sims/22-2-4-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -926,6 +926,24 @@
     "web": [
       "molecule"
     ]
+  },
+  {
+    "id": "22-2-4-2-02",
+    "grade": 2,
+    "chapter": "Ⅳ. 물질의 구성 · 2. 분자와 이온",
+    "title": "2-4-2. 이온_v3",
+    "summary": "전자를 떼거나 넣어 이온을 만들고 이온식으로 나타낸 뒤, 거름종이에 전류를 흘려 이온이 움직이는 쪽을 관찰해요",
+    "path": "sims/22-2-4-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-4-2-02"
+    ],
+    "page": 146,
+    "lesson": "02차시"
   },
   {
     "id": "chat-ion",

@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>이온</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../lib/sim.css">
+<link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
+<link rel="stylesheet" href="../../lib/stage.css">
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="원자에서 전자를 떼거나 넣어 이온을 만드는 3D 모형과, 거름종이에 전류를 흘려 이온의 이동을 보는 실험대. 전자·전하 조각·카드·스포이트·전압 손잡이·집게·돋보기를 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
+  <div id="labels"></div>
+  <div class="note" id="note" hidden></div>
+</main>
+<script src="../../lib/sim-bridge.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
