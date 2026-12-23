@@ -1060,7 +1060,7 @@
     "path": "sims/22-2-6-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1077,7 +1077,7 @@
     "summary": "침의 소화 작용을 실험하고, 음식을 따라 소화효소의 작용과 흡수 알아보기",
     "path": "sims/22-2-6-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -1086,6 +1086,78 @@
     ],
     "page": 192,
     "lesson": "02차시"
+  },
+  {
+    "id": "22-2-6-1-03",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 1. 소화와 순환",
+    "title": "2-6-1. 순환계_v3",
+    "summary": "심장을 쥐어 보고, 적혈구가 되어 혈액 순환 경로를 돌며 혈액이 하는 일 알아보기",
+    "path": "sims/22-2-6-1-03/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-1-03"
+    ],
+    "page": 198,
+    "lesson": "03차시"
+  },
+  {
+    "id": "22-2-6-2-01",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 2. 호흡과 배설",
+    "title": "2-6-2. 호흡계_v3",
+    "summary": "풍선 모형을 당겨 보고, 갈비뼈와 가로막을 움직여 숨 쉬는 원리와 기체 교환 알아보기",
+    "path": "sims/22-2-6-2-01/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-2-01"
+    ],
+    "page": 205,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-6-2-02",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 2. 호흡과 배설",
+    "title": "2-6-2. 배설계_v3",
+    "summary": "노폐물을 알맞은 기관으로 보내고, 네프론에서 직접 걸러 오줌이 만들어지는 과정 알아보기",
+    "path": "sims/22-2-6-2-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-2-02"
+    ],
+    "page": 210,
+    "lesson": "02차시"
+  },
+  {
+    "id": "22-2-6-2-03",
+    "grade": 2,
+    "chapter": "Ⅵ. 동물과 에너지 · 2. 호흡과 배설",
+    "title": "2-6-2. 세포호흡과 에너지_v3",
+    "summary": "혈액이 되어 영양소와 산소를 나르고, 기관계가 함께 일해야 에너지를 얻는 까닭 알아보기",
+    "path": "sims/22-2-6-2-03/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-6-2-03"
+    ],
+    "page": 214,
+    "lesson": "03차시"
   },
   {
     "id": "chat-photo-product",
