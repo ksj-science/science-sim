@@ -612,7 +612,8 @@
     "summary": "화산·지진 빅데이터 지도",
     "web": [
       "volcano_quake"
-    ]
+    ],
+    "group": "22-2-2-3-02"
   },
   {
     "id": "chat-reflect-refract",
@@ -1447,7 +1448,7 @@
     "path": "sims/22-2-2-3-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -1455,6 +1456,24 @@
     ],
     "page": 73,
     "lesson": "01차시"
+  },
+  {
+    "id": "22-2-2-3-02",
+    "grade": 2,
+    "chapter": "Ⅱ. 지권의 변화 · 3. 지권의 이동",
+    "title": "2-2-3. 화산과 지진의 분포_v3",
+    "summary": "실제 지진·화산 자료를 지구본에 찍고 돋보기로 세며, 판의 경계를 직접 그어 견주어 봐요",
+    "path": "sims/22-2-2-3-02/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-2-3-02"
+    ],
+    "page": 76,
+    "lesson": "02차시"
   },
   {
     "id": "15-3-3-1-01",
