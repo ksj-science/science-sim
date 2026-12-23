@@ -100,7 +100,7 @@ const gX = (T) => { const g = gfP(); return g.x + 50 + (T - TMIN) / 45 * (g.w - 
 const hdl = () => (S.g === 'g2' ? !S.jp : S.g === 'g3'), hP = () => (S.g === 'g2' ? { x: gX(S.px), y: gY(S.pw) } : { x: gX(S.a0), y: gY(S.W) });
 const split = () => tall() && !PC() && (S.g === 'g3' || (S.g === 'g2' && !Q()) || (S.g === 'g1' && !!S.dm && !Q()));
 function frame(snap) {
-  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), b0 = q ? (T ? 300 : 145) : p ? (T ? 260 : 200) : slOn() ? (T ? 175 : 150) : T ? 90 : S.g === 'g2' ? 104 : 62, sx = split() ? 344 : 0, tp = T ? (sx || (S.g === 'g2' && q) ? gfP().y - t + gfP().h + (S.g === 'g2' ? 50 : 26) : S.g === 'g4' ? gfP().y - t + gfP().h + 10 : brP().y - t + brP().h / 2 + 24) : -10, F = (f, pi) => lab.frame(f, { x: 8 + sx, y: t + tp, w: w - 16 - sx - (T ? 0 : 460), h: h - t - b0 - tp }, { snap, pitch: pi });
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), b0 = q ? (T ? 300 : 145) : p ? (T ? 260 : 200) : slOn() ? (T ? 175 : 150) : T ? (S.g === 'g2' ? 130 : 90) : S.g === 'g2' ? 104 : 62, sx = split() ? 344 : 0, tp = T ? (sx || (S.g === 'g2' && q) ? gfP().y - t + gfP().h + (S.g === 'g2' ? 50 : 26) : S.g === 'g4' ? gfP().y - t + gfP().h + 10 : brP().y - t + brP().h / 2 + 24) : -10, F = (f, pi) => lab.frame(f, { x: 8 + sx, y: t + tp, w: w - 16 - sx - (T ? 0 : 460), h: h - t - b0 - tp }, { snap, pitch: pi });
   if (S.g === 'g1') return S.dm ? F({ x: 0, y: 2.2, z: 0, w: 7, h: 5.6 }, .2) : F({ x: 2.5, y: 2.2, z: 0, w: 11, h: 6 }, .2);
   if (S.g === 'g4') return F({ x: PCk() === 'lf' || full(S.lf) ? -.8 : -1.9, y: 1.5, z: .6, w: PCk() === 'lf' || full(S.lf) ? 12.8 : 10.4, h: 5 }, .24);
   F({ x: 0, y: 2.2, z: 0, w: 7, h: 5.8 }, .2);
@@ -228,7 +228,7 @@ function graph(V_, d, o) {
     if (o.pt) { c.fillStyle = '#20312A'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(gX(o.pt[0]), gY(o.pt[1]), 6.5, 0, 7); c.fill(); c.stroke(); }
     if (hdl() && !Q() && !PC() && !shell.locked) { const p = hP(); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.arc(p.x, p.y, d && d.n === 'g0' ? 18 : 14 + Math.sin(A.u * 3) * 1, 0, 7); c.stroke(); run = .1; } c.restore();
   });
-  const T = tall(), sm = (t) => `<small>${t}</small>`; nm('cv', { x: gX(T ? 19 : 17), y: gY(T ? 24 : 27) }, sm('포화 수증기량 곡선'), 0);
+  const T = tall(), sm = (t) => `<small>${t}</small>`; nm('cv', { x: gX(T ? 9 : 17), y: gY(27) }, sm('포화 수증기량 곡선'), 0);
 }
 const hide = () => { [DOM, BWL, THM, PLT, CGP].forEach((m) => { m.visible = false; }); };
 /* 덮개 안쪽 면에 맺힌 물방울 */
