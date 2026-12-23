@@ -2132,7 +2132,7 @@
     "summary": "물과 모래를 가열해 바람이 부는 까닭을 찾고, 수은 기둥으로 기압을 재고, 한랭 전선과 온난 전선을 3D로 만들어 견주기",
     "path": "sims/15-3-2-3-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,

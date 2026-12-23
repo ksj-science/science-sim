@@ -1,1108 +1,278 @@
-// 15-3-2-3-01 기압 차이는 바람을 만들어 — 물·모래 가열과 바람 / 토리첼리 실험
-import { sound } from '../../lib/sound.js';
-import { clamp, lerp, paintRange, toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import { createFrontsUI } from './fronts.js';
+// 기압과 바람 — ① 물·모래 가열과 향 연기 ② 바람의 원리 ③ 토리첼리 실험 ④ 한랭 전선과 온난 전선 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Fronts, VILLAGE_Z } from './fronts.js';
+import { frontX, rainAmt, surfH, villageWeather } from './fronts-model.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-2-3-01';
-SimBridge.init(UNIT);
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 
-/* ═════════════ 모형 (설계서 그대로) ═════════════ */
-const ROOM = 20;                                     // 실내 온도, °C
-const HEAT = { 모래: { eq: 42, tau: 8 }, 물: { eq: 25, tau: 8 } };   // 등 켬: Teq, τ(분)
-const COOL = { 모래: { eq: ROOM, tau: 6 }, 물: { eq: ROOM, tau: 30 } }; // 등 끔
-const MIN_PER_SEC = 0.5;                             // 화면 1초 = 실험 30초
-const T_MAX = 30;                                    // 최대 30분
-/** dT/dt = (Teq − T)/τ 의 정확한 해로 dtMin 분만큼 진행 */
-const stepTemp = (T, mat, lampOn, dtMin) => {
-  const p = (lampOn ? HEAT : COOL)[mat];
-  return p.eq + (T - p.eq) * Math.exp(-dtMin / p.tau);
+/* ① 온도(°C): 20 °C에서 가열, T = Tq − (Tq − 20)·e^(−t/8), t는 분 */
+const TQ = [25, 42], tmp = (m, t) => TQ[m - 1] - (TQ[m - 1] - 20) * Math.exp(-t / 8), NMm = ['', '물', '모래'], f1 = (v) => v.toFixed(1).replace('-', '−'), VT = 10 / 13;
+/* ③ 기압(hPa)과 수은 기둥(cm) */
+const pr = (h) => 1013 * Math.exp(-h / 7.5), hg = (h) => 76 * pr(h) / 1013, RD = Math.PI / 180;
+const QZ = {
+  pd: { t: ['물 쪽에서 모래 쪽으로', '모래 쪽에서 물 쪽으로', '곧게 위로만'], a: -1, w: [] },
+  lo: { t: ['주변보다 높다', '주변보다 낮다', '주변과 같다'], a: 1, w: ['지표 부근의 공기 알갱이가 어느 쪽에 더 촘촘한지 견주어 봐요', '', '두 지표 부근의 공기 알갱이 수를 견주어 봐요'] },
 };
-/** 높이 h(km)에서 기압 P = 1013 × e^(−h/7.5) hPa */
-const pressureAt = h => 1013 * Math.exp(-h / 7.5);
-/** 수은 기둥 수직 높이 H = 76 × P/1013 cm */
-const hgHeight = P => 76 * P / 1013;
+const fresh = () => ({ g: 'g1', m: [0, 0], lm: 0, t: 0, ic: 0, rec: [], pt: 0, pd: -1, T: [20, 20], wa: 0, lo: -1, ar: 0, fl: 0, cm: 0, wd: [0, 0], tb: 0, us: [0, 0], ti: 0, h: 0, tl: 0, al: 0, tc: [0, 0], ft: 0, fp: [0, 0], vx: 22, ct: 0, fr: [0, 0], k0: [0, 0], k1: [0, 0], fc: [0, 0] });
+/* ① m: 왼쪽·오른쪽 접시(1 물, 2 모래), lm: 등을 놓음, t: 가열 시간(분), ic: 향을 놓음, rec: [왼쪽, 오른쪽, 연기 방향(−1 왼쪽, 0 위, 1 오른쪽, 9 아직)], pt: 물과 모래를 놓아 봄, pd: 예상 / ② T: 두 지표의 온도, wa: 온도 차를 만듦, lo: 고른 답, ar: 그은 바람 방향, fl·cm: 반대로·멈추게 함 / ③ tb: 세운 관(1 가는, 2 굵은), us: 써 본 관, ti: 기울기, h: 높이(km), tl·al: 기울임·올라감 / ④ ft: 0 한랭 1 온난, fp: 진행, vx: 마을, ct: 단면, fr: 비를 찾음 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ u: 0, lx: 0, ly: 0, ix: 0, iy: 0, ob: 0, sm: [], sp: 0, wt: 0, hh: S.tb ? hg(S.h) : 118, ti: S.ti, cx: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
+const full = (a) => a.every(Boolean), upV = new V3(0, 1, 0), dif = () => S.m[0] && S.m[1] && S.m[0] !== S.m[1], hot = () => S.t >= 10, dT1 = () => (S.m[0] && S.m[1] ? tmp(S.m[1], S.t) - tmp(S.m[0], S.t) : 0), sq = (d) => (Math.abs(d) < .5 ? 0 : clamp(d / 12, -1, 1)), dT2 = () => S.T[1] - S.T[0], ty = () => (S.ft ? 'warm' : 'cold'), recO = (d, k) => S.rec.some((r) => (r[0] !== r[1]) === d && (!k || r[2] !== 9));
+const CL = ['적운형 구름', '층운형 구름', '넓은 지역에 지속적인 비', '좁은 지역에 소나기'], CW = ['구름이 위로 솟았나요, 옆으로 넓게 퍼졌나요?', '비가 내리는 곳의 넓이를 봐요'];
+const PCS = { wd: { N: ['따뜻한 지표 위의 공기는', '지표 부근의 바람은 기압이'], C: ['높은 곳 → 낮은 곳', '하강한다', '낮은 곳 → 높은 곳', '상승한다'], a: [3, 0], w: ['따뜻한 지표 위에서 알갱이가 어느 쪽으로 움직이는지 봐요', '기압 이름표와 바람의 화살표를 함께 봐요'] }, tc: { N: ['유리관을 기울이거나 굵은 관을 쓰면 수은 기둥은', '높이 올라갈수록 기압은'], C: ['높아진다', '낮아진다', '높이가 같다'], a: [2, 1], w: ['표에서 해수면에서 잰 수은 기둥의 높이를 견주어 봐요', '오른쪽 그래프의 점이 어떻게 움직였는지 떠올려 봐요'] }, k0: { N: ['한랭 전선의 구름', '비가 내리는 모습'], C: CL, a: [0, 3], w: CW }, k1: { N: ['온난 전선의 구름', '비가 내리는 모습'], C: CL, a: [1, 2], w: CW }, fc: { N: ['한랭 전선의 전선면', '온난 전선의 전선면'], C: ['경사가 완만하다', '경사가 없다', '경사가 급하다'], a: [2, 0], w: ['위의 단추로 전선을 바꾸고 단면을 봐요', '위의 단추로 전선을 바꾸고 단면을 봐요'] } };
+const PCk = () => (S.g === 'g2' ? (S.cm && !full(S.wd) ? 'wd' : '') : S.g === 'g3' ? (S.tl && full(S.us) && S.al && !full(S.tc) ? 'tc' : '') : S.g === 'g4' ? (S.fp[S.ft] >= 1 && S.fr[S.ft] && !full(S['k' + S.ft]) ? 'k' + S.ft : full([...S.k0, ...S.k1]) && !full(S.fc) ? 'fc' : '') : ''), PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c') return null; if (S.g === 'g1') return hot() && dif() && S.pd < 0 ? ['pd', 'pd'] : null; if (S.g === 'g2') return S.wa && S.lo !== 1 && Math.abs(dT2()) >= 8 ? ['lo', 'lo'] : null; return null; }, done = { g1: () => recO(true, 1) && recO(false, 1), g2: () => full(S.wd), g3: () => full(S.tc), g4: () => full(S.fc) };
+const qH = (i) => { const w = tall() ? 480 : 370; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g, b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 172 : 122), w: 236, h: 52 }), c2G = (i, n = PC()?.C.length || 3) => { const g = tall() ? (n > 3 ? 188 : 236) : 240; return { x: row(i, n, g), y: W.H - (tall() ? 74 : 42), w: g - (tall() && n > 3 ? 10 : 26), h: 54 }; };
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
 
-/* ═════════════ 표시 도우미 ═════════════ */
-const r1 = v => Math.round(v * 10) / 10;
-const f1 = v => { const x = r1(v) || 0; return (x < 0 ? '−' : '') + Math.abs(x).toFixed(1); };
-const $ = s => document.querySelector(s);
-const fmtClock = m => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}분 ${String(s % 60).padStart(2, '0')}초`; };
+/* ───────── 알갱이·바람막이·접시 ───────── */
+const DM = new THREE.Object3D(), inst = (g, m, n) => { const e = new THREE.InstancedMesh(g, m, n); e.frustumCulled = false; e.k = 0; e.put = (x, y, z, s, t = s, rz = 0) => { if (e.k >= n || s < .002) return; DM.position.set(x, y, z); DM.rotation.set(0, 0, rz); DM.scale.set(s, t, s); DM.updateMatrix(); e.setMatrixAt(e.k++, DM.matrix); }; lab.add(e); return e; };
+const SG = new THREE.SphereGeometry(1, 14, 10), MOL = inst(SG, fl(0x3E8EDB, { emissive: 0x1B4F8A, emissiveIntensity: .25 }), 170), INS = [MOL];
+const R_ = rnd(41), WX = 4.1, WH = 3.6;
+/* 공기의 흐름: 한 바퀴 도는 고리. s > 0이면 오른쪽이 따뜻함(지표 부근은 오른쪽으로, 오른쪽에서 위로) */
+const flow = (x, y, s) => { const a = Math.PI * (x + WX) / (2 * WX), b = Math.PI * y / WH; return [s * Math.sin(a) * Math.cos(b), -s * Math.cos(a) * Math.sin(b) * WH / (2 * WX) * 1.4]; };
+const EXP = GP(); lab.add(EXP); const PAP = fl(0xC79B62, { roughness: .95, clearcoat: 0 }), PAP2 = fl(0xB5884F, { roughness: .95, clearcoat: 0 });
+{ const t = rbc(15.4, .3, 8.6, .14, WOOD); t.position.set(.6, -.17, 1.1); EXP.add(sh(t)); const bx = (w, h, d, x, y, z, m) => { const e = mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z); EXP.add(sh(e)); return e; }; bx(8.5, 3.5, .1, 0, 1.75, -1.75, PAP); bx(.1, 3.5, 2.6, -4.2, 1.75, -.5, PAP2); bx(.1, 3.5, 2.6, 4.2, 1.75, -.5, PAP2); for (let i = -8; i <= 8; i++) bx(.02, 3.46, .02, i * .5, 1.75, -1.69, PAP2); }
+const WAT = new THREE.MeshPhysicalMaterial({ color: 0x4F9BD6, roughness: .06, transparent: true, opacity: .86, clearcoat: 1, envMapIntensity: 1.5 }), SANDM = new THREE.MeshStandardMaterial({ map: tex(256, 256, (c, w, h) => { c.fillStyle = '#DDB876'; c.fillRect(0, 0, w, h); const r = rnd(9); for (let i = 0; i < 9000; i++) { c.fillStyle = ['#C89A54', '#EBCF98', '#B4843F', '#F4E2B8'][Math.floor(r() * 4)]; c.fillRect(r() * w, r() * h, 1.6, 1.6); } }), roughness: 1, emissive: 0xFF5A20, emissiveIntensity: 0 });
+const DW = 2.9, DD = 2.1, trayG = (m) => { const g = GP(), s = fl(0xEDF1F2, { metalness: .2, roughness: .3 }), b = (w, h, d, x, y, z) => g.add(mesh(new THREE.BoxGeometry(w, h, d), s, x, y, z)); b(DW, .06, DD, 0, .03, 0); b(DW, .55, .06, 0, .275, DD / 2); b(DW, .55, .06, 0, .275, -DD / 2); b(.06, .55, DD, DW / 2, .275, 0); b(.06, .55, DD, -DW / 2, .275, 0); let f; if (m === 1) f = mesh(new THREE.BoxGeometry(DW - .08, .4, DD - .08), WAT, 0, .27); else { const q = new THREE.PlaneGeometry(DW - .08, DD - .08, 46, 34); q.rotateX(-Math.PI / 2); const p = q.attributes.position, r = rnd(5); for (let i = 0; i < p.count; i++) p.setY(i, .44 + Math.sin(p.getX(i) * 2.3) * Math.cos(p.getZ(i) * 2.9) * .035 + r() * .025); q.computeVertexNormals(); f = mesh(q, SANDM); g.add(mesh(new THREE.BoxGeometry(DW - .08, .38, DD - .08), SANDM, 0, .24)); } g.add(f); sh(g); const t = GP(); t.add(sh(mesh(new THREE.BoxGeometry(.62, .34, .12), fl(0x37434A), 0, 1.02)), mesh(new THREE.BoxGeometry(.48, .2, .02), MM(0xBFE3C8), 0, 1.03, .065), rod(.022, .62)); t.children[2].position.y = .56; g.th = t; g.add(t); return g; };
+const DSH = [[trayG(1), trayG(2)], [trayG(1), trayG(2)]], SRC = [trayG(1), trayG(2)], dX = (i) => (i ? 1.95 : -1.95), sX = (i) => (i ? -1.5 : -4.2), SZ = 3.5; DSH.flat().forEach((g) => EXP.add(g)); DSH.forEach((q, i) => q.forEach((g) => { g.th.position.set(i ? 1.1 : -1.1, 0, -.7); }));
+SRC.forEach((g) => { g.th.visible = false; g.y = GP(); for (const k of [-1, 1]) { const e = rod(.06, DW + .5, yel()), f = rod(.06, DD + .5, yel()); e.rotation.z = Math.PI / 2; e.position.set(0, .07, k * (DD / 2 + .25)); f.rotation.x = Math.PI / 2; f.position.set(k * (DW / 2 + .25), .07, 0); g.y.add(e, f); } g.add(g.y); g.scale.setScalar(.8); EXP.add(g); });
+/* 적외선등 */
+const LMP = GP(), RLT = new THREE.PointLight(0xFF6A3A, 0, 12, 1.6); { const h = mesh(lathe([[.16, 1.05], [.26, 1], [.34, .7], [.95, .1], [1, 0], [.96, 0], [.9, .1], [.3, .68], [.2, .95]], 48), fl(0x8E9AA0, { metalness: .6, roughness: .3 })), b = mesh(new THREE.SphereGeometry(.42, 28, 20), new THREE.MeshStandardMaterial({ color: 0x9C3A2A, roughness: .25, emissive: 0xFF3A12, emissiveIntensity: 0 }), 0, .22), c = rod(.03, 7, BLK); c.position.y = 4.5; LMP.b = b.material; LMP.y = ring(1.08, .05); LMP.y.rotation.x = Math.PI / 2; LMP.add(sh(h), b, c, LMP.y); EXP.add(LMP, RLT); }
+const CONE = mesh(new THREE.CylinderGeometry(.9, 3.9, 4.1, 48, 1, true), MM(0xFF7A3A, { transparent: true, opacity: .13, depthWrite: false, side: THREE.DoubleSide }), 0, 2.55, -.1); CONE.scale.z = .5; CONE.renderOrder = 7; EXP.add(CONE);
+const LON = [0, 4.75], LOF = [6.4, 3.3];
+/* 향과 연기 */
+const INC = GP(); { INC.add(sh(mesh(new THREE.CylinderGeometry(.26, .32, .16, 28), fl(0x6D7F86), 0, .08))); const s = rod(.028, .85, fl(0x7A4A2C)); s.position.y = .55; INC.tip = mesh(SG, MM(0xFF5A26), 0, .98); INC.tip.scale.setScalar(.045); INC.y = ring(.46, .045); INC.y.rotation.x = Math.PI / 2; INC.y.position.y = .12; INC.add(s, INC.tip, INC.y); EXP.add(INC); } const IOF = [1.1, 0, SZ];
+const SMT = tex(64, 64, (c) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.9)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }), SMK = Array.from({ length: 80 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMT, transparent: true, depthWrite: false, opacity: 0 })); s.visible = false; s.renderOrder = 8; EXP.add(s); return s; });
+function smoke(dt, x0, s) { A.sp += dt * 16; while (A.sp > 1) { A.sp--; if (A.sm.length < 80) A.sm.push({ x: x0, y: .98, z: 0, a: 0, r: R_() }); } A.sm.forEach((p) => { const v = flow(p.x, p.y, s * 1.7); p.x += (v[0] + (p.r - .5) * .16) * dt; p.y = clamp(p.y + (v[1] + .42 * (1 - p.y / 4.4)) * dt, .3, 4.4); p.z += (p.r - .5) * .1 * dt; p.a += dt / 4.4; p.x = clamp(p.x, -4, 4); }); A.sm = A.sm.filter((p) => p.a < 1); }
 
-/* ═════════════ 상태 ═════════════ */
-const app = { tab: 'wind', paused: false, quality: 'high', locked: false, wasPaused: false };
-const W = {
-  left: '물', right: '모래', lamp: false, fast: false, t: 0, TL: ROOM, TR: ROOM, hist: [[0, ROOM, ROOM]],
-  incense: false, incenseX: 0.5, predicted: false, predChoice: null, observe: -1, revealed: false,
-  record10: '', rec10: null, recDir: '', reached10: false, lastMin: 0,
-  ov: { flow: false, pressure: false, particles: false }, glow: 0,
-};
-const LOG = { predict: [], correct: 0, materials: [], overlays: new Set(), tilts: new Set([0]), alts: new Set([0]), smoke10: 0 };
-const T = { tilt: 0, wide: false, alt: 0, tiltShown: 0, hShown: 76 };
+/* ───────── ② 두 지표와 공기 ───────── */
+const LND = GP(); lab.add(LND); const PAT = [-1, 1].map((k) => { const m = fl(0x7FB56B, { roughness: .9, clearcoat: 0 }), e = rbc(4.05, .5, 3.4, .06, m); e.position.set(k * 2.06, .02, 0); LND.add(sh(e)); return m; });
+{ const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(8.2, WH, 3.3)), new THREE.LineBasicMaterial({ color: 0x6E93AE, transparent: true, opacity: .45 })); e.position.y = WH / 2 + .03; LND.add(e); const r = rnd(8); for (let i = 0; i < 90; i++) { const g = mesh(new THREE.ConeGeometry(.03, .16, 5), fl(0x5E9A4C), (r() * 2 - 1) * 4, .08, (r() * 2 - 1) * 1.6); LND.add(g); } }
+const arw = (c, l, w = .13) => { const g = GP(), m = fl(c, { emissive: c, emissiveIntensity: .25 }), s = mesh(new THREE.CylinderGeometry(w, w, l - w * 3.6, 18), m, 0, (l - w * 3.6) / 2), h = mesh(new THREE.ConeGeometry(w * 2.3, w * 4, 24), m, 0, l - w * 2); g.add(sh(s), sh(h)); return g; }, AUP = arw(0xE2503C, 2, .15), ADN = arw(0x2A6FC4, 2, .15), AWD = arw(0x2F8F7B, 2.6, .19); LND.add(AUP, ADN, AWD);
+const PRT = Array.from({ length: 150 }, () => ({ x: (R_() * 2 - 1) * 3.95, y: .12 + R_() * 3.3, z: (R_() * 2 - 1) * 1.5, r: R_() })), pX = (p, s) => { const X = p.x / WX; return (X - .42 * s * (1 - X * X) * (1 - p.y / WH)) * WX; };
+const near = (k, s) => PRT.filter((p) => p.y < 1.3 && Math.sign(pX(p, s)) === k).length;
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  switch() { tone({ freq: 2200, freq2: 1500, type: 'square', dur: 0.025, vol: 0.06 }); tone({ freq: 520, type: 'triangle', dur: 0.06, vol: 0.12, delay: 0.02 }); },
-  minute() { tone({ freq: 1500, type: 'sine', dur: 0.035, vol: 0.06 }); },
-  dingdong() { tone({ freq: 880, type: 'sine', dur: 0.5, vol: 0.15 }); tone({ freq: 698, type: 'sine', dur: 0.7, vol: 0.15, delay: 0.28 }); },
-  ignite() { noise({ dur: 0.06, from: 5000, to: 3000, vol: 0.14 }); setTimeout(() => noise({ dur: 0.45, from: 400, to: 1600, vol: 0.08 }), 80); },
-  mission() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.35, vol: 0.13, delay: i * 0.09 })); tone({ freq: 1568, type: 'sine', dur: 0.6, vol: 0.05, delay: 0.36 }); },
-  right() { [784, 988, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.3, vol: 0.12, delay: i * 0.08 })); },
-  wrong() { tone({ freq: 220, freq2: 185, type: 'triangle', dur: 0.35, vol: 0.18 }); },
-  sand() { noise({ dur: 0.35, from: 3000, to: 900, vol: 0.09 }); },
-  water() { sound.bubble(); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-};
-/* ③ 전선 만들기 (3D는 탭을 처음 열 때 불러옴) */
-const fronts = createFrontsUI({
-  app, sfx, mark: () => mark(), setPaused: p => setPaused(p),
-  onEvent: () => mark(),
-  missionDone: (t, k) => MDONE.has(FRONT_MID[t] + FRONT_SUFFIX[k]),
-  onLowFps: () => { setQuality('low'); toast('3D 화면이 느려서 그래픽 품질을 낮췄어요 (✨ 단추로 다시 높일 수 있어요)', 3800); },
-});
+/* ───────── ③ 수은 그릇과 유리관: 1칸 = 20 cm ───────── */
+const TOR = GP(); lab.add(TOR); const CM = 1 / 20, HGM = new THREE.MeshStandardMaterial({ color: 0xC9D0D4, metalness: 1, roughness: .12, side: THREE.DoubleSide });
+{ const t = rbc(12.5, .3, 6, .14, WOOD); t.position.set(1.2, -.17, .6); TOR.add(sh(t)); const pf = [[0, .04], [1.35, .04], [1.62, .18], [1.72, .5], [1.75, 1.05]], g = lathe(pf, 64); for (const s of [THREE.BackSide, THREE.FrontSide]) { const m = mesh(g, glassMat({ side: s, min: .06 })); m.renderOrder = s === THREE.BackSide ? 2 : 8; TOR.add(m); } TOR.add(sh(mesh(lathe([[0, .06], [1.32, .06], [1.6, .2], [1.69, .5], [1.71, .8], [0, .8]], 64), HGM))); }
+const SUR = .8, BOT = .3, tubeG = (r) => { const g = GP(), T = 120 * CM + SUR - BOT, q = lathe([[r, 0], [r, T - r], [r * .9, T - r * .5], [r * .6, T - r * .12], [0, T]], 32); for (const s of [THREE.BackSide, THREE.FrontSide]) { const m = mesh(q, glassMat({ side: s, min: .16, edge: .7 })); m.renderOrder = s === THREE.BackSide ? 3 : 7; g.add(m); } const h = mesh(new THREE.CylinderGeometry(r * .82, r * .82, 1, 28), HGM); g.add(h); g.h = h; g.T = T; g.r = r; g.y = ring(r + .16, .05); g.y.rotation.x = Math.PI / 2; g.add(g.y); TOR.add(g); return g; }, TUB = [tubeG(.13), tubeG(.27)], tHX = (i) => 4.1 + i * 1.5, setHg = (g, l) => { const L_ = l + (SUR - BOT); g.h.scale.y = L_; g.h.position.y = L_ / 2 + .01; };
+const RUL = GP(); { const p = mesh(new THREE.BoxGeometry(.5, 5.6, .05), new THREE.MeshStandardMaterial({ map: tex(100, 1120, (c, w, h) => { c.fillStyle = '#FBFBF7'; c.fillRect(0, 0, w, h); c.fillStyle = c.strokeStyle = '#20312A'; c.lineWidth = 3; c.font = FN(30, 700); c.textAlign = 'left'; c.textBaseline = 'middle'; for (let i = 0; i <= 112; i += 2) { const y = h - i * 10; c.beginPath(); c.moveTo(w, y); c.lineTo(w - (i % 10 ? 16 : 34), y); c.stroke(); if (i % 10 === 0 && i) c.fillText(i, 6, y); } }), roughness: .6 }), 0, 2.8); RUL.add(sh(p)); RUL.position.set(-2.5, SUR, -.2); TOR.add(RUL); }
+const PDN = [-1.1, 1.1].map((x) => { const g = arw(0xD2603A, 1.2, .1); g.rotation.x = Math.PI; g.position.set(x, SUR + 1.3, .5); TOR.add(g); return g; }), HGA = arw(0x51648F, 1, .09); TOR.add(HGA);
 
-let hum = null;
-function humOn() {
-  if (hum || !sound.ctx) return;
-  const ctx = sound.ctx, t = ctx.currentTime;
-  const o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain(), lp = ctx.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.value = 60; o2.type = 'sine'; o2.frequency.value = 120;
-  lp.type = 'lowpass'; lp.frequency.value = 260;
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.012, t + 0.4);
-  o.connect(lp); o2.connect(lp); lp.connect(g).connect(sound.master);
-  o.start(t); o2.start(t);
-  hum = { pause(p) { g.gain.setTargetAtTime(p ? 0.0001 : 0.012, ctx.currentTime, 0.08); },
-    stop() { const n = ctx.currentTime; g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0.0001, n, 0.06); o.stop(n + 0.4); o2.stop(n + 0.4); } };
-}
-function humOff() { if (hum) { hum.stop(); hum = null; } }
-function humSync() { if (W.lamp && app.tab === 'wind') { humOn(); if (hum) hum.pause(app.paused || app.locked); } else humOff(); }
+/* ───────── ④ 전선 ───────── */
+const FK = .185, FRN = new Fronts(FK); lab.add(FRN.scene); FRN.scene.position.y = .1; const PSH = arw(YE, 5.2, .5); PSH.rotation.z = -Math.PI / 2; FRN.scene.add(PSH); PSH.traverse((m) => { if (m.isMesh) { m.renderOrder = 12; m.material.transparent = true; m.castShadow = false; } });
+const AX = () => (S.ft ? [-28, -17] : [-27, -8]), pushX = () => AX()[0] + (AX()[1] - AX()[0]) * S.fp[S.ft], PY = () => (S.ft ? 10.5 : 3), wv = (x, y, z) => at(x * FK, y * FK + .1, z * FK);
 
-/* ═════════════ 바람(흐름) 모형 ═════════════ */
-// 상자 좌표: u(0 왼쪽 벽 ~ 1 오른쪽 벽), v(0 지표 ~ 1 위쪽). 왼쪽 접시 가운데 u=0.25, 오른쪽 0.75.
-const UC_L = 0.25, UC_R = 0.75, KX = 0.065, FLOW_C = 0.1;
-const sig = x => 1 / (1 + Math.exp(-x));
-const hx = u => sig((u - UC_L) / KX) * sig((UC_R - u) / KX);
-const dT = () => r1(W.TR) - r1(W.TL);                          // 오른쪽 − 왼쪽 (표시 값끼리)
-const flowS = () => { const d = W.TR - W.TL; return Math.abs(d) < 0.5 ? 0 : clamp(d / 12, -1, 1); };
-/** 흐름 함수 ψ = s·hx(u)·sin(πv) → du/dt = C·∂ψ/∂v, dv/dt = −C·∂ψ/∂u */
-function flowVel(u, v, s) {
-  if (!s) return [0, 0];
-  const e = 0.002, vv = clamp(v, 0, 1);
-  const h = hx(u), dh = (hx(u + e) - hx(u - e)) / (2 * e);
-  return [FLOW_C * s * h * Math.PI * Math.cos(Math.PI * vv), -FLOW_C * s * dh * Math.sin(Math.PI * vv)];
+/* ───────── 자리 ───────── */
+const PW = 460, topP = () => ({ x: tall() || S.g === 'g2' ? W.W / 2 : (W.W - PW) / 2, y: W.top + (tall() ? tpH() + 90 : 90) }), lmP = () => at(S.lm ? LON[0] : LOF[0], (S.lm ? LON[1] : LOF[1]) + .5, 0), loP = () => at(LON[0], LON[1] + .5, 0), srP = (i) => at(sX(i), .3, SZ), dsP = (i) => at(dX(i), .35, 0), inP = () => at(IOF[0], .5, IOF[2]), ioP = () => at(0, .5, 0), arP = () => at(0, .75, 1.5), tuP = (i) => at(tHX(i), 3, 1), boP = () => at(0, SUR, .6), tipP = () => { const g = TUB[S.tb - 1]; return at(Math.sin(A.ti * RD) * g.T * .95, BOT + Math.cos(A.ti * RD) * g.T * .95, 0); }, tiAt = (v) => at(Math.sin(v * RD) * TUB[0].T * .95, BOT + Math.cos(v * RD) * TUB[0].T * .95, 0), psP = () => wv(pushX() + 2.4, PY(), S.ct ? -1.2 : 6), viP = (x = S.vx) => wv(x, 1.2, VILLAGE_Z);
+const BT = () => { if (S.g === 'g4') return [['n4', S.ft ? '한랭 전선 보기' : '온난 전선 보기'], ['n5', S.ct ? '단면 닫기' : '단면 보기', S.ct]]; if (Q() || PC()) return []; if (S.g === 'g1') return hot() ? [['n1', '다시 가열하기']] : []; if (S.g === 'g3') return S.tb ? [['n3', '관 꺼내기']] : []; return []; };
+const bP = (n) => { const L = BT(), i = Math.max(0, L.findIndex((b) => b[0] === n)), x = S.g === 'g4' && !tall() ? 112 + i * 194 : (tall() ? W.W / 2 : (W.W - PW) / 2) + (i - ((L.length || 1) - 1) / 2) * 194; return { x, y: S.g === 'g4' ? (tall() ? W.top + tpH() + 60 : W.top + 6) : W.H - (tall() ? 46 : 34), w: 180, h: 44 }; };
+/* 손잡이가 있는 막대: [이름, x, y, 폭, 값, 최소, 최대] */
+const sls = () => { if (shell.locked || Q() || PC()) return []; if (S.g === 'g2') { const w = tall() ? 250 : 330; return [0, 1].map((i) => ['s' + (i + 1), at(i ? 2.06 : -2.06, 0, 0).x, W.H - (tall() ? 60 : 50), w, S.T[i], 10, 40]); } if (S.g === 'g3' && S.tb) return [['s3', tall() ? W.W / 2 : (W.W - PW) / 2, W.H - (tall() ? 112 : 92), tall() ? 440 : 480, S.h, 0, 10]]; return []; }, slP = (n, v) => { const q = sls().find((s) => s[0] === n); return q ? { x: q[1] + (((v ?? q[4]) - q[5]) / (q[6] - q[5]) - .5) * q[3], y: q[2] } : { x: W.W / 2, y: W.H - 60 }; };
+const gfP = () => (tall() ? { x: 20, y: W.top + 44, w: 390, h: 216 } : { x: W.W - 466, y: 150, w: 450, h: S.g === 'g3' ? 320 : 280 }), tpH = () => (S.g === 'g2' ? 36 : S.g === 'g4' ? 214 : 270);
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), p = PC(), b0 = q ? (T ? 300 : 140) : p ? (T ? 260 : 206) : S.g === 'g2' ? (T ? 130 : 124) : S.g === 'g3' && S.tb ? (T ? 170 : 150) : T ? 86 : 66, tp = T ? tpH() + (S.g === 'g4' ? 84 : 0) : S.g === 'g4' ? 34 : S.g === 'g2' ? 0 : -14, F = (f, pi) => lab.frame(f, { x: 8, y: t + tp, w: w - 16 - (T || S.g === 'g2' ? 0 : PW), h: h - t - b0 - tp }, { snap, pitch: pi });
+  if (S.g === 'g1') return F({ x: .5, y: 2.05, z: .8, w: 14.4, h: 7.8 }, .3); if (S.g === 'g2') return F({ x: 0, y: 1.6, z: 0, w: 9.2, h: 4.7 }, .22);
+  if (S.g === 'g3') return F(S.tb ? { x: .8, y: 3.4, z: 0, w: 9.5, h: 7.9 } : { x: 1.7, y: 3.2, z: 0, w: 10, h: 7.6 }, .16); F({ x: 0, y: .95, z: 0, w: 12.4, h: 5.2 }, .3);
 }
-const matNames = () => (W.left === W.right ? ['왼쪽', '오른쪽'] : [W.left, W.right]);
-/** 지표 부근 연기 이동 방향 */
-function smokeDir() {
-  const s = flowS(); const [a, b] = matNames();
-  if (s > 0) return `${a}→${b}`; if (s < 0) return `${b}→${a}`; return '위로';
-}
-const dirText = d => d === '위로' ? '곧게 위로' : d.replace('→', ' → ');
-function highSide() { const s = flowS(); return s > 0 ? 'left' : s < 0 ? 'right' : 'none'; }
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = S.g === 'g4' ? (S.ct ? 0 : -.3) : 0; };
 
-/* ═════════════ SimBridge ═════════════ */
-let dirty = true;
-const mark = () => { dirty = true; };
-function bridgeState() {
-  const P = pressureAt(T.alt), H = hgHeight(P);
-  const pick = m => (W.left === m ? r1(W.TL) : W.right === m ? r1(W.TR) : '');
-  return {
-    tab: app.tab, leftMaterial: W.left, rightMaterial: W.right, lampOn: W.lamp, heatMin: r1(W.t),
-    tempLeftC: r1(W.TL), tempRightC: r1(W.TR), tempWaterC: pick('물'), tempSandC: pick('모래'), tempDiffC: r1(dT()),
-    record10: W.record10, highPressureSide: highSide(), incenseLit: W.incense, incenseX: Math.round(W.incenseX * 100) / 100,
-    smokeDir: W.incense ? smokeDir() : '', predictLog: LOG.predict.join(','), predictCorrect: LOG.correct,
-    materialsTried: LOG.materials.join(','), overlays: ['flow', 'pressure', 'particles'].filter(k => LOG.overlays.has(k)).join(','),
-    tiltDeg: T.tilt, tubeWidth: T.wide ? '굵은 관' : '가는 관', altitudeKm: T.alt, pressureHpa: Math.round(P),
-    hgHeightCm: r1(H), hgLengthCm: r1(H / Math.cos(T.tilt * Math.PI / 180)),
-    tiltsTried: [...LOG.tilts].sort((a, b) => a - b).join(','), altitudesTried: [...LOG.alts].sort((a, b) => a - b).join(','),
-    ...fronts.bridge(),
-  };
-}
-function flush() {
-  dirty = false;
-  SimBridge.setState(bridgeState());
-  checkMissions();
-  guide && guide.refresh();
-  if (!app.locked) save.saveSoon(snapshot);
-}
-setInterval(() => { if (dirty) flush(); }, 200);
-
-/* ═════════════ 캔버스 ═════════════ */
-const cvs = { scene: $('#scene'), tgraph: $('#tgraph'), mini: $('#mini'), torr: $('#torr'), pgraph: $('#pgraph') };
-const ctxs = {}; const size = {};
-for (const k in cvs) ctxs[k] = cvs[k].getContext('2d');
-let dpr = 1;
-function resize() {
-  dpr = app.quality === 'high' ? Math.min(2, window.devicePixelRatio || 1) : 1;
-  for (const k in cvs) {
-    const r = cvs[k].getBoundingClientRect();
-    size[k] = { w: Math.max(10, r.width), h: Math.max(10, r.height) };
-    cvs[k].width = Math.round(size[k].w * dpr); cvs[k].height = Math.round(size[k].h * dpr);
-  }
-  makeSand();
-}
-const ro = new ResizeObserver(() => resize());
-Object.values(cvs).forEach(c => ro.observe(c));
-const begin = k => { const g = ctxs[k]; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size[k].w, size[k].h); return [g, size[k].w, size[k].h]; };
-function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
-function arrow(g, x0, y0, x1, y1, col, lw = 3, head = 10, dash = null) {
-  const a = Math.atan2(y1 - y0, x1 - x0);
-  g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = lw; g.lineCap = 'round';
-  if (dash) g.setLineDash(dash);
-  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1 - Math.cos(a) * head * 0.6, y1 - Math.sin(a) * head * 0.6); g.stroke();
-  g.setLineDash([]);
-  g.beginPath(); g.moveTo(x1, y1);
-  g.lineTo(x1 - Math.cos(a - 0.45) * head, y1 - Math.sin(a - 0.45) * head);
-  g.lineTo(x1 - Math.cos(a + 0.45) * head, y1 - Math.sin(a + 0.45) * head); g.closePath(); g.fill();
-  g.restore();
-}
-function label(g, txt, x, y, { font = '700 13px sans-serif', col = '#fff', bg = 'rgba(0,0,0,.55)', align = 'center', pad = 5 } = {}) {
-  g.save(); g.font = font; const w = g.measureText(txt).width; const h = parseInt(font.match(/(\d+)px/)[1], 10) + 6;
-  const x0 = align === 'center' ? x - w / 2 - pad : align === 'left' ? x - pad : x - w - pad;
-  if (bg) { g.fillStyle = bg; rr(g, x0, y - h / 2, w + pad * 2, h, 6); g.fill(); }
-  g.fillStyle = col; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(txt, x, y + 0.5); g.restore();
-}
-
-/* ═════════════ ① 장면 기하 ═════════════ */
-function geomW() {
-  const { w, h } = size.scene;
-  const ground = h * 0.86;
-  const bx0 = w * 0.09, bx1 = w * 0.91;
-  const surf = ground - Math.max(18, h * 0.1);            // 접시 속 물·모래 표면
-  const top = h * 0.31;                                     // 흐름 상자 위
-  const wallTop = h * 0.30;                                 // 바람막이 위
-  const lampY = h * 0.035, lampH = h * 0.15;
-  const uToX = u => bx0 + u * (bx1 - bx0), vToY = v => surf - v * (surf - top);
-  const plateW = (bx1 - bx0) * 0.36;
-  return { w, h, ground, bx0, bx1, surf, top, wallTop, lampY, lampH, uToX, vToY, plateW };
-}
-const incenseU = () => 0.05 + W.incenseX * 0.9;
-
-/* 연기 퍼프 그림 (미리 그림) */
-const puff = document.createElement('canvas'); puff.width = puff.height = 64;
-{ const g = puff.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(235,235,240,0.9)'); gr.addColorStop(0.5, 'rgba(220,222,230,0.4)'); gr.addColorStop(1, 'rgba(220,222,230,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); }
-/* 모래 알갱이 무늬 */
-let sandDots = [];
-function makeSand() { sandDots = Array.from({ length: 140 }, () => [Math.random(), Math.random(), Math.random()]); }
-
-/* ═════════════ 입자 ═════════════ */
-const smoke = [];
-let smokeAcc = 0;
-const air = Array.from({ length: 120 }, () => ({ u: 0.03 + Math.random() * 0.94, v: Math.random() * 0.96 + 0.02 }));
-function updateSmoke(dt) {
-  const s = flowS(), hq = app.quality === 'high', maxN = hq ? 220 : 110;
-  if (W.incense) {
-    smokeAcc += dt * (hq ? 34 : 17);
-    while (smokeAcc >= 1) {
-      smokeAcc -= 1;
-      if (smoke.length < maxN) smoke.push({ u: incenseU() + (Math.random() - 0.5) * 0.004, v: 0.27, age: 0, life: 6 + Math.random() * 2.5, sz: 0.6 + Math.random() * 0.5 });
-    }
-  }
-  for (let i = smoke.length - 1; i >= 0; i--) {
-    const p = smoke[i];
-    const [du, dv] = flowVel(p.u, p.v, s);
-    p.u += (du + (Math.random() - 0.5) * 0.03) * dt;
-    p.v += (dv + 0.075 + (Math.random() - 0.5) * 0.03) * dt;
-    p.u = clamp(p.u, 0.01, 0.99); if (p.v < 0.02) p.v = 0.02;
-    p.age += dt;
-    if (p.age > p.life || p.v > 1.25) smoke.splice(i, 1);
-  }
-}
-function updateAir(dt) {
-  const s = flowS();
-  for (const p of air) {
-    const [du, dv] = flowVel(p.u, p.v, s);
-    p.u += (du * 1.2 + (Math.random() - 0.5) * 0.04) * dt;
-    p.v += (dv * 1.2 + (Math.random() - 0.5) * 0.06) * dt;
-    if (p.u < 0.02) p.u = 0.02 + Math.random() * 0.01; if (p.u > 0.98) p.u = 0.97 + Math.random() * 0.01;
-    if (p.v < 0.01) p.v = 0.02; if (p.v > 0.99) p.v = 0.98;
-  }
-}
-
-/* ═════════════ ① 시간·온도 진행 ═════════════ */
-function updateWind(dtSec) {
-  if (W.t >= T_MAX) return;
-  const started = W.lamp || W.t > 0;
-  if (!started) return;
-  let dm = dtSec * MIN_PER_SEC * (W.fast ? 2 : 1);
-  // 10분에 정확히 멈추기
-  if (!W.reached10 && W.t < 10 && W.t + dm >= 10) dm = 10 - W.t;
-  if (W.t + dm > T_MAX) dm = T_MAX - W.t;
-  W.TL = stepTemp(W.TL, W.left, W.lamp, dm);
-  W.TR = stepTemp(W.TR, W.right, W.lamp, dm);
-  W.t += dm;
-  const lastH = W.hist[W.hist.length - 1];
-  if (W.t - lastH[0] >= 0.1 || Math.abs(W.t - 10) < 1e-9 || W.t >= T_MAX) W.hist.push([W.t, W.TL, W.TR]);
-  const m = Math.floor(W.t + 1e-9);
-  if (m > W.lastMin) { W.lastMin = m; if (W.lamp && m !== 10) sfx.minute(); }
-  if (!W.reached10 && Math.abs(W.t - 10) < 1e-9) reach10();
-  if (W.t >= T_MAX - 1e-9) { setPaused(true); toast('30분까지 관찰했어요. 재료를 바꾸거나 초기화해서 다시 해 보세요.', 3200); }
-  mark();
-}
-function reach10() {
-  W.reached10 = true;
-  W.rec10 = [r1(W.TL), r1(W.TR)];
-  W.record10 = `${W.left}:${W.rec10[0].toFixed(1)},${W.right}:${W.rec10[1].toFixed(1)}`;
-  if (W.left !== W.right) LOG.lastRec = r1(W.left === '모래' ? W.rec10[0] - W.rec10[1] : W.rec10[1] - W.rec10[0]);
-  const combo = `${W.left}-${W.right}`;
-  if (!LOG.materials.includes(combo)) LOG.materials.push(combo);
-  // 실험 순서는 10분 가열 → 예상 → 관찰. 10분 전에 한 예상은 10분에 다시 하게 함(향도 끔)
-  if (W.predicted && W.observe <= 0) {
-    W.predicted = false; W.predChoice = null; W.revealed = false;
-    if (W.incense) { W.incense = false; $('#btnIncense').setAttribute('aria-pressed', 'false'); }
-  }
-  setPaused(true);
-  sfx.dingdong();
-  showBubble('10분이 지났어요. 물과 모래의 온도를 기록해 보세요. (재생을 누르면 계속 가열해요)', '', 6000);
-  ['#recL', '#recR'].forEach(s => { const e = $(s); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); });
-  renderRecord(); mark();
-}
-
-/* 말풍선 */
-let bubbleTimer = 0;
-function showBubble(txt, cls = '', ms = 4000) {
-  const b = $('#bubble'); b.textContent = txt; b.className = 'bubble ' + cls; b.hidden = false;
-  clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { b.hidden = true; }, ms);
-}
-
-/* ═════════════ ① 그리기 ═════════════ */
-function drawScene(now) {
-  const [g, w, h] = begin('scene'); const G = geomW(); const hq = app.quality === 'high';
-  // 배경
-  const bg = g.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, '#151a23'); bg.addColorStop(1, '#232a35');
-  g.fillStyle = bg; g.fillRect(0, 0, w, h);
-  // 탁자
-  const tb = g.createLinearGradient(0, G.ground, 0, h); tb.addColorStop(0, '#6b4e36'); tb.addColorStop(1, '#3d2c1f');
-  g.fillStyle = tb; g.fillRect(0, G.ground, w, h - G.ground);
-  g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, G.ground, w, 2);
-  // 바람막이 뒤판
-  const bw0 = G.bx0 + 18, bw1 = G.bx1 - 18;
-  const card = g.createLinearGradient(0, G.wallTop, 0, G.ground); card.addColorStop(0, '#a98a62'); card.addColorStop(1, '#8c6f4c');
-  g.fillStyle = card; g.fillRect(bw0, G.wallTop, bw1 - bw0, G.ground - G.wallTop);
-  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
-  for (let x = bw0 + 6; x < bw1; x += 7) { g.beginPath(); g.moveTo(x, G.wallTop + 2); g.lineTo(x, G.ground); g.stroke(); }
-  // 등 빛
-  const glow = W.glow;
-  if (glow > 0.01) {
-    const lx = w / 2, ly = G.lampY + G.lampH;
-    g.save(); g.globalAlpha = glow;
-    const cone = g.createLinearGradient(0, ly, 0, G.surf);
-    cone.addColorStop(0, 'rgba(255,90,50,.55)'); cone.addColorStop(1, 'rgba(255,70,40,.12)');
-    g.fillStyle = cone; g.beginPath(); g.moveTo(lx - G.lampH * 0.55, ly); g.lineTo(lx + G.lampH * 0.55, ly);
-    g.lineTo(G.bx1 - 10, G.surf); g.lineTo(G.bx0 + 10, G.surf); g.closePath(); g.fill();
-    if (hq) {
-      const rg = g.createRadialGradient(lx, ly, 10, lx, ly + h * 0.2, h * 0.7);
-      rg.addColorStop(0, 'rgba(255,110,60,.45)'); rg.addColorStop(1, 'rgba(255,60,30,0)');
-      g.fillStyle = rg; g.fillRect(0, 0, w, h);
-    }
-    g.restore();
-  }
-  // 옆판 (원근 느낌)
-  const side = (x, dir) => {
-    g.fillStyle = '#7a5f40'; g.beginPath(); g.moveTo(x, G.wallTop); g.lineTo(x + dir * 18, G.wallTop + 16);
-    g.lineTo(x + dir * 18, G.ground + 6); g.lineTo(x, G.ground); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(Math.min(x, x + dir * 18), G.wallTop + 8, 18, 3);
-  };
-  side(bw0, -1); side(bw1, 1);
-  label(g, '바람막이', bw0 + 44, G.wallTop + 14, { font: '700 12px sans-serif', bg: 'rgba(0,0,0,.35)', col: '#f2e3cf' });
-
-  // 공기 입자 (뒤)
-  if (W.ov.particles) drawAir(g, G);
-  // 공기 흐름
-  if (W.ov.flow) drawFlow(g, G);
-
-  // 접시
-  const s = flowS();
-  drawPlate(g, G, 0, W.left, W.TL, now, hq);
-  drawPlate(g, G, 1, W.right, W.TR, now, hq);
-  // 연기
-  drawSmoke(g, G);
-  // 향
-  drawIncense(g, G, now);
-  // 기압 표시기
-  if (W.ov.pressure) drawPressure(g, G);
-  // 적외선등
-  drawLamp(g, G);
-  void s;
-}
-function plateBox(G, i) {
-  const cx = G.uToX(i ? UC_R : UC_L), pw = G.plateW;
-  return { x0: cx - pw / 2, x1: cx + pw / 2, cx, top: G.surf - 6, bot: G.ground };
-}
-function drawPlate(g, G, i, mat, Tc, now, hq) {
-  const P = plateBox(G, i);
-  const inset = 8;
-  // 접시 몸통 (사다리꼴)
-  const met = g.createLinearGradient(0, P.top, 0, P.bot); met.addColorStop(0, '#c9d0d8'); met.addColorStop(1, '#7d8792');
-  g.fillStyle = met; g.beginPath(); g.moveTo(P.x0, P.top); g.lineTo(P.x1, P.top); g.lineTo(P.x1 - inset, P.bot); g.lineTo(P.x0 + inset, P.bot); g.closePath(); g.fill();
-  // 내용물
-  const cy = G.surf, ch = (P.bot - cy) - 5;
-  if (mat === '물') {
-    const k = clamp((Tc - ROOM) / 8, 0, 1);
-    const wg = g.createLinearGradient(0, cy, 0, cy + ch);
-    wg.addColorStop(0, `rgb(${lerp(70, 110, k)},${lerp(150, 150, k)},${lerp(225, 215, k)})`); wg.addColorStop(1, '#1f5d9e');
-    g.fillStyle = wg; g.fillRect(P.x0 + 4, cy, P.x1 - P.x0 - 8, ch);
-    g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1.6; g.beginPath();
-    for (let x = P.x0 + 6; x <= P.x1 - 6; x += 3) { const y = cy + 1.5 + Math.sin(x * 0.09 + now * 0.002) * 1.2; x === P.x0 + 6 ? g.moveTo(x, y) : g.lineTo(x, y); }
-    g.stroke();
-  } else {
-    const k = hq ? clamp((Tc - ROOM) / 22, 0, 1) : 0;
-    const sg = g.createLinearGradient(0, cy, 0, cy + ch);
-    sg.addColorStop(0, `rgb(${Math.round(lerp(222, 240, k))},${Math.round(lerp(186, 130, k))},${Math.round(lerp(122, 80, k))})`); sg.addColorStop(1, '#a9844e');
-    g.fillStyle = sg;
-    g.beginPath(); g.moveTo(P.x0 + 4, cy + 3); g.quadraticCurveTo(P.cx, cy - 4, P.x1 - 4, cy + 3); g.lineTo(P.x1 - 4, cy + ch); g.lineTo(P.x0 + 4, cy + ch); g.closePath(); g.fill();
-    if (hq) {
-      for (const [a, b, c] of sandDots) {
-        const x = P.x0 + 8 + a * (P.x1 - P.x0 - 16), y = cy + 3 + b * (ch - 5);
-        g.fillStyle = c < 0.5 ? 'rgba(120,85,40,.35)' : 'rgba(255,245,220,.35)'; g.fillRect(x, y, 1.6, 1.6);
-      }
-    }
-  }
-  g.strokeStyle = '#59626d'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(P.x0, P.top); g.lineTo(P.x1, P.top); g.stroke();
-  // 이름표
-  label(g, mat, P.cx, P.bot + Math.min(18, (G.h - P.bot) * 0.5), { font: '700 15px sans-serif', bg: mat === '물' ? 'rgba(42,127,214,.9)' : 'rgba(196,110,30,.92)' });
-  // 디지털 온도계 (바깥쪽 모서리)
-  const outer = i ? P.x1 - 14 : P.x0 + 14;
-  const bw = 66, bh = 34, bx = i ? outer - bw + 30 : outer - 30, by = G.surf - bh - 46;
-  g.strokeStyle = '#d6d9de'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(outer, by + bh); g.lineTo(outer, G.surf + 10); g.stroke();
-  g.fillStyle = '#e9ecef'; rr(g, bx, by, bw, bh, 6); g.fill();
-  g.fillStyle = '#20302a'; rr(g, bx + 4, by + 4, bw - 8, bh - 14, 3); g.fill();
-  g.fillStyle = '#9cf5b8'; g.font = '700 13px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(f1(Tc) + '°C', bx + bw / 2, by + 4 + (bh - 14) / 2 + 0.5);
-  g.fillStyle = '#5b6577'; g.font = '700 9px sans-serif'; g.fillText('온도계', bx + bw / 2, by + bh - 5);
-}
-function drawLamp(g, G) {
-  const lx = G.w / 2, y0 = G.lampY, lh = G.lampH;
-  g.strokeStyle = '#555c66'; g.lineWidth = 4; g.beginPath(); g.moveTo(lx, 0); g.lineTo(lx, y0 + lh * 0.2); g.stroke();
-  const sh = g.createLinearGradient(lx - lh, 0, lx + lh, 0); sh.addColorStop(0, '#3b4350'); sh.addColorStop(0.5, '#808a98'); sh.addColorStop(1, '#3b4350');
-  g.fillStyle = sh; g.beginPath(); g.moveTo(lx - lh * 0.25, y0 + lh * 0.15); g.lineTo(lx + lh * 0.25, y0 + lh * 0.15);
-  g.lineTo(lx + lh * 0.62, y0 + lh); g.lineTo(lx - lh * 0.62, y0 + lh); g.closePath(); g.fill();
-  // 전구
-  g.fillStyle = W.lamp ? `rgba(255,${Math.round(120 - 40 * W.glow)},60,1)` : '#6a6f78';
-  g.beginPath(); g.ellipse(lx, y0 + lh * 0.98, lh * 0.45, lh * 0.16, 0, 0, Math.PI); g.fill();
-  label(g, W.lamp ? '적외선등 켜짐' : '적외선등', lx + lh * 0.75, y0 + lh * 1.2, { font: '700 12px sans-serif', align: 'left', bg: W.lamp ? 'rgba(200,54,29,.85)' : 'rgba(0,0,0,.4)' });
-}
-function drawIncense(g, G, now) {
-  const x = G.uToX(incenseU()), yb = G.ground, yt = G.vToY(0.27);
-  // 받침
-  g.fillStyle = '#4b4f57'; rr(g, x - 13, yb - 9, 26, 9, 3); g.fill();
-  g.strokeStyle = '#8a5a3c'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, yb - 8); g.lineTo(x, yt); g.stroke();
-  if (W.incense) {
-    const f = 0.7 + 0.3 * Math.sin(now * 0.012);
-    g.fillStyle = `rgba(255,${Math.round(80 + 60 * f)},40,1)`; g.beginPath(); g.arc(x, yt, 3.2, 0, Math.PI * 2); g.fill();
-    if (app.quality === 'high') { g.fillStyle = 'rgba(255,120,50,.3)'; g.beginPath(); g.arc(x, yt, 8 * f, 0, Math.PI * 2); g.fill(); }
-  } else { g.fillStyle = '#3a2a20'; g.beginPath(); g.arc(x, yt, 2.5, 0, Math.PI * 2); g.fill(); }
-  // 끌기 손잡이 표시
-  g.fillStyle = dragging ? 'rgba(255,255,255,.9)' : 'rgba(255,255,255,.45)';
-  g.font = '700 12px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('◂ 향 ▸', x, yb - 20);
-}
-function drawSmoke(g, G) {
-  const span = G.bx1 - G.bx0;
-  for (const p of smoke) {
-    const k = p.age / p.life, a = (1 - k) * (k < 0.08 ? k / 0.08 : 1) * 0.55;
-    const r = (5 + 22 * k) * p.sz * clamp(span / 700, 0.7, 1.3);
-    g.globalAlpha = a; g.drawImage(puff, G.uToX(p.u) - r, G.vToY(p.v) - r, r * 2, r * 2);
-  }
-  g.globalAlpha = 1;
-}
-function drawAir(g, G) {
-  const s = flowS(), uc = s > 0 ? UC_L : UC_R, mag = Math.abs(s);
-  const span = Math.max(1, Math.abs(W.TR - W.TL));
-  for (const p of air) {
-    const wgt = Math.max(0, 1 - p.v / 0.5);
-    const u = p.u + (uc - p.u) * 0.35 * mag * wgt;
-    // 그 자리 온도: 두 접시 사이를 부드럽게 섞음
-    const tHere = lerp(W.TL, W.TR, sig((u - 0.5) / 0.08)) * (1 - p.v * 0.5) + ((W.TL + W.TR) / 2) * p.v * 0.5;
-    const k = clamp((tHere - ROOM) / 15, 0, 1);
-    void span;
-    g.fillStyle = `rgba(${Math.round(lerp(90, 255, k))},${Math.round(lerp(170, 150, k))},${Math.round(lerp(255, 70, k))},.9)`;
-    g.beginPath(); g.arc(G.uToX(u), G.vToY(p.v), 3.2, 0, Math.PI * 2); g.fill();
-  }
-}
-function drawFlow(g, G) {
-  const s = flowS();
-  if (!s) { label(g, '두 접시의 온도가 같아 공기 흐름이 거의 없어요', G.w / 2, G.vToY(0.55), { font: '700 13px sans-serif' }); return; }
-  const dir = Math.sign(s), m = Math.abs(s);
-  const xL = G.uToX(UC_L), xR = G.uToX(UC_R), yLo = G.vToY(0.13), yHi = G.vToY(0.86);
-  const warmX = dir > 0 ? xR : xL, coldX = dir > 0 ? xL : xR;
-  const a = 0.35 + 0.55 * m, lw = 3 + 5 * m;
-  // 지표 부근 (굵게)
-  arrow(g, coldX + dir * 40, yLo, warmX - dir * 40, yLo, `rgba(120,220,255,${a})`, lw, 18);
-  label(g, '지표 부근 바람', (xL + xR) / 2, yLo + 20, { font: '700 12px sans-serif', bg: 'rgba(0,60,90,.7)' });
-  // 따뜻한 쪽 상승
-  arrow(g, warmX, G.vToY(0.22), warmX, G.vToY(0.78), `rgba(255,120,80,${a})`, lw * 0.8, 16);
-  // 위쪽 (점선)
-  arrow(g, warmX - dir * 40, yHi, coldX + dir * 40, yHi, `rgba(255,200,170,${a * 0.9})`, 2.5 + 2 * m, 14, [10, 7]);
-  label(g, '위쪽', (xL + xR) / 2, yHi - 16, { font: '700 12px sans-serif', bg: 'rgba(0,0,0,.45)' });
-  // 차가운 쪽 하강
-  arrow(g, coldX, G.vToY(0.78), coldX, G.vToY(0.22), `rgba(110,210,230,${a})`, lw * 0.8, 16);
-}
-function drawPressure(g, G) {
-  const mean = (W.TL + W.TR) / 2, same = flowS() === 0;
-  [[UC_L, W.TL], [UC_R, W.TR]].forEach(([u, Tc]) => {
-    const x = G.uToX(u) + G.plateW * 0.22, yb = G.surf - 12, gh = Math.min(70, (G.surf - G.top) * 0.36), gw = 16;
-    const lvl = same ? 0.5 : 0.5 + 0.42 * clamp(-(Tc - mean) / 6, -1, 1);
-    g.fillStyle = 'rgba(255,255,255,.9)'; rr(g, x - gw / 2 - 2, yb - gh - 2, gw + 4, gh + 4, 5); g.fill();
-    g.fillStyle = '#e3e8ee'; g.fillRect(x - gw / 2, yb - gh, gw, gh);
-    const hi = !same && Tc < mean;
-    g.fillStyle = same ? '#8b95a5' : hi ? '#2f6fe0' : '#e0532f';
-    g.fillRect(x - gw / 2, yb - gh * lvl, gw, gh * lvl);
-    const txt = same ? '기압이 같다' : hi ? '기압이 높다' : '기압이 낮다';
-    label(g, txt, x, yb - gh - 16, { font: '700 13px sans-serif', bg: same ? 'rgba(70,80,95,.9)' : hi ? 'rgba(30,90,200,.92)' : 'rgba(200,70,40,.92)' });
-  });
-}
-
-/* 온도-시간 그래프 */
-function drawTGraph() {
-  const [g, w, h] = begin('tgraph');
-  const L = 38, R = 12, Tp = 8, B = 36, pw = w - L - R, ph = h - Tp - B;
-  const xMax = W.t <= 10 + 1e-9 ? 10 : W.t <= 20 ? 20 : 30;
-  const X = m => L + (m / xMax) * pw, Y = c => Tp + (1 - (c - 15) / 30) * ph;
-  g.font = '12px sans-serif'; g.fillStyle = '#5b6577'; g.strokeStyle = '#e3e8ee'; g.lineWidth = 1;
-  g.textAlign = 'right'; g.textBaseline = 'middle';
-  for (let c = 15; c <= 45; c += 5) { g.beginPath(); g.moveTo(L, Y(c)); g.lineTo(L + pw, Y(c)); g.stroke(); g.fillText(c, L - 5, Y(c)); }
-  g.textAlign = 'center'; g.textBaseline = 'top';
-  const stepX = xMax === 10 ? 2 : 5;
-  for (let m = 0; m <= xMax; m += stepX) { g.beginPath(); g.moveTo(X(m), Tp); g.lineTo(X(m), Tp + ph); g.stroke(); g.fillText(m, X(m), Tp + ph + 4); }
-  g.save(); g.translate(11, Tp + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('온도(°C)', 0, 0); g.restore();
-  g.textAlign = 'center'; g.fillText('가열 시간(분)', L + pw / 2, Tp + ph + 20);
-  // 10분 점선
-  g.save(); g.setLineDash([5, 4]); g.strokeStyle = '#c8361d'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(10), Tp); g.lineTo(X(10), Tp + ph); g.stroke(); g.restore();
-  g.fillStyle = '#c8361d'; g.textBaseline = 'top'; g.font = '700 12px sans-serif';
-  if (X(10) > L + pw - 40) { g.textAlign = 'right'; g.fillText('10분', X(10) - 4, Tp + 2); } else { g.textAlign = 'left'; g.fillText('10분', X(10) + 3, Tp + 2); }
-  g.strokeStyle = '#b8c2ce'; g.lineWidth = 1.2; g.strokeRect(L, Tp, pw, ph);
-  const col = (mat, i) => (W.left === W.right ? (mat === '물' ? ['#1d5fa8', '#6aa9ea'] : ['#b05a10', '#f2a35a'])[i] : mat === '물' ? '#2a7fd6' : '#e0822c');
-  [[1, W.left], [2, W.right]].forEach(([k, mat], i) => {
-    g.strokeStyle = col(mat, i); g.lineWidth = 2.6; g.lineJoin = 'round'; g.beginPath();
-    W.hist.forEach((p, j) => { const x = X(p[0]), y = Y(clamp(p[k], 15, 45)); j ? g.lineTo(x, y) : g.moveTo(x, y); });
-    g.stroke();
-    const p = W.hist[W.hist.length - 1];
-    g.fillStyle = col(mat, i); g.beginPath(); g.arc(X(p[0]), Y(clamp(p[k], 15, 45)), 4, 0, Math.PI * 2); g.fill();
-  });
-}
-/* 원리 미니 그림 */
-function drawMini() {
-  const [g, w, h] = begin('mini');
-  const s = flowS(), gy = h * 0.66, mid = w / 2;
-  const matCol = m => (m === '물' ? '#3a8ee0' : '#e0b070');
-  // 하늘
-  g.fillStyle = '#f3f7fc'; g.fillRect(0, 0, w, gy);
-  // 지표 두 곳
-  g.fillStyle = matCol(W.left); g.fillRect(6, gy, mid - 10, h * 0.13);
-  g.fillStyle = matCol(W.right); g.fillRect(mid + 4, gy, mid - 10, h * 0.13);
-  const tL = s ? (s > 0 ? '차가운 지표' : '따뜻한 지표') : '지표', tR = s ? (s > 0 ? '따뜻한 지표' : '차가운 지표') : '지표';
-  const fs = Math.max(12, Math.min(13, w / 30));
-  label(g, `${W.left} · ${tL}`, mid * 0.5, gy + h * 0.065, { font: `700 ${fs}px sans-serif`, bg: null, col: W.left === '물' ? '#fff' : '#5a3a10' });
-  label(g, `${W.right} · ${tR}`, mid * 1.5, gy + h * 0.065, { font: `700 ${fs}px sans-serif`, bg: null, col: W.right === '물' ? '#fff' : '#5a3a10' });
-  const pL = s ? (s > 0 ? '기압이 높다' : '기압이 낮다') : '기압이 같다', pR = s ? (s > 0 ? '기압이 낮다' : '기압이 높다') : '기압이 같다';
-  const pc = t => (t.includes('높') ? '#1e5ac8' : t.includes('낮') ? '#c8401f' : '#5b6577');
-  label(g, pL, mid * 0.5, h * 0.9, { font: `700 ${fs}px sans-serif`, bg: null, col: pc(pL) });
-  label(g, pR, mid * 1.5, h * 0.9, { font: `700 ${fs}px sans-serif`, bg: null, col: pc(pR) });
-  if (s) {
-    const warmX = s > 0 ? mid * 1.5 : mid * 0.5, coldX = s > 0 ? mid * 0.5 : mid * 1.5;
-    arrow(g, warmX, gy - 8, warmX, h * 0.2, '#e0532f', 3, 10);
-    arrow(g, warmX, h * 0.2, warmX - 28, h * 0.1, '#e0532f', 2.5, 8); arrow(g, warmX, h * 0.2, warmX + 28, h * 0.1, '#e0532f', 2.5, 8);
-    arrow(g, coldX - 26, h * 0.08, coldX, h * 0.2, '#149a9a', 2.5, 8); arrow(g, coldX + 26, h * 0.08, coldX, h * 0.2, '#149a9a', 2.5, 8);
-    arrow(g, coldX, h * 0.2, coldX, gy - 8, '#149a9a', 3, 10);
-    label(g, '공기 상승', warmX + (s > 0 ? -1 : 1) * 40, h * 0.4, { font: `700 ${fs}px sans-serif`, bg: '#ffe6dc', col: '#b0381a' });
-    label(g, '공기 하강', coldX + (s > 0 ? 1 : -1) * 40, h * 0.4, { font: `700 ${fs}px sans-serif`, bg: '#dcf4f2', col: '#0e6f6f' });
-  }
-  // 가운데 원
-  const cy = gy - h * 0.15, r = Math.min(h * 0.13, 22);
-  g.strokeStyle = '#d63a2a'; g.lineWidth = 2.5; g.beginPath(); g.arc(mid, cy, r, 0, Math.PI * 2); g.stroke();
-  if (W.revealed) {
-    if (s) arrow(g, mid - Math.sign(s) * r * 0.7, cy, mid + Math.sign(s) * r * 0.7, cy, '#d63a2a', 3.5, 10);
-    else { g.fillStyle = '#d63a2a'; g.font = `700 ${fs}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('없음', mid, cy); }
-  } else { g.fillStyle = '#d63a2a'; g.font = '700 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', mid, cy + 1); }
-  label(g, '바람이 부는 방향', mid, cy - r - 11, { font: '700 12px sans-serif', bg: null, col: '#a02a1c' });
-}
-
-/* ═════════════ ② 토리첼리 그리기 ═════════════ */
-function drawTorr() {
-  const [g, w, h] = begin('torr');
-  const P = pressureAt(T.alt), Hc = hgHeight(P), th = T.tiltShown * Math.PI / 180;
-  const dishY = h * 0.86, dishW = Math.min(w * 0.62, 260), dishH = Math.min(52, h * 0.08);
-  const ppc = Math.min((dishY - 24) / 124, w / 150);       // cm → px
-  const pivX = w * 0.40, depth = 6, pivY = dishY + depth * ppc * 0.6;
-  const tw = (T.wide ? 34 : 20) * clamp(ppc / 4, 0.75, 1.2), tubeLen = 120 * ppc;
-  // 그릇
-  const dx0 = pivX - dishW / 2;
-  g.fillStyle = '#c9d1db'; rr(g, dx0 - 6, dishY - 10, dishW + 12, dishH + 16, 10); g.fill();
-  const hgG = g.createLinearGradient(0, dishY, 0, dishY + dishH); hgG.addColorStop(0, '#e3e7ec'); hgG.addColorStop(0.3, '#a8b0ba'); hgG.addColorStop(1, '#6c7480');
-  g.fillStyle = hgG; g.fillRect(dx0, dishY, dishW, dishH);
-  label(g, '수은', dx0 + 30, dishY + dishH * 0.55, { font: '700 12px sans-serif', bg: null, col: '#2c333c' });
-  // 처음(곧은 관) 높이 옅은 점선 = 76 cm
-  const y76 = dishY - 76 * ppc;
-  g.save(); g.setLineDash([3, 5]); g.strokeStyle = 'rgba(80,90,110,.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(pivX - 80, y76); g.lineTo(w - 8, y76); g.stroke(); g.restore();
-  // 기울인 관이 있으면 곧은 관 자리 옅게
-  if (T.tiltShown > 0.5) {
-    g.save(); g.strokeStyle = 'rgba(90,110,140,.25)'; g.lineWidth = 1.2; g.setLineDash([4, 4]);
-    g.strokeRect(pivX - tw / 2, pivY - tubeLen, tw, tubeLen); g.restore();
-  }
-  // 관 (회전)
-  const Lfull = (T.hShown + depth * 0.6) / Math.cos(th);   // 관 속 수은 (그릇 속 부분 포함)
-  g.save(); g.translate(pivX, pivY); g.rotate(th);
-  g.fillStyle = 'rgba(215,235,255,.6)'; g.fillRect(-tw / 2, -tubeLen, tw, tubeLen);
-  const mg = g.createLinearGradient(-tw / 2, 0, tw / 2, 0); mg.addColorStop(0, '#2e343c'); mg.addColorStop(0.3, '#dfe3e8'); mg.addColorStop(0.55, '#8a929c'); mg.addColorStop(1, '#262b32');
-  g.fillStyle = mg; g.fillRect(-tw / 2 + 2, -Lfull * ppc, tw - 4, Lfull * ppc);
-  g.strokeStyle = 'rgba(80,110,150,.75)'; g.lineWidth = 2; g.beginPath();
-  g.moveTo(-tw / 2, 0); g.lineTo(-tw / 2, -tubeLen); g.arc(0, -tubeLen, tw / 2, Math.PI, 0); g.lineTo(tw / 2, 0); g.stroke();
-  g.restore();
-  // 그릇 안 수은 다시 덮기 (관 아래 끝이 수은 속)
-  g.fillStyle = 'rgba(150,158,168,.85)'; g.fillRect(dx0, dishY, dishW, Math.min(dishH, (pivY - dishY) + 6));
-  g.strokeStyle = '#7a828d'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(dx0, dishY); g.lineTo(dx0 + dishW, dishY); g.stroke();
-  // 수은 꼭대기 위치
-  const topX = pivX + Math.sin(th) * (T.hShown / Math.cos(th) + depth * 0.6 / Math.cos(th)) * ppc;
-  const topY = dishY - T.hShown * ppc;
-  // 진공 꼬리표
-  const vacR = (Lfull + (120 - Lfull) * 0.5);
-  const vx = pivX + Math.sin(th) * vacR * ppc, vy = pivY - Math.cos(th) * vacR * ppc;
-  label(g, '진공', vx + tw / 2 + 24, vy, { font: '700 13px sans-serif', bg: 'rgba(255,255,255,.9)', col: '#33465c' });
-  // 가로 점선 (수은 꼭대기)
-  g.save(); g.setLineDash([7, 5]); g.strokeStyle = '#c8361d'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(pivX - 70, topY); g.lineTo(w - 8, topY); g.stroke(); g.restore();
-  // 세로 자
-  const rx = pivX - Math.max(70, dishW / 2 - 20);
-  g.strokeStyle = '#33465c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(rx, dishY); g.lineTo(rx, dishY - 110 * ppc); g.stroke();
-  g.font = '11px sans-serif'; g.fillStyle = '#4d5a6b'; g.textAlign = 'right'; g.textBaseline = 'middle';
-  for (let c = 0; c <= 110; c += 10) { const y = dishY - c * ppc; g.beginPath(); g.moveTo(rx, y); g.lineTo(rx + (c % 50 ? 5 : 9), y); g.stroke(); if (c % 20 === 0) g.fillText(c, rx - 4, y); }
-  g.fillStyle = '#c8361d'; g.fillRect(rx + 1, topY, 5, dishY - topY);
-  label(g, `수직 높이 ${f1(Hc)} cm`, rx + 10, Math.max(16, (topY + dishY) / 2), { font: '700 13px sans-serif', align: 'left', bg: 'rgba(200,54,29,.9)' });
-  g.fillStyle = '#4d5a6b'; g.font = '11px sans-serif'; g.textAlign = 'center'; g.fillText('(cm)', rx - 12, dishY - 116 * ppc);
-  // 기압 화살표
-  const aLen = 18 + 34 * (P / 1013);
-  [dx0 + dishW * 0.78, dx0 + dishW * 0.92].forEach(x => arrow(g, x, dishY - 8 - aLen, x, dishY - 3, '#e0412b', 3, 9));
-  label(g, '기압', dx0 + dishW * 0.85, dishY - 18 - aLen, { font: '700 12px sans-serif', bg: null, col: '#c8361d' });
-  // 수은 기둥의 압력 / 기압 (관 아래)
-  const bx = pivX + 1, by = dishY + dishH + 4;
-  arrow(g, bx - 8, by - 2, bx - 8, by + 18, '#2a6fd6', 3, 8);
-  arrow(g, bx + 8, by + 20, bx + 8, by, '#e0412b', 3, 8);
-  label(g, '수은 기둥의 압력', bx - 14, by + 10, { font: '700 12px sans-serif', bg: null, col: '#1f5fb8', align: 'right' });
-  label(g, '기압', bx + 16, by + 10, { font: '700 12px sans-serif', bg: null, col: '#c8361d', align: 'left' });
-  // 기울기 표시
-  if (T.tiltShown > 0.5) label(g, `기울기 ${Math.round(T.tiltShown)}°`, Math.min(w - 50, topX + 40), topY - 18, { font: '700 12px sans-serif', bg: 'rgba(40,60,90,.8)' });
-}
-function drawPGraph() {
-  const [g, w, h] = begin('pgraph');
-  const gw = w * 0.6, L = 40, R = 18, Tp = 10, B = 34, pw = gw - L - R, ph = h - Tp - B;
-  const X = p => L + (p / 1200) * pw, Y = km => Tp + (1 - km / 40) * ph;
-  g.font = '12px sans-serif'; g.fillStyle = '#5b6577'; g.strokeStyle = '#e3e8ee'; g.lineWidth = 1;
-  g.textAlign = 'right'; g.textBaseline = 'middle';
-  for (let k = 0; k <= 40; k += 10) { g.beginPath(); g.moveTo(L, Y(k)); g.lineTo(L + pw, Y(k)); g.stroke(); g.fillText(k, L - 5, Y(k)); }
-  g.textAlign = 'center'; g.textBaseline = 'top';
-  for (let p = 0; p <= 1200; p += 400) { g.beginPath(); g.moveTo(X(p), Tp); g.lineTo(X(p), Tp + ph); g.stroke(); g.fillText(p, X(p), Tp + ph + 3); }
-  g.fillText('기압(hPa)', L + pw / 2, Tp + ph + 18);
-  g.save(); g.translate(12, Tp + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = 'middle'; g.fillText('높이(km)', 0, 0); g.restore();
-  g.strokeStyle = '#b8c2ce'; g.strokeRect(L, Tp, pw, ph);
-  g.strokeStyle = '#d6322a'; g.lineWidth = 2.6; g.beginPath();
-  for (let k = 0; k <= 40; k += 0.25) { const x = X(pressureAt(k)), y = Y(k); k ? g.lineTo(x, y) : g.moveTo(x, y); }
-  g.stroke();
-  const P = pressureAt(T.alt), px = X(P), py = Y(T.alt);
-  g.save(); g.setLineDash([4, 4]); g.strokeStyle = '#33465c'; g.lineWidth = 1.2;
-  g.beginPath(); g.moveTo(L, py); g.lineTo(px, py); g.lineTo(px, Tp + ph); g.stroke(); g.restore();
-  g.fillStyle = '#d6322a'; g.beginPath(); g.arc(px, py, 6, 0, Math.PI * 2); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
-  label(g, `${Math.round(P)} hPa`, Math.min(px + 10, L + pw - 70), py - 14, { font: '700 12px sans-serif', align: 'left', bg: 'rgba(214,50,42,.92)' });
-  // 산 단면 (0~10 km)
-  const mx0 = gw + 6, mx1 = w - 6, mBot = Tp + ph, mTop = Tp + 30, KM = km => mBot - (km / 10) * (mBot - mTop);
-  const sea = g.createLinearGradient(0, mTop, 0, mBot); sea.addColorStop(0, '#e9f2fb'); sea.addColorStop(1, '#f7fbff');
-  g.fillStyle = sea; g.fillRect(mx0, Tp, mx1 - mx0, ph);
-  const peakX = mx0 + (mx1 - mx0) * 0.62;
-  g.fillStyle = '#5d9e58'; g.beginPath(); g.moveTo(mx0 + (mx1 - mx0) * 0.18, mBot); g.lineTo(peakX, KM(10)); g.lineTo(mx1, mBot); g.closePath(); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(peakX, KM(10)); g.lineTo(peakX - (peakX - mx0 - (mx1 - mx0) * 0.18) * 0.15, KM(8.5)); g.lineTo(peakX + (mx1 - peakX) * 0.15, KM(8.5)); g.closePath(); g.fill();
-  g.fillStyle = '#3d8fd8'; g.fillRect(mx0, mBot - 6, (mx1 - mx0) * 0.2, 6);
-  g.fillStyle = '#5b6577'; g.font = '11px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
-  for (const k of [5, 10]) { g.fillText(k + ' km', mx0 + 2, KM(k) - (k ? 0 : 12)); }
-  // 지금 높이 표시 (산 왼쪽 경사)
-  const footX = mx0 + (mx1 - mx0) * 0.18, sx = footX + (peakX - footX) * (T.alt / 10), sy = KM(T.alt);
-  const kmTop = 10 * (mBot - Tp - 4) / (mBot - mTop);
-  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const column = (cx, a, strong) => {
-    const yA = KM(a), colW = 20, eA = Math.exp(-a / 7.5), eT = Math.exp(-kmTop / 7.5);
-    g.fillStyle = strong ? 'rgba(120,160,220,.2)' : 'rgba(120,160,220,.1)'; g.fillRect(cx - colW / 2, Tp + 4, colW, yA - Tp - 4);
-    const n = Math.round(110 * (eA - eT)); seed = 7 + Math.round(a * 10);
-    g.fillStyle = strong ? '#3f6fc0' : 'rgba(63,111,192,.45)';
-    for (let i = 0; i < n; i++) {
-      const z = -7.5 * Math.log(eA - rnd() * (eA - eT));          // 낮은 곳일수록 촘촘
-      g.beginPath(); g.arc(cx - colW / 2 + 3 + rnd() * (colW - 6), KM(z), 1.7, 0, Math.PI * 2); g.fill();
-    }
-  };
-  const seaX = mx0 + (mx1 - mx0) * 0.09;
-  column(seaX, 0, T.alt === 0);
-  if (T.alt > 0) column(sx, T.alt, true);
-  if (T.alt > 0) label(g, '해수면', seaX + 4, mBot - 14, { font: '700 11px sans-serif', bg: 'rgba(40,110,190,.85)', align: 'left' });
-  const colX = T.alt > 0 ? sx : seaX;
-  g.fillStyle = '#d6322a'; g.beginPath(); g.arc(sx, sy, 5, 0, Math.PI * 2); g.fill();
-  label(g, '공기의 양', colX, Tp + 12, { font: '700 12px sans-serif', bg: 'rgba(255,255,255,.9)', col: '#2c4f86' });
-  label(g, T.alt > 0 ? `지금 ${T.alt.toFixed(1)} km` : '지금 해수면 0 km', Math.min(mx1 - 52, Math.max(mx0 + 52, sx + 4)), T.alt < 1.5 ? sy - 16 : sy + 14, { font: '700 12px sans-serif', bg: 'rgba(30,50,80,.85)' });
-}
-
-/* ═════════════ HTML 갱신 ═════════════ */
-const setT = (sel, t) => { const e = $(sel); if (e.textContent !== t) e.textContent = t; };
-let legendKey = '';
-function renderWindHTML() {
-  setT('#clockVal', fmtClock(W.t));
-  const nm = (side, mat) => `${side} 접시 · ${mat}`;
-  setT('#tmLName', nm('왼쪽', W.left)); setT('#tmRName', nm('오른쪽', W.right));
-  $('#tmL').className = 'tm ' + (W.left === '물' ? 'water' : 'sand'); $('#tmR').className = 'tm ' + (W.right === '물' ? 'water' : 'sand');
-  setT('#tmLVal', f1(W.TL) + ' °C'); setT('#tmRVal', f1(W.TR) + ' °C');
-  if (W.left !== W.right) {
-    const sandMinusWater = W.left === '모래' ? r1(W.TL) - r1(W.TR) : r1(W.TR) - r1(W.TL);
-    setT('#diffName', '온도 차 (모래 − 물)'); setT('#diffVal', f1(sandMinusWater) + ' °C');
-  } else { setT('#diffName', '온도 차 (오른쪽 − 왼쪽)'); setT('#diffVal', f1(dT()) + ' °C'); }
-  const key = `${W.left}|${W.right}`;
-  if (legendKey !== key) {
-    legendKey = key;
-    const c = W.left === W.right ? (W.left === '물' ? ['#1d5fa8', '#6aa9ea'] : ['#b05a10', '#f2a35a']) : [W.left === '물' ? '#2a7fd6' : '#e0822c', W.right === '물' ? '#2a7fd6' : '#e0822c'];
-    $('#graphLegend').innerHTML = `<i style="color:${c[0]}">●</i> 왼쪽 ${W.left} &nbsp;<i style="color:${c[1]}">●</i> 오른쪽 ${W.right}`;
-  }
-  // 실험 순서
-  // 실험 순서 ✓ = 미션 ✓ (1·2·3 → 가열, ? → 예상, 4 → 연기, 5 → 변인)
-  const nextWind = ['heat', 'predict', 'smoke', 'same'].find(id => !MDONE.has(id));
-  document.querySelectorAll('#steps li').forEach(li => {
-    const id = STEP_MISSION[li.dataset.step], d = MDONE.has(id);
-    li.className = d ? 'done' : id === nextWind ? 'now' : '';
-  });
-  setT('#btnLamp', W.lamp ? '💡 적외선등 끄기' : '💡 적외선등 켜기');
-  setT('#btnIncense', W.incense ? '🔥 향 끄기' : '🔥 향 피우기');
-}
-function renderRecord() {
-  const same = W.left === W.right;
-  setT('#recHL', same ? `${W.left}(왼쪽)` : W.left); setT('#recHR', same ? `${W.right}(오른쪽)` : W.right);
-  const a = $('#recL'), b = $('#recR'), d = $('#recDir');
-  a.textContent = W.rec10 ? W.rec10[0].toFixed(1) : '—'; b.textContent = W.rec10 ? W.rec10[1].toFixed(1) : '—';
-  a.classList.toggle('empty', !W.rec10); b.classList.toggle('empty', !W.rec10);
-  d.textContent = W.recDir ? `지표 부근: ${dirText(W.recDir)}` : '—'; d.classList.toggle('empty', !W.recDir);
-}
-function renderTorrHTML() {
-  const P = pressureAt(T.alt), H = hgHeight(P), L = H / Math.cos(T.tilt * Math.PI / 180);
-  setT('#rdP', `${Math.round(P)} hPa`); setT('#rdH', `${f1(H)} cm`); setT('#rdL', `${f1(L)} cm`); setT('#rdT', `${T.tilt}°`);
-  setT('#tiltOut', `${T.tilt}°`); setT('#altOut', `${T.alt.toFixed(1)} km`);
-}
-
-/* ═════════════ ① 조작 ═════════════ */
-function resetRun() {
-  Object.assign(W, { t: 0, TL: ROOM, TR: ROOM, hist: [[0, ROOM, ROOM]], lamp: false, incense: false, reached10: false, lastMin: 0,
-    predicted: false, predChoice: null, observe: -1, revealed: false, record10: '', rec10: null, recDir: '' });
-  smoke.length = 0; $('#predict').hidden = true;
-  $('#btnLamp').setAttribute('aria-pressed', 'false'); $('#btnIncense').setAttribute('aria-pressed', 'false');
-  humSync(); renderRecord(); mark();
-}
-function setMaterial(side, mat, silent) {
-  if (W[side] === mat && !silent) return;
-  W[side] = mat;
-  syncMatButtons(); resetRun();
-  if (!silent) { mat === '모래' ? sfx.sand() : sfx.water(); toast('재료를 바꾸면 시간과 온도가 처음(20.0 °C)으로 돌아가요'); }
-}
-function syncMatButtons() {
-  $('#lWater').setAttribute('aria-pressed', W.left === '물'); $('#lSand').setAttribute('aria-pressed', W.left === '모래');
-  $('#rWater').setAttribute('aria-pressed', W.right === '물'); $('#rSand').setAttribute('aria-pressed', W.right === '모래');
-}
-function toggleLamp() {
-  if (W.t >= T_MAX - 1e-9) { toast('30분이 지났어요. 초기화하거나 재료를 바꿔 다시 해 보세요.'); return; }
-  W.lamp = !W.lamp; $('#btnLamp').setAttribute('aria-pressed', W.lamp);
-  sfx.switch(); if (W.lamp && app.paused) setPaused(false);
-  humSync(); mark();
-}
-function toggleIncense() {
-  if (W.incense) { W.incense = false; W.observe = -1; $('#btnIncense').setAttribute('aria-pressed', 'false'); sound.off(); mark(); return; }
-  if (!W.predicted) { openPredict(); return; }
-  lightIncense();
-}
-function openPredict() {
-  const [a, b] = matNames();
-  $('#pr0').textContent = `${a} 쪽 → ${b} 쪽`; $('#pr1').textContent = `${b} 쪽 → ${a} 쪽`;
-  $('#pr0').dataset.v = `${a}→${b}`; $('#pr1').dataset.v = `${b}→${a}`; $('#pr2').dataset.v = '위로';
-  $('#predict').hidden = false; sound.soft();
-}
-function choosePredict(v) {
-  W.predicted = true; W.predChoice = v; $('#predict').hidden = true;
-  W.observe = 4; lightIncense();
-}
-function lightIncense() {
-  W.incense = true; $('#btnIncense').setAttribute('aria-pressed', 'true'); sfx.ignite();
-  if (app.paused) { setPaused(false); toast('향을 피워서 다시 재생했어요'); }
-  mark();
-}
-function finishObserve() {
-  W.observe = -1;
-  const actual = smokeDir();
-  LOG.predict.push(`${W.predChoice}:${actual}`);
-  const ok = W.predChoice === actual;
-  if (ok) LOG.correct++;
-  if (W.reached10) LOG.smoke10++;
-  W.revealed = true; W.recDir = actual; renderRecord();
-  const e = $('#recDir'); e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash');
-  if (ok) { showBubble(`예상이 맞았어요! 지표 부근 연기: ${dirText(actual)}`, 'ok', 5000); sfx.right(); }
-  else { showBubble(`실제로는 지표 부근 연기가 ${dirText(actual)}${actual === '위로' ? ' 올라가요' : ' 쪽으로 가요'}. 위쪽 연기도 살펴보세요.`, 'no', 6000); sfx.wrong(); }
-  mark();
-}
-function setOverlay(k, btn) {
-  W.ov[k] = !W.ov[k]; btn.setAttribute('aria-pressed', W.ov[k]);
-  if (W.ov[k]) LOG.overlays.add(k);
-  W.ov[k] ? sound.soft() : sound.softLow(); mark();
-}
-
-/* 향 끌기 (Pointer Events) */
-let dragging = false;
-function sceneHit(e) {
-  const r = cvs.scene.getBoundingClientRect(), G = geomW();
-  const x = e.clientX - r.left, y = e.clientY - r.top, ix = G.uToX(incenseU());
-  return { x, near: Math.abs(x - ix) < 30 && y > G.vToY(0.45) && y < G.ground + 4, G };
-}
-cvs.scene.addEventListener('pointerdown', e => {
-  if (app.locked) return;
-  const hit = sceneHit(e);
-  if (!hit.near) return;
-  e.preventDefault(); cvs.scene.setPointerCapture(e.pointerId); dragging = true; sound.soft();
-});
-cvs.scene.addEventListener('pointermove', e => {
-  const hit = sceneHit(e);
-  cvs.scene.style.cursor = dragging ? 'grabbing' : hit.near ? 'grab' : 'default';
-  if (!dragging || app.locked) return;
-  const u = (hit.x - hit.G.bx0) / (hit.G.bx1 - hit.G.bx0);
-  const nx = clamp((u - 0.05) / 0.9, 0, 1);
-  if (Math.abs(nx - W.incenseX) > 0.04) sound.tick(nx);
-  W.incenseX = nx; mark();
-});
-const endDrag = () => { if (dragging) { dragging = false; sound.soft(); mark(); } };
-cvs.scene.addEventListener('pointerup', endDrag); cvs.scene.addEventListener('pointercancel', endDrag);
-cvs.scene.addEventListener('keydown', e => {
-  if (app.locked) return;
-  const d = { ArrowLeft: -0.05, ArrowRight: 0.05 }[e.key]; if (!d) return;
-  e.preventDefault(); W.incenseX = clamp(Math.round((W.incenseX + d) * 20) / 20, 0, 1); sound.tick(W.incenseX); mark();
-});
-
-/* ═════════════ ② 조작 ═════════════ */
-const elTilt = $('#tilt'), elAlt = $('#alt');
-function setTilt(v) { if (v === T.tilt) return; T.tilt = v; LOG.tilts.add(v); sound.tick(v / 45); renderTorrHTML(); mark(); }
-function setAlt(v) { if (v === T.alt) return; T.alt = v; LOG.alts.add(v); sound.tick(v / 10); renderTorrHTML(); mark(); }
-function setWide(w) { if (T.wide === w) return; T.wide = w; $('#thin').setAttribute('aria-pressed', !w); $('#thick').setAttribute('aria-pressed', w); sound.soft(); mark(); }
-
-/* ═════════════ 공통 조작 ═════════════ */
-const guard = fn => (...a) => { if (!app.locked) fn(...a); };
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸'; $('#playLbl').textContent = p ? '재생' : '일시정지';
-  humSync(); mark();
-}
-function setTab(t, quiet = false) {
-  if (t === app.tab) return;
-  app.tab = t; dragging = false;
-  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
-  $('#predict').hidden = true;
-  if (t === 'fronts') fronts.activate(); else fronts.deactivate();
-  humSync(); if (!quiet) sound.ding(); requestAnimationFrame(resize); mark();
-}
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); }));
-$('#btnQuality').addEventListener('click', guard(() => {
-  setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click();
-}));
-function setQuality(q) {
-  app.quality = q;
-  $('#qualityLbl').textContent = q === 'high' ? '품질 높음' : '품질 낮음';
-  $('#btnQuality').title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  $('#btnQuality').setAttribute('aria-pressed', q === 'low');
-  if (q === 'low' && smoke.length > 110) smoke.splice(0, smoke.length - 110);
-  fronts.setQuality(q); resize(); mark();
-}
-const btnMute = $('#btnMute');
-const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', sound.muted); };
-btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
-showMute();
-$('#btnReset').addEventListener('click', guard(() => {
-  if (app.tab === 'wind') {
-    resetRun(); W.incenseX = 0.5; W.fast = false; $('#btnFast').setAttribute('aria-pressed', 'false');
-  } else if (app.tab === 'fronts') {
-    fronts.reset();
-  } else {
-    T.tilt = 0; T.alt = 0; T.wide = false; elTilt.value = 0; elAlt.value = 0; [elTilt, elAlt].forEach(paintRange);
-    $('#thin').setAttribute('aria-pressed', 'true'); $('#thick').setAttribute('aria-pressed', 'false'); renderTorrHTML();
-  }
-  $('#bubble').hidden = true; setPaused(false); sound.reset(); mark();
-}));
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', guard(() => setTab(b.dataset.tab))));
-$('#lWater').addEventListener('click', guard(() => setMaterial('left', '물')));
-$('#lSand').addEventListener('click', guard(() => setMaterial('left', '모래')));
-$('#rWater').addEventListener('click', guard(() => setMaterial('right', '물')));
-$('#rSand').addEventListener('click', guard(() => setMaterial('right', '모래')));
-$('#btnSwap').addEventListener('click', guard(() => {
-  const l = W.left; W.left = W.right; W.right = l; syncMatButtons(); resetRun();
-  sfx.sand(); setTimeout(() => sfx.water(), 120); toast('접시 위치를 바꿨어요. 시간과 온도가 처음으로 돌아가요');
-}));
-$('#btnLamp').addEventListener('click', guard(toggleLamp));
-$('#btnIncense').addEventListener('click', guard(toggleIncense));
-$('#btnFast').addEventListener('click', guard(() => { W.fast = !W.fast; $('#btnFast').setAttribute('aria-pressed', W.fast); sound.click(); mark(); }));
-['pr0', 'pr1', 'pr2'].forEach(id => $('#' + id).addEventListener('click', guard(e => choosePredict(e.currentTarget.dataset.v))));
-$('#prClose').addEventListener('click', guard(() => { $('#predict').hidden = true; sound.softLow(); }));
-$('#ovFlow').addEventListener('click', guard(e => setOverlay('flow', e.currentTarget)));
-$('#ovPressure').addEventListener('click', guard(e => setOverlay('pressure', e.currentTarget)));
-$('#ovParticles').addEventListener('click', guard(e => setOverlay('particles', e.currentTarget)));
-elTilt.addEventListener('input', guard(() => { setTilt(+elTilt.value); paintRange(elTilt); }));
-elAlt.addEventListener('input', guard(() => { setAlt(+elAlt.value); paintRange(elAlt); }));
-$('#thin').addEventListener('click', guard(() => setWide(false)));
-$('#thick').addEventListener('click', guard(() => setWide(true)));
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !$('#predict').hidden) { $('#predict').hidden = true; return; }
-  if (e.code !== 'Space' || app.locked) return;
-  const t = e.target; if (t && /^(BUTTON|INPUT|SELECT|TEXTAREA|A)$/.test(t.tagName)) return;
-  e.preventDefault(); setPaused(!app.paused); sound.click();
-});
-
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  app.locked = on;
-  if (on) {
-    flush(); save.saveNow(snapshot); save.paused = true;   // 잠근 뒤에는 저장 내용을 바꾸지 않음
-    app.wasPaused = app.paused; setPaused(true); dragging = false; $('#predict').hidden = true; closeMissions();
-    [elTilt, elAlt, $('#fProg'), $('#fVillage')].forEach(e => { e.disabled = true; });
-    fronts.setLocked(true);
-  } else { [elTilt, elAlt, $('#fProg'), $('#fVillage')].forEach(e => { e.disabled = false; }); fronts.setLocked(false); save.paused = false; setPaused(app.wasPaused); }
-  flush();
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 주 루프 ═════════════ */
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  const run = !app.paused && !app.locked;
-  if (app.tab === 'wind') {
-    if (size.scene.w < 20) resize();
-    if (run) {
-      updateWind(dt);
-      updateSmoke(dt);
-      if (W.ov.particles) updateAir(dt);
-      if (W.observe > 0) { W.observe -= dt; if (W.observe <= 0) finishObserve(); }
-    }
-    W.glow += ((W.lamp ? 1 : 0) - W.glow) * (1 - Math.exp(-dt * 5));
-    drawScene(now); drawTGraph(); drawMini(); renderWindHTML();
-  } else if (app.tab === 'fronts') {
-    fronts.frame(dt, run);
-  } else {
-    if (size.torr.w < 20) resize();
-    const k = 1 - Math.exp(-dt * 8);
-    T.tiltShown += (T.tilt - T.tiltShown) * k;
-    T.hShown += (hgHeight(pressureAt(T.alt)) - T.hShown) * k;
-    drawTorr(); drawPGraph();
-  }
-  requestAnimationFrame(frame);
-}
-
-/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
-const FRONT_MID = { cold: 'cold', warm: 'warm' }, FRONT_SUFFIX = { full: 'Full', cut: 'Cut', rain: 'Rain', tag: 'Tag' };
-const fstep = (t, k) => () => fronts.stepDone(t, k);
-// 대미션(탭) → 소미션. 소미션 목록 = SimBridge.progress의 steps·labels
-const STEP_MISSION = { 1: 'heat', 2: 'heat', 3: 'heat', p: 'predict', 4: 'smoke', v: 'same' };
-const GROUPS = [
-  { tab: 'wind', name: '① 바람 만들기' },
-  { tab: 'torricelli', name: '② 토리첼리 실험' },
-  { tab: 'fronts', name: '③ 전선 만들기' },
-];
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' }), tiH = (t) => look(tbP, t), slH = (n, v, t) => H(() => slP(n), () => slP(n, v), t);
+const heatH = (df) => { const n = S.m; if (!hot()) { if (!n[0] || !n[1] || (n[0] !== n[1]) !== df) { const i = !n[0] ? 0 : 1, k = !n[0] ? 0 : df ? 2 - n[0] : n[0] - 1; return H(() => srP(k), () => dsP(i), '접시를 바람막이 안의 빈 자리로 끌어요'); } return S.lm ? look(() => tbP(), '10분이 될 때까지 온도의 변화를 봐요') : H(lmP, loP, '적외선등을 두 접시의 가운데 위로 끌어요'); } if ((n[0] !== n[1]) !== df) return H(() => srP(df ? 2 - n[0] : n[0] - 1), () => dsP(1), '다른 접시로 바꾸어 놓아요'); if (df && S.pd < 0) return look(qS, '예상한 카드를 이 빈칸으로 끌어요'); return S.ic ? look(() => at(0, 1.6, 0), '향 연기가 어느 쪽으로 움직이는지 봐요') : H(inP, ioP, '향을 두 접시 사이로 끌어요'); };
+const stH = (f) => (!S.tb ? H(() => tuP(0), boP, '수은을 가득 채운 유리관을 그릇으로 끌어요') : f()), frH = (k, f) => () => (S.ft !== k ? btH4('n4', '눌러서 다른 전선으로 바꿔요') : f()), btH4 = (n, t) => clkH(() => bP(n), t);
 const MISSIONS = [
-  { id: 'heat', label: '가열', tab: 'wind', text: '물과 모래를 10분 동안 가열해 온도 기록하기', ok: () => LOG.materials.some(c => c === '물-모래' || c === '모래-물') },
-  { id: 'predict', label: '예상', tab: 'wind', text: '10분 가열 뒤 지표 부근 바람 방향 예상하기', ok: () => (W.predicted && W.reached10) || LOG.smoke10 > 0 },
-  { id: 'smoke', label: '연기', tab: 'wind', text: '10분 가열 뒤 향을 피워 연기가 움직이는 방향 관찰하기', ok: () => LOG.smoke10 > 0 },
-  { id: 'same', label: '변인', tab: 'wind', text: '두 접시에 같은 재료를 담고 10분 가열해 보기', ok: () => LOG.materials.some(c => c === '물-물' || c === '모래-모래') },
-  { id: 'tilt', label: '기울기', tab: 'torricelli', text: '유리관을 30° 이상 기울여 보기', ok: () => [...LOG.tilts].some(v => v >= 30) },
-  { id: 'alt', label: '높이', tab: 'torricelli', text: '높이를 3 km 이상으로 올려 보기', ok: () => [...LOG.alts].some(v => v >= 3) },
-  { id: 'coldFull', label: '한랭완성', tab: 'fronts', text: '한랭 전선을 끝까지(100 %) 만들기', ok: fstep('cold', 'full') },
-  { id: 'coldCut', label: '한랭단면', tab: 'fronts', text: '한랭 전선 단면으로 전선면 경사 보기', ok: fstep('cold', 'cut') },
-  { id: 'coldRain', label: '한랭비', tab: 'fronts', text: '한랭 전선에서 마을을 비 내리는 곳으로 옮기기', ok: fstep('cold', 'rain') },
-  { id: 'coldTag', label: '한랭구름', tab: 'fronts', text: '한랭 전선 구름에 알맞은 이름표 붙이기', ok: fstep('cold', 'tag') },
-  { id: 'warmFull', label: '온난완성', tab: 'fronts', text: '온난 전선을 끝까지(100 %) 만들기', ok: fstep('warm', 'full') },
-  { id: 'warmCut', label: '온난단면', tab: 'fronts', text: '온난 전선 단면으로 전선면 경사 보기', ok: fstep('warm', 'cut') },
-  { id: 'warmRain', label: '온난비', tab: 'fronts', text: '온난 전선에서 마을을 비 내리는 곳으로 옮기기', ok: fstep('warm', 'rain') },
-  { id: 'warmTag', label: '온난구름', tab: 'fronts', text: '온난 전선 구름에 알맞은 이름표 붙이기', ok: fstep('warm', 'tag') },
+  { id: 'dishes', tab: 'g1', label: '접시', text: '땅과 바다를 흉내 내요. 물과 모래를 담은 접시를 바람막이 안에 하나씩 놓아 보세요', ok: () => !!S.pt, hint: () => heatH(true) },
+  { id: 'heat', tab: 'g1', label: '가열', text: '적외선등으로 10분 동안 가열해 물과 모래의 온도를 견주어 보세요', ok: () => recO(true), hint: () => heatH(true) },
+  { id: 'predict', tab: 'g1', label: '예상', text: '두 접시 사이에 향을 피우면 지표 부근에서 연기는 어느 쪽으로 움직일까요? 예상해 보세요', ok: () => S.pd >= 0, hint: () => heatH(true) },
+  { id: 'smoke', tab: 'g1', label: '연기', text: '두 접시 사이에 향을 놓고 연기가 움직이는 방향을 확인하세요', ok: () => recO(true, 1), hint: () => heatH(true) },
+  { id: 'same', tab: 'g1', label: '변인', text: '두 접시에 같은 것을 담고 가열해도 연기가 옆으로 움직일까요? 확인해 보세요', ok: () => recO(false, 1), hint: () => heatH(false) },
+  { id: 'warmAir', tab: 'g2', label: '온도차', text: '두 지표의 온도를 다르게 하고 공기 알갱이의 움직임을 살펴보세요', ok: () => !!S.wa, hint: () => slH('s2', 34, '손잡이를 끌어 지표의 온도를 바꿔요') },
+  { id: 'lowP', tab: 'g2', label: '기압', text: '따뜻한 지표 부근의 기압은 주변과 견주어 어떨까요?', ok: () => S.lo === 1, hint: () => (Q() ? look(() => at(0, .6, 1), '두 지표 부근의 알갱이가 얼마나 촘촘한지 견주어 봐요') : slH('s2', 34, '두 지표의 온도를 다르게 해요')) },
+  { id: 'arrow', tab: 'g2', label: '바람긋기', text: '지표 부근에서 부는 바람의 방향을 화살표로 그어 보세요', ok: () => !!S.ar, hint: () => (Math.abs(dT2()) < 3 ? slH('s2', 34, '두 지표의 온도를 다르게 해요') : look(arP, '노란 점에서 바람이 부는 쪽으로 끌어요')) },
+  { id: 'flip', tab: 'g2', label: '반대바람', text: '바람이 반대쪽으로 불게 하려면 어떻게 해야 할까요?', ok: () => !!S.fl, hint: () => slH(S.ar > 0 ? 's1' : 's2', 36, '두 지표의 온도를 바꾸어 봐요') },
+  { id: 'calm', tab: 'g2', label: '바람없음', text: '이번에는 바람이 불지 않게 해 보세요', ok: () => !!S.cm, hint: () => look(() => slP('s1'), '두 지표의 온도를 바꾸며 바람이 언제 멈추는지 봐요') },
+  { id: 'windCmp', tab: 'g2', label: '바람정리', text: '바람이 부는 까닭을 정리해 보세요', ok: () => full(S.wd), hint: () => (S.cm ? look(() => b2G(0), '알맞은 카드를 골라 빈칸에 놓아요') : null) },
+  { id: 'stand', tab: 'g3', label: '유리관', text: '수은을 가득 채운 유리관을 수은 그릇에 거꾸로 세우면 어떻게 될까요?', ok: () => S.us.some(Boolean), hint: () => stH(() => null) },
+  { id: 'tilt', tab: 'g3', label: '기울기', text: '해수면(0 km)에서 유리관을 30° 이상 기울이고 수은 기둥의 높이를 견주어 보세요', ok: () => !!S.tl, hint: () => stH(() => (S.h ? slH('s3', 0, '손잡이를 왼쪽 끝으로 끌어요') : H(tipP, () => tiAt(35), '유리관의 끝을 옆으로 끌어 기울여요'))) },
+  { id: 'wide', tab: 'g3', label: '관굵기', text: '굵기가 다른 유리관을 쓰면 수은 기둥의 높이가 달라질까요?', ok: () => full(S.us), hint: () => (S.tb ? btH('n3', '눌러서 지금 관을 꺼내요') : H(() => tuP(S.us[0] ? 1 : 0), boP, '다른 유리관을 그릇으로 끌어요')) },
+  { id: 'alt', tab: 'g3', label: '높이', text: '3 km보다 높은 곳으로 올라가면 기압과 수은 기둥은 어떻게 될까요?', ok: () => !!S.al, hint: () => stH(() => slH('s3', 5, '손잡이를 오른쪽으로 끌어 높은 곳으로 올라가요')) },
+  { id: 'torCmp', tab: 'g3', label: '기압정리', text: '기압과 수은 기둥에 대해 알아낸 것을 정리해 보세요', ok: () => full(S.tc), hint: () => (PCk() ? tiH('표에서 두 줄씩 견주어 봐요') : null) },
+  { id: 'coldFull', tab: 'g4', label: '한랭전선', text: '찬 기단이 따뜻한 기단 쪽으로 이동해요. 화살표를 끝까지 끌어 한랭 전선을 만들어 보세요', ok: () => S.fp[0] >= 1, hint: frH(0, () => H(psP, () => wv(AX()[1] + 4, PY(), 6), '화살표를 오른쪽 끝까지 끌어요')) },
+  { id: 'coldRain', tab: 'g4', label: '한랭비', text: '관측 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[0], hint: frH(0, () => (S.fp[0] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : look(viP, '마을을 좌우로 끌며 날씨를 살펴봐요'))) },
+  { id: 'coldTag', tab: 'g4', label: '한랭구름', text: '한랭 전선에서 생기는 구름과 비의 모습을 정리해 보세요', ok: () => full(S.k0), hint: frH(0, () => look(() => wv(4, 11, 0), '구름의 모양과 비가 내리는 곳의 넓이를 봐요')) },
+  { id: 'warmFull', tab: 'g4', label: '온난전선', text: '이번에는 온난 전선이에요. 따뜻한 기단을 찬 기단 쪽으로 이동시켜 보세요', ok: () => S.fp[1] >= 1, hint: frH(1, () => H(psP, () => wv(AX()[1] + 4, PY(), 6), '화살표를 오른쪽 끝까지 끌어요')) },
+  { id: 'warmRain', tab: 'g4', label: '온난비', text: '온난 전선에서도 마을을 옮겨 비가 내리는 곳을 찾아보세요', ok: () => !!S.fr[1], hint: frH(1, () => (S.fp[1] < 1 ? H(psP, () => wv(AX()[1] + 4, PY(), 6), '먼저 전선을 끝까지 만들어요') : look(viP, '마을을 좌우로 끌며 날씨를 살펴봐요'))) },
+  { id: 'warmTag', tab: 'g4', label: '온난구름', text: '온난 전선에서 생기는 구름과 비의 모습을 정리해 보세요', ok: () => full(S.k1), hint: frH(1, () => look(() => wv(4, 9, 0), '구름의 모양과 비가 내리는 곳의 넓이를 봐요')) },
+  { id: 'frontCmp', tab: 'g4', label: '전선면', text: '두 전선의 전선면을 단면으로 견주어 보세요', ok: () => full(S.fc), hint: () => (S.ct ? clkH(() => bP('n4'), '눌러서 두 전선을 번갈아 봐요') : clkH(() => bP('n5'), '눌러서 전선의 단면을 봐요')) },
 ];
-/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js). 정답·결과는 말하지 않음 */
-const FT = { cold: '❄ 한랭 전선', warm: '☀ 온난 전선' };
-function heatHint(needDiff) {
-  if (needDiff && W.left === W.right) return { target: W.left === '물' ? '#rSand' : '#rWater', text: '두 접시에 <b>물</b>과 <b>모래</b>를 하나씩 담아요.' };
-  if (!needDiff && W.left !== W.right) return { target: W.left === '물' ? '#rWater' : '#rSand', text: '오른쪽 접시도 왼쪽과 <b>같은 재료</b>로 바꿔요.' };
-  if (W.reached10) return { target: '#btnReset', text: '<b>초기화</b>를 눌러 처음부터 다시 가열해요.' };
-  if (!W.lamp) return { target: '#btnLamp', text: '<b>적외선등 켜기</b>를 눌러 두 접시를 데워요.' };
-  if (app.paused) return { target: '#btnPlay', text: '<b>재생</b>을 눌러 계속 가열해요.' };
-  return { target: '#btnFast', text: '실험 시간이 <b>10분</b>이 될 때까지 기다려요. <b>빨리 감기</b>를 누르면 빨라져요.' };
+const GROUPS = [{ id: 'g1', tab: '1 물과 모래', name: '물과 모래 가열하기' }, { id: 'g2', tab: '2 바람', name: '바람이 부는 까닭' }, { id: 'g3', tab: '3 기압', name: '토리첼리 실험' }, { id: 'g4', tab: '4 전선', name: '한랭 전선과 온난 전선' }];
+const shell = new StageShell({
+  unit: '15-3-2-3-01', title: '기압과 바람, 전선', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || g === 'g4' || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], smokeDir: S.rec.filter((r) => r[2] !== 9).map((r) => recS(r)).join(', '), fronts: `${S.fp[0] >= 1 ? '한랭✓' : '한랭○'} ${S.fp[1] >= 1 ? '온난✓' : '온난○'}` }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+const dirS = (r) => (r[2] === 9 ? '&nbsp;' : !r[2] ? '곧게 위로' : r[2] > 0 ? '왼쪽 → 오른쪽' : '오른쪽 → 왼쪽'), recS = (r) => `${NMm[r[0]]}-${NMm[r[1]]}:${!r[2] ? '위로' : r[2] > 0 ? NMm[r[0]] + '→' + NMm[r[1]] : NMm[r[1]] + '→' + NMm[r[0]]}`;
+function push() {
+  const r = (v) => +v.toFixed(1), H_ = hg(S.h), wx = villageWeather(ty(), S.fp[S.ft], S.vx), lt = S.rec.filter((q) => q[2] !== 9);
+  if (!shell.locked) window.SimBridge.setState({ tab: { g1: 'heat', g2: 'wind', g3: 'torricelli', g4: 'fronts' }[S.g], leftMaterial: NMm[S.m[0]], rightMaterial: NMm[S.m[1]], lampOn: !!S.lm, heatMin: r(S.t), tempLeftC: S.m[0] ? r(tmp(S.m[0], S.t)) : '', tempRightC: S.m[1] ? r(tmp(S.m[1], S.t)) : '', materialsTried: S.rec.map((q) => `${NMm[q[0]]}-${NMm[q[1]]}`).join(','), smokeDir: lt.map(recS).join(','), predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], groundLeftC: S.T[0], groundRightC: S.T[1], highPressureSide: Math.abs(dT2()) < 1 ? 'none' : dT2() > 0 ? 'left' : 'right', tubeWidth: ['', '가는 관', '굵은 관'][S.tb], tiltDeg: S.ti, altitudeKm: S.h, pressureHpa: Math.round(pr(S.h)), hgHeightCm: r(H_), hgLengthCm: r(H_ / Math.cos(S.ti * RD)), frontType: ty(), frontProgress: Math.round(S.fp[S.ft] * 100), frontsDone: ['cold', 'warm'].filter((_, i) => S.fp[i] >= 1).join(','), villageAir: wx.air, villageWeather: wx.sky });
+  lab.touch(800); shell.check();
 }
-function smokeHint() {
-  if (!W.reached10) return heatHint(true);
-  if (!$('#predict').hidden) return { target: '#predict .pbtns', action: 'look', text: '지표 부근에서 연기가 어느 쪽으로 갈지 <b>예상</b>을 하나 골라요.' };
-  if (!W.predicted) return W.incense
-    ? { target: '#btnIncense', text: '<b>향 끄기</b>를 누른 뒤 다시 눌러 예상부터 골라요.' }
-    : { target: '#btnIncense', text: '<b>향 피우기</b>를 누르고 바람 방향을 먼저 예상해요.' };
-  if (W.observe > 0) return { target: '#scene', at: [0.5, 0.75], action: 'look', text: '지표 부근 향 연기가 <b>어느 쪽으로</b> 움직이는지 지켜봐요.' };
-  return { target: '#btnReset', text: '<b>초기화</b>를 누르고 다시 10분 가열한 뒤 향을 피워요.' };
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); A.lx = S.lm ? LON[0] : LOF[0]; A.ly = S.lm ? LON[1] : LOF[1]; yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['모래는 물보다 온도가 더 많이 올라가고, 지표 부근의 공기는 물 쪽에서 모래 쪽으로 움직여요. 온도 차이가 없으면 옆으로 움직이지 않아요', 'g2'], g2: ['따뜻한 지표 위의 공기는 팽창하며 올라가 퍼져 나가서 지표 부근의 기압이 낮아져요. 기압 차이 때문에 공기가 이동하는 것이 <b>바람</b>이에요', 'g3'], g3: ['수은 기둥 약 76 cm가 누르는 압력이 <b>1기압</b>(1013 hPa)이에요. 높이 올라갈수록 공기의 양이 줄어 기압이 낮아져요', 'g4'], g4: ['한랭 전선은 전선면의 경사가 급해 따뜻한 공기가 빠르게 상승하고, 온난 전선은 경사가 완만해 천천히 상승해요', 'g1'] }[S.g];
+  if (done[S.g]()) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
 }
-function frontHint(t, k) {
-  const F = fronts.F, pp = F.prog[t];
-  if (F.type !== t) return { target: t === 'cold' ? '#fTypeCold' : '#fTypeWarm', text: `<b>${FT[t]}</b> 단추를 눌러 이 전선으로 바꿔요.` };
-  if (k === 'full' || pp < 1) {
-    if (F.pushing) return { target: '#fProg', action: 'look', text: '기단이 밀려 전선이 <b>100 %</b>까지 만들어지는 것을 지켜봐요.' };
-    return { target: '#btnPush', text: '<b>기단 밀기</b>를 눌러 전선을 끝까지(100 %) 만들어요. (진행 슬라이더로 밀어도 돼요)' };
-  }
-  if (k === 'cut') return F.cut
-    ? { target: '#camFront', text: '<b>앞에서 보기</b>로 잘린 면에서 전선면의 기울기를 살펴요.' }
-    : { target: '#btnCut', text: '<b>단면 자르기</b>를 눌러 전선 속을 잘라 봐요.' };
-  if (k === 'rain') return { target: '#fVillage', action: 'slide', text: '관측 마을을 왼쪽·오른쪽으로 옮기며 <b>하늘</b> 날씨가 비로 바뀌는 곳을 찾아요.' };
-  return !$('#tagTray').hidden
-    ? { target: '#tagTray', action: 'drag', to: '#fHost', toPoint: () => fronts.cloudPoint(), text: '두 이름표 중 이 전선 구름에 알맞은 것을 골라 <b>구름 위로</b> 끌어 놓아요.' }
-    : { target: '#fHost', action: 'look', text: '구름의 모양(위로 솟는지, 옆으로 퍼지는지)을 살펴보고 이름표를 붙여요.' };
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
+
+/* ───────── 사건 ───────── */
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (Z.a >= 0 && i !== Z.a) { wrong(); hi(topP(), Z.w[i], 3800); return; } S[s] = i; shell.clearBubbles(); if (Z.a < 0) sound.ding(); else { sound.chime(); hi(topP(), '따뜻한 공기는 팽창하며 올라가 주변으로 퍼져 나가요. 그래서 지표 부근의 기압이 낮아져요', 5200); } }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+const cold1 = () => { S.t = 0; S.lm = 0; S.ic = 0; A.sm = []; A.ob = 0; };
+function heat(dt) {
+  if (S.lm && !hot()) { const o = S.t; S.t = Math.min(10, S.t + dt * VT); run = .1; if (Math.floor(o) !== Math.floor(S.t)) push(); if (hot()) { const [a_, b] = S.m; if (!S.rec.some((r) => r[0] === a_ && r[1] === b)) { S.rec.push([a_, b, 9]); if (S.rec.length > 4) S.rec.shift(); } sound.ding(); talk(); push(); } }
+  if (S.ic) { run = .1; const s = sq(dT1()); smoke(dt, 0, s); A.ob += dt; const r = S.rec.find((q) => q[0] === S.m[0] && q[1] === S.m[1]); if (A.ob > 3.6 && r && r[2] === 9) { r[2] = Math.sign(s); sound.chime(); const e = S.pd < 0 || !dif() ? '' : (S.pd === 0 ? '예상과 같아요. ' : '예상과 달라요. '); hi(topP(), e + (s ? `지표 부근의 연기가 ${NMm[s > 0 ? S.m[0] : S.m[1]]} 쪽에서 ${NMm[s > 0 ? S.m[1] : S.m[0]]} 쪽으로 움직였어요` : '연기가 옆으로 움직이지 않고 곧게 올라갔어요'), 4200); talk(); push(); } } else if (A.sm.length) { smoke(dt, 99, 0); A.sm = []; }
 }
-const HINTS = {
-  heat: () => heatHint(true),
-  predict: () => smokeHint(),
-  smoke: () => smokeHint(),
-  same: () => heatHint(false),
-  tilt: { target: '#tilt', action: 'slide', text: '<b>유리관 기울기</b> 슬라이더를 오른쪽으로 밀어 30° 이상 기울여요. 수은 기둥 높이를 지켜봐요.' },
-  alt: { target: '#alt', action: 'slide', text: '<b>높이(장소)</b> 슬라이더를 밀어 3 km 이상 올라가 봐요. 기압과 수은 기둥이 어떻게 되는지 봐요.' },
-};
-['cold', 'warm'].forEach(t => ['Full', 'Cut', 'Rain', 'Tag'].forEach(k => { HINTS[t + k] = () => frontHint(t, k.toLowerCase()); }));
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const TABNUM = { wind: '①', torricelli: '②', fronts: '③' };
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const n = MDONE.size, key = [...MDONE].sort().join(',') + '|' + progressExtraKey();
-  if (key !== missionKey) {
-    missionKey = key;
-    const steps = {}, labels = {};
-    MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-    SimBridge.progress(steps, labels, progressExtra());
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.mission(); setTimeout(() => sfx.right(), 450); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.mission(); setTimeout(() => sfx.right(), 450); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3600); sfx.mission(); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    if (fresh.some(x => x.tab === 'fronts')) fronts.refreshSteps();
-    save.saveNow(snapshot);
-  }
+function bt(n) { const i = +n[1]; if (i === 1) cold1(); else if (i === 3) { S.tb = 0; S.ti = 0; A.ti = 0; } else if (i === 4) { S.ft ^= 1; S.vx = 22; } else if (i === 5) { S.ct ^= 1; yaw0(); lab.home(); } sound.tock(); live = 1.2; }
+function setTube(i) { S.tb = i + 1; S.ti = 0; S.h = 0; A.ti = 0; A.hh = 118; S.us[i] = 1; sound.ding(); }
+function setP(v) { const o = S.fp[S.ft]; v = clamp(v, 0, 1); if (v > .985) v = 1; S.fp[S.ft] = v; if (v >= 1 && o < 1) { if (rainy()) S.fr[S.ft] = 1; sound.chime(); push(); } else if (Math.floor(v * 10) !== Math.floor(o * 10)) sound.tap(); }
+function rainy() { const w = villageWeather(ty(), S.fp[S.ft], S.vx); return S.fp[S.ft] >= 1 && /비|소나기/.test(w.sky); }
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o([0, 1, 2].map((i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  for (const s of sls()) { const k = slP(s[0]); if (Math.hypot(x - k.x, y - k.y) < 34) return { n: s[0], x: k.x, y: k.y }; }
+  if (S.g === 'g1') return best([...(hot() ? [] : [nr('l0', lmP(), 1.1, 1)]), nr('d0', srP(0), 1.2, .7), nr('d1', srP(1), 1.2, .7), ...(S.ic ? [] : [nr('i0', inP(), .5, .8)])]);
+  if (S.g === 'g2') return S.lo === 1 ? best([nr('a0', arP(), .5, .5)]) : null;
+  if (S.g === 'g3') return S.tb ? best([nr('t9', tipP(), .5, .5)]) : best([0, 1].map((i) => nr('t' + i, tuP(i), .65, 3.4)));
+  return best([nr('v0', viP(), .5, .5), nr('f0', psP(), .7, .45)]);
 }
-function progressExtra() {
-  const rec = LOG.lastRec;
-  const fb = fronts.bridge();
-  return { tempDiffC: rec != null ? rec : '', smokeDir: W.recDir || '', cloudLabels: fb.cloudLabels, bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' ') };
+function grab(d) { live = .3; if (d && d.n === 'f0') A.gx = 0; }
+function move(d) {
+  live = .3; const n = d.n;
+  if (n[0] === 's') { const q = sls().find((s) => s[0] === n) || A.sl; if (!q) return; A.sl = q; let v = clamp(((d.x - q[1]) / q[3] + .5) * (q[6] - q[5]) + q[5], q[5], q[6]); v = n === 's3' ? Math.round(v * 2) / 2 : Math.round(v); if (n === 's3') { if (v !== S.h) { S.h = v; if (v >= 3) S.al = 1; tilt2(); sound.tap(); } } else { const i = +n[1] - 1; if (v !== S.T[i]) { S.T[i] = v; sound.tap(); } } }
+  else if (n === 'l0') { const p = lab.pick(d.x, d.y, 0); A.lx = p.x; A.ly = Math.max(1.6, p.y - .5); }
+  else if (n === 't9') { const p = lab.pick(d.x, d.y, 0), v = clamp(Math.round(Math.atan2(p.x, Math.max(.4, p.y - BOT)) / RD), 0, 45); if (v !== S.ti) { if (Math.floor(v / 5) !== Math.floor(S.ti / 5)) sound.tap(); S.ti = v; tilt2(); } }
+  else if (n === 'f0') { const p = lab.pick(d.x, d.y, (S.ct ? -1.2 : 6) * FK); setP((p.x / FK - 2.4 - AX()[0]) / (AX()[1] - AX()[0])); }
+  else if (n === 'v0') { S.vx = clamp(lab.pick(d.x, d.y, VILLAGE_Z * FK).x / FK, -27, 27); const w = villageWeather(ty(), S.fp[S.ft], S.vx).sky; if (w !== A.wx) { A.wx = w; sound.tap(); } }
 }
-const progressExtraKey = () => JSON.stringify(progressExtra());
-let guide = null;
-function renderMissions() {
-  guide && guide.refresh();
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`; $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  document.querySelectorAll('.tab').forEach(b => {
-    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
-    b.classList.toggle('done', !!d); b.title = d ? '대미션 완료!' : '';
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n[1]; live = .8; if (cancel) { talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n[0] === 's') { A.sl = null; if (still) hi({ x: d.x, y: d.y - 70 }, '좌우로 끌어 바꿔요', 1800); if (n !== 's3') wind2(); }
+  else if (n === 'l0') { const q = loP(); if (Math.abs(d.x - q.x) < lab.u * 1.5 && d.y < at(0, 3.2, 0).y) { if (S.m[0] && S.m[1]) { if (!S.lm) sound.ding(); S.lm = 1; } else { S.lm = 0; hi(topP(), '먼저 두 접시를 바람막이 안에 놓아요', 2600); } } else { if (S.lm) { S.lm = 0; S.t = 0; sound.tock(); } else if (still) hi({ x: d.x, y: d.y + 90 }, '두 접시의 가운데 위로 끌어요', 2200); } }
+  else if (n[0] === 'd') { const k = [0, 1].find((j) => Math.abs(d.x - dsP(j).x) < lab.u * 1.6 && Math.abs(d.y - dsP(j).y) < lab.u * 1.6); if (k === undefined) hi({ x: d.x, y: d.y - 90 }, '바람막이 안의 자리까지 끌어요', 2000); else { S.m[k] = i + 1; cold1(); if (dif()) S.pt = 1; sound.ding(); } }
+  else if (n === 'i0') { const q = ioP(); if (Math.hypot(d.x - q.x, d.y - q.y) < lab.u * 1.6) { if (hot() && !(dif() && S.pd < 0)) { S.ic = 1; A.ob = 0; sound.ding(); } else hi(topP(), '먼저 두 접시를 10분 동안 가열해요', 2600); } else if (still) hi({ x: d.x, y: d.y - 80 }, '두 접시 사이로 끌어요', 2000); }
+  else if (n === 'a0') { const dx = d.x - arP().x, s = Math.sign(dT2()); if (Math.abs(dx) < 40) hi({ x: d.x, y: d.y - 80 }, '바람이 부는 쪽으로 길게 끌어요', 2000); else if (Math.abs(dT2()) < 3) hi(topP(), '먼저 두 지표의 온도를 다르게 해요', 2600); else if (Math.sign(dx) !== s) { wrong(); hi(topP(), '지표 부근의 공기 알갱이가 어느 쪽으로 움직이는지 봐요', 3000); } else { S.ar = s; sound.chime(); } }
+  else if (n === 't9') { if (still) hi({ x: d.x, y: d.y + 80 }, '옆으로 끌어 기울여요', 1800); else if (S.ti >= 30 && !S.tl) hi(topP(), '장소의 높이를 0 km로 하고 견주어 봐요', 2800); }
+  else if (n[0] === 't') { const q = boP(); if (Math.abs(d.x - at(0, 3, 1).x) < Math.max(80, lab.u * 1.8)) setTube(i); else hi({ x: d.x, y: d.y - 60 }, '수은 그릇 위로 끌어요', 1800); void q; }
+  else if (n === 'f0') { if (still) hi({ x: d.x, y: d.y - 80 }, '오른쪽으로 끌어 기단을 이동시켜요', 2200); }
+  else if (n === 'v0') { if (rainy()) { shell.clearBubbles(); if (!S.fr[S.ft]) { S.fr[S.ft] = 1; sound.chime(); } } else if (S.fp[S.ft] >= 1 && !S.fr[S.ft]) hi({ x: d.x, y: d.y + 90 }, '이곳에는 비가 내리지 않아요. 다른 곳으로 옮겨 봐요', 2400); }
+  talk(); push();
+}
+function tilt2() { if (S.ti >= 30 && !S.h) S.tl = 1; }
+function wind2() { const D = dT2(); if (Math.abs(D) >= 8 && !S.wa) S.wa = 1; if (S.ar && Math.abs(D) >= 3 && Math.sign(D) === -S.ar) S.fl = 1; if (S.fl && Math.abs(D) < 1) S.cm = 1; }
+function key() {
+  const P = PC(); if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
+  else if (S.g === 'g1') { const df = !recO(true, 1); if (!hot() || (S.m[0] !== S.m[1]) !== df) { if (!S.m[0] || !S.m[1] || (S.m[0] !== S.m[1]) !== df) { S.m = df ? [1, 2] : [2, 2]; cold1(); if (df) S.pt = 1; sound.ding(); } else { S.lm = 1; sound.ding(); } } else if (!S.ic) { S.ic = 1; A.ob = 0; sound.ding(); } else bt('n1'); }
+  else if (S.g === 'g2') { if (!S.wa || S.lo !== 1) S.T = [20, 34]; else if (!S.ar) S.ar = Math.sign(dT2()) || 1; else if (!S.fl) S.T = [S.T[1], S.T[0]]; else S.T = S.cm ? [20, 34] : [25, 25]; wind2(); sound.ding(); }
+  else if (S.g === 'g3') { if (!S.tb) setTube(S.us[0] ? 1 : 0); else if (!S.tl) { S.h = 0; S.ti = 35; S.tl = 1; sound.tap(); } else if (!full(S.us)) bt('n3'); else { S.h = S.h ? 0 : 5; if (S.h) S.al = 1; sound.tap(); } }
+  else { if (S.fp[S.ft] < 1) setP(1); else if (!S.fr[S.ft]) { S.vx = 4; S.fr[S.ft] = 1; sound.chime(); } else bt('n4'); }
+  live = 1.2; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const sliders = (V_, lb) => sls().forEach((g) => { const k = slP(g[0]), x0 = g[1] - g[3] / 2, x1 = g[1] + g[3] / 2; under(V_, (c) => { c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = '#51648F'; c.beginPath(); c.moveTo(x0, g[2]); c.lineTo(x1, g[2]); c.stroke(); c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(k.x, k.y, 17, 0, 7); c.fill(); c.stroke(); }); nm(g[0], { x: g[1], y: g[2] - 48 }, lb(g), 0); });
+const tbP = () => { const g = gfP(), n = nR(), h = (n + 1) * 28 + 8; void h; return S.g === 'g4' ? (tall() ? { x: W.W / 2, y: W.top + 44 } : { x: W.W - 241, y: 160 }) : tall() ? { x: (g.x + g.w + W.W) / 2 + 2, y: g.y } : { x: W.W - 241, y: g.y + g.h + 12 }; }, nR = () => (S.g === 'g1' ? Math.max(2, S.rec.length) : S.g === 'g3' ? 4 : 5);
+/* 그래프 바탕: ax = [가로 최소, 최대, 간격, 이름, 세로 최소, 최대, 간격, 이름] */
+function chart(V_, ax, f) {
+  const g = gfP(), [x0, x1, dx, xn, y0, y1, dy, yn] = ax, X = (v) => g.x + 48 + (v - x0) / (x1 - x0) * (g.w - 68), Y = (v) => g.y + g.h - 40 - (v - y0) / (y1 - y0) * (g.h - 74);
+  under(V_, (c) => {
+    c.save(); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(g.x, g.y, g.w, g.h, 14); c.fill(); c.lineJoin = c.lineCap = 'round'; c.font = FN(13, 600); c.textBaseline = 'middle'; c.lineWidth = 1; const ln = (a, b, e, h) => { c.beginPath(); c.moveTo(a, b); c.lineTo(e, h); c.stroke(); };
+    for (let v = x0; v <= x1 + 1e-6; v += dx) { c.strokeStyle = '#DCE5E0'; ln(X(v), Y(y0), X(v), Y(y1)); c.fillStyle = '#54655D'; c.textAlign = 'center'; c.fillText(v, X(v), Y(y0) + 13); } for (let v = y0; v <= y1 + 1e-6; v += dy) { c.strokeStyle = '#DCE5E0'; ln(X(x0), Y(v), X(x1), Y(v)); c.textAlign = 'right'; c.fillText(v, X(x0) - 7, Y(v)); }
+    c.textAlign = 'left'; c.fillText(yn, g.x + 10, g.y + 15); c.textAlign = 'right'; c.fillText(xn, g.x + g.w - 10, g.y + g.h - 11); f(c, X, Y, ln); c.restore();
   });
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-tab="${m.tab}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
 }
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b || app.locked) return;
-  closeMissions(); setTab(b.dataset.tab);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeMissions(); });
+const COL = ['', '#3E8EDB', '#C98A2E'], hide = () => { [EXP, LND, TOR, FRN.scene].forEach((m) => { m.visible = false; }); };
+function s1(V_, d, dt) {
+  hide(); EXP.visible = true; if (!shell.locked) heat(dt); const fre = !Q() && !shell.locked, on = S.lm && !(d && d.n === 'l0'), T = tall();
+  DSH.forEach((q, i) => q.forEach((g, m) => { g.visible = S.m[i] === m + 1; g.position.set(dX(i), .02, 0); })); SRC.forEach((g, i) => { const dr = d && d.n === 'd' + i; if (dr) { const p = pk(d.x, d.y, .5); g.position.set(p[0], .5, p[1]); } else g.position.set(sX(i), .02, SZ); g.y.visible = fre && (!d || dr) && !(S.lm && !hot()); });
+  if (!(d && d.n === 'l0')) { const t = S.lm ? LON : LOF; A.lx = damp(A.lx, t[0], 9, dt); A.ly = damp(A.ly, t[1], 9, dt); if (Math.abs(A.lx - t[0]) + Math.abs(A.ly - t[1]) > .01) run = .1; } LMP.position.set(A.lx, A.ly, 0); LMP.y.visible = fre && !hot() && (!d || d.n === 'l0') && !S.lm; LMP.b.emissiveIntensity = on ? 2.4 : 0; RLT.intensity = on ? 26 : 0; RLT.position.set(0, 3.6, .2); CONE.visible = !!on; SANDM.emissiveIntensity = on ? .1 * S.t / 10 : 0;
+  if (d && d.n === 'i0') { const p = pk(d.x, d.y, .5); INC.position.set(p[0], .3, p[1]); } else INC.position.set(...(S.ic ? [0, .02, 0] : [IOF[0], .02, IOF[2]])); INC.y.visible = fre && hot() && !S.ic && (!d || d.n === 'i0'); INC.tip.visible = !!S.ic;
+  SMK.forEach((s, i) => { const p = A.sm[i]; s.visible = !!p; if (!p) return; s.position.set(p.x, p.y, p.z); s.scale.setScalar(.2 + p.a * .75); s.material.opacity = Math.min(1, p.a * 8) * (1 - p.a) * .75; });
+  [0, 1].forEach((i) => { if (S.m[i]) nm('t' + i, at(dX(i) + (i ? 1.1 : -1.1), 1.35, -.7), `${NMm[S.m[i]]} <b style="font-size:18px">${f1(tmp(S.m[i], S.t))} °C</b>`, -14); else if (fre) nm('t' + i, at(dX(i), .3, 0), i ? '오른쪽 자리' : '왼쪽 자리', 0); });
+  if (!Q()) { SRC.forEach((g, i) => { if (!(d && d.n === 'd' + i)) nm('s' + i, at(sX(i), 0, SZ + .95), NMm[i + 1], 10); }); if (!S.ic && !d) nm('ic', at(IOF[0], 0, SZ + .4), '향', 12); if (!S.lm && !d) nm('lm', at(LOF[0], LOF[1] - .2, 0), '적외선등', 14); nm('bw', at(-2.6, 3.2, -1.7), '바람막이', 0); }
+  if (S.lm) nm('tm', { x: loP().x + (T ? 150 : 190), y: loP().y + 10 }, `가열 시간 <b style="font-size:18px">${Math.floor(S.t)}분 ${String(Math.floor(S.t % 1 * 60)).padStart(2, '0')}초</b>`, 0);
+  chart(V_, [0, 10, 2, '가열 시간(분)', 15, 40, 5, '온도(°C)'], (c, X, Y) => { [0, 1].forEach((i) => { const m = S.m[i]; if (!m) return; c.strokeStyle = c.fillStyle = COL[m]; c.lineWidth = 3; c.setLineDash(i && S.m[0] === m ? [7, 7] : []); c.beginPath(); for (let k = 0; k <= 40; k++) { const t = S.t * k / 40; c.lineTo(X(t), Y(tmp(m, t))); } c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(X(S.t), Y(tmp(m, S.t)), 5, 0, 7); c.fill(); if (S.t > 2 && !(i && S.m[0] === m)) { c.textAlign = 'right'; c.font = FN(15, 700); c.fillText(NMm[m], X(S.t) - 10, Y(tmp(m, S.t)) - 14); } }); });
+  tag('tb', tbP(), 'name', tb(thd(['왼쪽(10분)', '오른쪽(10분)', '연기']) + [...S.rec, null, null].slice(0, nR()).map((r) => (r ? `<tr>${td(`${NMm[r[0]]} ${B_(f1(tmp(r[0], 10)))} °C`)}${td(`${NMm[r[1]]} ${B_(f1(tmp(r[1], 10)))} °C`)}${td(dirS(r))}</tr>` : `<tr>${td('&nbsp;')}${td('')}${td('')}</tr>`)).join(''), T ? 13 : 15).replaceAll('padding:4px 9px', T ? 'padding:4px 5px' : 'padding:3px 9px')); btns(V_);
+}
+const cW = new THREE.Color(0xE08A4A), cC = new THREE.Color(0x6FA9C9), cM = new THREE.Color(0x8DB86E);
+function s2(V_, d, dt) {
+  hide(); LND.visible = true; run = .1; const D = dT2(), s = sq(D), k = Math.sign(s), T = tall(), q = !!Q(), p = PC(); PAT.forEach((m, i) => { const v = (S.T[i] - 25) / 15; m.color.copy(cM).lerp(v > 0 ? cW : cC, Math.abs(v)); });
+  PRT.forEach((o) => { const v = flow(o.x, o.y, s * 1.5); o.x = clamp(o.x + v[0] * dt, -4, 4); o.y = clamp(o.y + v[1] * dt, .1, 3.5); const j = A.u * 1.7 + o.r * 40; MOL.put(pX(o, s) + Math.sin(j) * .05, o.y + Math.cos(j * 1.3) * .05, o.z, .075); });
+  const sh1 = S.lo === 1 && !q; AWD.visible = !!S.ar && Math.abs(D) >= 3; AWD.rotation.z = -k * Math.PI / 2; AWD.position.set(-k * 1.3, .55, 1.5); AUP.visible = ADN.visible = full(S.wd) && Math.abs(D) >= 3; AUP.position.set(k * 3.1, .7, 1.2); ADN.position.set(-k * 3.1, 2.8, 1.2); ADN.rotation.z = Math.PI;
+  [0, 1].forEach((i) => { const w = Math.abs(D) < 1 ? 0 : (i ? k : -k); if (sh1) nm('p' + i, at(i ? 2.9 : -2.9, .35, 1.75), `기압이 <b>${!w ? '같다' : w > 0 ? '낮다' : '높다'}</b>`, 0); if (q || p) nm('g' + i, at(i ? 2.06 : -2.06, -.4, 1.7), `${S.T[i]} °C`, 14); });
+  if (AWD.visible) nm('wd', at(0, 1.05, 1.5), '지표 부근의 바람', -4); if (AUP.visible) { nm('u1', at(k * 3.1, 3.1, 1.2), '공기 상승', 0); nm('u2', at(-k * 3.1, 3.1, 1.2), '공기 하강', 0); }
+  if (S.wa) nm('ct', { x: W.W / 2, y: W.top + (T ? 24 : 14) }, `지표 부근의 공기 알갱이 &nbsp;왼쪽 <b>${A.nl ?? near(-1, s)}개</b> · 오른쪽 <b>${A.nr ?? near(1, s)}개</b> <small>(차이를 크게 나타냈어요)</small>`, 0); A.wt -= dt; if (A.wt <= 0) { A.wt = .8; A.nl = near(-1, s); A.nr = near(1, s); }
+  if (S.lo === 1 && !p && !shell.locked && (!S.ar || (d && d.n === 'a0'))) { const a_ = arP(), on = d && d.n === 'a0'; V_.front = (c) => { c.save(); c.lineCap = 'round'; c.strokeStyle = c.fillStyle = '#F2B138'; if (on) { const x = d.x, y = a_.y, g = Math.sign(x - a_.x) || 1; c.lineWidth = 12; c.beginPath(); c.moveTo(a_.x, y); c.lineTo(x - g * 14, y); c.stroke(); c.beginPath(); c.moveTo(x + g * 12, y); c.lineTo(x - g * 16, y - 20); c.lineTo(x - g * 16, y + 20); c.fill(); } c.beginPath(); c.arc(a_.x, a_.y, on ? 12 : 17 + Math.sin(A.u * 3) * 1.5, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke(); c.restore(); }; if (!on) nm('ar', a_, '여기서 바람이 부는 쪽으로 긋기', 40); }
+  sliders(V_, (g) => `${g[0] === 's1' ? '왼쪽' : '오른쪽'} 지표 <b>${g[4]} °C</b>`);
+}
+function s3(V_, d, dt) {
+  hide(); TOR.visible = true; const T = tall(), P = pr(S.h), H_ = hg(S.h), fre = !PC() && !shell.locked; if (S.tb) { const o = A.hh; A.hh = damp(A.hh, H_, 3.2, dt); if (Math.abs(A.hh - H_) < .05) A.hh = H_; if (A.hh !== o) run = .1; } A.ti = damp(A.ti, S.ti, 14, dt); if (Math.abs(A.ti - S.ti) > .05) run = .1; else A.ti = S.ti;
+  TUB.forEach((g, i) => { const on = S.tb === i + 1, dr = d && d.n === 't' + i; g.visible = on || !S.tb; if (on) { g.position.set(0, BOT, 0); g.rotation.z = -A.ti * RD; const L_ = Math.min(119, A.hh / Math.cos(A.ti * RD)) * CM; setHg(g, L_); g.y.position.y = g.T * .95; g.y.visible = fre && (!d || d.n === 't9'); } else { g.rotation.z = 0; setHg(g, 119.5 * CM); if (dr) { const p = lab.pick(d.x, d.y, 1); g.position.set(p.x, Math.max(.05, p.y - 3), 1); } else g.position.set(tHX(i), .03, 1); g.y.position.y = .12; g.y.visible = fre && (!d || dr); } });
+  PDN.forEach((g) => { g.scale.y = .3 + .7 * P / 1013; g.position.y = SUR + 1.3 * g.scale.y; }); HGA.rotation.x = Math.PI; HGA.scale.y = .3 + .7 * P / 1013; HGA.position.set(0, SUR + 1.05 * HGA.scale.y, .75); HGA.visible = !!S.tb && S.ti < 4; if (HGA.visible) nm('ha', at(3.2, SUR + .5, .75), '<span style="color:#51648F">수은 기둥이<br>누르는 압력</span> = 기압', 0);
+  if (S.tb) { const y = SUR + A.hh * CM, a_ = at(-2.3, y, 0), b = at(4.6, y, 0); under(V_, (c) => { c.save(); c.strokeStyle = '#C2402D'; c.lineWidth = 2.5; c.setLineDash([9, 7]); c.beginPath(); c.moveTo(a_.x, a_.y); c.lineTo(b.x, b.y); c.stroke(); c.restore(); }); nm('hh', at(-3.7, y, 0), `수은 기둥 <b style="font-size:18px">${f1(A.hh)} cm</b>`, -4); const g = TUB[S.tb - 1], m = (A.hh * CM + SUR - BOT) / Math.cos(A.ti * RD) + .55; if (Math.abs(A.hh - H_) < 1) nm('vc', at(Math.sin(A.ti * RD) * m + .75, BOT + Math.cos(A.ti * RD) * m, 0), '진공', 0); } else TUB.forEach((g, i) => { if (!(d && d.n === 't' + i)) nm('n' + i, at(tHX(i), 0, 1.5), i ? '굵은 관' : '가는 관', 12); });
+  nm('pa', at(1.1, SUR + 1.5, .5), '기압', -6); if (!S.tb) nm('hg', at(0, 0, 1.9), '수은', 12);
+  chart(V_, [0, 1200, 400, '기압(hPa)', 0, 40, 10, '높이(km)'], (c, X, Y, ln) => { const r = rnd(3); c.fillStyle = 'rgba(62,142,219,.5)'; for (let i = 0; i < 420; i++) { const h = -7.5 * Math.log(1 - r() * .995); if (h < 40) { c.beginPath(); c.arc(X(900) + r() * (X(1200) - X(900)), Y(h), 1.4, 0, 7); c.fill(); } } c.fillStyle = '#54655D'; c.textAlign = 'center'; c.fillText('공기의 양', X(1050), Y(37)); c.strokeStyle = '#D2603A'; c.lineWidth = 3; c.beginPath(); for (let h = 0; h <= 40; h++) c.lineTo(X(pr(h)), Y(h)); c.stroke(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 1.6; c.setLineDash([5, 4]); ln(X(0), Y(S.h), X(1200), Y(S.h)); ln(X(P), Y(S.h), X(P), Y(0)); c.setLineDash([]); c.fillStyle = '#20312A'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(X(P), Y(S.h), 7, 0, 7); c.fill(); c.stroke(); });
+  const H0 = '76.0 cm', rw = [['가는 관', '0 km', S.us[0] && H0], ['굵은 관', '0 km', S.us[1] && H0], ['30° 이상 기울임', '0 km', S.tl && H0], ['지금', `${S.h.toFixed(1)} km`, S.tb && `${f1(H_)} cm`]]; tag('tb', tbP(), 'name', tb(thd(['조건', '장소의 높이', '수은 기둥']) + rw.map((r, i) => `<tr>${td(r[0], i === 3 ? 'background:#E4F1EA' : '')}${td(r[1])}${td(r[2] ? B_(r[2]) : '&nbsp;')}</tr>`).join(''), T ? 13 : 15).replaceAll('padding:4px 9px', T ? 'padding:4px 6px' : 'padding:3px 10px'));
+  const g = gfP(); nm('ph', tall() ? { x: (g.x + g.w + W.W) / 2, y: g.y + 152 } : { x: W.W - 241, y: tbP().y + 156 }, `지금 기압 <b style="font-size:18px">${Math.round(P)} hPa</b><br><small>1 hPa은 1 m²를 100 N으로 누르는 압력</small>${S.tb && !PC() ? `<br>관의 기울기 <b>${S.ti}°</b><br>관 속 수은의 길이 <b>${f1(A.hh / Math.cos(A.ti * RD))} cm</b>` : ''}`, 0); sliders(V_, () => `장소의 높이 <b>${S.h.toFixed(1)} km</b>${S.h ? '' : ' (해수면)'}`); btns(V_);
+}
+function s4(V_, d, dt) {
+  hide(); FRN.scene.visible = true; run = .1; const p = S.fp[S.ft], t = ty(), xf = frontX(t, p), zF = S.ct ? 0 : 12, T = tall(), fre = !PC() && !shell.locked; FRN.frame(dt, { type: t, p, cut: !!S.ct, vx: S.vx }); FRN.vRing.visible = fre; PSH.visible = !shell.locked && (p < 1 || (d && d.n === 'f0') || !PC()); PSH.position.set(pushX() + (d ? 0 : Math.sin(A.u * 3) * .3), PY(), S.ct ? -1.2 : 6);
+  const wx = villageWeather(t, p, S.vx), wp = viP(); const rn = /비|소나기/.test(wx.sky), sk = full(S['k' + S.ft]) || !rn ? wx.sky : '비'; nm('vi', { x: wp.x, y: wp.y }, '관측 마을', 16); nm('vw', T ? { x: W.W / 2, y: W.top + 218 } : { x: W.W - 241, y: 392 }, `관측 마을 &nbsp;공기 <b>${wx.air}</b> · 하늘 <b>${sk}</b>`, 0);
+  nm('c1', S.ft ? wv(Math.min(25, xf + 21), 1.4, zF) : wv(Math.max(-24, xf - 14), 1.2, zF), '<span style="color:#1D5FE0">찬 기단</span>', 0); nm('c2', S.ft ? wv(Math.max(-22, xf - 9), 5.5, zF) : wv(Math.min(23, xf + 13), 5.5, zF), '<span style="color:#C2552A">따뜻한 기단</span>', 0); if (p > .35 || S.ct) nm('c3', S.ft ? wv(xf + 13, surfH(t, p, xf + 13) - 1.2, zF) : wv(xf - 10, surfH(t, p, xf - 10) - .6, zF), '전선면', 0); nm('c4', wv(xf, S.ct ? -2 : -1, zF), S.ft ? '온난 전선' : '한랭 전선', 6);
+  if (p < 1 && !d) nm('ps', wv(pushX() + 2, PY() + 2.2, S.ct ? -1.2 : 6), '끌어서 이동', -6);
+  const F = [0, 1], v = (o, a_) => F.map((i) => td(o(i) ? B_(a_[i]) : '&nbsp;', i === S.ft ? 'background:#E4F1EA' : '')).join(''), fk = (n) => (i) => S['k' + i][n]; tag('tb', tbP(), 'name', tb(thd(['구분', '한랭 전선', '온난 전선']) + [['이동하는 기단', v((i) => S.fp[i] >= 1, ['찬 기단', '따뜻한 기단'])], ['전선면의 경사', v((i) => S.fc[i], ['급하다', '완만하다'])], ['따뜻한 공기', v(() => full(S.fc), ['빠르게 상승', '느리게 상승'])], ['구름', v(fk(0), ['적운형', '층운형'])], ['비', v(fk(1), ['좁은 지역, 소나기', '넓은 지역, 지속적'])]].map(([n, h]) => `<tr>${td(n, 'color:#54655D')}${h}</tr>`).join(''), T ? 14 : 15).replaceAll('padding:4px 9px', 'padding:3px 9px'));
+  if (T || !PC() || W.H > 740) nm('nt', T ? { x: W.W / 2, y: W.top + tpH() + 92 } : { x: W.W - 241, y: 350 }, '<small>높이는 실제보다 크게 늘려 나타냈어요</small>', 0); btns(V_);
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = S[P.k], h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 56 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) V_.front = (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h]); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; V_.front = i >= 0 ? (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]) : null; }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; INS.forEach((m) => { m.k = 0; });
+  const md = S.g + (Q() || '') + (PC()?.k || '') + S.tb + S.ft; if (md !== mdk) { mdk = md; live = 1; } lab.scene.background.set(S.g === 'g4' || S.g === 'g2' ? 0xD5E6F2 : 0xE9EFF0);
+  frame(); ({ g1: s1, g2: s2, g3: s3, g4: s4 })[S.g](V_, d, Math.min(.1, dt * TS)); INS.forEach((m) => { m.count = m.k; m.visible = m.k > 0; m.instanceMatrix.needsUpdate = true; });
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
+};
 
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-2-3-01, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  return {
-    tab: app.tab, quality: app.quality, missions: [...MDONE],
-    wind: { left: W.left, right: W.right, rec10: W.rec10, record10: W.record10, recDir: W.recDir },
-    log: { predict: LOG.predict, correct: LOG.correct, materials: LOG.materials, overlays: [...LOG.overlays], tilts: [...LOG.tilts], alts: [...LOG.alts], smoke10: LOG.smoke10, lastRec: LOG.lastRec ?? null },
-    torr: { tilt: T.tilt, alt: T.alt, wide: T.wide },
-    fronts: fronts.snapshot(),
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    if (d.wind) {
-      if (['물', '모래'].includes(d.wind.left)) W.left = d.wind.left;
-      if (['물', '모래'].includes(d.wind.right)) W.right = d.wind.right;
-      W.rec10 = Array.isArray(d.wind.rec10) ? d.wind.rec10 : null; W.record10 = d.wind.record10 || ''; W.recDir = d.wind.recDir || '';
-    }
-    if (d.log) {
-      LOG.predict = d.log.predict || []; LOG.correct = d.log.correct || 0; LOG.materials = d.log.materials || [];
-      LOG.overlays = new Set(d.log.overlays || []); LOG.tilts = new Set(d.log.tilts || [0]); LOG.alts = new Set(d.log.alts || [0]);
-      LOG.smoke10 = d.log.smoke10 || 0; LOG.lastRec = d.log.lastRec ?? null;
-    }
-    if (d.torr) {
-      T.tilt = clamp(+d.torr.tilt || 0, 0, 45); T.alt = clamp(+d.torr.alt || 0, 0, 10); T.wide = !!d.torr.wide;
-      elTilt.value = T.tilt; elAlt.value = T.alt; T.tiltShown = T.tilt; T.hShown = hgHeight(pressureAt(T.alt));
-      $('#thin').setAttribute('aria-pressed', !T.wide); $('#thick').setAttribute('aria-pressed', T.wide);
-    }
-    fronts.restore(d.fronts);
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-// [처음부터]: 고르기 — 실험만 처음으로(미션 기록 유지) / 미션 기록까지 모두 지우기
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  // 실험 값·기록표·조작 상태만 지우고, 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-window.addEventListener('keydown', e => { if (e.key === 'Escape') closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-const restored = restoreSaved();
-[elTilt, elAlt].forEach(paintRange);
-syncMatButtons(); renderRecord(); renderTorrHTML(); fronts.init();
-if (restored && ['wind', 'torricelli', 'fronts'].includes(restored.tab) && restored.tab !== 'wind') setTab(restored.tab, true);
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-resize(); checkMissions(true); flush();
-renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})` : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 검산용 (정답 아님: 모형 함수와 현재 상태만)
-window.__sim = { W, T, app, LOG, stepTemp, pressureAt, hgHeight, flowS, smokeDir, bridgeState, fronts: fronts.F, missions: MDONE };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, pos: { qH, qS, b2G, c2G, lmP, loP, srP, dsP, inP, ioP, arP, tuP, boP, tipP, tiAt, psP, viP, slP, bP, psE: () => wv(AX()[1] + 5, PY(), S.ct ? -1.2 : 6), dx: (q, x) => ({ x: q.x + x, y: q.y }) } };   // 자동 점검용
