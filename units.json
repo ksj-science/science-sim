@@ -2075,7 +2075,7 @@
     "summary": "컵을 데우며 온도가 일정해지는 까닭을 찾고, 지구의 대기와 온실 기체를 바꾸어 온실 효과와 지구 온난화 알아보기",
     "path": "sims/15-3-2-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
