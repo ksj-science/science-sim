@@ -76,6 +76,24 @@
     "group": "22-2-3-1-01"
   },
   {
+    "id": "22-2-3-1-03",
+    "grade": 2,
+    "chapter": "Ⅲ. 빛과 파동 · 1. 빛",
+    "title": "2-3-1. 물체를 보는 과정_v3",
+    "summary": "전등을 켜고 끄며 학생 눈에 보이는 모습을 살피고, 물체를 볼 때 빛이 지나가는 길을 직접 그어 봐요",
+    "path": "sims/22-2-3-1-03/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-3-1-03"
+    ],
+    "page": 94,
+    "lesson": "02차시"
+  },
+  {
     "id": "22-2-3-1-02",
     "grade": 2,
     "chapter": "Ⅲ. 빛과 파동 · 1. 빛",
@@ -665,7 +683,8 @@
     "summary": "빛의 경로 그리기 — 물체를 보는 과정",
     "web": [
       "seeing_light"
-    ]
+    ],
+    "group": "22-2-3-1-03"
   },
   {
     "id": "chat-plane-mirror",
@@ -1485,7 +1504,7 @@
     "path": "sims/22-2-2-3-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
