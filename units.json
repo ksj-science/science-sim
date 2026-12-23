@@ -969,7 +969,7 @@
     "summary": "검정말로 향불·아이오딘 반응·현미경 관찰을 하며 광합성으로 산소와 포도당(녹말)이 만들어짐을 확인하기",
     "path": "sims/22-2-5-1-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
@@ -987,12 +987,30 @@
     "summary": "센서로 이산화 탄소와 산소의 농도를 재고, 물관·기공·엽록체를 살펴보며 광합성에 필요한 물질 찾기",
     "path": "sims/22-2-5-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
     "web": [
       "22-2-5-1-02"
+    ],
+    "page": 161,
+    "lesson": "01차시"
+  },
+  {
+    "id": "22-2-5-1-03",
+    "grade": 2,
+    "chapter": "Ⅴ. 식물과 에너지 · 1. 광합성",
+    "title": "2-5-1. 광합성에 영향을 주는 환경요인_v3",
+    "summary": "잎 조각이 떠오르는 시간을 재어 빛의 세기·이산화 탄소의 농도·온도와 광합성량의 관계를 그래프로 알아보기",
+    "path": "sims/22-2-5-1-03/",
+    "source": "code",
+    "dashboard": false,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "22-2-5-1-03"
     ],
     "page": 161,
     "lesson": "01차시"
