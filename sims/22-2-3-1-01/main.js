@@ -1,1346 +1,224 @@
-// 빛의 굴절 시뮬레이터
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Line2 } from 'three/addons/lines/Line2.js';
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
-import { sound } from '../../lib/sound.js';
-import { clamp, DEG, damp, fmt, paintRange, toast, FpsMonitor, ease } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
+// 빛의 반사와 굴절 — ① 거울에서 반사 ② 공기에서 물질 속으로 ③ 물질에서 공기로 ④ 숨은 동전 (A안, 3D 실험대)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World, INK } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, blob, stream } from '../../lib/lab3d.js';
 
-// ───────────────────────── 상수 / 데이터 ─────────────────────────
-const W = 9, H = 3.4, D = 2.4;     // 물질 블록 크기 (가로, 높이, 깊이)
-const R = 2.7;                    // 레이저 출구 ~ 경계면 중심 거리
-const C_KMS = 299792;               // 진공에서 빛의 속력 (km/s)
-const BEAM_SPEED = 14;              // 레이저를 켤 때 빛줄기가 뻗어 나가는 화면 속력 (n=1 기준)
-const PULSE_SPEED = 1.5;            // '빛의 빠르기 비교' 펄스 화면 속력 (n=1 기준)
-const PULSE_PERIOD = 0.32;
-
-const MEDIA = [
-  { id: 'air', name: '공기', n: 1.00, color: 0xdfefff, opacity: 0.035, edge: 0.28 },
-  { id: 'water', name: '물', n: 1.33, color: 0x2f8fff, opacity: 0.26, edge: 0.6 },
-  { id: 'glass', name: '유리', n: 1.50, color: 0x8fe6d6, opacity: 0.30, edge: 0.7 },
-  { id: 'diamond', name: '다이아몬드', n: 2.42, color: 0xe4f2ff, opacity: 0.40, edge: 0.9 },
-];
-const CUSTOM_NAME = '물질 X';
-
-const LASER_COLORS = {
-  red: { hex: 0xff2a2a, css: '#ff3b3b' },
-  green: { hex: 0x2bff5a, css: '#39ff6a' },
-  blue: { hex: 0x3d6bff, css: '#4b7bff' },
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, rad = Math.PI / 180;   // ts: 자동 점검용 빠르기
+const M = { w: { n: 1.33, t: '물', v: '약 22.5만 km/s', c: 0x4FA8DC, o: .5, d: '#2F86C1' }, g: { n: 1.5, t: '유리', v: '약 20만 km/s', c: 0x9FD8C4, o: .55, d: '#2E9C7C' }, d: { n: 2.42, t: '다이아몬드', v: '약 12만 km/s', c: 0xC9B8F2, o: .6, d: '#8A5FD0' } }, MK = ['w', 'g', 'd'];
+const QZ = {
+  law: { t: ['입사각보다 크다', '입사각과 같다', '입사각보다 작다'], a: 1, w: ['기록한 두 각을 나란히 견주어 봐요', '', '기록한 두 각을 나란히 견주어 봐요'] },
+  why: { t: ['물질마다 색이 달라서', '물질마다 무게가 달라서', '물질마다 빛의 빠르기가 달라서'], a: 2, w: ['물질의 색이 아니라 빛의 점의 간격을 봐요', '빛의 점이 물질 속에서 어떻게 되는지 봐요', ''] },
+  coin: { t: ['실제보다 얕은 곳', '실제와 같은 곳', '실제보다 깊은 곳'], a: 0, w: ['', '점선이 가리키는 곳과 실제 동전을 견주어 봐요', '점선은 위와 아래 가운데 어느 쪽을 가리키나요?'] },
 };
+const STAR = 50;
+const fresh = () => ({ g: 'g1', a: 25, rc: [], ht: 0, ql: -1, m: '', sn: {}, nm: 0, gp: [], sp: 0, sv: 0, qy: -1, rv: 0, tr: 0, ts: {}, h: 0, cs: 0, qc: -1 });
+/* a: 레이저 자리(위 0°, 왼쪽 90°, 아래 180°), rc: 반사 기록(입사각), ht: 별 맞힘, m: 놓은 물질, sn: 본 물질, nm: 수직 입사, gp: 굴절 기록 [물질, 입사각], sp: 느린 카메라, sv: 빠르기 봄, rv: 물질→공기, tr: 전반사, ts: 전반사를 본 물질, h: 물 높이(0~1), cs: 동전 보임, q*: 카드 */
+let S = fresh(), spoken = '', live = 0; const fr = () => ({ sv: 0, pt: 0, pr: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, at = (x, y, z = 0) => lab.px(x, y, z), V3 = THREE.Vector3;
 
-const DEFAULT_STATE = {
-  angle: 40, m1: 'air', m2: 'water', n1: 1.0, n2: 1.33,
-  laserOn: true, playing: true, color: 'red',
-  show: { normal: true, angles: true, reflect: true, protractor: true, pulse: false, formula: false },
-};
-const state = structuredClone(DEFAULT_STATE);
-state.quality = (navigator.hardwareConcurrency || 4) <= 2 ? 'low' : 'high';
+/* ───────── 각도기판 ───────── */
+const CY = 2.5, BR = 1.95, LR = 2.2, DR = 1.32, ZB = .2, BD = lab.add(new THREE.Group());
+{ const t = tex(1024, 1024, (c, w) => { const o = w / 2, r = o * .985; c.fillStyle = '#F7FAF7'; c.beginPath(); c.arc(o, o, o, 0, 7); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle'; for (let d = 0; d < 360; d++) { const a = d * rad, L = d % 10 ? (d % 5 ? 14 : 24) : 36, s = Math.sin(a), k = -Math.cos(a); c.strokeStyle = d % 10 ? '#8FA19B' : '#31443E'; c.lineWidth = d % 10 ? 2 : 3.4; c.beginPath(); c.moveTo(o + s * r, o + k * r); c.lineTo(o + s * (r - L), o + k * (r - L)); c.stroke(); if (d % 10 === 0) { let n = d % 180; if (n > 90) n = 180 - n; c.fillStyle = '#31443E'; c.font = '600 27px "IBM Plex Sans KR", sans-serif'; c.fillText(n, o + s * (r - 58), o + k * (r - 58)); } } c.strokeStyle = 'rgba(49,68,62,.18)'; c.lineWidth = 2; c.beginPath(); c.arc(o, o, r - 86, 0, 7); c.stroke(); c.setLineDash([16, 12]); c.strokeStyle = '#5C6F68'; c.lineWidth = 4; c.beginPath(); c.moveTo(o, 88); c.lineTo(o, w - 88); c.stroke(); });
+  const e = new THREE.Mesh(new THREE.CylinderGeometry(BR + .06, BR + .06, .12, 90), mat(0xC9D3CE, { roughness: .5 })); e.rotation.x = Math.PI / 2; e.position.set(0, CY, -.07); e.castShadow = true; const f = new THREE.Mesh(new THREE.CircleGeometry(BR, 90), new THREE.MeshStandardMaterial({ map: t, roughness: .75 })); f.position.set(0, CY, 0); f.receiveShadow = true;
+  const st = new THREE.Mesh(new THREE.BoxGeometry(.34, CY, .16), mat(0x8E6B45, { roughness: .6 })); st.position.set(0, CY / 2, -.24); const b = new THREE.Mesh(new THREE.BoxGeometry(2.1, .14, 1), mat(0x8E6B45, { roughness: .6 })); b.position.set(0, .08, -.1); st.castShadow = b.castShadow = true; BD.add(e, f, st, b); const s = blob(1.5); s.position.y = .01; BD.add(s); }
+const MIR = new THREE.Group(); { const a = new THREE.Mesh(new THREE.BoxGeometry(2.5, .07, .42), new THREE.MeshStandardMaterial({ color: 0xE9F3F6, metalness: 1, roughness: .06, envMapIntensity: 1.5 })), b = new THREE.Mesh(new THREE.BoxGeometry(2.5, .15, .42), mat(0x5E6D74)); a.position.y = -.035; b.position.y = -.145; a.castShadow = b.castShadow = true; MIR.add(a, b); MIR.position.set(0, CY, .22); lab.add(MIR); }
+/* 반원 물질 */
+const half = (r, d) => { const s = new THREE.Shape(); s.moveTo(-r, 0); s.absarc(0, 0, r, Math.PI, Math.PI * 2, false); s.lineTo(-r, 0); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: .015, bevelSize: .015, bevelSegments: 2, curveSegments: 48 }); };
+const HG = half(DR, .36), YE = 0xF2B138, tool = (g) => { g.p = new V3(); g.fresh = true; return lab.add(g); };
+const BL = {}; MK.forEach((k) => { const g = new THREE.Group(), m = new THREE.Mesh(HG, new THREE.MeshPhysicalMaterial({ color: M[k].c, transparent: true, opacity: M[k].o, roughness: .08, clearcoat: 1, clearcoatRoughness: .08, depthWrite: false })), l = new THREE.LineSegments(new THREE.EdgesGeometry(HG, 40), new THREE.LineBasicMaterial({ color: M[k].d })), e = new THREE.LineSegments(l.geometry, new THREE.LineBasicMaterial({ color: YE, toneMapped: false })); m.renderOrder = 4; g.edge = e; g.line = l; g.add(m, l, e); const rim = new THREE.Mesh(half(DR + .07, .02), new THREE.MeshBasicMaterial({ color: YE, toneMapped: false })); rim.position.set(0, .035, -.04); g.rim = rim; g.add(rim); BL[k] = tool(g); });
+/* 물질 선반 */
+const SH = new THREE.Group(); { const m = mat(0xA97F52, { roughness: .6 }); for (const y of [.62, 1.86, 3.1]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.7, .08, .7), m); b.position.y = y - .62 + .1; b.castShadow = b.receiveShadow = true; SH.add(b); } for (const x of [-.82, .82]) { const b = new THREE.Mesh(new THREE.BoxGeometry(.07, 3.5, .6), m); b.position.set(x, 1.75, 0); b.castShadow = true; SH.add(b); } lab.add(SH); }
+/* 레이저(끌 수 있음 = 노랑) */
+const LZ = (() => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.CylinderGeometry(.15, .15, .82, 28), mat(YE, { roughness: .35 })), n = new THREE.Mesh(new THREE.CylinderGeometry(.09, .13, .14, 24), mat(0x39424A, { metalness: .6, roughness: .3 })), k = new THREE.Mesh(new THREE.CylinderGeometry(.152, .152, .1, 28), mat(0x39424A)), o = new THREE.Mesh(new THREE.BoxGeometry(.09, .16, .06), mat(0xD43A2A)); b.position.y = .42; n.position.y = -.06; k.position.y = .8; o.position.set(0, .45, .16); b.castShadow = true; g.add(b, n, k, o); g.scale.setScalar(.82); return lab.add(g); })();
+/* 빛줄기: 심과 둘레 빛 */
+const bg = new THREE.CylinderGeometry(1, 1, 1, 12), BM = Array.from({ length: 6 }, () => { const g = new THREE.Group(), a = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xFF2414, transparent: true, toneMapped: false })), b = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: 0xFF5A3C, transparent: true, opacity: .25, depthWrite: false, toneMapped: false })); a.scale.set(.022, 1, .022); b.scale.set(.06, 1, .06); a.renderOrder = 6; b.renderOrder = 5; g.a = a; g.b = b; g.add(a, b); return lab.add(g); });
+let bn = 0; const UPV = new V3(0, 1, 0); function beam(x0, y0, x1, y1, z, f = 1) { const g = BM[bn++], d = new V3(x1 - x0, y1 - y0, 0), l = d.length(); g.visible = true; g.position.set((x0 + x1) / 2, (y0 + y1) / 2, z); g.quaternion.setFromUnitVectors(UPV, d.normalize()); g.scale.y = l; g.a.material.opacity = f; g.b.material.opacity = f * .26; }
+const PU = new THREE.InstancedMesh(new THREE.SphereGeometry(.055, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), 40); PU.renderOrder = 8; lab.add(PU); const m4 = new THREE.Matrix4();
+const ST = (() => { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? .1 : .23, a = i * Math.PI / 5; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } const e = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .07, bevelEnabled: true, bevelSize: .02, bevelThickness: .02, bevelSegments: 2 }), mat(0x3E8FD0, { roughness: .35 })); e.castShadow = true; return lab.add(e); })();
+/* 느린 카메라 */
+const ring = (g, r) => { const h = new THREE.Mesh(new THREE.RingGeometry(r, r + .07, 44), new THREE.MeshBasicMaterial({ color: YE, toneMapped: false })); h.rotation.x = -Math.PI / 2; h.position.y = .012; g.ring = h; g.add(h, blob(r * 1.1)); return tool(g); };
+const CAM = (() => { const g = new THREE.Group(), b = new THREE.Mesh(new THREE.BoxGeometry(.86, .58, .4), mat(0x3D4A52, { roughness: .5 })), l = new THREE.Mesh(new THREE.CylinderGeometry(.21, .23, .26, 32), mat(0x20282D, { roughness: .3 })), q = new THREE.Mesh(new THREE.CircleGeometry(.15, 30), new THREE.MeshPhysicalMaterial({ color: 0x5C86A8, roughness: .05, clearcoat: 1 })), t = new THREE.Mesh(new THREE.BoxGeometry(.3, .12, .26), mat(0x3D4A52)), r = new THREE.Mesh(new THREE.SphereGeometry(.04, 12, 10), new THREE.MeshBasicMaterial({ color: 0xE84A34 })); b.position.y = .33; l.rotation.x = Math.PI / 2; l.position.set(0, .33, .3); q.position.set(0, .33, .435); t.position.set(-.16, .67, 0); r.position.set(.31, .53, .21); b.castShadow = true; g.add(b, l, q, t, r); return ring(g, .62); })();
+/* ④ 그릇·동전·눈·주전자 */
+const CX = .7, CR = 1.5, CH = 1.62, CB = .16, COX = CX - .02, EYE = { x: -3.4, y: 4.05 }, C4 = lab.add(new THREE.Group());
+const cut = (p, m, r = 0) => { const e = new THREE.Mesh(new THREE.LatheGeometry(p.map((q) => new THREE.Vector2(...q)), 48, Math.PI / 2, Math.PI), m); e.castShadow = true; e.renderOrder = r; return e; };
+{ const m = new THREE.MeshStandardMaterial({ color: 0xE8E2D3, roughness: .55, side: THREE.DoubleSide }), b = cut([[0, .02], [CR + .12, .02], [CR + .12, CH + CB], [CR, CH + CB], [CR, CB], [0, CB]], m), s = new THREE.Shape([[-CR - .12, .02], [CR + .12, .02], [CR + .12, CH + CB], [CR, CH + CB], [CR, CB], [-CR, CB], [-CR, CH + CB], [-CR - .12, CH + CB]].map((q) => new THREE.Vector2(...q))), f = new THREE.Mesh(new THREE.ShapeGeometry(s), mat(0xC9BFA6, { roughness: .7 })); f.position.z = .004; C4.add(b, f); const bl = blob(CR * 1.2); bl.position.y = .008; C4.add(bl); C4.position.set(CX, 0, 0); }
+const WM = new THREE.MeshPhysicalMaterial({ color: 0x57ADDF, transparent: true, opacity: .45, roughness: .05, depthWrite: false, side: THREE.DoubleSide }), WT = new THREE.Group(), WC = cut([[0, 0], [CR - .01, 0], [CR - .01, 1], [0, 1]], WM, 4), WF = new THREE.Mesh(new THREE.PlaneGeometry(CR * 2 - .02, 1), WM); WC.castShadow = false; WF.position.set(0, .5, .002); WF.renderOrder = 4; WT.add(WC, WF); WT.position.set(CX, CB, 0); lab.add(WT);
+const coin = (o) => { const e = new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, .05, 40), new THREE.MeshStandardMaterial({ color: 0xD9A441, metalness: .75, roughness: .3, transparent: o < 1, opacity: o })); return lab.add(e); }, CO = coin(1), CG = coin(.5); CO.position.set(COX, CB + .03, 0);
+const EY = (() => { const g = new THREE.Group(), w = new THREE.Mesh(new THREE.SphereGeometry(.36, 40, 30), mat(0xFFFFFF, { roughness: .25 })), i = new THREE.Mesh(new THREE.SphereGeometry(.361, 40, 20, 0, Math.PI * 2, 0, .46), mat(0x6B4A2E, { roughness: .3 })), p = new THREE.Mesh(new THREE.SphereGeometry(.363, 30, 14, 0, Math.PI * 2, 0, .22), mat(0x111111, { roughness: .1 })); w.castShadow = true; g.add(w, i, p); g.position.set(EYE.x, EYE.y, 0); return lab.add(g); })();
+const JG = (() => { const g = new THREE.Group(), gl = new THREE.Mesh(lathe([[0, 0], [.4, 0], [.44, .06], [.42, .9], [.47, 1.02]], 40), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: .3, roughness: .05, side: THREE.DoubleSide, depthWrite: false })), w = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .72, 36), new THREE.MeshPhysicalMaterial({ color: 0x57ADDF, transparent: true, opacity: .65, roughness: .05 })), h = new THREE.Mesh(new THREE.TorusGeometry(.27, .05, 12, 30, Math.PI), mat(YE, { roughness: .35 })); w.position.y = .39; h.rotation.z = -Math.PI / 2; h.position.set(.42, .52, 0); gl.renderOrder = 5; g.w = w; g.add(gl, w, h); return ring(g, .62); })(), SM = lab.add(stream(0x6FB9E2));
 
-SimBridge.init('22-2-3-1-01'); // 제출 후 잠금은 style.css의 .sim-locked 규칙이 처리
-const isLocked = () => !!SimBridge.locked || document.documentElement.classList.contains('sim-locked');
-// 미션 판정에 쓰는 기록(화면에 보인 결과)
-const flags = { normal: false, seen: new Set(), pulseT: 0, reverse: false, tir: false, graphOpen: false, graphMove: false };
-let explainKind = 'off', missionAcc = 0;
-
-// 화면에 보이는 값 (목표값을 부드럽게 따라감)
-const disp = { angle: state.angle, n1: state.n1, n2: state.n2, laser: 1, color: new THREE.Color(LASER_COLORS.red.hex) };
-let simT = 0;
-let laserOnAt = 0;      // 펄스용 (일시정지하면 멈추는 시간)
-let realT = 0, laserOnReal = 0; // 빛줄기 뻗기 연출용 (항상 흐르는 시간)
-
-const mediumById = id => MEDIA.find(m => m.id === id);
-const mediumName = slot => (mediumById(state[`m${slot}`])?.name ?? CUSTOM_NAME);
-// 받침에 맞는 조사 '로/으로' (ㄹ 받침은 '로')
-function withRo(word) {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  if (code < 0 || code > 11171) return `${word}로`; // '물질 X'(엑스) → 로
-  const jong = code % 28;
-  return word + (jong === 0 || jong === 8 ? '로' : '으로');
+/* ───────── 자리·계산 ───────── */
+const P2 = (a, r) => ({ x: -Math.sin(a * rad) * r, y: CY + Math.cos(a * rad) * r }), p2 = (a, r, z = ZB) => { const q = P2(a, r); return at(q.x, q.y, z); }, ctr = () => at(0, CY, ZB), lzP = (a = S.a) => p2(a, LR + .35);
+const bh = (k) => { const i = MK.indexOf(k); return tall() ? { x: (i - 1) * 1.75, y: .42, z: 2.9, s: .5 } : { x: 4.15, y: [2.72, 1.48, .24][i] + .5, z: .1, s: .46 }; }, bhP = (k) => { const q = bh(k); return at(q.x, q.y - .28, q.z); };
+const camH = () => (tall() ? { x: 2.3, z: .3 } : { x: -3.75, z: .7 }), camP = () => at(camH().x, .35, camH().z), jugH = () => (tall() ? { x: -1.75, z: 1.7 } : { x: 3.9, z: .5 }), jugP = () => at(jugH().x, .5, jugH().z), cupP = () => at(CX, CH + CB + .5, 0);
+const qH = (i) => { const w = tall() ? 480 : 350; return tall() ? { x: W.W / 2, y: W.H - 210 + i * 70, w, h: 56 } : { x: W.W / 2 + (i - 1) * (w + 16), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 80 } : { ...qH(1), y: qH(1).y - 68 });
+/** 지금 빛: i 입사각, r 나가는 각, tir, up(빛이 위에서 옴) */
+function ray(a = S.a, m = S.m) { const up = a <= 90, i = up ? a : 180 - a; if (S.g === 'g1') return { up: true, i: a, r: a, mir: true }; if (!m) return { up, i, r: i, none: true }; const n = M[m].n, s = up ? Math.sin(i * rad) / n : Math.sin(i * rad) * n; return s >= 1 ? { up, i, r: i, tir: true, n } : { up, i, r: Math.asin(s) / rad, n }; }
+const fres = (q) => { if (q.tir || q.mir) return 1; if (q.none) return 0; const a = Math.cos(q.i * rad), b = Math.cos(q.r * rad), n1 = q.up ? 1 : q.n, n2 = q.up ? q.n : 1; return (((n1 * a - n2 * b) / (n1 * a + n2 * b)) ** 2 + ((n1 * b - n2 * a) / (n1 * b + n2 * a)) ** 2) / 2; };
+const DP = 1.34, depth = (h = S.h) => h * DP;
+/** 동전에서 나와 눈으로 가는 빛이 수면을 지나는 곳. ok = 그릇 벽에 안 가림 */
+function coinRay(h) {
+  const d = depth(h), y0 = CB + .055, ys = CB + d, E = EYE, rx = CX - CR, ry = CB + CH; if (d < .06) { const k = (ry - y0) / (E.y - y0), x = COX + (E.x - COX) * k; return { sx: COX, sy: y0, ok: x > rx, app: y0, xr: x }; }
+  let lo = E.x, hi = COX; for (let i = 0; i < 40; i++) { const x = (lo + hi) / 2, s1 = (COX - x) / Math.hypot(COX - x, ys - y0) * 1.33, s2 = (x - E.x) / Math.hypot(x - E.x, E.y - ys); if (s1 > s2) lo = x; else hi = x; }
+  const x = (lo + hi) / 2, k = (ry - ys) / (E.y - ys), xr = x + (E.x - x) * k, sl = (E.y - ys) / (E.x - x); return { sx: x, sy: ys, ok: xr > rx && x > rx, app: ys + sl * (COX - x), xr };
 }
-function mediumLook(id, n) {
-  const m = mediumById(id);
-  if (m) return m;
-  const t = clamp((n - 1) / 1.5, 0, 1);
-  return { color: new THREE.Color(0xe8ddff).lerp(new THREE.Color(0x9b6bff), t).getHex(), opacity: 0.05 + 0.32 * t, edge: 0.35 + 0.5 * t };
+const Q = () => (S.g === 'g1' && S.rc.length >= 3 && S.ql !== QZ.law.a ? ['law', 'ql'] : S.g === 'g2' && S.sv && S.qy !== QZ.why.a ? ['why', 'qy'] : S.g === 'g4' && S.cs && S.qc !== QZ.coin.a ? ['coin', 'qc'] : null);
+const all3 = () => MK.every((k) => S.sn[k]), done = { g1: () => S.ql === QZ.law.a && S.ht, g2: () => S.nm && all3() && S.qy === QZ.why.a, g3: () => S.rv && S.tr, g4: () => S.cs && S.qc === QZ.coin.a };
+function frame(snap) {
+  const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), b = q ? (T ? 330 : 172) : T ? 60 : 26, F = (f, p) => lab.frame(f, { x: 8, y: t + 6, w: w - 16, h: h - t - b }, { snap, pitch: p });
+  if (S.g === 'g4') return F(T ? { x: -.7, y: 2.3, z: 0, w: 6.8, h: q ? 4.9 : 6 } : { x: .15, y: 2.25, z: 0, w: 9.6, h: 4.8 }, .16);
+  F(T ? { x: 0, y: q ? 2.7 : 2.35, z: 0, w: 6.3, h: q ? 5.6 : 6.6 } : { x: 0, y: 2.72, z: 0, w: 10.2, h: 5.5 }, .1);
 }
-
-// ───────────────────────── 렌더러 / 장면 ─────────────────────────
-const wrap = document.getElementById('canvasWrap');
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-wrap.appendChild(renderer.domElement);
-
-const labelRenderer = new CSS2DRenderer();
-labelRenderer.domElement.className = 'label-layer';
-wrap.appendChild(labelRenderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = makeGradientTexture();
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.55;
-
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-camera.position.set(1.5, 2, 16);
-
-const lineMaterials = [];
-function makeLineMat(opts) {
-  const m = new LineMaterial({ linewidth: 2, transparent: true, ...opts });
-  lineMaterials.push(m);
-  return m;
-}
-
-// 조명
-scene.add(new THREE.HemisphereLight(0xc4d8ff, 0x2a1d10, 0.7));
-const sun = new THREE.DirectionalLight(0xffffff, 1.7);
-sun.position.set(4, 10, 7);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
-sun.shadow.bias = -0.0005;
-sun.shadow.radius = 4;
-scene.add(sun);
-
-// 실험대
-const table = new THREE.Mesh(
-  new THREE.BoxGeometry(16, 0.4, 7),
-  new THREE.MeshStandardMaterial({ map: makeWoodTexture(), roughness: 0.7, metalness: 0.0 })
-);
-table.position.set(0, -H - 0.2, 0);
-table.receiveShadow = true;
-scene.add(table);
-
-// 블록 받침 (블록이 실험대 위에 놓인 느낌)
-const baseShadow = new THREE.Mesh(
-  new THREE.PlaneGeometry(W + 0.6, D + 0.6),
-  new THREE.MeshBasicMaterial({ map: makeSoftShadowTexture(), transparent: true, depthWrite: false, opacity: 0.55 })
-);
-baseShadow.rotation.x = -Math.PI / 2;
-baseShadow.position.y = -H + 0.005;
-scene.add(baseShadow);
-
-// 물질 블록
-function makeBlock(yCenter) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.1, roughness: 0.05, metalness: 0.0,
-    depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2,
-  });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), mat);
-  mesh.position.y = yCenter;
-  mesh.renderOrder = 1;
-  const edges = new THREE.LineSegments(
-    new THREE.EdgesGeometry(mesh.geometry),
-    new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4 })
-  );
-  mesh.add(edges);
-  scene.add(mesh);
-  return { mesh, mat, edges, color: new THREE.Color(), opacity: 0.1, edge: 0.4 };
-}
-const block1 = makeBlock(H / 2);
-const block2 = makeBlock(-H / 2);
-
-// 경계면 (가운데 단면 선 + 얇은 면)
-const boundaryLine = new Line2(
-  new LineGeometry().setPositions([-W / 2, 0, 0, W / 2, 0, 0]),
-  makeLineMat({ color: 0xffffff, linewidth: 2, opacity: 0.55 })
-);
-scene.add(boundaryLine);
-
-// 각도기 원판
-const protractor = new THREE.Mesh(
-  new THREE.PlaneGeometry(5.6, 5.6),
-  new THREE.MeshBasicMaterial({ map: makeProtractorTexture(), transparent: true, depthWrite: false, opacity: 0.7, toneMapped: false })
-);
-protractor.position.z = -0.03;
-protractor.renderOrder = 2;
-scene.add(protractor);
-
-// 법선 (점선)
-const normalLine = new Line2(
-  new LineGeometry().setPositions([0, -H * 0.95, 0, 0, H * 0.95, 0]),
-  makeLineMat({ color: 0xdfe9ff, linewidth: 2.2, dashed: true, dashSize: 0.16, gapSize: 0.11, opacity: 0.85 })
-);
-normalLine.computeLineDistances();
-normalLine.renderOrder = 3;
-scene.add(normalLine);
-
-// 각도 호 + 부채꼴
-function makeArc(color) {
-  const line = new Line2(new LineGeometry().setPositions([0, 0, 0, 0.1, 0, 0]), makeLineMat({ color, linewidth: 2.5, opacity: 0.95 }));
-  const fill = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 2),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })
-  );
-  line.renderOrder = 4; fill.renderOrder = 3;
-  const g = new THREE.Group();
-  g.add(line, fill);
-  g.position.z = 0.01;
-  scene.add(g);
-  return { g, line, fill, key: '' };
-}
-const arcInc = makeArc(0xffb547);
-const arcRefr = makeArc(0x5ef0a0);
-const arcRefl = makeArc(0xd39bff);
-
-function setArc(arc, r, startDeg, lenDeg) {
-  const key = `${r}|${startDeg.toFixed(2)}|${lenDeg.toFixed(2)}`;
-  if (arc.key === key) return;
-  arc.key = key;
-  const n = Math.max(2, Math.ceil(Math.abs(lenDeg) / 3));
-  const pts = [];
-  for (let i = 0; i <= n; i++) {
-    const a = (startDeg + (lenDeg * i) / n) * DEG;
-    pts.push(Math.cos(a) * r, Math.sin(a) * r, 0);
-  }
-  arc.line.geometry.setPositions(pts);
-  arc.fill.geometry.dispose();
-  arc.fill.geometry = new THREE.CircleGeometry(r, n, Math.min(startDeg, startDeg + lenDeg) * DEG, Math.abs(lenDeg) * DEG);
-}
-
-// 빛줄기
-const UP = new THREE.Vector3(0, 1, 0);
-const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 14, 1, true).translate(0, 0.5, 0);
-class Beam {
-  constructor() {
-    this.coreMat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.glowMat = new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, blending: THREE.AdditiveBlending });
-    this.core = new THREE.Mesh(beamGeo, this.coreMat);
-    this.glow = new THREE.Mesh(beamGeo, this.glowMat);
-    this.group = new THREE.Group();
-    this.group.add(this.glow, this.core);
-    this.core.renderOrder = 6; this.glow.renderOrder = 5;
-    scene.add(this.group);
-  }
-  set(origin, dir, len, intensity, color) {
-    const vis = len > 0.002 && intensity > 0.004;
-    this.group.visible = vis;
-    if (!vis) return;
-    this.group.position.copy(origin);
-    this.group.quaternion.setFromUnitVectors(UP, dir);
-    this.core.scale.set(0.022, len, 0.022);
-    this.glow.scale.set(0.075, len, 0.075);
-    this.coreMat.color.copy(color).lerp(WHITE, 0.3).multiplyScalar(0.5 + 1.1 * intensity);
-    this.coreMat.opacity = clamp(0.2 + 0.8 * intensity, 0, 1);
-    this.glowMat.color.copy(color);
-    this.glowMat.opacity = 0.05 + 0.3 * intensity;
-  }
-}
-const WHITE = new THREE.Color(1, 1, 1);
-const beamInc = new Beam();
-const beamRefr = new Beam();
-const beamRefl = new Beam();
-
-// 경계면에 닿는 빛 점
-const spot = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: makeGlowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
-}));
-spot.renderOrder = 7;
-scene.add(spot);
-
-// 펄스 (빛의 빠르기 비교)
-const MAX_PULSES = 256;
-const pulseCore = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(0.07, 12, 8),
-  new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
-  MAX_PULSES
-);
-const pulseHalo = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(0.12, 12, 8),
-  new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending }),
-  MAX_PULSES
-);
-for (const im of [pulseCore, pulseHalo]) {
-  im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  im.setColorAt(0, WHITE);
-  im.count = 0;
-  im.renderOrder = 8;
-  im.frustumCulled = false;
-  scene.add(im);
-}
-
-// 레이저 장치
-const laser = new THREE.Group();
-const laserPick = [];
-let laserButton, laserLens, laserStripe;
-(function buildLaser() {
-  const metalDark = new THREE.MeshStandardMaterial({ color: 0x2a3144, metalness: 0.7, roughness: 0.32 });
-  const metalLight = new THREE.MeshStandardMaterial({ color: 0xc3cbe0, metalness: 0.9, roughness: 0.22 });
-  const add = (geo, mat, x, y = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, 0);
-    m.castShadow = true;
-    laser.add(m);
-    laserPick.push(m);
-    return m;
-  };
-  add(new THREE.CylinderGeometry(0.17, 0.17, 1.4, 32).rotateZ(Math.PI / 2), metalDark, -0.82);
-  add(new THREE.CylinderGeometry(0.2, 0.18, 0.16, 32).rotateZ(Math.PI / 2), metalLight, -0.08);
-  add(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(Math.PI / 2), metalDark, -1.52);
-  for (let i = 0; i < 4; i++) add(new THREE.TorusGeometry(0.172, 0.012, 8, 32).rotateY(Math.PI / 2), metalLight, -1.15 - i * 0.07);
-  laserStripe = add(new THREE.CylinderGeometry(0.175, 0.175, 0.06, 32).rotateZ(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xff3333, emissive: 0xff3333, emissiveIntensity: 0.4 }), -0.4);
-  const btnBase = add(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 24), metalLight, -0.78, 0.17);
-  laserButton = add(new THREE.CylinderGeometry(0.075, 0.075, 0.09, 24),
-    new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff0000, emissiveIntensity: 0.8, roughness: 0.4 }), -0.78, 0.22);
-  laserButton.userData.isButton = true;
-  btnBase.userData.isButton = true;
-  laserLens = add(new THREE.CircleGeometry(0.1, 24).rotateY(Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false }), 0.002);
-  laser.traverse(o => { if (o.isMesh) o.renderOrder = 2; });
-  scene.add(laser);
-})();
-
-// 3D 라벨
-function makeLabel(cls, html = '') {
-  const el = document.createElement('div');
-  el.className = `lbl3d ${cls}`;
-  el.innerHTML = html;
-  const obj = new CSS2DObject(el);
-  scene.add(obj);
-  return { el, obj, html };
-}
-function setLabel(l, html) { if (l.html !== html) { l.el.innerHTML = html; l.html = html; } }
-function showLabel(l, on) { l.obj.visible = on; }
-
-// 반지름 r 위에서 법선 양쪽에 놓인 두 라벨(폭 wPx)이 겹치지 않으려면 법선에서 몇 ° 벌려야 하는지
-const _pa = new THREE.Vector3(), _pb = new THREE.Vector3();
-function labelSpreadDeg(r, wPx) {
-  _pa.set(0, r, 0).project(camera);
-  _pb.set(1, r, 0).project(camera);
-  const pxPerUnit = Math.abs(_pb.x - _pa.x) * wrap.clientWidth / 2;
-  if (!pxPerUnit || !wPx) return 22;
-  const half = (wPx / 2 + 8) / pxPerUnit; // 라벨 반폭 + 여백을 장면 단위로
-  return Math.min(68, Math.max(22, Math.asin(Math.min(1, half / r)) / DEG));
-}
-
-const lblInc = makeLabel('inc');
-const lblRefr = makeLabel('refr');
-const lblRefl = makeLabel('refl');
-const lblNormal = makeLabel('normal', '법선');
-lblNormal.obj.position.set(0, -H * 0.95 - 0.05, 0);
-const lblM1 = makeLabel('medium');
-lblM1.obj.position.set(W / 2 - 1.0, H - 0.4, 0);
-const lblM2 = makeLabel('medium');
-lblM2.obj.position.set(W / 2 - 1.0, -H + 0.4, 0);
-const lblTir = makeLabel('tir', '전반사!');
-lblTir.obj.position.set(1.7, -0.9, 0);
-lblTir.obj.visible = false;
-
-// ───────────────────────── 후처리 / 카메라 ─────────────────────────
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.35, 0.88);
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-
-// 카메라 회전/확대: 레이저 끌기 처리기를 먼저 등록해야 함
-setupLaserDrag();
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.08;
-controls.enablePan = false;
-controls.minDistance = 6;
-controls.maxDistance = 30;
-controls.minPolarAngle = 0.25;
-controls.maxPolarAngle = Math.PI * 0.62;
-controls.minAzimuthAngle = -1.2;
-controls.maxAzimuthAngle = 1.2;
-let userMoved = false;
-controls.addEventListener('start', () => { userMoved = true; camTween = null; });
-
-const HOME_DIR = new THREE.Vector3(0.16, 0.2, 1).normalize();
-const HOME_TARGET = new THREE.Vector3(0, 0.35, 0);
-const home = { pos: new THREE.Vector3(), target: HOME_TARGET.clone() };
-// 겹쳐 있는 패널(측정값, 재생 바)을 피하도록 화면 중심을 옮긴다
-// x>0: 내용을 오른쪽으로, y>0: 내용을 위로 / effW·effH: 장면을 맞춰 넣을 영역
-const viewShift = { x: 0, y: 0, effW: 1, effH: 1 };
-function computeViewShift(w, h) {
-  const ro = document.getElementById('readout').getBoundingClientRect();
-  const pb = document.getElementById('playbar').getBoundingClientRect();
-  if (w > 640) {
-    viewShift.x = Math.min(ro.width * 0.42, w * 0.14);
-    viewShift.y = pb.height * 0.55;
-    viewShift.effW = w - 2 * viewShift.x;
-    viewShift.effH = h - 2 * viewShift.y;
-  } else {
-    // 좁은 화면: 측정값은 위쪽, 재생 바는 아래쪽에 있으므로 그 사이에 장면을 둔다
-    const top = ro.height + 12, bottom = pb.height + 20;
-    viewShift.x = 0;
-    viewShift.y = (bottom - top) / 2;
-    viewShift.effW = w;
-    viewShift.effH = h - top - bottom;
-  }
-}
-function computeHome(w, h) {
-  const { effW, effH } = viewShift;
-  const halfH = 4.6, halfW = 5.1;
-  // 원근 카메라의 세로 시야각은 view offset 전체 프레임(h + 2·shiftY)에 걸쳐 있음
-  const k = Math.tan((camera.fov * DEG) / 2) / (h + 2 * Math.abs(viewShift.y));
-  const dist = Math.max(halfH / (k * effH), halfW / (k * effW));
-  home.pos.copy(HOME_DIR).multiplyScalar(dist).add(HOME_TARGET);
-}
-let camTween = null;
-function resetView(animate = true) {
-  userMoved = false;
-  if (!animate) {
-    camera.position.copy(home.pos);
-    controls.target.copy(home.target);
-    controls.update();
-    return;
-  }
-  camTween = { t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone() };
-}
-
-// ───────────────────────── 크기 조절 / 품질 ─────────────────────────
-let useBloom = true;
-function resize() {
-  const w = wrap.clientWidth, h = wrap.clientHeight;
-  if (!w || !h) return;
-  renderer.setSize(w, h);
-  composer.setPixelRatio(renderer.getPixelRatio());
-  composer.setSize(w, h);
-  labelRenderer.setSize(w, h);
-  computeViewShift(w, h);
-  const sx = viewShift.x, sy = viewShift.y;
-  const fw = w + 2 * Math.abs(sx), fh = h + 2 * Math.abs(sy);
-  camera.aspect = fw / fh;
-  camera.setViewOffset(fw, fh, Math.abs(sx) - sx, Math.abs(sy) + sy, w, h);
-  camera.updateProjectionMatrix();
-  for (const m of lineMaterials) m.resolution.set(w, h);
-  computeHome(w, h);
-  if (!userMoved && !camTween) resetView(false);
-}
-new ResizeObserver(resize).observe(wrap);
-
-function applyQuality(q, silent = false) {
-  state.quality = q;
-  const high = q === 'high';
-  renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 2) : 1);
-  sun.castShadow = high;
-  useBloom = high;
-  document.querySelector('#btnQuality .lbl').textContent = `품질: ${high ? '높음' : '낮음'}`;
-  resize();
-  if (!silent) toast(high ? '그래픽 품질: 높음 (빛 번짐·그림자 켜짐)' : '그래픽 품질: 낮음 (더 부드럽게 움직여요)');
-}
-
-let fpsWatchFrom = 2.5;
-const fpsMon = new FpsMonitor(() => {
-  if (state.quality === 'high') {
-    applyQuality('low', true);
-    toast('화면이 느려서 품질을 낮췄어요. ✨ 버튼으로 바꿀 수 있어요.', 3500);
-  }
-}, { threshold: 32, window: 3 });
-
-// ───────────────────────── 레이저 끌기 ─────────────────────────
-function setupLaserDrag() {
-  const el = renderer.domElement;
-  const ray = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-  const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-  const hit = new THREE.Vector3();
-  let dragging = false, downOnButton = false, moved = false;
-
-  const pick = e => {
-    const r = el.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    return ray.intersectObjects(laserPick, false)[0];
-  };
-
-  el.addEventListener('pointerdown', e => {
-    const h = pick(e);
-    if (!h) return;
-    e.stopImmediatePropagation();
-    el.setPointerCapture(e.pointerId);
-    dragging = true; moved = false;
-    downOnButton = !!h.object.userData.isButton;
-    el.style.cursor = 'grabbing';
-    hideDragHint();
-  });
-  el.addEventListener('pointermove', e => {
-    if (!dragging) {
-      el.style.cursor = pick(e) ? 'grab' : '';
-      return;
-    }
-    e.stopImmediatePropagation();
-    const r = el.getBoundingClientRect();
-    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    if (!ray.ray.intersectPlane(plane, hit)) return;
-    let a = Math.atan2(-hit.x, hit.y) / DEG;
-    if (hit.y < 0) a = hit.x < 0 ? 89 : 0;
-    a = Math.round(clamp(a, 0, 89));
-    if (a !== state.angle) { moved = true; setAngle(a); }
-  });
-  const end = e => {
-    if (!dragging) return;
-    dragging = false;
-    el.style.cursor = '';
-    try { el.releasePointerCapture(e.pointerId); } catch {}
-    if (downOnButton && !moved) toggleLaser();
-  };
-  el.addEventListener('pointerup', end);
-  el.addEventListener('pointercancel', end);
-}
-
-// ───────────────────────── 상태 변경 함수 ─────────────────────────
-const $ = id => document.getElementById(id);
-const angleInput = $('angle');
-
-function setAngle(a, { silent = false } = {}) {
-  state.angle = a;
-  angleInput.value = a;
-  paintRange(angleInput);
-  $('angleOut').textContent = `${a}°`;
-  if (!silent) sound.tick(a / 89);
-  if (!silent && !$('graphPanel').hidden) flags.graphMove = true;
-  updateGraphPoint(true);
-}
-
-function setMedium(slot, id, n = null, { silent = false } = {}) {
-  state[`m${slot}`] = id;
-  state[`n${slot}`] = n ?? mediumById(id).n;
-  const input = $(`n${slot}`);
-  input.value = state[`n${slot}`];
-  paintRange(input);
-  $(`n${slot}Out`).textContent = state[`n${slot}`].toFixed(2);
-  document.querySelectorAll(`#m${slot}chips .chip`).forEach(c => c.classList.toggle('active', c.dataset.id === id));
-  if (!silent) sound.bubble();
-  updateGraphCurve();
-}
-
-function toggleLaser(force) {
-  state.laserOn = force ?? !state.laserOn;
-  if (state.laserOn) { laserOnAt = simT; laserOnReal = realT; sound.on(); } else sound.off();
-  const b = $('btnLaser');
-  b.classList.toggle('off', !state.laserOn);
-  b.innerHTML = state.laserOn ? '🔴 <span class="lbl">레이저 끄기</span>' : '⭕ <span class="lbl">레이저 켜기</span>';
-}
-
-function setPlaying(p) {
-  state.playing = p;
-  $('btnPlay').innerHTML = p ? '⏸ <span class="lbl">일시정지</span>' : '▶ <span class="lbl">재생</span>';
-}
-
-function setColor(c, silent = false) {
-  state.color = c;
-  document.querySelectorAll('#colorChips .chip').forEach(x => x.classList.toggle('active', x.dataset.color === c));
-  if (!silent) sound.click();
-}
-
-function setShow(key, v) {
-  state.show[key] = v;
-  const box = { normal: 'tNormal', angles: 'tAngles', reflect: 'tReflect', protractor: 'tProtractor', pulse: 'tPulse', formula: 'tFormula' }[key];
-  $(box).checked = v;
-  if (key === 'formula') $('roFormula').hidden = !v;
-}
-
-function resetAll() {
-  const d = DEFAULT_STATE;
-  setAngle(d.angle, { silent: true });
-  setMedium(1, d.m1, null, { silent: true });
-  setMedium(2, d.m2, null, { silent: true });
-  setColor(d.color, true);
-  for (const k in d.show) setShow(k, d.show[k]);
-  setPlaying(true);
-  if (!state.laserOn) toggleLaser(true); else { laserOnAt = simT; laserOnReal = realT; }
-  resetView(true);
-  sound.reset();
-  toast('처음 상태로 돌아왔어요');
-}
-
-// ───────────────────────── UI 연결 ─────────────────────────
-for (const slot of [1, 2]) {
-  const row = $(`m${slot}chips`);
-  for (const m of MEDIA) {
-    const b = document.createElement('button');
-    b.className = 'chip';
-    b.dataset.id = m.id;
-    b.innerHTML = `${m.name}<small>${m.n.toFixed(2)}</small>`;
-    b.addEventListener('click', () => setMedium(slot, m.id));
-    row.appendChild(b);
-  }
-  const input = $(`n${slot}`);
-  input.addEventListener('input', () => {
-    const n = +input.value;
-    const preset = MEDIA.find(m => Math.abs(m.n - n) < 0.001);
-    setMedium(slot, preset ? preset.id : 'custom', n, { silent: true });
-    sound.tick((n - 1) / 1.5);
-  });
-}
-
-angleInput.addEventListener('input', () => { setAngle(+angleInput.value); hideDragHint(); });
-
-$('btnSwap').addEventListener('click', () => {
-  const { m1, m2, n1, n2 } = state;
-  setMedium(1, m2, n2, { silent: true });
-  setMedium(2, m1, n1, { silent: true });
-  sound.bubble();
-  toast(`이제 빛이 ${mediumName(1)}에서 ${withRo(mediumName(2))} 나아가요`);
-});
-
-document.querySelectorAll('#colorChips .chip').forEach(b => b.addEventListener('click', () => setColor(b.dataset.color)));
-
-for (const [key, id] of Object.entries({ normal: 'tNormal', angles: 'tAngles', reflect: 'tReflect', protractor: 'tProtractor', pulse: 'tPulse', formula: 'tFormula' })) {
-  $(id).addEventListener('change', e => { setShow(key, e.target.checked); sound.click(); });
-}
-
-$('btnLaser').addEventListener('click', () => toggleLaser());
-$('btnPlay').addEventListener('click', () => { setPlaying(!state.playing); sound.click(); });
-$('btnReset').addEventListener('click', resetAll);
-$('btnView').addEventListener('click', () => { resetView(true); sound.click(); });
-$('btnQuality').addEventListener('click', () => { applyQuality(state.quality === 'high' ? 'low' : 'high'); sound.click(); });
-
-const muteBtn = $('btnMute');
-const paintMute = () => { muteBtn.textContent = sound.muted ? '🔇' : '🔊'; muteBtn.title = sound.muted ? '소리 켜기' : '소리 끄기'; };
-muteBtn.addEventListener('click', () => { sound.toggleMute(); paintMute(); sound.click(); });
-paintMute();
-
-$('btnHelp').addEventListener('click', () => { $('helpModal').hidden = false; sound.click(); });
-$('btnHelpClose').addEventListener('click', () => { $('helpModal').hidden = true; sound.click(); });
-$('helpModal').addEventListener('click', e => { if (e.target.id === 'helpModal') $('helpModal').hidden = true; });
-
-$('btnGraph').addEventListener('click', () => toggleGraph());
-$('btnGraphClose').addEventListener('click', () => toggleGraph(false));
-
-window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
-  if (isLocked()) return;
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setAngle(clamp(state.angle - 1, 0, 89));
-  else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setAngle(clamp(state.angle + 1, 0, 89));
-  else if (e.key === ' ') { e.preventDefault(); setPlaying(!state.playing); sound.click(); }
-  else if (e.key === 'Escape') $('helpModal').hidden = true;
-});
-
-let hintHidden = false;
-function hideDragHint() {
-  if (hintHidden) return;
-  hintHidden = true;
-  $('dragHint').classList.add('hide');
-}
-setTimeout(hideDragHint, 12000);
-
-// ───────────────────────── 그래프 ─────────────────────────
-let chart = null;
-function toggleGraph(force) {
-  const panel = $('graphPanel');
-  const open = force ?? panel.hidden;
-  panel.hidden = !open;
-  $('btnGraph').setAttribute('aria-pressed', open);
-  sound.click();
-  if (open && !chart && window.Chart) buildChart();
-  if (open) flags.graphOpen = true;
-  if (open) { updateGraphCurve(); updateGraphPoint(true); }
-}
-
-function buildChart() {
-  const Chart = window.Chart;
-  Chart.defaults.color = '#9fb0c9';
-  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
-  chart = new Chart($('chart'), {
-    type: 'scatter',
-    data: {
-      datasets: [
-        { label: '굴절각', data: [], showLine: true, borderColor: '#5ef0a0', borderWidth: 2.5, pointRadius: 0, tension: 0 },
-        { label: '꺾이지 않을 때', data: [{ x: 0, y: 0 }, { x: 90, y: 90 }], showLine: true, borderColor: 'rgba(200,215,240,0.35)', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 },
-        { label: '지금', data: [], pointRadius: 6, pointBackgroundColor: '#ffb547', pointBorderColor: '#fff', pointBorderWidth: 2 },
-      ],
-    },
-    options: {
-      animation: false, responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } }, tooltip: { enabled: false } },
-      scales: {
-        x: { min: 0, max: 90, title: { display: true, text: '입사각 (°)' }, ticks: { stepSize: 15 }, grid: { color: 'rgba(255,255,255,0.07)' } },
-        y: { min: 0, max: 90, title: { display: true, text: '굴절각 (°)' }, ticks: { stepSize: 15 }, grid: { color: 'rgba(255,255,255,0.07)' } },
-      },
-    },
-  });
-}
-
-function refractionDeg(a, n1, n2) {
-  const s = (n1 * Math.sin(a * DEG)) / n2;
-  return s > 1 ? null : Math.asin(s) / DEG;
-}
-
-// 웹앱(껍데기)으로 보내는 상태 — 값이 바뀔 때만 보냄. 키 이름은 단원설계서/22-2-3-1-01.md 참고
-let bridgeKey = '';
-const tirSeen = new Set();
-function pushBridge() {
-  const refr = refractionDeg(state.angle, state.n1, state.n2);
-  const tir = state.laserOn && refr === null;
-  if (tir) tirSeen.add(`${mediumName(1)}→${mediumName(2)}`);
-  const s = {
-    incidence: state.angle,
-    refraction: refr === null ? '' : Math.round(refr * 10) / 10,
-    medium1: mediumName(1), n1: +state.n1.toFixed(2),
-    medium2: mediumName(2), n2: +state.n2.toFixed(2),
-    totalReflection: tir,
-    tirSeen: [...tirSeen].join(','),
-    laserOn: state.laserOn,
-    color: state.color,
-  };
-  const key = JSON.stringify(s);
-  if (key === bridgeKey) return;
-  if (isLocked()) return;
-  bridgeKey = key;
-  SimBridge.setState(s);
-}
-
-function updateGraphCurve() {
-  if (!chart || $('graphPanel').hidden) return;
-  const pts = [];
-  for (let a = 0; a <= 90; a += 1) {
-    const b = refractionDeg(a, state.n1, state.n2);
-    if (b === null) {
-      const c = Math.asin(state.n2 / state.n1) / DEG;
-      pts.push({ x: c, y: 90 });
-      break;
-    }
-    pts.push({ x: a, y: b });
-  }
-  chart.data.datasets[0].data = pts;
-  chart.update('none');
-  const note = state.n1 > state.n2 + 0.001
-    ? `임계각 ${fmt(Math.asin(state.n2 / state.n1) / DEG)}°보다 크면 굴절하지 않고 전반사해요.`
-    : state.n2 > state.n1 + 0.001 ? '굴절각이 입사각보다 항상 작아요 (점선 아래).' : '두 물질이 같으면 점선 위에 있어요.';
-  $('gpNote').textContent = note;
-}
-
-let lastPointUpdate = 0;
-function updateGraphPoint(force = false) {
-  if (!chart || $('graphPanel').hidden) return;
-  const now = performance.now();
-  if (!force && now - lastPointUpdate < 100) return;
-  lastPointUpdate = now;
-  const b = refractionDeg(disp.angle, disp.n1, disp.n2);
-  chart.data.datasets[2].data = b === null ? [] : [{ x: disp.angle, y: b }];
-  chart.update('none');
-}
-
-// ───────────────────────── 측정값 표시 ─────────────────────────
-const ro = {};
-function setText(id, txt) { if (ro[id] !== txt) { ro[id] = txt; $(id).textContent = txt; } }
-function setHTML(id, html) { if (ro[id] !== html) { ro[id] = html; $(id).innerHTML = html; } }
-const speedText = n => `약 ${(Math.round(C_KMS / n / 1000) * 1000).toLocaleString('ko-KR')} km/s`;
-
-function updateReadout(phys) {
-  const { a1, a2, tir, Rf } = phys;
-  setText('roInc', `${fmt(a1)}°`);
-  const refrEl = $('roRefr');
-  if (tir) { setText('roRefr', '없음'); refrEl.classList.add('none'); }
-  else { setText('roRefr', `${fmt(a2)}°`); refrEl.classList.remove('none'); }
-  setText('roRefl', `${fmt(a1)}°`);
-  $('roReflWrap').style.opacity = state.show.reflect || tir ? 1 : 0.35;
-
-  setHTML('roM1', `${mediumName(1)} <small>n=${state.n1.toFixed(2)}</small>`);
-  setHTML('roM2', `${mediumName(2)} <small>n=${state.n2.toFixed(2)}</small>`);
-  setText('roV1', speedText(state.n1));
-  setText('roV2', speedText(state.n2));
-  $('sw1').style.background = `#${new THREE.Color(mediumLook(state.m1, state.n1).color).getHexString()}`;
-  $('sw2').style.background = `#${new THREE.Color(mediumLook(state.m2, state.n2).color).getHexString()}`;
-
-  const T = tir ? 0 : 1 - Rf;
-  $('barT').style.width = `${T * 100}%`;
-  $('barR').style.width = `${(1 - T) * 100}%`;
-  setText('roEnergyTxt', tir ? '모두 반사 (100%)' : `굴절 ${Math.round(T * 100)}% · 반사 ${Math.round((1 - T) * 100)}%`);
-
-  // 설명 문장
-  const m1 = mediumName(1), m2 = mediumName(2);
-  let msg, isTir = false;
-  explainKind = 'off';
-  if (!state.laserOn) msg = '🔦 레이저를 켜서 빛을 비춰 보세요.';
-  else if (Math.abs(state.n1 - state.n2) < 0.005) { msg = `두 물질에서 빛의 속력이 같아서 빛이 꺾이지 않고 그대로 나아가요.`; explainKind = 'same'; }
-  else if (tir) {
-    isTir = true; explainKind = 'tir';
-    msg = `⚠️ <b>전반사!</b> 입사각이 임계각(${fmt(Math.asin(state.n2 / state.n1) / DEG)}°)보다 커서 빛이 ${withRo(m2)} 나가지 못하고 모두 반사돼요. 광섬유가 이 원리를 이용해요.`;
-  } else if (state.angle === 0) { msg = `빛이 경계면에 <b>수직</b>으로 들어가면 꺾이지 않고 똑바로 나아가요. (빛의 속력만 바뀌어요)`; explainKind = 'normal'; }
-  else if (state.n2 > state.n1) { msg = `빛이 ${m1}에서 ${withRo(m2)} 들어가며 <b>느려져서</b> 법선 <b>쪽으로</b> 꺾여요. → 굴절각 &lt; 입사각`; explainKind = 'slow'; }
-  else { msg = `빛이 ${m1}에서 ${withRo(m2)} 나가며 <b>빨라져서</b> 법선에서 <b>멀어지게</b> 꺾여요. → 굴절각 &gt; 입사각`; explainKind = 'fast'; }
-  setHTML('roExplain', msg);
-  $('roExplain').classList.toggle('tir', isTir);
-  pushBridge();
-
-  if (state.show.formula) {
-    const s1 = state.n1 * Math.sin(state.angle * DEG);
-    let html = `<div><span class="eq">n₁ × sin(입사각) = n₂ × sin(굴절각)</span></div>`;
-    html += `<div>왼쪽: ${state.n1.toFixed(2)} × sin ${state.angle}° = <b>${s1.toFixed(3)}</b></div>`;
-    if (tir) html += `<div>오른쪽: sin(굴절각) = ${(s1 / state.n2).toFixed(3)} &gt; 1 → 굴절각이 없어요!</div>`;
-    else {
-      const b = refractionDeg(state.angle, state.n1, state.n2);
-      html += `<div>오른쪽: ${state.n2.toFixed(2)} × sin ${fmt(b)}° = <b>${(state.n2 * Math.sin(b * DEG)).toFixed(3)}</b></div>`;
-    }
-    html += `<div style="color:var(--text-dim)">굴절률 n = (진공에서 빛의 속력) ÷ (물질에서 빛의 속력)</div>`;
-    setHTML('roFormula', html);
-  }
-}
-
-// ───────────────────────── 물리 계산 ─────────────────────────
-function physics(a1, n1, n2) {
-  const t1 = a1 * DEG;
-  const s2 = (n1 * Math.sin(t1)) / n2;
-  const tir = s2 > 1;
-  const t2 = tir ? 0 : Math.asin(s2);
-  // 프레넬 반사율 (편광되지 않은 빛)
-  let Rf = 1;
-  if (!tir) {
-    const ci = Math.cos(t1), ct = Math.cos(t2);
-    const rs = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct);
-    const rp = (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct);
-    Rf = clamp((rs * rs + rp * rp) / 2, 0, 1);
-  }
-  return { a1, a2: t2 / DEG, t1, t2, tir, Rf };
-}
-
-// 원점에서 dir 방향으로 블록 안에서 나아갈 수 있는 거리
-function lengthInBox(dx, dy) {
-  const lx = Math.abs(dx) > 1e-6 ? (W / 2 - 0.05) / Math.abs(dx) : Infinity;
-  const ly = Math.abs(dy) > 1e-6 ? (H - 0.05) / Math.abs(dy) : Infinity;
-  return Math.min(lx, ly);
-}
-
-// ───────────────────────── 매 프레임 갱신 ─────────────────────────
-const vP = new THREE.Vector3(), vD1 = new THREE.Vector3(), vD2 = new THREE.Vector3(), vDr = new THREE.Vector3();
-const ORIGIN = new THREE.Vector3();
-const tmpM = new THREE.Matrix4(), tmpC = new THREE.Color(), tmpV = new THREE.Vector3();
-const targetColor = new THREE.Color();
-let wasTir = false;
-
-function updateBlock(block, id, n, dt) {
-  const look = mediumLook(id, n);
-  targetColor.setHex(look.color);
-  block.mat.color.lerp(targetColor, 1 - Math.exp(-8 * dt));
-  block.mat.opacity = damp(block.mat.opacity, look.opacity, 8, dt);
-  block.edges.material.color.copy(block.mat.color);
-  block.edges.material.opacity = damp(block.edges.material.opacity, look.edge, 8, dt);
-}
-
-function update(dt) {
-  realT += dt;
-  if (state.playing) simT += dt;
-
-  // 부드러운 보간
-  disp.angle = damp(disp.angle, state.angle, 16, dt);
-  if (Math.abs(disp.angle - state.angle) < 0.01) disp.angle = state.angle;
-  disp.n1 = damp(disp.n1, state.n1, 10, dt);
-  disp.n2 = damp(disp.n2, state.n2, 10, dt);
-  disp.laser = damp(disp.laser, state.laserOn ? 1 : 0, 14, dt);
-  disp.color.lerp(tmpC.setHex(LASER_COLORS[state.color].hex), 1 - Math.exp(-10 * dt));
-
-  updateBlock(block1, state.m1, state.n1, dt);
-  updateBlock(block2, state.m2, state.n2, dt);
-
-  const ph = physics(disp.angle, disp.n1, disp.n2);
-  const { t1, t2, tir, Rf } = ph;
-
-  // 방향 벡터
-  vP.set(-R * Math.sin(t1), R * Math.cos(t1), 0);
-  vD1.set(Math.sin(t1), -Math.cos(t1), 0);
-  vD2.set(Math.sin(t2), -Math.cos(t2), 0);
-  vDr.set(Math.sin(t1), Math.cos(t1), 0);
-  const L2 = lengthInBox(vD2.x, vD2.y);
-  const Lr = lengthInBox(vDr.x, vDr.y);
-
-  // 레이저 장치
-  laser.position.copy(vP);
-  laser.rotation.z = Math.atan2(vD1.y, vD1.x);
-  laserLens.material.color.copy(disp.color).multiplyScalar(0.25 + 2.2 * disp.laser);
-  laserStripe.material.color.copy(disp.color);
-  laserStripe.material.emissive.copy(disp.color);
-  laserButton.material.emissiveIntensity = 0.15 + 0.9 * disp.laser;
-  laserButton.position.y = 0.22 - 0.03 * disp.laser;
-
-  // 빛줄기 (켤 때 뻗어 나가는 모습)
-  const on = disp.laser > 0.003;
-  const front = state.laserOn ? (realT - laserOnReal) * BEAM_SPEED : Infinity; // 빛이 나아간 '시간 × 속력'
-  const dIncMax = front / disp.n1;                                    // 1번 물질 안 이동 거리
-  const incLen = Math.min(R, dIncMax);
-  const tAfter = Math.max(0, front - R * disp.n1);                     // 경계면 도착 후 남은 양
-  const refrLen = Math.min(L2, tAfter / disp.n2);
-  const reflLen = Math.min(Lr, tAfter / disp.n1);
-  const pulseDim = state.show.pulse ? 0.35 : 1;
-  const I = disp.laser * pulseDim;
-
-  beamInc.set(vP, vD1, on ? incLen : 0, I, disp.color);
-  beamRefr.set(ORIGIN, vD2, on && !tir ? refrLen : 0, I * (1 - Rf), disp.color);
-  const reflVisible = state.show.reflect || tir;
-  beamRefl.set(ORIGIN, vDr, on && reflVisible ? reflLen : 0, I * (tir ? 1 : 0.12 + 0.88 * Rf), disp.color);
-
-  const hitting = on && incLen >= R - 1e-3;
-  spot.visible = hitting;
-  if (hitting) {
-    const flick = 1 + 0.06 * Math.sin(simT * 23) + 0.04 * Math.sin(simT * 37);
-    spot.scale.setScalar(0.75 * disp.laser * flick);
-    spot.material.color.copy(disp.color).lerp(WHITE, 0.3);
-  }
-
-  // 펄스
-  updatePulses(ph, L2, Lr);
-
-  // 법선, 각도기, 각도 표시
-  normalLine.visible = state.show.normal;
-  lblNormal.obj.visible = state.show.normal;
-  protractor.visible = state.show.protractor;
-  protractor.material.opacity = damp(protractor.material.opacity, state.show.protractor ? 0.7 : 0, 10, dt);
-
-  const a1 = ph.a1, a2 = ph.a2;
-  const showAng = state.show.angles && on && a1 > 0.4;
-  arcInc.g.visible = showAng;
-  arcRefr.g.visible = showAng && !tir && hitting;
-  arcRefl.g.visible = showAng && reflVisible && hitting;
-  if (showAng) {
-    setArc(arcInc, 1.25, 90, a1);
-    if (!tir) setArc(arcRefr, 1.25, -90, a2);
-    setArc(arcRefl, 0.9, 90, -a1);
-  }
-  showLabel(lblInc, showAng);
-  showLabel(lblRefr, showAng && !tir && hitting);
-  showLabel(lblRefl, showAng && reflVisible && hitting);
-  const polar = (deg, r) => tmpV.set(Math.cos(deg * DEG) * r, Math.sin(deg * DEG) * r, 0);
-  // 라벨이 겹치지 않도록 각 호의 바깥쪽 옆에 둔다.
-  // 입사각·반사각 라벨은 법선 양쪽 같은 높이에 놓이므로, 화면이 좁아 서로 닿으면 법선에서 더 벌린다.
-  const upMin = lblRefl.obj.visible
-    ? labelSpreadDeg(1.95, Math.max(lblInc.el.offsetWidth, lblRefl.el.offsetWidth))
-    : 22;
-  lblInc.obj.position.copy(polar(90 + Math.max(a1 / 2, upMin), 1.95));
-  lblRefr.obj.position.copy(polar(-90 + Math.max(a2 / 2, 22), 1.95));
-  lblRefl.obj.position.copy(polar(90 - Math.max(a1 / 2, upMin), 1.95));
-  setLabel(lblInc, `입사각 ${fmt(a1)}°`);
-  setLabel(lblRefr, `굴절각 ${fmt(a2)}°`);
-  setLabel(lblRefl, `반사각 ${fmt(a1)}°`);
-  setLabel(lblM1, `${mediumName(1)}<small>n = ${state.n1.toFixed(2)}</small>`);
-  setLabel(lblM2, `${mediumName(2)}<small>n = ${state.n2.toFixed(2)}</small>`);
-
-  // 전반사 알림
-  const tirNow = tir && hitting && state.laserOn;
-  if (tirNow && !wasTir) {
-    sound.chime();
-    lblTir.obj.visible = true;
-    lblTir.el.style.animation = 'none'; void lblTir.el.offsetWidth; lblTir.el.style.animation = '';
-  }
-  if (!tirNow) lblTir.obj.visible = false;
-  wasTir = tirNow;
-  if (tirNow) flags.tir = true;
-  // '빛의 빠르기 비교' 펄스가 실제로 움직이는 시간(두 물질이 다를 때)
-  if (state.show.pulse && state.laserOn && state.playing && Math.abs(state.n1 - state.n2) >= 0.005) flags.pulseT += dt;
-
-  updateReadout({ ...ph, a1: disp.angle });
-  updateGraphPoint();
-  // 미션에 쓰는 화면 상태(설명 문장과 같은 조건)
-  if (Math.abs(disp.angle - state.angle) < 0.05) {
-    if (explainKind === 'slow' && state.m1 === 'air' && COMPARE.includes(state.m2)) flags.seen.add(state.m2);
-    if (explainKind === 'normal') flags.normal = true;
-    if (explainKind === 'fast') flags.reverse = true;
-  }
-  missionAcc += dt;
-  if (missionAcc >= 0.2) { missionAcc = 0; checkMissions(); }
-}
-
-function updatePulses(ph, L2, Lr) {
-  if (!state.show.pulse || !state.laserOn) { pulseCore.count = 0; pulseHalo.count = 0; return; }
-  const { tir, Rf } = ph;
-  const n1 = disp.n1, n2 = disp.n2;
-  const v1 = PULSE_SPEED / n1, v2 = PULSE_SPEED / n2;
-  const tHit = R / v1;
-  const life = tHit + Math.max(tir ? 0 : L2 / v2, Lr / v1);
-  const reflVisible = state.show.reflect || tir;
-  let count = 0;
-  const kNewest = Math.floor(simT / PULSE_PERIOD);
-  const put = (pos, intensity) => {
-    if (count >= MAX_PULSES) return;
-    tmpM.makeTranslation(pos.x, pos.y, pos.z);
-    pulseCore.setMatrixAt(count, tmpM);
-    pulseHalo.setMatrixAt(count, tmpM);
-    tmpC.copy(disp.color).lerp(WHITE, 0.35).multiplyScalar(0.3 + 1.7 * intensity);
-    pulseCore.setColorAt(count, tmpC);
-    tmpC.copy(disp.color).multiplyScalar(intensity);
-    pulseHalo.setColorAt(count, tmpC);
-    count++;
-  };
-  for (let k = kNewest; k >= 0; k--) {
-    const e = k * PULSE_PERIOD;
-    if (e < laserOnAt) break;
-    const age = simT - e;
-    if (age > life) break;
-    if (age < tHit) {
-      put(tmpV.copy(vP).addScaledVector(vD1, age * v1), 1);
-    } else {
-      const ta = age - tHit;
-      const d2 = ta * v2, dr = ta * v1;
-      if (!tir && d2 < L2) put(tmpV.copy(vD2).multiplyScalar(d2), (1 - Rf) * fadeEnd(d2, L2));
-      if (reflVisible && dr < Lr) put(tmpV.copy(vDr).multiplyScalar(dr), (tir ? 1 : Math.max(Rf, 0.12)) * fadeEnd(dr, Lr));
-    }
-  }
-  pulseCore.count = count;
-  pulseHalo.count = count;
-  pulseCore.instanceMatrix.needsUpdate = pulseHalo.instanceMatrix.needsUpdate = true;
-  if (pulseCore.instanceColor) pulseCore.instanceColor.needsUpdate = true;
-  if (pulseHalo.instanceColor) pulseHalo.instanceColor.needsUpdate = true;
-}
-const fadeEnd = (d, L) => clamp((L - d) / 0.5, 0, 1);
-
-// ───────────────────────── 루프 ─────────────────────────
-const clock = new THREE.Clock();
-let elapsed = 0;
-function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  elapsed += dt;
-  if (elapsed > fpsWatchFrom) fpsMon.update(dt);
-
-  if (camTween) {
-    camTween.t = Math.min(1, camTween.t + dt / 0.9);
-    const k = ease.inOutCubic(camTween.t);
-    camera.position.lerpVectors(camTween.fromPos, home.pos, k);
-    controls.target.lerpVectors(camTween.fromTarget, home.target, k);
-    if (camTween.t >= 1) camTween = null;
-  }
-  controls.update();
-  update(dt);
-
-  if (useBloom) composer.render(); else renderer.render(scene, camera);
-  labelRenderer.render(scene, camera);
-}
-
-// ───────────────────────── 미션 (학생 진행 표시 + SimBridge.progress) ─────────────────────────
-// 탭은 없고, 빛이 나아가는 방향(느려지는 물질로 / 빨라지는 물질로)으로 대미션 두 개를 묶음.
-// 소미션은 '❓ 탐구 활동' 순서 1~5와 같음(+ 그래프 보기). 판정은 화면의 설명 문장·'전반사!' 표시와 같은 조건.
-const UNIT = '22-2-3-1-01';
-const COMPARE = ['water', 'glass', 'diamond'];
-const GROUPS = [
-  { tab: 'slow', name: '① 빛이 느려지는 물질로' },
-  { tab: 'fast', name: '② 빛이 빨라지는 물질로' },
-];
-const GNUM = { slow: '①', fast: '②' };
-
-/* 힌트 공통: 레이저가 꺼져 있으면 먼저 켜기 */
-const laserFirst = () => (!state.laserOn ? { target: '#btnLaser', text: '먼저 <b>레이저 켜기</b>를 눌러 빛을 비춰요.' } : null);
-const chipOf = (slot, id) => document.querySelector(`#m${slot}chips .chip[data-id="${id}"]`);
+W.onSize = () => { frame(true); lab.touch(600); };
+
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
+const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), lzH = (a, t) => H(() => lzP(), () => lzP(a), t);
 const MISSIONS = [
-  { id: 'normal', label: '수직입사', tab: 'slow', text: '입사각을 0°로 맞춰 빛이 꺾이는지 보기', ok: () => flags.normal,
-    hint: () => laserFirst()
-      || (Math.abs(state.n1 - state.n2) < 0.005 ? { target: '#m2chips', text: '두 물질이 같으면 비교가 안 돼요. <b>아래쪽 물질</b>을 다른 것으로 골라요.' }
-        : { target: '#angle', action: 'slide', text: '<b>입사각</b> 슬라이더를 밀거나 레이저를 끌어서 <b>0°</b>에 맞춰요. 키보드 ← → 도 돼요.' }) },
-  { id: 'compare', label: '물질비교', tab: 'slow', text: '공기에서 물 → 유리 → 다이아몬드로 바꿔 가며 굴절각 비교하기', ok: () => COMPARE.every(id => flags.seen.has(id)),
-    hint: () => {
-      const l = laserFirst(); if (l) return l;
-      if (state.m1 !== 'air') return { target: chipOf(1, 'air'), text: '<b>위쪽 물질</b>을 <b>공기</b>로 골라요.' };
-      if (state.angle === 0) return { target: '#angle', action: 'slide', text: '<b>입사각</b>을 0°보다 크게 해야 꺾이는 정도를 비교할 수 있어요.' };
-      const next = COMPARE.find(id => !flags.seen.has(id) && id !== state.m2) || COMPARE.find(id => !flags.seen.has(id));
-      return { target: chipOf(2, next), text: '<b>아래쪽 물질</b>을 바꾸고 <b>굴절각</b> 값을 살펴봐요. 입사각은 그대로 두면 비교하기 쉬워요.' };
-    } },
-  { id: 'speed', label: '빠르기', tab: 'slow', text: '‘빛의 빠르기 비교’를 켜고 두 물질에서 빛이 나아가는 빠르기 보기', ok: () => flags.pulseT >= 3,
-    hint: () => laserFirst()
-      || (!state.show.pulse ? { target: () => $('tPulse').closest('label'), text: '<b>빛의 빠르기 비교</b>를 켜요.' }
-        : !state.playing ? { target: '#btnPlay', text: '<b>▶ 재생</b>을 눌러 빛 알갱이가 움직이게 해요.' }
-          : Math.abs(state.n1 - state.n2) < 0.005 ? { target: '#m2chips', text: '두 물질을 <b>다르게</b> 골라요.' }
-            : { target: '#canvasWrap', action: 'look', point: () => boundaryScreen(), text: '경계면 위와 아래에서 <b>빛 알갱이 사이 간격</b>을 잠깐 지켜봐요.' }) },
-  { id: 'graph', label: '그래프', tab: 'slow', text: '그래프를 열고 입사각을 바꿔 입사각-굴절각 관계 보기', ok: () => flags.graphOpen && flags.graphMove,
-    hint: () => ($('graphPanel').hidden ? { target: '#btnGraph', text: '<b>📈 그래프</b>를 눌러 열어요.' }
-      : { target: '#angle', action: 'slide', text: '그래프를 연 채로 <b>입사각</b>을 바꾸며 주황색 점이 어떻게 움직이는지 봐요.' }) },
-  { id: 'reverse', label: '반대로', tab: 'fast', text: '‘두 물질 바꾸기’로 물에서 공기로 빛을 보내 꺾이는 방향 보기', ok: () => flags.reverse,
-    hint: () => laserFirst()
-      || (state.n1 <= state.n2 + 0.005 ? { target: '#btnSwap', text: '<b>⇅ 두 물질 바꾸기</b>를 눌러 빛이 나아가는 방향을 바꿔요.' }
-        : { target: '#angle', action: 'slide', text: '<b>입사각</b>을 0°보다 조금 크게 해서 꺾이는 방향을 봐요.' }) },
-  { id: 'tir', label: '전반사', tab: 'fast', text: '물에서 공기로 갈 때 입사각을 크게 해 빛이 모두 반사되는 순간(전반사) 찾기', ok: () => flags.tir,
-    hint: () => laserFirst()
-      || (state.n1 <= state.n2 + 0.005 ? { target: '#btnSwap', text: '먼저 <b>⇅ 두 물질 바꾸기</b>로 빛이 물에서 공기로 나가게 해요.' }
-        : { target: '#angle', action: 'slide', text: '<b>입사각</b>을 조금씩 키우며 굴절되는 빛과 <b>빛의 세기</b> 막대를 지켜봐요.' }) },
+  { id: 'law', tab: 'g1', label: '각재기', text: '레이저를 끌어 입사각을 세 번 바꿔, 입사각과 반사각을 재어 보세요', ok: () => S.rc.length >= 3, hint: () => lzH([25, 45, 65].find((a) => !near(a)) ?? 35, '노란 레이저를 다른 각도로 옮기고 놓아요') },
+  { id: 'lawq', tab: 'g1', label: '반사법칙', text: '반사각의 크기는 어떤가요? 카드를 놓아 보세요', ok: () => S.ql === QZ.law.a, hint: () => look(() => ({ x: ctr().x - 200, y: ctr().y }), '기록한 입사각과 반사각을 견주어 봐요') },
+  { id: 'hit', tab: 'g1', label: '별맞히기', text: '반사된 빛이 파란 별에 닿도록 레이저를 옮겨 보세요', ok: () => !!S.ht, hint: () => look(() => p2(-STAR, LR), '별이 법선에서 몇 도 떨어져 있는지 각도기 눈금을 읽어요') },
+  { id: 'bend', tab: 'g2', label: '꺾임보기', text: '물이 든 반원 그릇을 각도기판 가운데로 끌어, 빛이 어떻게 나아가는지 보세요', ok: () => Object.keys(S.sn).length > 0, hint: () => (S.m ? lzH(45, '레이저를 비스듬히 비춰요') : H(() => bhP('w'), ctr, '반원 그릇을 각도기판 가운데로 끌어요')) },
+  { id: 'normal', tab: 'g2', label: '수직입사', text: '레이저를 0°로 옮겨, 똑바로 들어가는 빛도 꺾이는지 보세요', ok: () => !!S.nm, hint: () => lzH(0, '레이저를 맨 위로 옮겨요') },
+  { id: 'compare', tab: 'g2', label: '물질비교', text: '물, 유리, 다이아몬드를 바꿔 놓고 비스듬히 비춰, 꺾이는 정도를 견주어 보세요', ok: all3, hint: () => { const k = MK.find((q) => !S.sn[q]); return S.m !== k ? H(() => bhP(k), ctr, '아직 안 본 물질을 가운데로 끌어요') : lzH(50, '레이저를 비스듬히 비춰요'); } },
+  { id: 'speed', tab: 'g2', label: '빠르기', text: '느린 카메라를 각도기판에 놓아, 빛의 점이 나아가는 빠르기를 견주어 보세요', ok: () => !!S.sv, hint: () => (S.sp ? look(ctr, '빛의 점 사이의 간격을 봐요') : H(camP, ctr, '느린 카메라를 각도기판으로 끌어요')) },
+  { id: 'why', tab: 'g2', label: '꺾이는까닭', text: '빛이 두 물질의 경계에서 꺾이는 까닭은 무엇일까요? 카드를 놓아 보세요', ok: () => S.qy === QZ.why.a, hint: () => look(ctr, '경계를 지나면서 빛의 점에 무엇이 달라지는지 봐요') },
+  { id: 'reverse', tab: 'g3', label: '반대로', text: '레이저를 아래쪽으로 옮겨, 빛을 물에서 공기로 보내 보세요', ok: () => !!S.rv, hint: () => lzH(150, '레이저를 판의 왼쪽 둘레를 따라 아래로 옮겨요') },
+  { id: 'tir', tab: 'g3', label: '전반사', text: '입사각을 조금씩 키우며, 빛이 공기로 나가지 못하는 때를 찾아보세요', ok: () => !!S.tr, hint: () => lzH(118, '레이저를 법선에서 조금씩 멀어지게 옮겨요') },
+  { id: 'coin', tab: 'g4', label: '동전보기', text: '그릇 벽에 가려 동전이 안 보여요. 물을 부어 동전이 보이게 해 보세요', ok: () => !!S.cs, hint: () => H(jugP, cupP, '물이 든 컵을 그릇 위로 끌고 잠시 기다려요') },
+  { id: 'coinq', tab: 'g4', label: '떠보이는동전', text: '물속의 동전은 어디에 있는 것처럼 보이나요? 카드를 놓아 보세요', ok: () => S.qc === QZ.coin.a, hint: () => look(() => at(COX, CB + .5, 0), '눈으로 들어온 빛을 곧게 이은 점선을 따라가 봐요') },
 ];
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const MDONE = new Set();
-const groupDone = tab => MISSIONS.filter(m => m.tab === tab).every(m => MDONE.has(m.id));
-const sfxMission = () => [880, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 }));
-const sfxFanfare = () => { [523, 659, 784, 1047, 1319].forEach((f, i) => sound._tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); sound._tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); };
-const sfxHint = () => [660, 990].forEach((f, i) => sound._tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 }));
-let guide = null, save = null, missionKey = '';
-
-function boundaryScreen() {
-  const p = new THREE.Vector3(0.9, 0, 0).project(camera);
-  const r = renderer.domElement.getBoundingClientRect();
-  return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
-}
-
-function progressExtra() {
-  return {
-    incidence: state.angle,
-    media: `${mediumName(1)}→${mediumName(2)}`,
-    compared: COMPARE.filter(id => flags.seen.has(id)).map(id => mediumById(id).name).join(',') || '-',
-    tirSeen: [...tirSeen].join(',') || '-',
-    bigMissions: GROUPS.map(g => GNUM[g.tab] + (groupDone(g.tab) ? '✓' : '○')).join(' '),
-  };
-}
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(g => groupDone(g.tab)).map(g => g.tab);
-  if (!isLocked()) for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!isLocked()) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (save && !isLocked()) {
-    const k = JSON.stringify(snapshot());
-    if (k !== lastSnap) { lastSnap = k; save.saveSoon(snapshot); }
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g.tab) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 ${GROUPS.length}개·소미션 ${n}개`, 4200); sfxFanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfxFanfare(); }
-    else { toast(`✓ 미션 완료: ${GNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); sfxMission(); }
-    const chip = $('btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    if (save) save.saveNow(snapshot);
-  }
-}
-let lastSnap = '';
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(g => groupDone(g.tab)).length;
-  $('mCount').textContent = `${n}/${N}`;
-  $('mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('mBar').style.width = `${(n / N) * 100}%`;
-  $('btnMission').classList.toggle('all', n === N);
-  const next = guide ? guide.next() : MISSIONS.find(m => !MDONE.has(m.id));
-  $('mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><div class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}"><i>${d ? '✓' : '○'}</i><span>${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></div></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  // '❓ 탐구 활동' 단계 목록의 ✓도 미션과 같게
-  document.querySelectorAll('#helpSteps li[data-m]').forEach(li => li.classList.toggle('done', MDONE.has(li.dataset.m)));
-  guide && guide.refresh();
-}
-function openMissions() { renderMissions(); const r = $('btnMission').getBoundingClientRect(); $('missionPop').style.top = `${Math.round(r.bottom + 6)}px`; $('missionPop').hidden = false; $('btnMission').setAttribute('aria-expanded', 'true'); sound.click(); }
-function closeMissions() { if ($('missionPop').hidden) return; $('missionPop').hidden = true; $('btnMission').setAttribute('aria-expanded', 'false'); }
-$('btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); if ($('missionPop').hidden) openMissions(); else { closeMissions(); sound.click(); } });
-
-// ───────── 이어 하기 (SimSave, 키 science-sim:save:22-2-3-1-01, version 1) ─────────
-function snapshot() {
-  return {
-    missions: [...MDONE], quality: state.quality,
-    angle: state.angle, m1: state.m1, n1: state.n1, m2: state.m2, n2: state.n2,
-    laserOn: state.laserOn, color: state.color, show: { ...state.show }, graph: !$('graphPanel').hidden,
-    flags: { normal: flags.normal, seen: [...flags.seen], pulseT: Math.min(3, Math.round(flags.pulseT * 10) / 10), reverse: flags.reverse, tir: flags.tir, graphOpen: flags.graphOpen, graphMove: flags.graphMove },
-    tirSeen: [...tirSeen],
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low' || d.quality === 'high') state.quality = d.quality;
-    if (d.keepMissions) return d;
-    const okN = n => typeof n === 'number' && n >= 1 && n <= 2.5;
-    if (Number.isFinite(d.angle)) setAngle(clamp(Math.round(d.angle), 0, 89), { silent: true });
-    for (const slot of [1, 2]) {
-      const id = d[`m${slot}`], n = d[`n${slot}`];
-      if (okN(n) && (id === 'custom' || mediumById(id))) setMedium(slot, id, n, { silent: true });
-    }
-    if (LASER_COLORS[d.color]) setColor(d.color, true);
-    if (d.show) for (const k in state.show) if (typeof d.show[k] === 'boolean') setShow(k, d.show[k]);
-    if (d.laserOn === false) { state.laserOn = false; $('btnLaser').classList.add('off'); $('btnLaser').innerHTML = '⭕ <span class="lbl">레이저 켜기</span>'; }
-    const f = d.flags || {};
-    flags.normal = !!f.normal; flags.reverse = !!f.reverse; flags.tir = !!f.tir; flags.graphOpen = !!f.graphOpen; flags.graphMove = !!f.graphMove;
-    flags.pulseT = +f.pulseT || 0;
-    (f.seen || []).forEach(id => { if (COMPARE.includes(id)) flags.seen.add(id); });
-    (d.tirSeen || []).forEach(x => { if (typeof x === 'string' && x.length < 40) tirSeen.add(x); });
-    if (d.graph) setTimeout(() => { if ($('graphPanel').hidden) toggleGraph(true); }, 300);
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() { const r = $('btnRestart').getBoundingClientRect(); const pop = $('restartPop'); pop.style.bottom = `${Math.round(innerHeight - r.top + 8)}px`; pop.hidden = false; $('btnRestart').setAttribute('aria-expanded', 'true'); sound.click(); }
-function closeRestart() { if ($('restartPop').hidden) return; $('restartPop').hidden = true; $('btnRestart').setAttribute('aria-expanded', 'false'); }
-$('btnRestart').addEventListener('click', e => { if (isLocked()) return; e.stopPropagation(); closeMissions(); if ($('restartPop').hidden) openRestart(); else { closeRestart(); sound.click(); } });
-$('rsCancel').addEventListener('click', () => { closeRestart(); sound.click(); });
-$('rsSim').addEventListener('click', () => {
-  if (isLocked()) return;
-  // 실험 조작·측정만 지우고 미션 완료 기록은 남김
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: state.quality, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
+const GROUPS = [{ id: 'g1', tab: '1 반사', name: '거울에서 반사되는 빛' }, { id: 'g2', tab: '2 굴절', name: '물질 속으로 꺾이는 빛' }, { id: 'g3', tab: '3 물에서 공기로', name: '물에서 공기로 나가는 빛' }, { id: 'g4', tab: '4 숨은 동전', name: '물속의 동전 보기' }];
+const shell = new StageShell({
+  unit: '22-2-3-1-01', title: '빛의 반사와 굴절', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ reflect: S.rc.map((a) => a + '°').join('·'), compared: MK.filter((k) => S.sn[k]).map((k) => M[k].t).join('·'), tirSeen: Object.keys(S.ts).map((k) => M[k].t + '→공기').join(', ') }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
 });
-$('rsAll').addEventListener('click', () => {
-  if (isLocked()) return;
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-});
-document.addEventListener('pointerdown', e => {
-  if (!e.target.closest('#restartPop, #btnRestart')) closeRestart();
-  if (!e.target.closest('#missionPop, #btnMission')) closeMissions();
-});
-document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeMissions(); closeRestart(); } });
-
-// 잠금: 잠근 뒤에는 저장 내용을 바꾸지 않음
-let wasLocked = false;
-function applyLock() {
-  const L = isLocked();
-  if (L && !wasLocked) { if (save) save.saveNow(snapshot); closeMissions(); closeRestart(); guide && guide.hide(); }
-  wasLocked = L;
-  if (save) save.paused = L;
+shell.onLock = () => kit.end_(true);
+function push() {
+  if (!shell.locked) { const q = ray(), b = S.g === 'g4'; window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, incidence: b ? null : q.i, reflection: b || q.none ? null : q.i, refraction: b || q.mir || q.tir || q.none ? '' : Math.round(q.r), medium1: b ? '' : q.up ? '공기' : S.m ? M[S.m].t : '공기', medium2: b ? '' : q.mir ? '거울' : q.up ? (S.m ? M[S.m].t : '공기') : '공기', totalReflection: !b && !!q.tir, tirSeen: Object.keys(S.ts).map((k) => M[k].t + '→공기').join(', '), slowCamera: !!S.sp, waterLevel: Math.round(S.h * 100), coinSeen: !!S.cs }); }
+  lab.touch(600); shell.check();
 }
-new MutationObserver(applyLock).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-// 힌트 대상이 오른쪽 조작판 안에 있으면(좁은 화면에서 스크롤로 가려질 수 있음) 보이게 함
-function revealHintTarget(m) {
-  let h = m && m.hint; try { if (typeof h === 'function') h = h(); } catch { h = null; }
-  let el = h && h.target; if (typeof el === 'string') el = document.querySelector(el);
-  if (!(el instanceof Element)) return;
-  const det = el.closest('details'); if (det && !det.open) det.open = true;
-  if (el.closest('#controls')) el.scrollIntoView({ block: 'nearest' });
+function go(g) { kit.end_(true); S.g = g; S.a = g === 'g1' ? 25 : 40; if (g === 'g3') S.m = 'w'; if (g === 'g2' && !S.sn.w && !S.sn.g && !S.sn.d) S.m = ''; enter(); }
+function enter() { W.size(); lab.home(); frame(true); A = fr(); A.a = S.a; A.h = S.h; Object.values(BL).concat(CAM, JG).forEach((m) => { m.fresh = true; }); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  if (S.g === 'g1' && done.g1()) return say('g1', '빛이 거울에서 <b>반사</b>될 때 <b>입사각과 반사각은 늘 같아요</b>', '다음', () => go('g2'));
+  if (S.g === 'g2' && done.g2()) return say('g2', '빛은 물질마다 빠르기가 달라서 경계에서 꺾여요. 이것을 <b>굴절</b>이라고 해요. 느려지는 쪽으로 들어가면 <b>법선 쪽</b>으로 꺾여요', '다음', () => go('g3'));
+  if (S.g === 'g3' && done.g3()) return say('g3', '물에서 공기로 나갈 때는 빛이 빨라져 <b>법선에서 멀어지게</b> 꺾여요. 모두 반사되는 <b>전반사</b>는 광섬유에 쓰여요', '다음', () => go('g4'));
+  if (S.g === 'g4' && done.g4()) return say('g4', '물속에서 나온 빛은 <b>굴절</b>해서 눈에 들어와요. 그래서 물속의 물체는 실제보다 <b>얕은 곳</b>에 있는 것처럼 보여요', '처음 장면으로', () => go('g1'));
+  if (spoken) { spoken = ''; shell.learn(null); }
 }
+const hi = (p, t, ms = 2800) => { shell.clearBubbles(); shell.bubble(p.x, Math.max(p.y, W.top + 60), t, ms); }, low = () => at(0, CY - BR * 1.12, ZB);
 
-// ───────────────────────── 시작 ─────────────────────────
-setAngle(state.angle, { silent: true });
-setMedium(1, state.m1, null, { silent: true });
-setMedium(2, state.m2, null, { silent: true });
-setColor(state.color, true);
-save = new SimSave(UNIT, { version: 1 });
-const restored = restoreSaved();
-disp.angle = state.angle; disp.n1 = state.n1; disp.n2 = state.n2; disp.laser = state.laserOn ? 1 : 0;
-applyQuality(state.quality, true);
-updateBlock(block1, state.m1, state.n1, 10); // 처음에는 바로 목표 색으로
-updateBlock(block2, state.m2, state.n2, 10);
-resize();
-resetView(false);
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => GNUM[m.tab],
-  // 탭은 없지만 지금 빛이 빨라지는 물질로 나가고 있으면 ② 묶음의 할 일을 먼저 보여 줌
-  focus: () => (state.n1 > state.n2 + 0.005 ? 'fast' : 'slow'),
-  sound: { hint: () => sfxHint() }, locked: () => isLocked(),
-  onShow: m => { revealHintTarget(m); if (!isLocked()) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-checkMissions(true); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
+/* ───────── 사건 ───────── */
+const near = (a) => S.rc.some((b) => Math.abs(a - b) < 8);
+function aim(a) {   // 레이저를 놓음
+  S.a = a; const q = ray();
+  if (S.g === 'g1') { if (a >= 5 && !near(a) && S.rc.length < 5) { S.rc.push(a); sound.ding(); } if (S.rc.length >= 3 && S.ql === QZ.law.a && !S.ht && Math.abs(a - STAR) <= 1) { S.ht = 1; sound.chime(); hi(p2(-STAR, LR - .5), '별에 꼭 맞았어요!', 1800); } }
+  else { see(q); if (S.g === 'g3' && q.tir && !S.rv) hi(low(), '빛이 공기로 나가지 못했어요. 먼저 레이저를 법선 쪽으로 옮겨 봐요', 3400); }
 }
-applyLock();
-renderer.setAnimationLoop(loop);
-// 자동 테스트용: 레이저의 화면 좌표 등을 확인할 수 있게 공개
-window.__sim = {
-  state, disp, physics, flags, missions: MDONE, boundaryScreen, get guide() { return guide; },
-  laserScreen() {
-    const p = laser.localToWorld(new THREE.Vector3(-0.9, 0, 0)).project(camera);
-    const r = renderer.domElement.getBoundingClientRect();
-    return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height };
-  },
-};
-
-// ───────────────────────── 텍스처 생성 ─────────────────────────
-function makeGradientTexture() {
-  const c = document.createElement('canvas');
-  c.width = 16; c.height = 512;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 0, 512);
-  grd.addColorStop(0, '#0b1322');
-  grd.addColorStop(0.55, '#16253d');
-  grd.addColorStop(1, '#0d1727');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 16, 512);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+function see(q = ray()) {
+  if (!S.m) return; if (S.g === 'g2') { if (q.i === 0 && !S.nm) { S.nm = 1; sound.ding(); hi(low(), '똑바로 들어가는 빛은 꺾이지 않아요', 2400); } if (q.i >= 15) { if (!S.sn[S.m]) { S.sn[S.m] = 1; sound.ding(); } if (!S.gp.some((g) => g[0] === S.m && Math.abs(g[1] - q.i) < 4)) { S.gp.push([S.m, q.i]); if (S.gp.length > 24) S.gp.shift(); } } }
+  if (S.g === 'g3' && !q.up && q.i >= 8 && !q.tir && !S.rv) { S.rv = 1; sound.ding(); }
 }
+function setM(k) { S.m = k; sound.ding(); see(); }
+function tir() { if (S.ts[S.m] && !(S.rv && !S.tr)) return; S.ts[S.m] = 1; if (S.rv && !S.tr) { S.tr = 1; sound.chime(); hi(at(tall() ? 0 : 1.2, CY + BR * .95, ZB), '빛이 모두 반사돼요! 이것을 전반사라고 해요', 3400); push(); } else sound.ding(); }
+function quiz(i) { const [q, s] = Q(), Z = QZ[q]; if (i === Z.a) { S[s] = i; shell.clearBubbles(); sound.chime(); } else { wrong(); const p = qS(); hi({ x: p.x, y: p.y - 76 }, Z.w[i], 3400); } }
 
-function makeWoodTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#5a3d27';
-  g.fillRect(0, 0, 1024, 256);
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 140; i++) {
-    const y = rnd() * 256;
-    g.strokeStyle = `rgba(${rnd() > 0.5 ? '30,18,10' : '120,85,55'},${0.08 + rnd() * 0.18})`;
-    g.lineWidth = 1 + rnd() * 3;
-    g.beginPath();
-    g.moveTo(0, y);
-    for (let x = 0; x <= 1024; x += 64) g.lineTo(x, y + Math.sin(x * 0.01 + i) * 4 * rnd());
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+/* ───────── 끌기 ───────── */
+const shelf = () => (S.g === 'g2' || (S.g === 'g3' && S.tr)) && !(tall() && Q()), camOn = () => S.g === 'g2' && all3() && S.nm && !S.sp && !Q(), jugOn = () => S.g === 'g4' && !Q() && S.h < 1;
+function pick(x, y) {
+  const it = (n, p, r) => (Math.hypot(x - p.x, y - p.y) < r ? { n, x: p.x, y: p.y } : null);
+  if (Q()) for (let i = 0; i < 3; i++) { const q = qH(i); if (Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(y - q.y) < q.h / 2 + 6) return { n: 'c' + i, x: q.x, y: q.y }; }
+  if (S.g === 'g4') return jugOn() ? it('jg', jugP(), 70) : null;
+  const r = it('lz', lzP(), 54) || it('lz', p2(S.a, LR), 40); if (r) return { n: 'lz', x: r.x, y: r.y };
+  if (camOn()) { const c = it('cm', camP(), 60); if (c) return c; }
+  if (shelf()) for (const k of MK) if (S.m !== k) { const c = it('b' + k, bhP(k), 56); if (c) return c; }
+  return null;
 }
-
-function makeSoftShadowTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 10, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(0,0,0,0.6)');
-  grd.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
+function move(d) {
+  live = .3; if (d.n !== 'lz') return; const p = lab.pick(d.x, d.y, ZB); let a = Math.atan2(-p.x, p.y - CY) / rad; if (a < 0) a = a < -90 && S.g === 'g3' ? 180 : 0; a = Math.round(a); if (a < 3) a = 0; if (S.g !== 'g3') a = Math.min(a, 80); else { if (a > 80 && a < 100) a = a < 90 ? 80 : 100; if (a > 177) a = 180; }
+  if (a !== S.a) { S.a = a; if (S.g === 'g3' && ray().tir) tir(); }
 }
+function drop(d, cancel) {
+  const n = d.n; if (n === 'lz') { aim(S.a); talk(); push(); return; } if (cancel) { talk(); return; }
+  if (n[0] === 'c' && n !== 'cm') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(+n[1]); }
+  const on = Math.hypot(d.x - ctr().x, d.y - ctr().y) < BR * lab.u; if (n[0] === 'b' && on) setM(n[1]); if (n === 'cm' && on) { S.sp = 1; A.sv = 0; sound.ding(); hi(low(), '빛이 나아가는 모습을 아주 느리게 보여 줘요', 2600); }
+  talk(); push();
+}
+function key() {
+  if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
+  else if (S.g === 'g1') aim(S.rc.length < 3 ? [20, 40, 60, 75, 10].find((a) => !near(a)) : STAR);
+  else if (S.g === 'g2') { if (!S.m) setM('w'); else if (!Object.keys(S.sn).length) aim(45); else if (!S.nm) aim(0); else if (!all3()) { S.a = 45; setM(MK.find((k) => !S.sn[k])); } else if (!S.sp) { S.sp = 1; A.sv = 0; } }
+  else if (S.g === 'g3') { if (!S.rv) aim(150); else { S.a = Math.max(100, (S.a > 90 ? S.a : 150) - 12); if (ray().tir) tir(); aim(S.a); } }
+  else if (!S.cs) fill(.35);
+  talk(); push();
+}
+function fill(v) { S.h = Math.min(1, S.h + v); if (!S.cs && seen(coinRay(S.h)) > .85) { S.cs = 1; kit.end_(true); sound.chime(); hi(at(COX, CB + CH + .5, 0), '동전이 보여요!', 2200); talk(); push(); } }
 
-function makeGlowTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grd.addColorStop(0, 'rgba(255,255,255,1)');
-  grd.addColorStop(0.2, 'rgba(255,255,255,0.6)');
-  grd.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grd;
-  g.fillRect(0, 0, 128, 128);
-  return new THREE.CanvasTexture(c);
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t);
+W.onTick = (dt) => { dt *= TS; const V = { tools: [], rings: [] }; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; frame(); live = Math.max(0, live - dt); scene(V, d, dt); kit.end(); W.V = V; lab.render(dt, !!d || live > 0); };
+const go3 = (o, x, y, z, r, dt) => { if (o.fresh) { o.p.set(x, y, z); o.fresh = false; } else { if (Math.abs(o.p.x - x) + Math.abs(o.p.y - y) + Math.abs(o.p.z - z) > .003) live = Math.max(live, .12); o.p.set(damp(o.p.x, x, r, dt), damp(o.p.y, y, r, dt), damp(o.p.z, z, r, dt)); } o.position.copy(o.p); };
+function scene(V, d, dt) {
+  const g = S.g, idle = !shell.locked && !d, b4 = g === 'g4'; bn = 0; BM.forEach((m) => { m.visible = false; }); PU.visible = false; BD.visible = LZ.visible = !b4; MIR.visible = ST.visible = g === 'g1'; ST.visible = g === 'g1' && S.ql === QZ.law.a; SH.visible = !!shelf() && !tall(); CAM.visible = JG.visible = SM.visible = false; [C4, WT, CO, CG, EY].forEach((m) => { m.visible = b4; }); Object.values(BL).forEach((m) => { m.visible = false; });
+  b4 ? s4(V, d, dt, idle) : s123(V, d, dt, idle);
+  const q = Q(); if (q) { const Z = QZ[q[0]], i = d && d.n[0] === 'c' && d.n !== 'cm' ? +d.n[1] : -1, b0 = V.back; V.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); }
+}
+function arc(c, a0, a1, r, col) { if (Math.abs(a1 - a0) < 2) return; c.beginPath(); for (let i = 0; i <= 24; i++) { const p = p2(a0 + (a1 - a0) * i / 24, r, ZB + .2); c[i ? 'lineTo' : 'moveTo'](p.x, p.y); } c.strokeStyle = '#fff'; c.lineWidth = 7; c.stroke(); c.strokeStyle = col; c.lineWidth = 4; c.stroke(); }
+const CI = '#C2571A', CR_ = '#7A4FB0', CT = '#1F7F5C';
+function s123(V, d, dt, idle) {
+  const g = S.g, T = tall(), h = d && d.n === 'lz'; A.a = damp(A.a ?? S.a, S.a, h ? 40 : 10, dt); if (Math.abs(A.a - S.a) > .05) live = .15; else A.a = S.a; const a = A.a, q = ray(a), L = P2(a, LR), D = q.up ? DR : 0; LZ.position.set(L.x, L.y, ZB); LZ.rotation.z = a * rad;
+  beam(L.x, L.y, 0, CY, ZB); const o = [], s = q.up ? 1 : -1, back = q.up ? -q.i : -(180 - q.i); let out = null, F = fres(q);
+  if (!q.mir && !q.tir) { out = q.up ? 180 + (q.none ? -q.i : -q.r) * -1 : -q.r; out = q.up ? -(180 - (q.none ? q.i : q.r)) : -(q.none ? q.i : q.r); const e = P2(out, BR * .97); beam(0, CY, e.x, e.y, ZB, Math.max(.25, 1 - F)); }
+  if (F > .001) { const star = g === 'g1' && S.ql === QZ.law.a, e = P2(back, star ? LR - .1 : BR * .97); beam(0, CY, e.x, e.y, ZB, q.mir || q.tir ? 1 : clamp(.16 + F * 1.2, .16, .8)); }
+  if (g === 'g1') { const e = P2(-STAR, LR); ST.position.set(e.x, e.y, ZB - .02); ST.rotation.y = S.ht ? W.t * 1.4 : 0; if (S.ht) live = .1; }
+  // 물질
+  if (shelf()) SH.position.set(4.15, 0, 0);
+  if (g !== 'g1') MK.forEach((k) => { const m = BL[k], on = S.m === k, hd = d && d.n === 'b' + k, H_ = bh(k); if (!on && !shelf()) { m.fresh = true; return; } m.visible = true; m.rim.visible = m.edge.visible = !on && idle; m.line.visible = on || !idle; const sc = on ? 1 : hd ? .8 : H_.s; m.sc = m.fresh ? sc : damp(m.sc ?? sc, sc, 12, dt); if (Math.abs(m.sc - sc) > .003) live = Math.max(live, .1); m.scale.setScalar(m.sc); if (hd) { const p = lab.pick(d.x, d.y, .7); go3(m, p.x, p.y + .3, .7, 30, dt); } else if (on) go3(m, 0, CY, .02, 14, dt); else { go3(m, H_.x, H_.y, H_.z, 12, dt); tag('b' + k, at(H_.x, H_.y - .28, H_.z + .3), 'name', M[k].t + (S.sn[k] && g === 'g2' ? ' ✓' : '')); } });
+  // 느린 카메라
+  if (camOn()) { const hd = d && d.n === 'cm'; CAM.visible = true; CAM.ring.visible = idle; if (hd) { const p = lab.pick(d.x, d.y, 1); go3(CAM, p.x, p.y - .3, 1, 26, dt); } else { go3(CAM, camH().x, 0, camH().z, 10, dt); tag('cm', at(camH().x, .95, camH().z), 'name', '느린 카메라', -6); } } else CAM.fresh = true;
+  if (S.sp && g === 'g2') { live = .1; A.pt += dt; if (!S.sv) { A.sv += dt; if (A.sv > 3) { S.sv = 1; sound.ding(); shell.clearBubbles(); push(); } } PU.visible = true; const v1 = .8, sp = .34, v2 = v1 / (S.m && q.up ? M[S.m].n : 1), n1 = LR, n2 = BR * .97, t1 = n1 / v1, tt = t1 + n2 / v2, dtp = sp / v1; let j = 0; for (let t = A.pt % dtp; t < tt && j < 40; t += dtp) { const u = t < t1 ? P2(a, n1 - t * v1) : P2(out, (t - t1) * v2); m4.makeTranslation(u.x, u.y, ZB + .03); PU.setMatrixAt(j++, m4); } PU.count = j; PU.instanceMatrix.needsUpdate = true; const vp = (i) => (T ? { x: W.W - 125, y: at(0, CY + BR + .2, 0).y + i * 40 } : { x: at(-3.35, 0, 0).x, y: at(0, CY - .55, 0).y + i * 40 }); tag('v1', vp(0), 'name', '<small>공기 속 빛</small> <b>약 30만 km/s</b>'); tag('v3', { x: vp(0).x, y: vp(0).y + (S.m ? 78 : 40) }, 'name', '<small>견주려고 점으로 그렸어요</small>'); if (S.m) tag('v2', vp(1), 'name', `<small>${M[S.m].t} 속 빛</small> <b>${M[S.m].v}</b>`); }
+  // 각
+  const y0 = q.up ? 0 : 180; V.back = (c) => { arc(c, y0, a, .62, CI); if (!q.none && (q.mir || q.tir)) arc(c, y0 ? -180 : 0, back, .62, CR_); if (out !== null && !q.none) arc(c, q.up ? -180 : 0, out, .62, CT); if (g !== 'g1' && !T) plot(c); };
+  const lb = (id, m, r, n, v, col) => tag(id, p2(m, r, ZB + .2), 'name', `<span style="color:${col}">${n} <b>${Math.round(v)}°</b></span>`), wd = (x) => Math.max(x, 26);
+  if (q.i > 1) lb('i', y0 + (q.up ? 1 : -1) * wd(q.i / 2), 1.08, '입사각', q.i, CI); else tag('i', p2(q.up ? 26 : 154, 1), 'name', `<span style="color:${CI}">입사각 <b>0°</b></span>`);
+  if (q.mir || q.tir) { if (q.i > 1) lb('r', q.up ? -wd(q.i / 2) : -180 + wd(q.i / 2), 1.08, '반사각', q.i, CR_); } else if (!q.none) lb('r', q.up ? -180 + wd(q.r / 2) : -wd(q.r / 2), q.up ? 1.0 : 1.08, '굴절각', q.r, CT);
+  tag('nl', p2(0, BR + .16), 'name', '<small><b>법선</b>(면에 수직인 선)</small>'); if (g !== 'g1') { tag('m1', p2(-66, BR * .72), 'name', '공기'); if (S.m && !(d && d.n[0] === 'b')) tag('m2', p2(-106, DR * .82), 'name', M[S.m].t); } else tag('m1', p2(-93, 1.05), 'name', '거울', 24);
+  if (g === 'g1') { const x = T ? W.W / 2 : at(-4.1, 0, 0).x, y = T ? (Q() ? W.H - 396 : at(0, 0, .6).y + 40) : at(0, CY + .4, 0).y; tag('tb', { x: T && Q() ? 130 : x, y }, 'name', S.rc.length ? (T ? `<b>입사각</b> ${S.rc.map((v) => v + '°').join(' · ')}<br><b>반사각</b> ${S.rc.map((v) => v + '°').join(' · ')}` : `<b>입사각 → 반사각</b><br>${S.rc.map((v) => `${v}° → ${v}°`).join('<br>')}`) : '<small>레이저를 놓으면<br>잰 각을 적어 줘요</small>'); }
+  if (g !== 'g1' && F > .001 && !q.tir && q.i > 12) tag('fr', p2(back, BR * 1.06), 'name', '<small>일부는 반사</small>');
+  if (g === 'g2' && T && S.gp.length && !Q()) { const L = S.gp.slice(-4); tag('gp', { x: W.W / 2, y: W.H - 36 }, 'name', '<small>입사각 → 굴절각</small> ' + L.map(([m, i]) => `<span style="color:${M[m].d}">${M[m].t} ${i}° → <b>${Math.round(ray2(i, m))}°</b></span>`).join(' · ')); }
+  if (q.tir) tag('tir', at(0, CY + BR * .62, ZB), 'pill', '전반사');
+}
+/* 입사각-굴절각 기록 그래프(②·③) */
+function plot(c) {
+  if (S.g !== 'g2' || !S.gp.length) return; const p = at(-4.25, CY + 1.95, 0), w = Math.min(230, p.x * 2 - 24, lab.u * 2.1), h = w * .86, x = Math.max(12, p.x - w / 2), y = p.y, l = 38, b = 34, X = (v) => x + l + v / 80 * (w - l - 14), Y = (v) => y + h - b - v / 60 * (h - b - 34);
+  c.fillStyle = 'rgba(255,255,255,.94)'; c.beginPath(); c.roundRect(x, y, w, h, 14); c.fill(); c.strokeStyle = '#D5DFDA'; c.lineWidth = 1; c.fillStyle = '#5C6F68'; c.font = W.font(12, 500); c.textAlign = 'center'; c.textBaseline = 'middle'; for (let v = 0; v <= 80; v += 20) { c.beginPath(); c.moveTo(X(v), Y(0)); c.lineTo(X(v), Y(60)); c.stroke(); c.fillText(v, X(v), Y(0) + 11); if (v <= 60) { c.beginPath(); c.moveTo(X(0), Y(v)); c.lineTo(X(80), Y(v)); c.stroke(); c.fillText(v, X(0) - 13, Y(v)); } } c.fillText('입사각(°)', X(40), y + h - 9); c.textAlign = 'left'; c.fillStyle = INK; c.font = W.font(13, 700); c.fillText('굴절각(°)', x + 10, y + 15); let k = x + 78; for (const m of MK) if (S.gp.some((q) => q[0] === m)) { c.fillStyle = M[m].d; c.font = W.font(12, 700); c.fillText('●' + (m === 'd' ? '다이아' : M[m].t), k, y + 15); k += m === 'd' ? 52 : 14 + M[m].t.length * 13; }
+  for (const [m, i] of S.gp) { c.fillStyle = M[m].d; c.beginPath(); c.arc(X(i), Y(ray2(i, m)), 5, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+}
+const ray2 = (i, m) => Math.asin(Math.sin(i * rad) / M[m].n) / rad;
+function s4(V, d, dt, idle) {
+  const T = tall(), hd = d && d.n === 'jg', over = hd && Math.abs(lab.pick(d.x, d.y, 0).x - CX) < CR + .3 && lab.pick(d.x, d.y, 0).y > CH * .6; A.h = damp(A.h ?? S.h, S.h, 9, dt); if (Math.abs(A.h - S.h) > .002) live = .15; const dp = Math.max(.001, depth(A.h)); WT.visible = A.h > .004; WT.scale.y = dp;
+  if (jugOn()) { JG.visible = true; JG.ring.visible = idle; JG.w.scale.y = 1 - S.h * .6; JG.w.position.y = .03 + .36 * (1 - S.h * .6); A.pr = damp(A.pr, over ? 1 : 0, 9, dt); if (hd) { const p = lab.pick(d.x, d.y, .35); go3(JG, over ? CX + .9 : p.x, over ? CB + CH + .55 : p.y - .5, .35, 16, dt); if (over && A.pr > .8) fill(dt * .22 / Math.max(1, TS / 2)); } else { go3(JG, jugH().x, 0, jugH().z, 10, dt); tag('jg', at(jugH().x, 1.2, jugH().z), 'name', '물이 든 컵', -8); } JG.rotation.z = A.pr * 1.25; const on = !!over && A.pr > .7 && S.h < 1; SM.set(on, CX - .1, CB + CH + .98, CB + dp, .35); if (on) live = .1; } else { JG.fresh = true; A.pr = 0; }
+  const r = coinRay(A.h), K = CB + .055; let ex = EYE.x + .3, ey = EYE.y - .2; EY.lookAt(r.sx, r.sy, 2.4); EY.children.forEach((m, i) => { if (i) m.rotation.x = Math.PI / 2; });
+  if (r.ok) { beam(COX, K, r.sx, r.sy, .03); beam(r.sx, r.sy, ex, ey, .03); } else { const wx = CX - CR, D = r.sy > K + .01, sx = r.sx, sy = r.sy, k = sx > wx ? (wx - sx) / (EYE.x - sx) : 0; if (D && sx > wx) r.end = [[COX, K, sx, sy], [sx, sy, wx, sy + (EYE.y - sy) * k]]; else r.end = [[COX, K, wx, K + (EYE.y - K) * (COX - wx) / (COX - EYE.x)]]; r.end.forEach((e) => beam(...e, .03, .8)); const e = r.end[r.end.length - 1]; tag('bk', at(e[2] - .1, e[3], 0), 'name', '<small>벽에 막혀요</small>', -24); }
+  CG.visible = r.ok && A.h > .1; if (CG.visible) CG.position.set(COX, r.app, 0); { const L = r.ok ? [r.sx, r.sy, ex, ey] : r.end[r.end.length - 1], f = r.ok ? .62 : .5, p = at(L[0] + (L[2] - L[0]) * f, L[1] + (L[3] - L[1]) * f, 0); tag('cl', p, 'name', '<small>동전에서 온 빛</small>', r.ok ? -46 : 14); }; tag('co', at(COX - .52, CB + .06, .1), 'name', '동전'); tag('ey', at(EYE.x, EYE.y - .55, 0), 'name', '눈', 6); if (A.h > .15) tag('wa', at(CX - CR * .76, CB + dp * .22, 0), 'name', '물');
+  if (CG.visible && S.qc === QZ.coin.a) tag('cg', at(T ? CX + .88 : CX + CR + .1, r.app, 0), 'name', '<small>← 동전이 여기에<br>있는 것처럼 보여요</small>');
+  V.back = (c) => { if (CG.visible) { const a = at(r.sx, r.sy, .03), b = at(COX, r.app, .03); c.setLineDash([8, 7]); c.strokeStyle = '#C2341A'; c.lineWidth = 3; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); } const L = r.ok ? [[COX, K, r.sx, r.sy], [r.sx, r.sy, ex, ey]] : r.end; L.forEach(([x0, y0, x1, y1]) => { const p = at(x0, y0, .03), q = at(x1, y1, .03), l = Math.hypot(q.x - p.x, q.y - p.y); if (l < 34) return; const ux = (q.x - p.x) / l, uy = (q.y - p.y) / l, mx = p.x + ux * l * .55, my = p.y + uy * l * .55; c.fillStyle = '#E0301C'; c.strokeStyle = '#fff'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(mx + ux * 15, my + uy * 15); c.lineTo(mx - ux * 10 - uy * 12, my - uy * 10 + ux * 12); c.lineTo(mx - ux * 10 + uy * 12, my - uy * 10 - ux * 12); c.closePath(); c.fill(); c.stroke(); }); eyeView(c, r); };
+  { const p = evC(); tag('ev', { x: p.x, y: p.y + p.r + 16 }, 'name', '눈에 보이는 모습'); }
+}
+const evC = () => (tall() ? { x: W.W - 120, y: W.top + 100, r: 84 } : { x: Math.min(at(2.9, 0, 0).x, W.W - 150), y: at(0, 3.7, 0).y, r: Math.min(100, lab.u * .82) });
+const seen = (r) => (r.ok ? clamp((r.xr - (CX - CR)) / .16, .2, 1) : 0);
+function eyeView(c, r) {   // 비스듬히 내려다본 그릇: 앞쪽 벽이 동전을 가림
+  const { x, y, r: R } = evC(), u = R / 100, vis = seen(r); c.save(); c.beginPath(); c.arc(x, y, R, 0, 7); c.fillStyle = '#DCE9E6'; c.fill(); c.clip(); c.fillStyle = '#D9BE94'; c.fillRect(x - R, y + 5 * u, R * 2, R); c.fillStyle = '#CFC6AF'; c.beginPath(); c.ellipse(x, y - 8 * u, 78 * u, 36 * u, 0, 0, Math.PI, true); c.lineTo(x - 66 * u, y + 90 * u); c.lineTo(x + 66 * u, y + 90 * u); c.lineTo(x + 78 * u, y - 8 * u); c.fill(); c.fillStyle = '#B9AF96'; c.beginPath(); c.ellipse(x, y - 8 * u, 70 * u, 30 * u, 0, 0, 7); c.fill(); c.save(); c.beginPath(); c.ellipse(x, y - 8 * u, 70 * u, 30 * u, 0, 0, 7); c.clip(); if (A.h > .02) { c.fillStyle = `rgba(87,173,223,${.25 + .4 * A.h})`; c.beginPath(); c.ellipse(x, y + (18 - 22 * A.h) * u, 72 * u, 32 * u, 0, 0, 7); c.fill(); } const cy = y + (30 - 24 * vis) * u; if (vis > 0) { c.fillStyle = '#D9A441'; c.strokeStyle = '#A87420'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, cy, 17 * u, 7.5 * u, 0, 0, 7); c.fill(); c.stroke(); } c.restore(); c.strokeStyle = '#EFE9DA'; c.lineWidth = 7 * u; c.beginPath(); c.ellipse(x, y - 8 * u, 74 * u, 33 * u, 0, 0, 7); c.stroke(); c.restore(); c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
 }
 
-function makeProtractorTexture() {
-  const S = 1024, c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const cx = S / 2, r = S / 2 - 8;
-  g.strokeStyle = 'rgba(220,232,255,0.55)';
-  g.lineWidth = 3;
-  g.beginPath(); g.arc(cx, cx, r, 0, Math.PI * 2); g.stroke();
-  g.lineWidth = 1.5;
-  g.beginPath(); g.arc(cx, cx, r - 46, 0, Math.PI * 2); g.stroke();
-  g.fillStyle = 'rgba(220,232,255,0.8)';
-  g.font = 'bold 22px sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let a = 0; a < 360; a++) {
-    // a: 위쪽 법선(12시)에서 시계 방향 각도
-    const rad = (a - 90) * DEG;
-    const len = a % 10 === 0 ? 30 : a % 5 === 0 ? 20 : 10;
-    g.strokeStyle = `rgba(220,232,255,${a % 10 === 0 ? 0.75 : 0.4})`;
-    g.lineWidth = a % 10 === 0 ? 2.5 : 1.2;
-    g.beginPath();
-    g.moveTo(cx + Math.cos(rad) * r, cx + Math.sin(rad) * r);
-    g.lineTo(cx + Math.cos(rad) * (r - len), cx + Math.sin(rad) * (r - len));
-    g.stroke();
-    if (a % 10 === 0) {
-      const v = a <= 90 ? a : a <= 180 ? 180 - a : a <= 270 ? a - 180 : 360 - a;
-      g.fillText(`${v}`, cx + Math.cos(rad) * (r - 62), cx + Math.sin(rad) * (r - 62));
-    }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
-}
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, pos: { ctr, lzP, bhP, camP, jugP, cupP, qH, qS }, ray, coinRay };   // 자동 점검용
