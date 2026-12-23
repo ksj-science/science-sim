@@ -1,4 +1,4 @@
-/* 15-3-3-1-02 자유 낙하 운동 — 화면 배치 */
+/* 15-3-3-1-02-old 자유 낙하 운동 — 화면 배치 */
 html, body { overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: #eef1f6; }
 [hidden] { display: none !important; }

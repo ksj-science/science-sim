@@ -1981,7 +1981,7 @@
     "source": "code",
     "progress": true,
     "hint": true,
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "web": [
       "15-3-3-1-01"
