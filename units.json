@@ -120,7 +120,7 @@
     "path": "sims/22-2-3-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "progress": true,
     "hint": true,
     "web": [
@@ -140,7 +140,7 @@
     "progress": true,
     "hint": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-23",
     "group": "22-2-3-1-02"
   },
   {
