@@ -117,7 +117,7 @@ const MISSIONS = [
   { id: 'satEq', tab: 'g1', label: '증발응결', text: '수증기량이 더 늘지 않을 때 물의 표면에서는 어떤 일이 일어날까요?', ok: () => S.eq === 1, hint: () => wait1(() => brH('증발하는 양과 응결하는 양의 막대를 봐요')) },
   { id: 'satTwo', tab: 'g1', label: '기온올림', text: '기온을 올리면 수증기량이 어떻게 변할까요? 다시 일정해질 때까지 지켜보세요', ok: () => !!S.up, hint: () => wait1(() => (!satd() && S.w < ws(S.T) ? brH('수증기량이 다시 일정해질 때까지 봐요') : slH(S.T > 28 ? 10 : S.T + 8, S.T > 28 ? '기온을 내렸다가 다시 올려 봐요' : '손잡이를 오른쪽으로 끌어 기온을 올려요'))) },
   { id: 'coolSat', tab: 'g1', label: '기온내림', text: '이번에는 기온을 내려 덮개 안에서 일어나는 일을 살펴보세요', ok: () => !!S.cl, hint: () => wait1(() => (S.w > ws(S.T) + .05 ? look(() => at(1.6, 2.2, 1.4), '덮개 안쪽 면을 봐요') : !satd() ? brH('수증기량이 일정해질 때까지 기다려요') : slH(S.T > 0 ? S.T - 10 : TMIN, '손잡이를 왼쪽으로 끌어 기온을 내려요'))) },
-  { id: 'judgeA', tab: 'g2', label: '공기가', text: '그래프의 곡선은 기온에 따른 포화 수증기량이에요. 수증기를 더 포함할 수 있는 공기는 불포화 상태예요. 공기 (가)는 어떤 상태일까요?', ok: () => nJ() >= 1, hint: j2(0) },
+  { id: 'judgeA', tab: 'g2', label: '공기가', text: '수증기를 더 포함할 수 있는 공기는 불포화 상태예요. 노란 점을 공기 (가)의 자리에 놓고 상태를 판정하세요', ok: () => nJ() >= 1, hint: j2(0) },
   { id: 'judgeB', tab: 'g2', label: '공기나', text: '공기 (나)는 (가)와 수증기량이 같고 기온이 달라요. 상태도 같을까요?', ok: () => nJ() >= 2, hint: j2(1) },
   { id: 'judgeP', tab: 'g2', label: '판정연습', text: '나머지 세 공기도 그래프에 놓고 판정해 보세요', ok: () => nJ() >= 5, hint: j2(4) },
   { id: 'dewReach', tab: 'g3', label: '이슬점', text: '기온 30 °C, 수증기량 14 g/kg인 공기를 냉각해 보세요. 몇 °C에서 물방울이 맺히기 시작할까요?', ok: () => S.log.length > 0, hint: () => slH(-4, '손잡이를 왼쪽으로 천천히 끌어 공기를 냉각해요') },
@@ -175,10 +175,10 @@ function pick(x, y) {
   if (S.g === 'g1' && !S.dm) return best([nr('d0', doP(), 2.4, 2.5)]);
   if (S.g === 'g4') return best([0, 1, 2].map((i) => nr('k' + i, caP(i), .85, 1.4))); return null;
 }
-function grab() { live = .3; A.hx = null; A.ax = 0; }
+function grab() { live = .3; A.hx = null; A.ax = 0; A.w0 = S.W; }
 function move(d) {
   live = .3; if (d.n === 's0') { const g = slG(), v = ((d.x - g.x) / g.w + .5) * 45 + TMIN; if (S.g === 'g3') cool(v, d.x); else { const t = clamp(Math.round(v), TMIN, TMAX); if (t !== S.T) { S.T = t; sound.tap(); } } }
-  else if (d.n === 'g0') { if (S.g === 'g3') { const p = Math.abs(d.x - d.x0), q = Math.abs(d.y - d.y0); if (!A.ax && Math.max(p, q) > 14) A.ax = p >= q ? 1 : 2; if (A.ax) air0(A.ax === 1 ? iX(d.x) : S.a0, A.ax === 1 ? S.W : iY(d.y)); } else { const T = clamp(Math.round(iX(d.x)), TMIN, TMAX), w = clamp(Math.round(iY(d.y)), 0, 35); if (T !== S.px || w !== S.pw) { S.px = T; S.pw = w; sound.tap(); } } }
+  else if (d.n === 'g0') { if (S.g === 'g3') { const p = Math.abs(d.x - d.x0), q = Math.abs(d.y - d.y0); if (!A.ax && Math.max(p, q) > 14) A.ax = p >= q ? 1 : 2; if (A.ax) air0(A.ax === 1 ? iX(d.x) : S.a0, A.ax === 1 ? A.w0 : iY(d.y)); } else { const T = clamp(Math.round(iX(d.x)), TMIN, TMAX), w = clamp(Math.round(iY(d.y)), 0, 35); if (T !== S.px || w !== S.pw) { S.px = T; S.pw = w; sound.tap(); } } }
   else if (d.n === 'd0') A.dx = lab.pick(d.x, d.y, 0).x;
 }
 function drop(d, cancel) {

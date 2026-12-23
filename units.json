@@ -2062,7 +2062,7 @@
     "summary": "유리 덮개 속 공기를 포화 상태로 만들고, 공기를 냉각해 이슬점과 응결량을 찾아 캔 겉면의 물방울 설명하기",
     "path": "sims/15-3-2-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
