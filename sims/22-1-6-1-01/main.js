@@ -46,6 +46,7 @@ const capHome = () => ({ x: BX[1], y: S.open ? 20 : 74 }), capOpenAt = { x: BX[1
 const capAt = () => (S.open ? capOpenAt : { x: BX[1], y: 66 }), watchHome = { x: 440, y: 520 }, watchSpot = { x: 440, y: 300, r: 48 }, handHome = { x: 440, y: 500 };
 const slot = { count: { x: 440, y: 205, r: 38 }, pressure: { x: 440, y: 345, r: 38 } }, signHome = (i) => ({ x: 355 + i * 85, y: 500 }), SG = { gt: '>', eq: '=', lt: '<' };
 function stepBottle(dt, d) {
+  if (!dt) return;   // 잠깐 멈춤
   const hits = [];
   for (let i = 0; i < 2; i++) {
     const b = BOX(i), c = BX[i], q = dent[i] * 14; b.x0 += q; b.x1 -= q;
@@ -78,6 +79,7 @@ function initJar() {
 const outJ = (x, y) => !(x > JAR.x0 - 16 && x < JAR.x1 + 16 && y > JAR.y0 - 16) && !(Math.abs(x - PX) < 62 && y > 100) && y < FLOOR - 40;
 const temper = (a) => { let s = 0, n = 0; a.forEach((p) => { if (!p.leave) { s += p.vx * p.vx + p.vy * p.vy; n++; } }); if (!n || !s) return; const k = Math.sqrt(2 * KT * n / s); a.forEach((p) => { if (!p.leave) { p.vx *= k; p.vy *= k; } }); };
 function stepJar(dt, d) {
+  if (!dt) return;   // 잠깐 멈춤
   const arrows = S.look || kit.held('lens'), sr = { x0: SE.x - SE.h, x1: SE.x + SE.h, y0: SE.y - SE.h, y1: SE.y + SE.h }, reach = (B.meanR() + 40) ** 2;
   for (let i = jar.length - 1; i >= 0; i--) {
     const p = jar[i]; step1(p, dt);
@@ -120,6 +122,7 @@ const pS = () => straw.length / N0, pO = () => (place() === 'earth' ? 1 : place(
 function initStraw() { h = still() ? 1 : 0; acc = 0; fx.clear(); const sp = place() === 'space'; air = sp ? [] : scatter(airN(34), outC); inner = place() === 'sealed' ? Array.from({ length: 16 }, (_, i) => makeP(i % 2 ? rand(CUP.x0 + 14, ST.x0 - 14) : rand(ST.x1 + 14, CUP.x1 - 14), rand(LID + 12, 370), airKind())) : []; straw = sp || still() ? [] : Array.from({ length: N0 }, () => makeP(rand(ST.x0 + 7, ST.x1 - 7), rand(ST.top + 8, LS[place()] - 10), airKind())); }
 const sucking = () => kit.held('suck') && SUCK.y - U(0, kit.d.y).y > 30;
 function stepStraw(dt) {
+  if (!dt) return;   // 잠깐 멈춤
   if (sucking()) { const o = S.suck[S.st]; S.suck[S.st] += dt; acc += dt; if (acc > .16) { acc = 0; if (straw.length) { straw.sort((a, b) => a.y - b.y); straw.shift(); sound.tick(.2); } } if (o < 2 && S.suck[S.st] >= 2 && S.st !== 'earth') { sound.chime(); talk(); push(); } }
   const go_ = clamp((pO() - pS()) / .95, 0, 1); h += (go_ - h) * (1 - Math.exp(-dt * (go_ > h ? 1.8 : 1.2))); if (S.st === 'earth' && !S.reached && h > .94) { S.reached = true; sound.bubble(); sound.chime(); talk(); push(); }
   const sy = surf(), tl = topL();

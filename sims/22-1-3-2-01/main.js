@@ -1,4 +1,5 @@
 // 비열 — ① 물과 콩기름을 똑같이 가열 ② 물질 1 kg을 1 ℃ 높이는 열량 ③ 바닷가의 하루·찜질 팩 ④ 도전: 불꽃 하나로 40 ℃ (A안)
+import { later } from '../../lib/stage-run.js';
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { StageKit } from '../../lib/stage-kit.js';
 import { clamp } from '../../lib/utils.js';
@@ -162,7 +163,7 @@ function beach(V, d, k) {
   const y = y1 + 38 * k; kit.label('sea', W.W * .27, y, 'pill', `바닷물 ${T[1].toFixed(1)} ℃`); kit.label('sand', W.W * .8, y, 'pill', `모래 ${T[0].toFixed(1)} ℃`); const q = knob(); kit.label('clk', W.W * .535, y, 'name', `지금 ${clock(S.h)}`); V.tools.push({ ...q, r: Math.max(30, 36 * k), art: 'lr', held: kit.held('knob') });
 }
 function packs(V, dt, d, k) {
-  const A = tummy(), run = S.pt >= 0; if (run && S.pt < 30) { const o = S.pt; S.pt = Math.min(30, S.pt + dt * 8.5); if (Math.floor(o / 5) !== Math.floor(S.pt / 5)) sound.tick(.4); if (S.pt >= 30) { S.packs[S.on] = true; if (S.on === 'water') { S.packed = true; sound.chime(); } else { sound.softLow(); shell.bubble(A.x + A.R * 1.3, A.y - A.R * .5, '더 따뜻한 팩이 있을까요?', 2400); setTimeout(() => { if (S.g === 'g3' && !S.packed && S.pt >= 30) { S.on = ''; S.pt = -1; } }, 1500); } talk(); push(); } }
+  const A = tummy(), run = S.pt >= 0; if (run && S.pt < 30) { const o = S.pt; S.pt = Math.min(30, S.pt + dt * 8.5); if (Math.floor(o / 5) !== Math.floor(S.pt / 5)) sound.tick(.4); if (S.pt >= 30) { S.packs[S.on] = true; if (S.on === 'water') { S.packed = true; sound.chime(); } else { sound.softLow(); shell.bubble(A.x + A.R * 1.3, A.y - A.R * .5, '더 따뜻한 팩이 있을까요?', 2400); later(() => { if (S.g === 'g3' && !S.packed && S.pt >= 30) { S.on = ''; S.pt = -1; } }, 1500); } talk(); push(); } }
   V.back = () => { const g = B.obj('person', person3, 1), z = B.desk(A.x, A.floor - A.Q * .2).z, c = B.pt(A.x, A.y, z), q = A.Q / B.su({ x: c.x, y: c.y, z }); B.sig += `${S.on}${q.toFixed(3)},${c.x.toFixed(2)},${z.toFixed(2)}`; g.scale.setScalar(q); g.position.set(c.x, 0, z); if (S.on) { const e = B.obj('pack' + S.on, () => pk3(S.on), 1); e.scale.setScalar(q * .72); e.position.set(c.x, .56 * q, z + .39 * q); e.rotation.x = -.06; const T = packT(S.on, S.pt); if (T > 34 && S.pt < 30) B.steam((T - 34) / 34, { r: .5 * q, lv: .2, H: .1, position: e.position }); } };
   if (run) kit.label('pt', A.x, A.y + A.Q * .22, 'pill', `${Math.round(S.pt)}분 뒤 ${Math.round(packT(S.on, S.pt))} ℃`);
   PK.forEach((m) => { if (S.on === m) return; const p = packHome(m), h = kit.held('p_' + m), q = h ? d : p; V.tools.push({ x: q.x, y: q.y, r: W.tr * 1.1, art: PACK[m][1], held: h, fixed: run }); kit.label('pk' + m, p.x, p.y + W.tr * 1.1 + 10 * k, 'name', `${PACK[m][0]} 팩 <small>${S.packs[m] ? `30분 뒤 ${Math.round(packT(m, 30))} ℃` : '70 ℃'}</small>`); }); V.tools.sort((a, b) => !!a.held - !!b.held);

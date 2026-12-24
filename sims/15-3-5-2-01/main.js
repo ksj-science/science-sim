@@ -1,4 +1,5 @@
 // 멘델의 유전 원리 — ① 우열의 원리 ② 분리의 법칙(바둑알) ③ 유전자형 표 ④ 독립의 법칙 (A안, 3D)
+import { later } from '../../lib/stage-run.js';
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { StageKit } from '../../lib/stage-kit.js';
 import { clamp, damp } from '../../lib/utils.js';
@@ -154,7 +155,7 @@ const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 
 
 /* ───────── 사건 ───────── */
 function quiz(i) { const [, s] = Q(); S[s] = i; shell.clearBubbles(); sound.ding(); }
-function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { if (P.k === 'rt') setTimeout(() => { if (S.g === 'g3' && !S.v && !kit.d) { S.v = 1; live = 1; talk(); push(); } }, 1600); sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function put(i, k) { const P = PC(); if (!P || S[P.k][k]) return; if (P.a[k] !== i) { wrong(); hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 3600); return; } S[P.k][k] = 1; if (full(S[P.k])) { if (P.k === 'rt') later(() => { if (S.g === 'g3' && !S.v && !kit.d) { S.v = 1; live = 1; talk(); push(); } }, 1600); sound.chime(); shell.clearBubbles(); } else sound.ding(); }
 function bt(n) {
   live = 1.2; const i = +n[1]; shell.clearBubbles(); sound.tock();
   if (S.g === 'g1') { if (n === 'n3') { S.sf = S.sf.map((v) => (v ? Math.min(4, v + 3) : 0)); A.pg = S.sf.map((v, k) => (v ? .05 : A.pg[k])); sound.ding(); } else S.vw = i; }
@@ -180,7 +181,7 @@ function tick(dt) {
     const hold = kit.d && kit.d.n[0] === 'r'; if (A.au > 0 && A.f < 0) { A.f = rnd2(); A.m = rnd2(); A.fp = [SX[0], 2.6, .2]; A.mp = [SX[1], 2.6, .2]; A.fu = 0; }
     for (const [k, p, i] of [[A.f, A.fp, 0], [A.m, A.mp, 1]]) if (k >= 0 && !(hold && +kit.d.n[1] === i)) { const back = A.fu > 1.5, t = back ? [SX[i], 2.6, .2] : [i ? .68 : -.68, .58, .7]; p.forEach((v, j) => { p[j] = damp(v, t[j], 7 * A.sp, dt); }); run = .1; }
     if (A.f >= 0 && A.m >= 0 && !hold) { const o = A.fu; A.fu += dt * A.sp; run = .1; if (o < .5 && A.fu >= .5) { add(A.f * 2 + A.m, true); hist(); A.lk = [A.f, A.m]; sound.tock(); push(); } if (A.fu > 2.1) { A.f = A.m = -1; A.fu = 0; A.sh = .4; if (A.au) A.au--; if (!A.au) A.sp = 1; talk(); push(); } }
-    if (A.bq > 0) { run = .1; const n = Math.min(A.bq, Math.max(1, Math.round((A.bq > 100 ? 600 : 60) * dt))); for (let i = 0; i < n; i++) { const f = rnd2(), m = rnd2(); add(f * 2 + m); A.lk = [f, m]; if (N() % (N() > 1000 ? 25 : 5) === 0) hist(); } A.bq -= n; A.sh = .2; if (Math.random() < .3) sound.tap(); if (A.bq <= 0) { A.bq = 0; hist(); sound.chime(); talk(); push(); } } if (A.sh > 0) { A.sh -= dt; run = .1; }
+    if (A.bq > 0 && dt) { run = .1; const n = Math.min(A.bq, Math.max(1, Math.round((A.bq > 100 ? 600 : 60) * dt))); for (let i = 0; i < n; i++) { const f = rnd2(), m = rnd2(); add(f * 2 + m); A.lk = [f, m]; if (N() % (N() > 1000 ? 25 : 5) === 0) hist(); } A.bq -= n; A.sh = .2; if (Math.random() < .3) sound.tap(); if (A.bq <= 0) { A.bq = 0; hist(); sound.chime(); talk(); push(); } } if (A.sh > 0) { A.sh -= dt; run = .1; }
   }
 }
 

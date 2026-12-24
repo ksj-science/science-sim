@@ -28,7 +28,8 @@ body.stage { background: #A3B59E; color: var(--st-ink); font-family: var(--st-fo
 .st-tab.done::after { content: " ✓"; font-weight: 700; color: var(--st-main); }
 .st-tab[aria-current=step] { background: var(--st-main); color: #fff; padding: 0 18px; }
 .st-tab[aria-current=step].done::after { color: #fff; }
-.st-right { display: flex; gap: 10px; }
+.st-right { display: flex; gap: 8px; }
+.st-round[aria-pressed=true]:is(#btnPause, #btnLite) { background: var(--st-main); color: #fff; }
 .st-count { height: 48px; border: 0; border-radius: 24px; background: var(--st-paper); color: var(--st-ink); padding: 0 16px; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .st-count b { font-weight: 700; color: var(--st-main); font-variant-numeric: tabular-nums; }
 .st-count.pop { animation: stPop .5s ease; }
@@ -93,6 +94,7 @@ body.stage { background: #A3B59E; color: var(--st-ink); font-family: var(--st-fo
 }
 @media (max-width: 640px) {
   .st-tab { padding: 0 9px; font-size: 14px; } .st-tab[aria-current=step] { padding: 0 11px; }
+  .st-right { gap: 5px; } .st-right .st-round { width: 40px; height: 40px; } .st-right .st-count { height: 40px; padding: 0 10px; font-size: 14px; }
   .st-brand h1 { font-size: 18px; } .st-brand small { display: none; }
   .stage .sg-todo, .st-learn { font-size: 17px; }
 }

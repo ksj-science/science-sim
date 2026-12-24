@@ -1,5 +1,6 @@
 // 22-1-2-2-01 토끼 무리의 대모험 — 단순화한 내용은 단원설계서/22-1-2-2-01.md
 import { StageShell, sound } from '../../lib/stage-shell.js';
+import { run, clock, later } from '../../lib/stage-run.js';
 import { createWorld, COLORS, SRC } from './world.js';
 
 const NAME = { white: '흰색', gray: '회색', brown: '갈색' };
@@ -7,7 +8,7 @@ const NAME = { white: '흰색', gray: '회색', brown: '갈색' };
 const CATCH = { L: { white: .7, brown: .45, gray: .05 }, R: { white: .7, gray: .45, brown: .05 } };
 const CAP = 16, GOAL = 10, EACH = 6, V0 = .12, V1 = .84;
 const RIVER = [[.49, 0], [.48, .11], [.505, .23], [.54, .35], [.527, .49], [.487, .63], [.476, .77], [.505, .9], [.527, 1.02]];
-const $ = (id) => document.getElementById(id), rnd = (a, b) => a + Math.random() * (b - a), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const $ = (id) => document.getElementById(id), rnd = (a, b) => a + Math.random() * (b - a), wait = (ms) => new Promise((r) => later(r, ms));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -110,7 +111,7 @@ function spot(side, near, rad = .1, vMax = V1, keep) {
   return best || (near ? spot(side, null, 0, vMax) : { u: side === 'R' ? .85 : .15, v: rnd(V0, vMax) });
 }
 setInterval(() => {      // 가끔 깡충
-  if (S.busy || drag || document.hidden) return;
+  if (S.busy || drag || document.hidden || run.paused) return;
   for (let i = 0; i < 2; i++) { const r = W.rabbits[Math.floor(Math.random() * W.rabbits.length)]; if (!r || r.move || r.nest || r.gone) continue; const p = spot(S.scene === 's5' ? null : r.side, r, .05, S.scene === 's1' ? .56 : V1); W.hop(r, p.u, p.v); }
 }, 1300);
 
@@ -145,8 +146,8 @@ async function flow(pts, live) {      // 강이 흐르고, 무리가 두 쪽으�
   W.rabbits.forEach((r) => { r.side = r.u < W.riverU(r.v) ? 'L' : 'R'; });
   COLORS.forEach((c) => { const all = W.rabbits.filter((r) => r.color === c), need = Math.min(3, Math.floor(all.length / 2)); ['L', 'R'].forEach((s) => { while (all.filter((r) => r.side === s).length < need) { const o = all.filter((r) => r.side !== s).sort((a, b) => Math.abs(a.u - W.riverU(a.v)) - Math.abs(b.u - W.riverU(b.v)))[0]; if (!o) break; o.side = s; } }); });
   W.rabbits.forEach((r) => { r.origin = r.side; if (!free(r.side, r.u, r.v)) { const p = spot(r.side, r, .16); W.hop(r, p.u, p.v, 650); } });
-  const t0 = performance.now(), dur = 1300;
-  await new Promise((ok) => { const f = () => { if (my !== tok) return ok(); const t = Math.min(1, (performance.now() - t0) / dur); if (!live) W.riverP = Math.min(1, t * 1.4); W.sand = t; t < 1 ? requestAnimationFrame(f) : ok(); }; f(); });
+  const t0 = clock(), dur = 1300;
+  await new Promise((ok) => { const f = () => { if (my !== tok) return ok(); const t = Math.min(1, (clock() - t0) / dur); if (!live) W.riverP = Math.min(1, t * 1.4); W.sand = t; t < 1 ? requestAnimationFrame(f) : ok(); }; f(); });
   if (my !== tok) return false;
   S.busy = false; S.hist = { L: [count('L')], R: [count('R')] }; return true;
 }
@@ -171,7 +172,7 @@ async function attack(r, from) {
   const my = tok, h = W.hawk; r.tested = true; if (S.gen === 0 || S.mode === 'var') S.sw[r.side]++; h.away = true; sound.swishDown();
   const caught = Math.random() < CATCH[r.side][r.color], b = W.box(r), hidden = CATCH[r.side][r.color] < .1;
   const done = W.swoop(r, caught, 1000, from);
-  setTimeout(() => { if (my !== tok) return; if (!caught) { const p = spot(r.side, r, .09); W.hop(r, p.u, p.v, 420); sound.curious(); } else sound.thud(.4);
+  later(() => { if (my !== tok) return; if (!caught) { const p = spot(r.side, r, .09); W.hop(r, p.u, p.v, 420); sound.curious(); } else sound.thud(.4);
     shell.bubble(b.x, b.y - b.s * 1.1, caught ? '눈에 띄어 잡혔어요' : hidden ? '매가 못 보고 지나쳤어요' : '아슬아슬하게 달아났어요', 1500); }, 460);
   await done; if (my !== tok) return; Object.assign(h, W.hawkHome(), { away: false });
   const was = !!W.sun; if (!was && phase() === 'gen') { setTools(); sound.sparkle(); }
@@ -187,9 +188,9 @@ async function generation() {
   go.forEach((r) => { r.tested = true; });
   await Promise.all(go.map((r, i) => wait(i * gap).then(() => { if (my !== tok) return; if (i % 2 === 0) sound.swishDown(); return W.swoop(r, true, 780); }))); if (my !== tok) return;
   const births = [];
-  ['L', 'R'].forEach((s) => { const P = herd().filter((r) => r.side === s), all = shuffle(P.flatMap((p) => [{ p }, { old: p }])); all.splice(CAP).forEach((o) => { if (o.old) o.old.fadeT = performance.now(); }); all.forEach((o) => { if (o.p) births.push(o.p); }); });
+  ['L', 'R'].forEach((s) => { const P = herd().filter((r) => r.side === s), all = shuffle(P.flatMap((p) => [{ p }, { old: p }])); all.splice(CAP).forEach((o) => { if (o.old) o.old.fadeT = clock(); }); all.forEach((o) => { if (o.p) births.push(o.p); }); });
   if (births.length) sound.bubble();
-  births.forEach((p, i) => setTimeout(() => { if (my !== tok) return; const r = W.add(p.color, p.u, p.v, p.side); r.dir = p.dir; r.grow = .45; r.growT = performance.now(); const q = spot(p.side, p, .11, V1, r); W.hop(r, q.u, q.v, 520); }, i * 25));
+  births.forEach((p, i) => later(() => { if (my !== tok) return; const r = W.add(p.color, p.u, p.v, p.side); r.dir = p.dir; r.grow = .45; r.growT = clock(); const q = spot(p.side, p, .11, V1, r); W.hop(r, q.u, q.v, 520); }, i * 25));
   await wait(births.length * 25 + 620); if (my !== tok) return;
   W.rabbits.forEach((r) => { r.tested = false; }); S.gen++; S.hist.L.push(count('L')); S.hist.R.push(count('R')); S.busy = false;
   if (W.hawk) Object.assign(W.hawk, W.hawkHome(), { away: false });
@@ -213,7 +214,7 @@ async function pair(a, b) {
   const my = tok, same = a.origin === b.origin; S.busy = true; const u = clamp(b.u, .1, .9), g = W.size(b.v) * .5 / W.W, left = a.u < b.u;
   await Promise.all([W.hop(a, u + (left ? -g : g), b.v, 300), W.hop(b, u + (left ? g : -g), b.v, 300)]); if (my !== tok) return; a.dir = left ? 1 : -1; b.dir = -a.dir;
   const x = W.X(u), s = W.size(b.v), yy = W.Y(b.v); W.pop(same ? 'love' : 'broken', x, yy - s * 1.35); shell.bubble(x, yy - s * 1.75, same ? '새끼 토끼가 태어났어요' : '자손이 태어나지 않아요', 2000);
-  if (same) { sound.chime(); if (W.rabbits.length < 26) { const c = W.add(a.color, u, Math.min(V1 + .04, b.v + .06), null); c.origin = a.origin; c.ring = a.ring; c.grow = .45; setTimeout(() => { c.growT = performance.now(); }, 2500); } S.same = true; } else { sound.off(); S.cross = true; }
+  if (same) { sound.chime(); if (W.rabbits.length < 26) { const c = W.add(a.color, u, Math.min(V1 + .04, b.v + .06), null); c.origin = a.origin; c.ring = a.ring; c.grow = .45; later(() => { c.growT = clock(); }, 2500); } S.same = true; } else { sound.off(); S.cross = true; }
   await wait(1500); if (my !== tok) return; S.busy = false; push();
   if (S.same && S.cross) sum();
 }
@@ -249,7 +250,7 @@ function split() { COLORS.forEach((c) => W.rabbits.filter((r) => r.color === c).
 const cv = $('scene'), XY = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 const near = (x, y, q, r) => Math.hypot(x - q.x, y - q.y) < r;
 cv.addEventListener('pointerdown', (e) => {
-  if (shell.locked || drag) return; const [x, y] = XY(e), k = W.k; cv.setPointerCapture(e.pointerId);
+  if (shell.locked || drag) return; run.pause(false); const [x, y] = XY(e), k = W.k; cv.setPointerCapture(e.pointerId);
   if (W.sun && near(x, y, W.sunAt(W.sun.p), 54 * k)) { drag = { t: 'sun' }; W.sun.held = true; sound.tap(); return; }
   if (S.busy) return;
   if (S.scene === 's2' && !S.river) { drag = { t: 'river', pts: [[clamp(x / W.W, .3, .7), 0]] }; W.trail = false; return; }
@@ -292,12 +293,12 @@ function drop(cancel) {
     nests(); push(); if (COLORS.every((c) => nestN(c) >= 2)) learn1();
   } else if (!cancel && tg) pair(r, tg); else { if (r.v > .88 || r.v < V0) { const p = spot(null, r, .15, V1); W.hop(r, p.u, p.v, 400); } push(); }
 }
-function sunBack() { const s = W.sun; if (!s) return; const p0 = s.p, t0 = performance.now(); const f = () => { if (!W.sun || W.sun !== s || s.held) return; const t = Math.min(1, (performance.now() - t0) / 450); s.p = p0 * (1 - t) ** 2; if (t < 1) requestAnimationFrame(f); }; f(); }
+function sunBack() { const s = W.sun; if (!s) return; const p0 = s.p, t0 = clock(); const f = () => { if (!W.sun || W.sun !== s || s.held) return; const t = Math.min(1, (clock() - t0) / 450); s.p = p0 * (1 - t) ** 2; if (t < 1) requestAnimationFrame(f); }; f(); }
 cv.addEventListener('pointerup', () => drop()); cv.addEventListener('pointercancel', () => drop(true));
 
 /* 키보드(엔터·스페이스): 지금 할 일을 한 번 */
 cv.addEventListener('keydown', (e) => {
-  if (!['Enter', ' '].includes(e.key) || shell.locked || S.busy || drag || shell.modalOpen) return; e.preventDefault();
+  if (!['Enter', ' '].includes(e.key) || shell.locked || drag || shell.modalOpen) return; e.preventDefault(); run.pause(false); if (S.busy) return;
   if (S.scene === 's1') { const r = mid((q) => !q.nest && nestN(q.color) < 2) || mid((q) => !q.nest); if (r) { const n = W.nests.find((q) => q.color === r.color); r.u = n.u; r.v = n.v + .03; drag = { t: 'rabbit', o: r }; drop(); } }
   else if (S.scene === 's2' && !S.river) flow(RIVER.map((p) => p.slice())).then((ok) => { if (ok) { push(); learn2(); } });
   else if (phase() === 'hunt') { const r = mid((q) => !q.tested && q.side === (S.sw.L < 2 ? 'L' : 'R')); if (r && !W.hawk.away) attack(r, W.hawkHome()); }

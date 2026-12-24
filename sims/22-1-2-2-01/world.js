@@ -1,4 +1,5 @@
 // 토끼 들판 그리기·움직임 — 자리는 화면 크기와 상관없는 (u, v)로 저장: u=가로 0~1, v=땅의 뒤쪽 0 ~ 앞쪽 1
+import { run, clock } from '../../lib/stage-run.js';
 export const COLORS = ['white', 'gray', 'brown'];
 export const SRC = { white: 'assets/rabbit-white.svg', gray: 'assets/rabbit-gray.svg', brown: 'assets/rabbit-brown.svg' };
 const TOOL = '#F2B138';
@@ -13,7 +14,7 @@ export async function createWorld(canvas) {
   const hawkS = raster(hawkI, 680, 340);
   const ctx = canvas.getContext('2d');
   const w = { rabbits: [], river: null, riverP: 1, sand: 0, W: 0, H: 0, k: 1, g0: 0, hawk: null, sun: null, nests: null, signs: null, tokens: null, hint: false, trail: false, guests: [], fx: [], target: null };
-  let bgM, bgD, dpr = 1, low = 1.5, fN = 0, fT = 0, fL = 0;
+  let bgM, bgD, dpr = 1, low = run.lite ? .75 : 1.5, fN = 0, fT = 0, fL = 0;
 
   w.resize = () => {
     w.W = canvas.clientWidth; w.H = canvas.clientHeight; if (!w.W || !w.H) return;
@@ -40,7 +41,7 @@ export async function createWorld(canvas) {
     const d = Math.hypot(X(u) - X(r.u), Y(v) - Y(r.v)), n = Math.max(1, Math.round(d / (70 * w.k)));
     if (Math.abs(u - r.u) > .004) r.dir = u > r.u ? 1 : -1;      // 도는 것은 뛰어오르는 순간에(종이처럼 뒤집히지 않게)
     if (r.move) r.move.done();
-    r.move = { u0: r.u, v0: r.v, u, v, t0: performance.now(), ms: ms || 260 * n, n, done };
+    r.move = { u0: r.u, v0: r.v, u, v, t0: clock(), ms: ms || 260 * n, n, done };
   });
   const box = (r) => { const s = w.size(r.v) * (r.grow || 1) * (r.held ? 1.12 : 1); return { x: X(r.u), y: Y(r.v), s }; };
   w.box = box;
@@ -51,10 +52,10 @@ export async function createWorld(canvas) {
   w.hawkSize = () => 300 * w.k * .9;
   w.sunAt = (p) => { const a = .7, b = .95, base = w.g0 - 34 * w.k, u = 1 - p; return { x: w.W * (a + (b - a) * p), y: u * u * base + 2 * u * p * (base - 132 * w.k) + p * p * base, a: w.W * a, b: w.W * b, base }; };
 
-  w.pop = (kind, x, y) => w.fx.push({ kind, x, y, t0: performance.now() });
+  w.pop = (kind, x, y) => w.fx.push({ kind, x, y, t0: clock() });
 
   /* 매가 토끼를 덮침: from → 토끼 → 하늘. caught면 물고 감 */
-  w.swoop = (r, caught, ms, from) => new Promise((done) => { w.guests.push({ r, caught, ms, t0: performance.now(), x0: from ? from.x : X(r.u) + (r.side === 'R' ? 1 : -1) * w.W * .16, y0: from ? from.y : -80 * w.k, size: from ? 1 : .8, done }); });
+  w.swoop = (r, caught, ms, from) => new Promise((done) => { w.guests.push({ r, caught, ms, t0: clock(), x0: from ? from.x : X(r.u) + (r.side === 'R' ? 1 : -1) * w.W * .16, y0: from ? from.y : -80 * w.k, size: from ? 1 : .8, done }); });
 
   function shadow(x, y, s, a = .18) { ctx.fillStyle = `rgba(29,43,32,${a})`; ctx.beginPath(); ctx.ellipse(x, y, s * .4, s * .055, 0, 0, 7); ctx.fill(); }
   function ring(x, y, rx, ry, col, lw, dash) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
@@ -100,11 +101,12 @@ export async function createWorld(canvas) {
     if (broken) { ctx.beginPath(); ctx.moveTo(0, -s * .38); ctx.lineTo(-s * .14, -s * .1); ctx.lineTo(s * .1, s * .06); ctx.lineTo(-s * .04, s * .44); ctx.stroke(); }
   };
 
-  function frame(now) {
+  let ran = 0; run.on((k) => { if (k === 'lite') { low = run.lite ? .75 : 1.5; fN = 0; w.resize(); } });
+  function frame(real) {
     requestAnimationFrame(frame);
-    if (!bgM || document.hidden) return;
+    if (!bgM || document.hidden || (run.lite && real - ran < 30)) return; ran = real; const now = clock();   // now = 멈춘 동안에는 흐르지 않음
     if (canvas.clientWidth !== w.W || canvas.clientHeight !== w.H) { w.resize(); }
-    if (low > .75) { if (now - fL > 300) fN = 0; fL = now; if (!fN++) fT = now; else if (fN > 90) { if ((now - fT) / 90 > 27) { low = dpr > 1 ? 1 : .75; w.resize(); } fN = 0; } }      // 느린 기기면 해상도를 낮춤
+    if (low > .75) { if (real - fL > 300) fN = 0; fL = real; if (!fN++) fT = real; else if (fN > 90) { if ((real - fT) / 90 > 27) { low = dpr > 1 ? 1 : .75; w.resize(); } fN = 0; } }      // 느린 기기면 해상도를 낮춤
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgM, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (w.river && w.riverP > 0) {
       const yMax = w.g0 + (w.H - w.g0) * w.riverP + .5, [L, R] = riverPath(Math.min(yMax, w.H + 2));
