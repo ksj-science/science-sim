@@ -1,402 +1,280 @@
-// 15-3-5-2-02 사람의 유전 — ① 혀 말기·ABO식 혈액형 가계도 ② 적록 색맹 가계도(반성유전) ③ 유전 현상 모의 활동
-import { sound } from '../../lib/sound.js';
-import { toast } from '../../lib/utils.js';
-import { SimSave } from '../../lib/sim-save.js';
-import { SimGuide } from '../../lib/sim-guide.js';
-import { createPedTab } from './pedigree.js';
-import { createMock } from './mock.js';
+// 사람의 유전 — ① 혀 말기 가계도 ② ABO식 혈액형 가계도 ③ 적록 색맹 가계도 ④ 유전 현상 모의 활동 (A안, 3D)
+import { StageShell, sound } from '../../lib/stage-shell.js';
+import { StageKit } from '../../lib/stage-kit.js';
+import { clamp, damp } from '../../lib/utils.js';
+import { World } from '../../lib/heat-world.js';
+import { card, slot } from '../../lib/stage-draw.js';
+import { Lab3D, THREE, tex, mat, lathe, glassMat, blob, rnd, rbox, rod, Vessel, Bubbles, Steam, HotPlate, beaker, steelMat, bowl } from '../../lib/lab3d.js';
 
-const UNIT = '15-3-5-2-02';
-SimBridge.init(UNIT);
-const $ = s => document.querySelector(s);
-const app = { tab: 'auto', paused: false, quality: 'high', locked: false };
+const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
+const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1, V3 = THREE.Vector3;   // ts: 자동 점검용 빠르기
 
-/* ═════════════ 애니메이션 시계 (일시정지하면 멈춤) ═════════════ */
-let clock = 0;
-const tweens = new Set();
-const easeIO = t => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-function tween(ms, fn, owner, ease = easeIO) {
-  return new Promise(res => {
-    const tw = { t0: clock, ms: Math.max(1, ms), fn, res, owner, ease };
-    tweens.add(tw);
-    try { fn(0); } catch (e) { console.warn(e); }
-  });
-}
-const wait = (ms, owner) => tween(ms, () => {}, owner, t => t);
-function cancelTweens(owner) { for (const tw of [...tweens]) if (tw.owner === owner) { tweens.delete(tw); tw.res(); } }
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(100, now - last); last = now;
-  if (!app.paused && !app.locked) clock += dt;
-  for (const tw of [...tweens]) {
-    const k = Math.min(1, Math.max(0, (clock - tw.t0) / tw.ms));
-    try { tw.fn(tw.ease(k)); } catch (e) { console.warn(e); }
-    if (k >= 1) { tweens.delete(tw); tw.res(); }
-  }
-  requestAnimationFrame(frame);
-}
 
-/* ═════════════ 소리 ═════════════ */
-const tone = o => sound._tone(o);
-const noise = o => sound._noise(o);
-const sfx = {
-  tok() { tone({ freq: 1250, freq2: 900, type: 'sine', dur: 0.05, vol: 0.12 }); },
-  click() { tone({ freq: 2100, freq2: 1500, type: 'triangle', dur: 0.035, vol: 0.13 }); },
-  ding() { sound.ding(); },
-  wrong() { tone({ freq: 230, freq2: 190, type: 'triangle', dur: 0.3, vol: 0.16 }); },
-  chord() { [523, 659, 784, 1047].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.32, vol: 0.11, delay: i * 0.08 })); },
-  swoosh() { noise({ dur: 0.3, from: 900, to: 3200, vol: 0.06 }); tone({ freq: 500, freq2: 900, type: 'sine', dur: 0.2, vol: 0.04 }); },
-  ticks(n = 10) { for (let i = 0; i < n; i++) tone({ freq: 1700 + (i % 3) * 140, type: 'sine', dur: 0.025, vol: 0.035, delay: i * 0.055 }); },
-  throwUp() { noise({ dur: 0.32, from: 500, to: 2600, vol: 0.09 }); },
-  clack(i = 0) { const f = 900 + i * 90; tone({ freq: f, freq2: f * 0.7, type: 'triangle', dur: 0.06, vol: 0.18 }); noise({ dur: 0.04, from: 3000, to: 1800, vol: 0.08 }); },
-  pop() { tone({ freq: 420, freq2: 840, type: 'sine', dur: 0.14, vol: 0.16 }); },
-  sparkle() { [1319, 1568, 1976, 2637].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.16, vol: 0.07, delay: i * 0.06 })); },
-  rattle() { for (let i = 0; i < 6; i++) tone({ freq: 700 + Math.random() * 600, type: 'triangle', dur: 0.03, vol: 0.08, delay: i * 0.04 }); },
-  mission() { [880, 1319].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.32, vol: 0.13, delay: i * 0.1 })); },
-  hint() { [660, 990].forEach((f, i) => tone({ freq: f, type: 'sine', dur: 0.18, vol: 0.08, delay: i * 0.09 })); },
-  fanfare() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone({ freq: f, type: 'triangle', dur: 0.4, vol: 0.12, delay: i * 0.12 })); tone({ freq: 1568, type: 'sine', dur: 0.8, vol: 0.06, delay: 0.55 }); },
-  whoosh() { sound.whoosh(); },
+/* ───────── 가계도 자료: [x, y, 남자, 표현형, 아버지, 어머니] ───────── */
+const Y0 = 3, F0 = [[-4.5, Y0], [-2.1, Y0], [2.1, Y0], [4.5, Y0], [-4.5, 0], [-1.6, 0], [1.6, 0]], mkP = (sx, ph, last) => [...F0, ...last].map((q, i) => [...q, sx[i], ph[i], i < 4 ? -1 : i < 6 ? (sx[0] ? 0 : 1) : i < 7 ? (sx[2] ? 2 : 3) : (sx[5] ? 5 : 6), i < 4 ? -1 : i < 6 ? (sx[0] ? 1 : 0) : i < 7 ? (sx[2] ? 3 : 2) : (sx[5] ? 6 : 5)]);
+const uni = (l, r, o) => [l, r].sort((p, q) => o.indexOf(p) - o.indexOf(q)).join(''), let_ = (t) => t.match(/X′|X|Y|[A-Za-z]/g);
+const PED = {
+  g1: { P: mkP([1, 0, 0, 1, 0, 1, 0, 0], [0, 0, 0, 1, 0, 1, 0, 0], [[0, -3]]), C: ['AA', 'Aa', 'aa', 'AA 또는 Aa'], t: [1, 1, 3, 2, 3, 2, 1, 1], lg: [['혀 말기 가능', 0x4E8FD0], ['혀 말기 불가능', 0xD9774F]], l: ['a', 'a'], r: ['A', 'a'], ln: '6', rn: '7', o: 'Aa', K: ['가능', '불가능'], kc: ['#4E8FD0', '#D9774F'], f: (l, r) => (l === 'a' && r === 'a' ? 1 : 0), kid: '동생', sr: [5, 6], note: '우성 유전자는 A, 열성 유전자는 a로 나타내요.<br><small>가상의 가족이에요. 한 쌍의 대립유전자로 정해진다고 단순하게 나타냈어요</small>' },
+  g2: { P: mkP([1, 0, 0, 1, 0, 1, 0, 0], [2, 1, 2, 3, 0, 1, 0, 3], [[0, -3]]), C: ['AA', 'AO', 'BB', 'BO', 'AB', 'OO'], t: [4, 3, 4, 5, 1, 3, 1, 5], lg: [], l: ['B', 'O'], r: ['A', 'O'], ln: '6', rn: '7', o: 'ABO', K: ['A형', 'B형', 'AB형', 'O형'], kc: ['#C8683F', '#4E8FD0', '#7A55B5', '#5B8F7E'], f: (l, r) => ({ AA: 0, AO: 0, BB: 1, BO: 1, AB: 2, OO: 3 })[uni(l, r, 'ABO')], kid: '동생', sr: [5, 6], note: '유전자 A와 B는 O에 대해 우성이고,<br>A와 B 사이에는 우열 관계가 없어요' },
+  g3: { P: mkP([1, 0, 0, 1, 1, 0, 1, 1, 0, 1], [0, 1, 0, 0, 1, 0, 1, 1, 0, 0], [[-2.3, -3], [0, -3], [2.3, -3]]), C: ['XX', 'XX′', 'X′X′', 'XY', 'X′Y'], t: [3, 2, 1, 3, 4, 1, 4, 4, 1, 3], lg: [['정상', 0x4E8FD0], ['적록 색맹', 0x5FA65A]], l: ['X', 'X′'], r: ['X', 'Y'], ln: '(가)', rn: '정상 남자', o: ['X', 'X′', 'Y'], K: ['정상 딸', '적록 색맹 딸', '정상 아들', '적록 색맹 아들'], kc: ['#4E8FD0', '#5FA65A', '#4E8FD0', '#5FA65A'], f: (l, r) => (r === 'Y' ? 2 + (l === 'X′') : l === 'X′' && r === 'X′' ? 1 : 0), kid: '자녀', sr: [8, 8], note: '적록 색맹 유전자는 X 염색체에 있어요.<br>정상은 X, 적록 색맹은 X′으로 나타내요' },
 };
+const TN = ['혀 말기', '이마선 모양', '보조개', '귓불 모양', '적록 색맹', '성별'], PH = [['가능', '불가능'], ['V자형', '일자형'], ['있음', '없음'], ['분리형', '부착형'], ['정상', '적록 색맹'], ['여자', '남자']], LT = ['Rr', 'Vv', 'Bb', 'Dd'], GF = [['XY', 'X′Y'], ['XX', 'XX′', 'X′X′']], SC = [0xE39AA6, 0xB79AD6, 0xE0A878, 0x86BFA6, 0x8FB2DC];
+const gen = (p, i, v = S.pg[p][i]) => (v < 0 ? '' : i < 4 ? [LT[i][0] + LT[i][0], LT[i], LT[i][1] + LT[i][1]][v] : GF[p][v]), al = (p, i) => { const l = let_(gen(p, i)); return p ? l : i < 4 ? l : l; }, go_ = (p, i) => (S.th[p] ? al(p, i)[S.th[p][i]] : ''), phe = (g, i) => { const l = let_(g); return i < 4 ? (l.every((q) => q === LT[i][1]) ? 1 : 0) : l.includes('Y') ? (l.includes('X′') ? 1 : 0) : l.every((q) => q === 'X′') ? 1 : 0; }, kidG = () => TN.slice(0, 5).map((_, i) => (i < 4 ? uni(go_(0, i), go_(1, i), LT[i]) : uni(go_(0, 4), go_(1, 4), ['X', 'X′', 'Y']))), kidP = (g) => [...g.map(phe), let_(g[4]).includes('Y') ? 1 : 0];
+const PCT = ['25 %', '50 %', '75 %', '100 %'], QZ = {
+  q1: { t: PCT, s: 1, a: 1, w: '이어서 나온 네 가지 경우 가운데 혀 말기가 가능한 경우는 몇 가지인가요?' }, q2: { t: PCT, s: 1, a: 0, w: '3의 혈액형을 먼저 확인하고, 네 가지 경우에서 찾아봐요' }, q3: { t: PCT, s: 1, a: 0, w: '모든 자녀 네 가지 경우 가운데 적록 색맹인 아들은 몇 가지인가요?' },
+  qt: { t: ['암수 생식세포가 수정하는 것', '대립유전자가 나뉘어 생식세포로 들어가는 것', '몸을 이루는 세포가 늘어나는 것'], a: 1, w: '던진 뒤 윗면의 유전자가 어디에 나타났는지 살펴봐요' }, qj: { t: ['수정', '생식세포 만들기', '유전자가 새로 바뀌는 것'], s: 1, a: 0, w: '정자와 난자가 만나는 일을 무엇이라고 하나요?' },
+  qc: { t: ['둘째는 어머니의 유전자만 받아서', '첫째와 반대로 정해져 있어서', '아이마다 생식세포의 유전자 조합이 달라서'], a: 2, w: '첫째와 둘째를 만들 때 염색체를 각각 새로 던졌어요' } };
+const ped = (n) => ({ dm: [0, 0], g: Array(n).fill(-1), m: Array(n).fill(0), ok: 0, ln: [0, 0, 0, 0], pq: -1, sm: null, tr: 0 });
+const fresh = () => ({ g: 'g1', P: { g1: ped(8), g2: ped(8), g3: ped(10) }, pg: [[-1, -1, -1, -1, -1], [-1, -1, -1, -1, -1]], pr: 0, th: [null, null], qt: -1, jo: 0, qj: -1, pk: [-1, -1, -1, -1, -1, -1], bad: [0, 0, 0, 0, 0, 0], vk: 0, kd: [], cp: -1, mn: { n: 0, c: [0, 0, 0, 0], b: 0, db: 0, sb: 0 } });
+/* P: 가계도마다 dm 우열·근거, g 놓은 유전자형 카드, m 틀린 칸, ok 확인 통과, ln 이은 생식세포, pq 확률, sm 100명 결과, tr 틀린 횟수 / pg: 부·모 유전자형, pr: 부모 정함, th: 던져 나온 면, jo: 짝 지음, pk: 고른 표현형, vk: 아이 완성 화면, kd: 아이 기록, cp: 형제 비교, mn: 여러 명 */
+let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ tr: 0, u: 0, sel: -1, at: 0, sa: 1, tw: [0, 0], bd: [0, 0], jt: 0, sp: null, hv: 0 }); let A = fr();
+const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
+const ring = (r, t = .035) => mesh(new THREE.TorusGeometry(r, t, 12, 52), yel()), GP = () => new THREE.Group();
+const steel = steelMat, WOOD = fl(0xC79A66, { roughness: .7, clearcoat: .15 }), BLK = fl(0x3A444A), CU = fl(0x2F8F7B), pipeG = (P, r, m, n = 60) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P.map((p) => new V3(...p)), false, 'catmullrom', .12), n, r, 16), m);
+const rbc = (w, h, ...o) => { const m = rbox(w, h, ...o); m.geometry.translate(0, -h / 2, 0); return m; };
+const DG = (t, c) => { const k = document.createElement('canvas'); k.width = k.height = 96; const x = k.getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 96, 96); x.fillStyle = '#fff'; x.font = FN(66, 800); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t, 48, 52); const q = new THREE.CanvasTexture(k); q.colorSpace = THREE.SRGBColorSpace; return q; };
 
-/* ═════════════ 공통 도우미 ═════════════ */
-let dirty = true;
-const mark = () => { dirty = true; };
-const bubbleTimers = new Map();
-function bubble(el, txt, cls = '', ms = 4200) {
-  if (!el) return;
-  el.innerHTML = txt; el.className = 'bubble ' + cls; el.hidden = false;
-  clearTimeout(bubbleTimers.get(el)); bubbleTimers.set(el, setTimeout(() => { el.hidden = true; }, ms));
+
+
+
+const full = (q) => q.every(Boolean), upV = new V3(0, 1, 0), D_ = () => PED[S.g], s_ = () => S.P[S.g], busy = () => A.tw[0] > 0 || A.tw[1] > 0 || A.jt > 0 || A.sa < 1;
+const st = () => { const s = s_(); return S.g !== 'g2' && !full(s.dm) ? 0 : !s.ok ? 1 : !full(s.ln) ? 2 : s.pq < 0 ? 3 : 4; }, s4s = () => (!S.pr ? 0 : S.vk ? (S.cp >= 0 ? (S.kd.length < 2 ? 6 : 8) : S.kd.length < 2 ? 6 : 7) : !S.th[0] || !S.th[1] ? 1 : S.qt < 0 ? 2 : !S.jo ? 3 : S.qj < 0 ? 4 : 5);
+const PCS = { d1: { N: ['혀 말기 가능은', '그렇게 판단한 가족은'], C: ['열성', '1·2와 자녀 6', '우성', '3·4와 자녀 7'], a: [2, 1], w: ['사람 수가 많다고 우성은 아니에요. 부모에게 없던 형질이 자녀에게 나타난 가족을 찾아봐요', '부모가 모두 같은 형질인데 자녀만 다른 가족을 찾아봐요'] },
+  d3: { N: ['적록 색맹은', '그렇게 판단한 가족은'], C: ['3·4와 자녀 7', '우성', '1·2와 자녀 5', '열성'], a: [3, 0], w: ['남자에게 많다고 우성은 아니에요. 부모에게 없던 형질이 자녀에게 나타난 가족을 찾아봐요', '부모가 모두 같은 형질인데 자녀만 다른 가족을 찾아봐요'] } };
+const PCk = () => (S.g !== 'g4' && st() === 0 ? 'd' + S.g[1] : ''), pcA = () => s_().dm, PC = () => { const k = kit.d && kit.d.n[0] !== 'p' && kit.d.n[0] !== 'n' ? '' : PCk(); return k ? { k, ...PCS[k] } : null; };
+const Q = () => { if (kit.d && kit.d.n[0] !== 'c' && kit.d.n[0] !== 'n') return null; if (busy()) return null; if (S.g !== 'g4') return st() === 3 ? 'q' + S.g[1] : null; return { 2: 'qt', 4: 'qj', 7: 'qc' }[s4s()] || null; }, done = { g1: () => S.P.g1.pq >= 0, g2: () => S.P.g2.pq >= 0, g3: () => !!S.P.g3.sm && A.sa >= 1, g4: () => S.mn.n >= 20 };
+const qn = () => QZ[Q() || 'q1'].t.length, qs = () => !!QZ[Q() || 'q1'].s, qH = (i, n = qn()) => { const T = tall(); if (T && !qs()) return { x: W.W / 2, y: W.H - 44 - (n - 1 - i) * 64, w: 520, h: 54 }; const g = (W.W - 30) / n, w = Math.min(qs() ? 230 : 420, g - 12); return { x: W.W / 2 + (i - (n - 1) / 2) * Math.min(g, w + 18), y: W.H - 42, w, h: 54 }; }, qS = () => { const q = qH(0); return { ...q, x: W.W / 2, y: tall() && !qs() ? q.y - 70 : W.H - 110 }; };
+const row = (i, n, g) => W.W / 2 + (i - (n - 1) / 2) * g;
+const pk = (x, y, h = .3) => { lab.pick(x, y); const r = lab.ray.ray, k = (h - r.origin.y) / r.direction.y; return [r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k]; };
+const MM = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o }), seg = (m, p, q) => { const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], l = Math.hypot(...d) || 1e-6; m.position.set((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(upV, new V3(d[0] / l, d[1] / l, d[2] / l)); }, bar = (r, c, o) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 12), MM(c, o));
+const bxm = (w, h, d, m, x = 0, y = 0, z = 0) => sh(mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z));
+
+/* ───────── 얼굴 ───────── */
+const SKN = fl(0xF0C49E, { roughness: .65, clearcoat: .12 }), HAIR = fl(0x3B2A20, { roughness: .75, clearcoat: .2 }), LIP = fl(0xC9605E, { roughness: .5 }), TON = fl(0xE77F86, { roughness: .4, clearcoat: .6 }), DRK = MM(0x4A1F22), SHD = MM(0xC98F68), SPH = new THREE.SphereGeometry(1, 40, 28);
+const el = (g, m, x, y, z, a_, b, c) => { const e = mesh(SPH, m, x, y, z); e.scale.set(a_, b, c); e.castShadow = true; g.add(e); return e; };
+const hairG = (v) => { const n = 96, k = 22, q = [], ix = [], V = []; for (let i = 0; i <= n; i++) { const f = -Math.PI + 2 * Math.PI * i / n, d = Math.abs(f), e = clamp((d - .95) / .5, 0, 1), base = .8 + (2.05 - .8) * e * e * (3 - 2 * e), lim = base + (v ? 0 : .34 * Math.max(0, 1 - d / .42)); for (let j = 0; j <= k; j++) { const t = lim * j / k, r = j === k ? 1.0 : 1.075; q.push(Math.sin(t) * Math.sin(f) * r * .92, Math.cos(t) * r * 1.06, Math.sin(t) * Math.cos(f) * r * .9); } } for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) { const o = i * (k + 1) + j; ix.push(o, o + 1, o + k + 1, o + 1, o + k + 2, o + k + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.setIndex(ix); g.computeVertexNormals(); return g; };
+const HG = [hairG(0), hairG(1)];
+/** set([혀, 이마선, 보조개, 귓불]): 0 우성, 1 열성, -1 아직 모름 */
+const faceG = () => { const g = GP(); el(g, SKN, 0, 0, 0, .92, 1.06, .9); el(g, SKN, 0, -.12, .9, .11, .13, .12); const ey = MM(0x2A211C); for (const k of [-1, 1]) { el(g, fl(0xffffff, { roughness: .25 }), k * .33, .12, .755, .15, .12, .08); el(g, ey, k * .33, .12, .825, .075, .08, .03); el(g, MM(0xffffff), k * .33 + .03, .15, .86, .02, .02, .01); g.add(pipeG([[k * .18, .33, .84], [k * .33, .39, .8], [k * .5, .33, .72]], .028, HAIR, 12)); }
+  const hr = HG.map((q) => { const m = sh(mesh(q, HAIR)); g.add(m); return m; }), cl = pipeG([[-.26, -.45, .78], [0, -.53, .8], [.26, -.45, .78]], .035, LIP, 16); g.add(cl);
+  const op = GP(); el(op, LIP, 0, -.47, .76, .34, .2, .09); el(op, DRK, 0, -.47, .795, .29, .155, .08); const t0 = GP(), t1 = GP(); { const s = []; for (let i = 0; i <= 12; i++) { const f = Math.PI * i / 12; s.push([-Math.cos(f) * .135, -.44 - Math.sin(f) * .17, 1.0]); } const u = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(s.map((p) => new V3(...p))), 30, .052, 12), TON); t0.add(sh(u)); for (const k of [-1, 1]) el(t0, TON, k * .135, -.44, 1.0, .052, .06, .052); el(t0, MM(0x8E3A42), 0, -.47, .93, .1, .12, .05); el(t1, TON, 0, -.58, .9, .2, .13, .09); t1.add(pipeG([[0, -.5, .985], [0, -.62, .99]], .012, MM(0xB9525C), 6)); } op.add(t0, t1); g.add(op);
+  const dm = GP(); for (const k of [-1, 1]) { dm.add(pipeG([[k * .53, -.31, .715], [k * .575, -.4, .68], [k * .56, -.5, .665]], .02, MM(0xB9774F), 14)); const m = el(dm, MM(0xDFA780), k * .5, -.41, .72, .05, .085, .03); m.castShadow = false; m.rotation.y = k * .6; } g.add(dm);
+  const er = [0, 1].map((v) => { const h = GP(); for (const k of [-1, 1]) { el(h, SKN, k * .99, .06, -.02, .15, .26, .1); el(h, SHD, k * 1.02, .08, .06, .075, .16, .04); if (v) { const m = sh(mesh(new THREE.ConeGeometry(.13, .34, 20), SKN, k * .93, -.22, .02)); m.rotation.z = Math.PI + k * .22; m.scale.z = .6; h.add(m); } else el(h, SKN, k * 1.06, -.27, .02, .105, .125, .085); } g.add(h); return h; });
+  g.set = (p) => { op.visible = p[0] >= 0; cl.visible = p[0] < 0; t0.visible = p[0] === 0; t1.visible = p[0] === 1; hr[0].visible = p[1] === 0; hr[1].visible = p[1] === 1; dm.visible = p[2] === 0; er[0].visible = p[3] === 0; er[1].visible = p[3] === 1; if (p[3] < 0) er[1].visible = true; }; return g; };
+
+/* ───────── 가계도 판 ───────── */
+const GPD = {}, GM = GP(), GK = GP(); lab.add(GM, GK); const CK = tex(512, 512, (c, w, h) => { const r = rnd(3); c.fillStyle = '#F3E9D8'; c.fillRect(0, 0, w, h); for (let i = 0; i < 1600; i++) { c.fillStyle = `rgba(${r() > .5 ? '214,190,152' : '255,250,240'},${.15 + r() * .3})`; c.beginPath(); c.arc(r() * w, r() * h, 1 + r() * 2.5, 0, 7); c.fill(); } });
+const flat = (w, h, d, r, m) => { const s = new THREE.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); const b = Math.min(.06, d * .3), g = new THREE.ExtrudeGeometry(s, { depth: d - b * 2, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 4, curveSegments: 14 }); g.translate(0, 0, b); return sh(mesh(g, m)); };
+for (const k of ['g1', 'g2', 'g3']) { const D = PED[k], g = GP(); lab.add(g); GPD[k] = g; const f = flat(12.4, 9.3, .3, .3, fl(0xB98A57, { roughness: .6 })), b = flat(11.9, 8.8, .12, .2, fl(0xffffff, { map: CK, roughness: 1, clearcoat: 0 })); CK.wrapS = CK.wrapT = THREE.RepeatWrapping; CK.repeat.set(.2, .2); f.position.set(0, -.42, -.42); b.position.set(0, -.42, -.22); g.add(f, b); const ln = (x0, y0, x1, y1) => { const e = mesh(new THREE.BoxGeometry(Math.abs(x1 - x0) + .07, Math.abs(y1 - y0) + .07, .07), fl(0x4A5A62, { roughness: .6 }), (x0 + x1) / 2, (y0 + y1) / 2, -.04); g.add(e); };
+  const P = D.P, sib = (x, y, ks) => { const xs = ks.map((i) => P[i][0]); ln(x, y, x, y - 1.72); ln(Math.min(x, ...xs), y - 1.72, Math.max(x, ...xs), y - 1.72); ks.forEach((i) => ln(P[i][0], y - 1.72, P[i][0], P[i][1])); }; ln(-4.5, Y0, -2.1, Y0); ln(2.1, Y0, 4.5, Y0); ln(-1.6, 0, 1.6, 0); sib(-3.3, Y0, [4, 5]); sib(3.3, Y0, [6]); sib(0, 0, P.map((_, i) => i).filter((i) => i > 6));
+  g.T = P.map((p) => { const c = k === 'g2' ? 0xC9BEE2 : D.lg[p[3]][1], m = fl(c, { roughness: .45 }), t = p[2] ? flat(1.62, 1.62, .3, .16, m) : sh(mesh(new THREE.CylinderGeometry(.84, .88, .3, 56).rotateX(Math.PI / 2).translate(0, 0, .15), m)); t.position.set(p[0], p[1], -.06); g.add(t); if (k !== 'g2') { const h = faceG(); h.set([k === 'g1' ? p[3] : -1, 1, 1, 1]); h.scale.setScalar(.57); h.position.set(p[0], p[1] - .02, .55); g.add(h); } return t; }); }
+
+/* ───────── 모의 활동: 염색체 모형, 정자와 난자, 아이 얼굴 ───────── */
+{ const t = rbox(13, .3, 5, .4, fl(0xD9B98A, { roughness: .7 })); const bb = new THREE.Box3().setFromObject(t); t.position.y -= bb.max.y; t.position.z = .6; t.receiveShadow = true; GM.add(t); for (const s of [-1, 1]) { const q = rbox(5.3, .06, 3.1, .3, fl(s < 0 ? 0xDCE9F4 : 0xF7E3E4, { roughness: .8 })), b2 = new THREE.Box3().setFromObject(q); q.position.y -= b2.min.y; q.position.x = s * 3.2; q.position.z = 1; q.receiveShadow = true; GM.add(q); } }
+const stX = (p, i) => (p ? 3.2 : -3.2) + (i - 2) * .98, STK = [0, 1].map((p) => SC.map((c, i) => { const g = GP(); for (const s of [0, 1]) { const b = rbox(.62, .13, 2, .3, fl(new THREE.Color(c).lerp(new THREE.Color(s ? 0x3A444A : 0xffffff), s ? .22 : .25), { roughness: .4 })), bb = new THREE.Box3().setFromObject(b); b.position.y -= s ? bb.max.y : bb.min.y; g.add(sh(b)); } g.position.set(stX(p, i), .2, 1); GM.add(g); return g; }));
+const HR = [0, 1].map(() => { const r = ring(.6, .055); GM.add(r); return r; }), CEL = (c, o) => new THREE.MeshPhysicalMaterial({ color: c, transparent: true, opacity: o, roughness: .15, clearcoat: 1, depthWrite: false });
+const SPM = GP(), EGG = GP(); { const h = mesh(SPH, CEL(0x9CC8EE, .5)); h.scale.set(1.5, .62, .5); h.renderOrder = 5; const n = 40, tl = pipeG(Array.from({ length: n }, (_, i) => [-1.45 - i / n * 2.3, Math.sin(i / n * 11) * .2 * (i / n + .25), 0]), .06, fl(0x7FB0DC), 60); SPM.add(h, sh(tl)); SPM.y = ring(.85, .05); SPM.add(SPM.y); const e = mesh(SPH, CEL(0xF2B4BC, .45)); e.scale.setScalar(1.5); e.renderOrder = 5; const c = mesh(new THREE.TorusGeometry(1.56, .05, 12, 80), fl(0xE08F9B)); EGG.add(e, c); GM.add(SPM, EGG); }
+const SP0 = [-3, 3.1, -.9], EG0 = [3.2, 3.1, -.9]; EGG.position.set(...EG0); const BDS = [0, 1].map(() => SC.map((c) => { const b = sh(mesh(SPH, fl(c, { roughness: .4 }))); b.scale.setScalar(.25); GM.add(b); return b; }));
+const FC = [0, 1].map(() => { const g = faceG(); g.scale.setScalar(1.5); GK.add(g); return g; });
+
+/* ───────── 자리 ───────── */
+const cm_ = () => !!(Q() || PC()), cb = () => (PC() ? (tall() ? 220 : 178) : Q() ? (tall() && !qs() ? 90 + qn() * 64 : 142) : 14), HH = () => W.H - W.top - cb(), lo = () => !tall() && W.H < 700;
+const b2G = (i) => ({ x: row(i, 2, tall() ? 350 : 370), y: W.H - (tall() ? 132 : 108), w: 270, h: 50 }), c2G = (i, n = PC()?.C.length || 4) => { const g = tall() ? 188 : 250; return { x: row(i, n, g), y: W.H - 40, w: g - (tall() ? 10 : 24), h: 52 }; };
+const SR = () => { const T = tall(), h = HH(); if (T) return { x: 0, y: W.top, w: W.W, h: PC() ? h - 44 : S.g === 'g4' ? h * (Q() ? .52 : .5) : h * (st() === 3 ? .5 : .56) }; return { x: 4, y: W.top, w: PC() ? W.W : W.W * .61, h }; };
+const RR = () => { const T = tall(), s = SR(), h = HH(); return T ? { x: 12, y: s.y + s.h + 6, w: W.W - 24, h: W.top + h - s.y - s.h - 8 } : { x: s.x + s.w + 8, y: W.top + 2, w: W.W - s.x - s.w - 22, h: h - 4 }; };
+const nt_ = () => (tall() ? (lab.u, 50) : 54), lgH = () => 40, PR = () => { const r = RR(), t = lgH() + (st() < 3 ? nt_() + 8 : 0); return { x: r.x, y: r.y + t, w: r.w, h: r.h - t - (st() === 4 || (st() === 1 && s_().g.every((v) => v >= 0)) ? 60 : 0) }; };
+const psP = (i) => { const p = D_().P[i]; return at(p[0], p[1], .3); }, slW = () => ({ w: Math.max(74, lab.u * 1.75), h: Math.max(25, lab.u * .46) }), slP = (i) => { const p = D_().P[i]; return { ...at(p[0], p[1] - 1.2, .1), ...slW() }; };
+const gcP = (i) => { const r = PR(), n = D_().C.length, c = tall() ? (n > 4 ? 3 : 2) : 2, R_ = Math.ceil(n / c), h = Math.min(66, (r.h - 6) / R_), g = r.w / c, k = Math.floor(i / c), m = Math.min(c, n - k * c); return { x: r.x + r.w / 2 + (i % c - (m - 1) / 2) * Math.min(g, 230), y: r.y + 8 + h * (k + .5), w: Math.min(206, g - 14), h: Math.min(52, h - 8) }; };
+const gnR = () => Math.min(36, PR().h * .115), gnP = (k) => { const r = PR(); return { x: r.x + r.w * (k < 2 ? .2 : .8), y: r.y + 30 + (r.h - 30) * (k % 2 ? .5 : .17) }; }, rsP = (k) => { const r = PR(), w = Math.min(130, r.w / 4); return { x: r.x + r.w / 2 + (k - 1.5) * w, y: r.y + r.h * .83, w: w - 8, h: Math.min(72, r.h * .28) }; };
+const tbR = () => { const r = RR(), b = BT().length ? 58 : 0; return { x: r.x, y: r.y, w: r.w, h: Math.min(r.h - b, 7 * 66) }; }, tC = (r, c) => { const t = tbR(), h = t.h / 7, w0 = t.w * .26, w = (t.w - w0) / 4; return { x: t.x + (c ? w0 + w * (c - .5) : w0 / 2), y: t.y + h * (r + .5), w: c ? w : w0, h }; };
+const vP = (i, k) => { const t = tbR(), h = t.h / 6; return { x: t.x + t.w * (k ? .845 : .585), y: t.y + h * (i + .5), w: t.w * .25, h: Math.min(46, h - 8) }; }, hdP = (p) => at(p ? 3.2 : -3.2, 1.1, 1), spP = () => { const p = SPM.position; return at(p.x, p.y, p.z); }, egP = () => at(...EG0);
+const BT = () => { if (shell.locked || busy()) return []; if (S.g !== 'g4') { const k = st(), s = s_(); return k === 1 && s.g.every((v) => v >= 0) ? [['n5', '가계도 확인하기']] : k === 4 ? [['n6', `${D_().kid} 100명이라면?`], ...(S.g === 'g1' ? [['n2', '여러 가지 유전 형질', !!A.tr]] : [])] : []; } const k = s4s(), all = S.pg.flat().every((v) => v >= 0); return k === 0 ? [['n0', '무작위로 정하기'], ...(all ? [['n1', '이대로 정하기']] : [])] : k === 5 && S.pk.every((v) => v >= 0) ? [['n3', '얼굴 확인하기']] : k === 6 ? [['n4', '둘째 아이 만들기']] : k === 8 ? [['n7', '아이 20명 더'], ['n8', '부모 바꾸기'], ['n9', '두 아이 다시']] : []; };
+const bP = (n) => { const l = BT(), i = Math.max(0, l.findIndex((b) => b[0] === n)), k = l.length || 1, r = RR(), w = Math.min(k > 2 ? 160 : 230, r.w / k - 8); return { x: r.x + r.w / 2 + (i - (k - 1) / 2) * (w + 8), y: r.y + r.h - 26, w, h: 46 }; };
+function frame(snap) {
+  const F = (f, pi = .1) => lab.frame(f, SR(), { snap, pitch: pi }); if (S.g !== 'g4') F({ x: 0, y: -.42, z: 0, w: 12.7, h: 9.4 }, .06); else if (kfs()) F({ x: 0, y: tall() ? -.25 : .1, z: 0, w: 8.6, h: tall() ? 5.6 : 4.8 }, .04); else F({ x: 0, y: 1.75, z: 0, w: 14.4, h: 7 }, .42);
 }
-function shake(el) { if (!el) return; el.classList.remove('shake'); void el.getBoundingClientRect(); el.classList.add('shake'); }
-function svgPt(svg, e) {
-  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
-  const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 };
-}
-const ctx = { app, sfx, sound, toast, tween, wait, cancelTweens, mark, bubble, shake, svgPt, isLow: () => app.quality === 'low', save: () => { if (!app.locked) save.saveSoon(snapshot); }, lastSim: null };
+const kfs = () => { const k = s4s(); return k === 5 || k === 6 || k === 7 || (k === 8 && S.kd.length > 1); };
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
 
-const auto = createPedTab(ctx, {
-  tab: 'auto', svg: $('#autoSvg'), pop: $('#autoPop'), bubble: $('#autoBubble'), views: ['tongue', 'abo'],
-  viewBtns: [$('#vTongue'), $('#vAbo')],
-  els: {
-    domCard: $('#aDomCard'), dom: $('#aDom'), domFb: $('#aDomFb'), check: $('#aCheck'), checkFb: $('#aCheckFb'),
-    kidsCard: $('#aKidsCard'), kids: $('#aKids'), kidsBtn: $('#aKidsBtn'), kidsFb: $('#aKidsFb'),
-    probQ: $('#aProbQ'), prob: $('#aProb'), probFb: $('#aProbFb'), pairs: $('#aPairs'),
-    simBtn: $('#aSimBtn'), simSub: $('#aSimSub'), sim: $('#aSim'),
-  },
-});
-const xlink = createPedTab(ctx, {
-  tab: 'xlink', svg: $('#xSvg'), pop: $('#xPop'), bubble: $('#xBubble'), views: ['color'],
-  els: {
-    domCard: $('#xDomCard'), dom: $('#xDom'), domFb: $('#xDomFb'), check: $('#xCheck'), checkFb: $('#xCheckFb'),
-    probQ: $('#xProbQ'), prob: $('#xProb'), probFb: $('#xProbFb'), pairs: $('#xPairs'),
-    simBtn: $('#xSimBtn'), simSub: $('#xSimSub'), sim: $('#xSim'),
-  },
-});
-const mock = createMock(ctx, {
-  svg: $('#mockSvg'), bubble: $('#mBubble'), table: $('#mTable'), tableSub: $('#mTableSub'), pop: $('#mPop'), random: $('#mRandom'),
-  stepT: $('#mStepT'), stepSub: $('#mStepSub'), step: $('#mStep'),
-  throwBtn: $('#mThrowBtn'), joinBtn: $('#mJoinBtn'), againBtn: $('#mAgainBtn'), status: $('#mStatus'),
-  manyBtn: $('#mManyBtn'), manyN: $('#mManyN'), many: $('#mMany'),
-});
-const MODS = { auto, xlink, mock };
-// ① 탭 우열 카드 번호(혀 말기 1, ABO 없음) · 확률 카드 번호 맞추기
-const syncAutoNums = () => {
-  $('#aProbN').textContent = auto.view === 'abo' ? '6' : '3';
-  $('#aNote').innerHTML = auto.view === 'abo' ? '대립유전자 A·B·O <b>3가지</b> 중 한 사람이 <b>2개</b> · A·B는 O에 우성, A와 B는 우열 없음' : '상염색체 유전 — 성별에 따른 빈도 차이 없음';
-};
-
-/* ① 사람의 다양한 유전 형질 카드 (미션 아님) */
-const TRAITS6 = [
-  ['👅', '혀 말기', '가능', '불가능'], ['👁', '눈꺼풀', '쌍꺼풀', '외까풀'], ['👂', '귓불 모양', '분리형', '부착형'],
-  ['🙂', '이마 모양', 'V자형', '일자형'], ['👍', '엄지 모양', '굽는 엄지', '굽지 않는 엄지'], ['😊', '보조개', '있음', '없음'],
-];
-$('#traits6').innerHTML = TRAITS6.map(([e, n, a, b], i) => `<button class="btn t6" data-i="${i}" aria-pressed="false"><span class="fr"><i>${e}</i>${n}</span><span class="bk"><b>${a}</b><small>또는</small><b>${b}</b></span></button>`).join('');
-$('#traits6').addEventListener('click', e => { const b = e.target.closest('.t6'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); sfx.tok(); });
-$('#traitsBtn').addEventListener('click', () => {
-  const box = $('#traits6'), open = box.hidden;
-  box.hidden = !open; $('#traitsBtn').setAttribute('aria-expanded', open); $('#traitsBtn span').textContent = open ? '▴' : '▾';
-  sound.soft();
-});
-document.addEventListener('pointerdown', e => {
-  if (!$('#traits6').hidden && !e.target.closest('.tcard')) { $('#traits6').hidden = true; $('#traitsBtn').setAttribute('aria-expanded', 'false'); $('#traitsBtn span').textContent = '▾'; }
-});
-
-/* ═════════════ 미션 (학생용 진행 표시 + SimBridge.progress) ═════════════ */
-const GROUPS = [
-  { tab: 'auto', name: '① 혀 말기·ABO식 혈액형' },
-  { tab: 'xlink', name: '② 적록 색맹' },
-  { tab: 'mock', name: '③ 유전 현상 모의 활동' },
-];
-const T = () => auto.S.tongue, A = () => auto.S.abo, C = () => xlink.S.color, M = () => mock.S;
+/* ───────── 미션 ───────── */
+const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
+const H = (...a) => kit.hint(...a), look = (p, text, o = {}) => ({ target: '#scene', point: kit.at(p), action: 'look', text, ...o }), clkH = (p, text) => ({ ...look(p, text), action: 'click' }), btH = (n, t) => ({ ...clkH(() => bP(n), t), bubble: 'above' });
+const dragH = (p, t) => ({ ...look(p, t), action: 'drag' }), slH = (i, t) => H(() => ({ x: W.W / 2, y: c2G(0).y }), () => b2G(i), t);
+const gH = (t) => () => { const s = s_(), i = s.g.findIndex((v) => v < 0), b = s.m.indexOf(1); return i >= 0 ? H(() => ({ x: PR().x + PR().w / 2, y: gcP(D_().C.length - 1).y }), () => slP(i), `알맞은 카드를 사람 아래 칸으로 끌어요. ${t}`) : b >= 0 ? look(() => slP(b), '이 사람의 부모와 자녀를 함께 살펴보고 카드를 바꿔 놓아요') : btH('n5', '모두 놓았으면 확인해요'); };
+const lnH = () => { const s = s_(), k = Math.max(0, s.ln.indexOf(0)); return H(() => gnP(k >> 1), () => gnP(2 + (k & 1)), '왼쪽 유전자에서 오른쪽 유전자까지 끌어 이어요. 네 가지로 모두 이어 봐요'); }, pbH = (t) => () => (st() === 2 ? lnH() : look(qS, t));
+const s4H = () => { const k = s4s(); if (k === 1) { const p = S.th[0] ? 1 : 0; return H(() => hdP(p), () => ({ x: hdP(p).x, y: hdP(p).y - 130 }), '노란 고리를 위로 끌었다 놓아 염색체 모형을 던져요'); } if (k === 2 || k === 4) return look(qS, '방금 한 일이 무엇을 뜻하는지 생각하며 카드를 칸에 놓아요'); if (k === 3) return H(spP, egP, '정자를 난자로 끌어 같은 번호끼리 짝을 지어요'); if (k === 5) { const i = S.pk.indexOf(-1); return i >= 0 ? clkH(() => vP(i, 0), '유전자형을 보고 알맞은 표현형을 눌러요') : btH('n3', '얼굴이 유전자형과 맞는지 확인해요'); } return k === 6 ? btH('n4', '염색체 모형을 새로 던져요') : k === 0 ? clkH(() => tC(1, 1), '칸을 눌러 유전자형을 정해요') : look(() => at(0, 0, 0), '두 아이의 얼굴을 견주어 봐요'); };
 const MISSIONS = [
-  { id: 'tDom', label: '혀우열', tab: 'auto', view: 'tongue', step: '혀 말기 우열', text: '혀 말기 가능이 우성인지 열성인지 근거와 함께 고르기', ok: () => T().domOk },
-  { id: 'tGeno', label: '혀유전자형', tab: 'auto', view: 'tongue', step: '혀 말기 유전자형', text: '8명의 혀 말기 유전자형을 쓰고 [가계도 확인]', ok: () => T().passed },
-  { id: 'tProb', label: '혀확률', tab: 'auto', view: 'tongue', step: '혀 말기 확률', text: '8의 동생이 혀 말기가 가능할 확률 고르기', ok: () => T().probOk },
-  { id: 'aGeno', label: '혈액형유전자형', tab: 'auto', view: 'abo', step: 'ABO 유전자형', text: 'ABO식 혈액형 가계도로 바꿔 8명 유전자형 쓰고 확인', ok: () => A().passed },
-  { id: 'aKids', label: '자손혈액형', tab: 'auto', view: 'abo', step: '자손 혈액형', text: '6과 7 사이에서 태어날 수 있는 혈액형 모두 고르기', ok: () => A().kidsOk },
-  { id: 'aProb', label: '혈액형확률', tab: 'auto', view: 'abo', step: 'ABO 확률', text: '8의 동생이 3과 같은 혈액형일 확률 고르기', ok: () => A().probOk },
-  { id: 'cDom', label: '색맹우열', tab: 'xlink', step: '색맹 우열', text: '적록 색맹이 우성인지 열성인지 근거와 함께 고르기', ok: () => C().domOk },
-  { id: 'cGeno', label: '색맹유전자형', tab: 'xlink', step: '색맹 유전자형', text: '10명의 유전자형을 X, X′, Y로 쓰고 확인', ok: () => C().passed },
-  { id: 'cProb', label: '색맹확률', tab: 'xlink', step: '색맹 확률', text: '(가)와 정상 남자 사이에서 적록 색맹인 아들이 태어날 확률 고르기', ok: () => C().probOk },
-  { id: 'cMany', label: '자녀100명', tab: 'xlink', step: '자녀 100명', text: '자녀 100명을 태어나게 해 딸과 아들 비교하기', ok: () => !!C().sim },
-  { id: 'mParent', label: '부모정하기', tab: 'mock', step: '부모 정하기', text: '부모의 다섯 형질 유전자형을 모두 정하기', ok: () => mock.parentsSet() },
-  { id: 'mThrow', label: '던지기', tab: 'mock', step: '염색체 던지기', text: '부모의 염색체를 던져 정자와 난자 만들고 뜻 고르기', ok: () => M().qThrowOk },
-  { id: 'mKid1', label: '첫째', tab: 'mock', step: '첫째 아이', text: '정자와 난자를 짝지어 첫째 아이 얼굴 완성하기', ok: () => M().qJoinOk && !!(M().kids[0] && M().kids[0].done) },
-  { id: 'mKid2', label: '둘째', tab: 'mock', step: '둘째 아이', text: '다시 던지고 짝지어 둘째 아이 얼굴 완성하기', ok: () => !!(M().kids[1] && M().kids[1].done) },
-  { id: 'mCompare', label: '형제비교', tab: 'mock', step: '형제 비교', text: '첫째와 둘째가 다를 수 있는 까닭 고르기', ok: () => M().compareOk },
-  { id: 'mMany', label: '20명', tab: 'mock', step: '아이 20명', text: '아이 20명 더 만들어 비율 보기', ok: () => M().many.M >= 20 },
+  { id: 'tDom', tab: 'g1', label: '혀우열', text: '가계도에서 혀 말기 가능이 우성인지 열성인지 판단하고, 근거가 되는 가족을 찾으세요', ok: () => full(S.P.g1.dm), hint: () => slH(0, '여러 가족의 부모와 자녀를 견주어 카드를 점선 칸으로 끌어요') },
+  { id: 'tGeno', tab: 'g1', label: '혀유전자형', text: '여덟 사람의 유전자형 카드를 알맞은 칸에 놓고 확인하세요', ok: () => !!S.P.g1.ok, hint: gH('하나로 정할 수 없는 사람도 있어요') },
+  { id: 'tProb', tab: 'g1', label: '혀확률', text: '6과 7의 생식세포를 이어, 8의 동생이 혀를 말 수 있을 확률을 구하세요', ok: () => S.P.g1.pq >= 0, hint: pbH('네 가지 경우를 보고 확률 카드를 칸에 놓아요') },
+  { id: 'aGeno', tab: 'g2', label: '혈액형유전자형', text: '여덟 사람의 혈액형을 보고, 유전자형 카드를 알맞은 칸에 놓고 확인하세요', ok: () => !!S.P.g2.ok, hint: gH('O형 8이 받은 유전자가 누구에게서 왔는지 생각해요') },
+  { id: 'aKids', tab: 'g2', label: '자손혈액형', text: '6과 7의 생식세포를 모두 이어, 태어날 수 있는 자손의 혈액형을 찾으세요', ok: () => full(S.P.g2.ln), hint: () => lnH() },
+  { id: 'aProb', tab: 'g2', label: '혈액형확률', text: '8의 동생이 3과 같은 혈액형일 확률을 구하세요', ok: () => S.P.g2.pq >= 0, hint: pbH('3의 혈액형을 확인하고 확률 카드를 칸에 놓아요') },
+  { id: 'cDom', tab: 'g3', label: '색맹우열', text: '가계도에서 적록 색맹이 우성인지 열성인지 판단하고, 근거가 되는 가족을 찾으세요', ok: () => full(S.P.g3.dm), hint: () => slH(0, '여러 가족의 부모와 자녀를 견주어 카드를 점선 칸으로 끌어요') },
+  { id: 'cGeno', tab: 'g3', label: '색맹유전자형', text: '열 사람의 유전자형 카드를 알맞은 칸에 놓고 확인하세요', ok: () => !!S.P.g3.ok, hint: gH('아들은 X를 어머니에게서, Y를 아버지에게서 받아요') },
+  { id: 'cProb', tab: 'g3', label: '색맹확률', text: '(가)와 정상 남자의 생식세포를 이어, 자녀 한 명이 적록 색맹인 아들일 확률을 구하세요', ok: () => S.P.g3.pq >= 0, hint: pbH('네 가지 경우를 보고 확률 카드를 칸에 놓아요') },
+  { id: 'cMany', tab: 'g3', label: '자녀100명', text: '자녀 100명을 태어나게 하고, 딸과 아들의 결과를 견주어 보세요', ok: () => !!S.P.g3.sm, hint: () => (st() < 2 ? gH('')() : st() < 4 ? pbH('네 가지 경우를 보고 확률 카드를 칸에 놓아요')() : btH('n6', '눌러서 자녀 100명의 결과를 봐요')) },
+  { id: 'mParent', tab: 'g4', label: '부모정하기', text: '표의 칸을 눌러 부모의 다섯 가지 유전자형을 정하세요', ok: () => !!S.pr, hint: () => { const i = S.pg.flat().indexOf(-1); return i >= 0 ? clkH(() => tC(i % 5 + 1, i > 4 ? 2 : 1), '칸을 누를 때마다 유전자형이 바뀌어요') : btH('n1', '마음에 들면 정해요'); } },
+  { id: 'mThrow', tab: 'g4', label: '던지기', text: '부모의 염색체 모형을 던져 정자와 난자를 만들고, 던지기의 뜻을 고르세요', ok: () => S.qt >= 0, hint: s4H },
+  { id: 'mKid1', tab: 'g4', label: '첫째', text: '정자와 난자를 짝지어 첫째 아이의 얼굴을 완성하세요', ok: () => S.kd.length > 0, hint: s4H },
+  { id: 'mKid2', tab: 'g4', label: '둘째', text: '염색체 모형을 다시 던져 둘째 아이의 얼굴을 완성하세요', ok: () => S.kd.length > 1, hint: s4H },
+  { id: 'mCompare', tab: 'g4', label: '형제비교', text: '부모가 같은 첫째와 둘째의 형질이 서로 다를 수 있는 까닭은 무엇일까요?', ok: () => S.cp >= 0, hint: () => look(qS, '두 아이를 만든 과정을 떠올려 카드를 칸에 놓아요') },
+  { id: 'mMany', tab: 'g4', label: '20명', text: '같은 부모에게서 아이를 20명 더 태어나게 하고, 형질의 비율을 보세요', ok: () => S.mn.n >= 20, hint: () => (s4s() < 8 ? s4H() : btH('n7', '여러 번 눌러 비율이 어떻게 변하는지 봐요')) },
 ];
+const GROUPS = [{ id: 'g1', tab: '1 혀 말기', name: '혀 말기 가계도' }, { id: 'g2', tab: '2 혈액형', name: 'ABO식 혈액형 가계도' }, { id: 'g3', tab: '3 적록 색맹', name: '적록 색맹 가계도' }, { id: 'g4', tab: '4 모의 활동', name: '유전 현상 모의 활동' }];
+const shell = new StageShell({
+  unit: '15-3-5-2-02', title: '사람의 유전', version: 3, groups: GROUPS, missions: MISSIONS,
+  current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
+  extra: () => ({ genoTries: S.P.g1.tr + S.P.g2.tr + S.P.g3.tr, kidsTotal: S.mn.n, parentSet: S.pr ? ['부', '모'].map((n, p) => n + ' ' + TN.slice(0, 5).map((_, i) => gen(p, i)).join(' ')).join(' / ') : '' }),
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+});
+shell.onLock = () => kit.end_(true);
+const pct = (v, n) => (n ? +(v / n * 100).toFixed(1) : null), dau = () => S.mn.n - S.mn.b;
+function push() {
+  const p = S.P, G_ = (k) => Object.fromEntries(p[k].g.map((v, i) => [i + 1, v < 0 ? null : PED[k].C[v]])), pn = (v) => (v < 0 ? null : 1), obj = (q) => Object.fromEntries(['tongue', 'hair', 'dimple', 'ear', 'sex'].map((n, i) => [n, gen(q, i) || null])), m = S.mn, ls = ['g1', 'g2', 'g3'].includes(S.g) ? S.g : ['g3', 'g2', 'g1'].find((k) => p[k].sm);
+  if (!shell.locked) window.SimBridge.setState({ tab: S.g === 'g4' ? 'mock' : S.g === 'g3' ? 'xlink' : 'auto', autoView: S.g === 'g2' ? 'abo' : 'tongue', tongueDom: { ok: full(p.g1.dm), cards: p.g1.dm[0] + p.g1.dm[1] }, colorDom: { ok: full(p.g3.dm), cards: p.g3.dm[0] + p.g3.dm[1] }, tongueGeno: G_('g1'), aboGeno: G_('g2'), colorGeno: G_('g3'), tonguePassed: !!p.g1.ok, aboPassed: !!p.g2.ok, colorPassed: !!p.g3.ok, genoTries: { tongue: p.g1.tr, abo: p.g2.tr, color: p.g3.tr }, tongueProb: pn(p.g1.pq) && 50, aboProb: pn(p.g2.pq) && 25, colorProb: pn(p.g3.pq) && 25, aboKids: [...new Set(p.g2.ln.map((v, k) => (v ? PED.g2.K[PED.g2.f(PED.g2.l[k >> 1], PED.g2.r[k & 1])] : null)).filter(Boolean))], sim100: ls && p[ls].sm ? { which: ls, counts: Object.fromEntries(PED[ls].K.map((n, i) => [n, p[ls].sm[i]])) } : null, mockFather: obj(0), mockMother: obj(1), mockKids: S.kd.map((k) => ({ geno: k.g, sex: PH[5][k.p[5]], pheno: k.p.slice(0, 5).map((v, i) => PH[i][v]) })), mockQ: { throw: S.qt >= 0, join: S.qj >= 0, compare: S.cp >= 0 }, kidsTotal: m.n, kidsStats: m.n ? { tongue: pct(m.c[0], m.n), hair: pct(m.c[1], m.n), dimple: pct(m.c[2], m.n), ear: pct(m.c[3], m.n), male: pct(m.b, m.n), daughterCB: pct(m.db, dau()), sonCB: pct(m.sb, m.b) } : null });
+  lab.touch(800); shell.check();
+}
+function go(g) { kit.end_(true); S.g = g; enter(); }
+function enter() { W.size(); A = fr(); A.bd = S.th.map((v) => (v ? 1 : 0)); yaw0(); lab.home(); frame(true); spoken = ''; shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); live = .5; lab.R.shadowMap.needsUpdate = true; }
+function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
+function talk() {
+  const nx = { g1: ['혀 말기, 이마선, 보조개, 귓불 같은 형질의 유전자는 <b>상염색체</b>에 있어서, 남자와 여자에게 나타나는 비율이 같아요', 'g2'], g2: ['ABO식 혈액형을 정하는 대립유전자는 A, B, O 세 가지이고, 한 사람은 그 가운데 <b>두 개</b>를 가져요', 'g3'], g3: ['유전자가 X 염색체에 있어서, 남자는 X′ 하나만 있어도 적록 색맹이에요. 이렇게 남녀에 따라 나타나는 비율이 다른 유전을 <b>반성유전</b>이라고 해요', 'g4'], g4: ['생식세포가 만들어질 때 대립유전자가 나뉘고, 수정할 때마다 새로운 조합이 만들어져요. 그래서 형제자매도 형질이 서로 달라요', 'g1'] }[S.g];
+  if (done[S.g]() && !busy() && (S.g !== 'g4' || s4s() === 8)) return say(S.g, nx[0], S.g === 'g4' ? '처음 장면으로' : '다음', () => go(nx[1])); if (spoken) { spoken = ''; shell.learn(null); }
+}
+const hi = (p, t, ms = 3000) => { shell.clearBubbles(); shell.bubble(clamp(p.x, 190, W.W - 190), Math.max(p.y, W.top + 60), t, ms); };
 
-/* 힌트(교사가 웹앱 대시보드에서 켬) — 미션마다 강조할 곳·손가락 동작 (lib/sim-guide.js) */
-const viewFirst = v => ((v === 'tongue' || v === 'abo') && auto.view !== v ? { target: v === 'abo' ? '#vAbo' : '#vTongue', text: `먼저 위쪽 <b>${v === 'abo' ? '🩸 ABO식 혈액형 가계도' : '👅 혀 말기 가계도'}</b> 단추를 눌러 가계도를 바꿔요.` } : null);
-const genoHint = (mod, v, txt) => () => viewFirst(v) || (
-  mod.firstWrong() ? { target: () => mod.firstWrong(), text: '주황 테두리(또는 ?)인 사람을 눌러 다시 골라요. 이 사람의 부모나 자녀를 함께 살펴봐요.' }
-    : mod.allFilled() ? { target: v === 'color' ? '#xCheck' : '#aCheck', text: '다 썼으면 <b>가계도 확인</b>을 눌러요.' }
-      : { target: () => mod.firstEmpty(), text: txt });
-const HINTS = {
-  tDom: () => viewFirst('tongue') || { target: () => auto.personEl(6), action: 'look', text: '1·2와 그 자녀 <b>6</b>의 혀 말기를 비교해 보고, 오른쪽 <b>우열 판단</b>에서 하나 골라요.' },
-  tGeno: genoHint(auto, 'tongue', '사람을 눌러 유전자형을 골라요. <b>확실히 정할 수 없는 사람</b>도 있어요.'),
-  tProb: () => viewFirst('tongue') || { target: '#aSimBtn', text: '6과 7이 줄 수 있는 유전자를 떠올리거나 <b>동생을 여러 명</b> 태어나게 해 보고, 위 확률 칩을 골라요.' },
-  aGeno: genoHint(auto, 'abo', '사람을 눌러 유전자형을 골라요. <b>O형 8</b>이 받은 유전자는 어디서 왔을까요?'),
-  aKids: () => viewFirst('abo') || { target: A().kids.length ? '#aKidsBtn' : '#aKids', text: '6과 7이 각각 줄 수 있는 유전자 두 가지를 짝지어 보고, 나올 수 있는 혈액형을 <b>모두</b> 고른 뒤 확인해요.' },
-  aProb: () => viewFirst('abo') || { target: () => auto.personEl(3), action: 'look', text: '<b>3</b>의 혈액형을 먼저 확인하고, 오른쪽 확률 칩을 골라요.' },
-  cDom: { target: () => xlink.personEl(7), action: 'look', text: '정상인 부모 <b>3·4</b>에게서 태어난 자녀 <b>7</b>을 보고, 오른쪽 우열 판단에서 하나 골라요.' },
-  cGeno: genoHint(xlink, 'color', '사람을 눌러 유전자형을 골라요. 남자는 X를 <b>어머니</b>에게서, Y를 <b>아버지</b>에게서 받아요.'),
-  cProb: { target: '#xCouple', action: 'look', text: '(가)가 줄 수 있는 X 두 가지와 남자가 줄 수 있는 X·Y를 짝지어 보고, 오른쪽 확률 칩을 골라요.' },
-  cMany: { target: '#xSimBtn', text: '<b>자녀 100명 태어나게 하기</b>를 누르고 딸과 아들의 막대를 비교해 봐요.' },
-  mParent: () => ({ target: () => mock.firstEmptyCell(), text: '기록표의 <b>부·모 칸</b>을 눌러 유전자형을 하나씩 골라요. (🎲 무작위도 돼요)' }),
-  mThrow: () => (mock.allThrown()
-    ? { target: '#mStep', action: 'look', text: '윗면 하나만 생식세포로 가는 것은 무엇을 뜻할까요? 오른쪽에서 골라요.' }
-    : { target: () => mock.firstStick(), action: 'drag', to: () => mock.firstStick(), toPoint: () => { const e = mock.firstStick(); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top - 70 }; }, text: '염색체 막대를 <b>위로 휙</b> 끌어 던져요. (눌러도 되고, 아래 🤾 모두 던지기도 돼요)' }),
-  mKid1: () => mockKidHint(0),
-  mKid2: () => mockKidHint(1),
-  mCompare: { target: '#mStep', action: 'look', text: '같은 부모인데 왜 다를 수 있을까요? 두 얼굴 카드를 보고 오른쪽에서 골라요.' },
-  mMany: { target: '#mManyBtn', text: '<b>아이 20명 더</b>를 눌러 여러 명이 되면 비율이 어떻게 보이는지 살펴봐요.' },
+/* ───────── 사건 ───────── */
+function quiz(i) { const q = Q(), Z = QZ[q]; if (i !== Z.a) { wrong(); hi({ x: W.W / 2, y: qS().y + 20 }, Z.w, 3800); return; } shell.clearBubbles(); sound.chime(); if (q === 'qt') S.qt = i; else if (q === 'qj') S.qj = i; else if (q === 'qc') S.cp = i; else s_().pq = i; }
+function put(i, k) { const P = PC(), a_ = pcA(); if (!P || a_[k]) return; if (P.a[k] !== i) { wrong(); if (k === 0 && P.C[i].includes('자녀 ')) { hi({ x: W.W / 2, y: b2G(0).y - 100 }, '이 칸에는 우성이나 열성 카드를 놓아요', 3000); return; } hi({ x: W.W / 2, y: b2G(0).y - 100 }, P.w[k], 4200); return; } a_[k] = 1; if (full(a_)) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+const rnd2 = () => (Math.random() < .5 ? 0 : 1), sexOf = (c) => (S.g === 'g3' ? (c > 2 ? 1 : 0) : -1);
+function place(c, i) { const s = s_(), x = sexOf(c); shell.clearBubbles(); if (x >= 0 && x !== D_().P[i][2]) { wrong(); const p = slP(i); hi({ x: p.x, y: p.y - 70 }, D_().P[i][2] ? '남자의 성염색체는 X와 Y예요' : '여자의 성염색체는 X가 두 개예요', 2400); return; } s.g[i] = c; s.m[i] = 0; sound.ding(); }
+function check() { const s = s_(), D = D_(); s.m = s.g.map((v, i) => (v === D.t[i] ? 0 : 1)); const n = s.m.filter(Boolean).length; if (!n) { s.ok = 1; sound.chime(); hi({ x: SR().x + SR().w / 2, y: W.top + 74 }, '모두 맞았어요. 사람을 누르면 유전자를 누구에게서 받았는지 볼 수 있어요', 4200); return; } s.tr++; wrong(); const u = S.g === 'g1' && [2, 4].some((i) => s.m[i] && s.g[i] < 2); hi({ x: RR().x + RR().w / 2, y: gcP(0).y - 60 }, `${n}명을 다시 살펴봐요(주황색 칸)${u && n < 3 ? '. 다른 유전자형일 수는 없을까요?' : ''}`, 4200); }
+/* 자녀 i가 부모에게서 받은 유전자: [아버지 쪽, 어머니 쪽] */
+function inh(i) { const D = D_(), p = D.P[i]; if (p[4] < 0 || D.C[D.t[i]].length > 5) return null; const g = (k) => let_(D.C[D.t[k]].slice(0, 4)), me = let_(D.C[D.t[i]]).join(''); for (const f of g(p[4])) for (const m of g(p[5])) if (uni(f, m, D.o) === me) return [f, m]; return null; }
+function person(i) { const D = D_(), p = D.P[i]; if (!s_().ok) return; if (p[4] < 0) hi({ x: psP(i).x, y: psP(i).y - 50 }, '1세대는 부모가 그려져 있지 않아요', 2000); else if (!inh(i)) { A.sel = -1; hi({ x: psP(i).x, y: psP(i).y - 50 }, 'A를 하나 가진 것은 확실하지만, 나머지 하나는 A인지 a인지 알 수 없어요', 3400); } else { shell.clearBubbles(); A.sel = A.sel === i ? -1 : i; A.at = 0; if (A.sel >= 0) hi({ x: SR().x + SR().w / 2, y: W.top + 74 }, '파란 화살표는 아버지, 분홍 화살표는 어머니에게서 받은 유전자예요', 3600); } sound.tap(); }
+function line(l, r) { const s = s_(), k = l * 2 + r; if (s.ln[k]) { sound.tap(); return; } s.ln[k] = 1; if (full(s.ln)) { sound.chime(); shell.clearBubbles(); } else sound.ding(); }
+function many() { const D = D_(), c = D.K.map(() => 0); for (let i = 0; i < 100; i++) c[D.f(D.l[rnd2()], D.r[rnd2()])]++; s_().sm = c; A.sa = 0; sound.sparkle ? sound.sparkle() : sound.tock(); }
+function kids20() { const m = S.mn; for (let n = 0; n < 20; n++) { m.n++; for (let i = 0; i < 4; i++) if (!phe(al(0, i)[rnd2()] + al(1, i)[rnd2()], i)) m.c[i]++; const f = al(0, 4)[rnd2()], g = f + al(1, 4)[rnd2()], c = phe(g, 4); if (f === 'Y') { m.b++; m.sb += c; } else m.db += c; } sound.ding(); }
+const exp_ = (i) => { if (i === 4) return 50; let k = 0, n = 0; for (const f of al(0, Math.min(i, 4))) for (const m of al(1, Math.min(i, 4))) { if (i === 5 && f === 'Y' || i === 6 && f !== 'Y') continue; n++; const v = phe(f + m, Math.min(i, 4)); k += i < 4 ? 1 - v : v; } return k / n * 100; };
+function toss(p) { S.th[p] = Array.from({ length: 5 }, rnd2); A.tw[p] = .001; A.bd[p] = 0; A.sd = Array.from({ length: 10 }, () => Math.random()); sound.sparkle ? sound.sparkle() : sound.tock(); }
+function newKid() { S.th = [null, null]; S.jo = 0; S.pk = [-1, -1, -1, -1, -1, -1]; S.bad = [0, 0, 0, 0, 0, 0]; S.vk = 0; A.bd = [0, 0]; A.jt = 0; }
+function bt(n) {
+  live = 1.2; const i = +n[1]; shell.clearBubbles(); sound.tock();
+  if (n === 'n5') check(); else if (n === 'n6') { A.tr = 0; many(); } else if (n === 'n2') A.tr = A.tr ? 0 : 1; else if (n === 'n0') { S.pg = S.pg.map((q, p) => q.map((_, k) => Math.floor(Math.random() * (k < 4 ? 3 : GF[p].length)))); } else if (n === 'n1') { S.pr = 1; if (S.cp >= 0 && S.kd.length > 1) S.vk = 1; sound.chime(); }
+  else if (n === 'n3') { const g = kidG(), t = kidP(g); S.bad = t.map((v, k) => (v === S.pk[k] ? 0 : 1)); if (S.bad.some(Boolean)) { wrong(); const k = S.bad.indexOf(1); hi({ x: RR().x + RR().w / 2, y: vP(k, 0).y - 40 }, k === 5 ? '성염색체 구성을 보고 성별을 정해요' : k === 4 ? '남자는 X가 하나, 여자는 X가 두 개예요. X′이 몇 개인지 봐요' : '주황색 칸의 유전자형을 다시 봐요. 우성 유전자가 하나라도 있나요?', 3800); } else { S.kd.push({ g, p: t }); S.vk = 1; sound.bell ? sound.bell() : sound.chime(); } }
+  else if (n === 'n4') newKid(); else if (n === 'n7') kids20(); else if (n === 'n8') { S.pr = 0; S.kd = []; newKid(); S.mn = fresh().mn; } else if (n === 'n9') { S.kd = []; newKid(); }
+  talk(); push();
+}
+function tick(dt) {
+  if (A.sel >= 0) { A.at += dt; run = .1; } if (A.sa < 1) { A.sa = Math.min(1, A.sa + dt * .8); run = .1; if (Math.random() < .25) sound.tap(); if (A.sa >= 1) { sound.ding(); talk(); push(); } }
+  for (const p of [0, 1]) { if (A.tw[p] > 0) { const o = A.tw[p]; A.tw[p] += dt; run = .1; for (let i = 0; i < 5; i++) { const t = 1.1 + i * .09; if (o < t && A.tw[p] >= t) sound.tock(); } if (A.tw[p] > 1.6) { A.tw[p] = 0; live = 1; talk(); push(); } } else if (S.th[p] && A.bd[p] < 1) { A.bd[p] = Math.min(1, A.bd[p] + dt * 1.6); run = .1; } }
+  if (A.jt > 0) { A.jt += dt; run = .1; if (A.jt > 1.6) { A.jt = 0; talk(); push(); } }
+}
+
+/* ───────── 끌기 ───────── */
+function pick(x, y) {
+  const near = (n, p, r = 30) => { const e = Math.hypot(x - p.x, y - p.y); return e < r ? { n, x: p.x, y: p.y, e } : null; };
+  const bx = (n, q) => (Math.abs(x - q.x) < q.w / 2 + 5 && Math.abs(y - q.y) < q.h / 2 + 5 ? { n, x: q.x, y: q.y } : null), o = (a) => a.find(Boolean) || null, L = lab.u, nr = (n, p, r, s = r) => (Math.abs(x - p.x) < Math.max(28, L * r) && Math.abs(y - p.y) < Math.max(26, L * s) ? { n, x: p.x, y: p.y, e: Math.hypot(x - p.x, y - p.y) } : null), best = (a) => a.filter(Boolean).sort((p, q) => p.e - q.e)[0] || null, P = PC(), b = o(BT().map((b) => bx(b[0], bP(b[0])))); if (b) return b; if (Q()) return o(QZ[Q()].t.map((_, i) => bx('c' + i, qH(i)))); if (P) return o(P.C.map((_, i) => bx('p' + i, c2G(i))));
+  if (busy()) return null;
+  if (S.g !== 'g4') { const k = st(), D = D_(); if (k === 1) return o(D.C.map((_, i) => bx('k' + i, gcP(i)))) || best(D.P.map((_, i) => (s_().g[i] >= 0 ? bx('m' + i, slP(i)) : null)).map((q) => q && { ...q, e: 0 })); if (k === 2) { const q = best([0, 1, 2, 3].map((i) => near('l' + i, gnP(i), gnR() + 14))); if (q) return q; } return best(D.P.map((_, i) => near('u' + i, psP(i), L * .95))); }
+  const k = s4s(); if (k === 0) return o(Array.from({ length: 10 }, (_, i) => bx('q' + i, tC(i % 5 + 1, i > 4 ? 2 : 1)))); if (k === 1) return best([0, 1].map((p) => (S.th[p] ? null : near('h' + p, hdP(p), Math.max(44, L * 1.1))))); if (k === 3) return near('s0', spP(), Math.max(48, L * 1.2)); if (k === 5) return o(Array.from({ length: 12 }, (_, i) => bx('v' + i, vP(i >> 1, i & 1)))); return null;
+}
+function grab(d) { live = .3; if (d) shell.clearBubbles(); }
+function move(d) { live = .3; if (d.n === 's0') { const q = lab.pick(d.x, d.y, SP0[2]); A.sp = [q.x, q.y, SP0[2]]; } if (d.n[0] === 'h') A.hv = clamp((d.y0 - d.y) / 130, 0, 1); }
+function drop(d, cancel) {
+  const n = d.n, still = Math.hypot(d.x - d.x0 + d.dx, d.y - d.y0 + d.dy) < 12, i = +n.slice(1); live = .8; const hv = A.hv; A.hv = 0; if (cancel) { A.sp = null; talk(); return; }
+  if (n[0] === 'c') { const q = qS(); if (Math.abs(d.x - q.x) < q.w * .6 && Math.abs(d.y - q.y) < 56) quiz(i); else if (still) hi({ x: q.x, y: q.y - 66 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
+  else if (n[0] === 'n') bt(n);
+  else if (n[0] === 'k' || n[0] === 'm') { const c = n[0] === 'k' ? i : s_().g[i]; let b = -1, m = lab.u * 1.5 + 20; D_().P.forEach((_, j) => { const p = slP(j), q = psP(j), e = Math.min(Math.hypot(d.x - p.x, d.y - p.y), Math.hypot(d.x - q.x, d.y - q.y)); if (e < m) { m = e; b = j; } }); if (b >= 0) { if (n[0] === 'k' || b !== i) place(c, b); } else if (n[0] === 'm') { s_().g[i] = -1; s_().m[i] = 0; sound.tock(); } else hi({ x: d.x, y: d.y - 80 }, '가계도에서 사람 아래의 칸으로 끌어요', 1800); }
+  else if (n[0] === 'l') { let b = -1; [0, 1, 2, 3].forEach((j) => { const p = gnP(j); if ((j < 2) !== (i < 2) && Math.hypot(d.x - p.x, d.y - p.y) < gnR() + 26) b = j; }); if (b >= 0) line(i < 2 ? i : b, (i < 2 ? b : i) - 2); else hi({ x: RR().x + RR().w / 2, y: gnP(0).y - 60 }, '반대쪽 유전자까지 끌어 이어요', 1800); }
+  else if (n[0] === 'u') person(i);
+  else if (n[0] === 'q') { const p = i > 4 ? 1 : 0, k = i % 5, m = k < 4 ? 3 : GF[p].length; S.pg[p][k] = (S.pg[p][k] + 1) % m; sound.tap(); }
+  else if (n[0] === 'h') { if (hv > .35 || still) toss(i); else hi({ x: hdP(i).x, y: hdP(i).y - 120 }, '고리를 위로 더 끌었다 놓아요', 1800); }
+  else if (n === 's0') { const p = egP(); A.sp = null; if (Math.hypot(d.x - p.x, d.y - p.y) < Math.max(70, lab.u * 2.2)) { S.jo = 1; A.jt = .001; sound.sparkle ? sound.sparkle() : sound.ding(); } else hi({ x: d.x, y: d.y - 90 }, '정자를 난자까지 끌어요', 1800); }
+  else if (n[0] === 'v') { S.pk[i >> 1] = i & 1; S.bad[i >> 1] = 0; sound.tap(); }
+  talk(); push();
+}
+function key() {
+  if (busy()) return; const P = PC(), D = D_(); if (Q()) { key.q = ((key.q ?? -1) + 1) % qn(); quiz(key.q); } else if (P) { const k = pcA().indexOf(0); put(P.a[k], k); }
+  else if (S.g !== 'g4') { const k = st(), s = s_(); if (k === 1) { const i = s.g.findIndex((v, j) => v !== D.t[j]); if (i >= 0) place(D.t[i], i); else bt('n5'); } else if (k === 2) { const i = s.ln.indexOf(0); line(i >> 1, i & 1); } else bt('n6'); }
+  else { const k = s4s(); if (k === 0) { const i = S.pg.flat().indexOf(-1); if (i >= 0) S.pg[i > 4 ? 1 : 0][i % 5] = i % 5 < 4 || i > 4 ? 1 : 0; else bt('n1'); } else if (k === 1) toss(S.th[0] ? 1 : 0); else if (k === 3) { S.jo = 1; A.jt = .001; } else if (k === 5) { const t = kidP(kidG()), i = t.findIndex((v, j) => v !== S.pk[j]); if (i >= 0) S.pk[i] = t[i]; else bt('n3'); } else if (k === 6) bt('n4'); else if (k === 8) bt('n7'); }
+  live = 1.2; talk(); push();
+}
+
+/* ───────── 그림 ───────── */
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t), btn = (c, p, t, s = 17, on) => { c.beginPath(); c.roundRect(p.x - p.w / 2, p.y - p.h / 2, p.w, p.h, p.h / 2); c.fillStyle = on ? '#1F6F5C' : '#fff'; c.fill(); c.strokeStyle = '#1F6F5C'; c.lineWidth = 3; c.stroke(); c.fillStyle = on ? '#fff' : '#20312A'; c.font = FN(s, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); };
+const td = (h, s = '') => `<td style="padding:4px 9px;${s}">${h}</td>`, tb = (r, f = 16) => `<table style="border-collapse:collapse;font-size:${f}px;font-weight:600">${r}</table>`, nm = (id, p, h, dy = 0, k = 'name') => tag(id, p, k, `<span style="font-size:${tall() ? 14 : 16}px">${h}</span>`, dy);
+const QA = new THREE.Quaternion(), face = (y) => { y.parent.getWorldQuaternion(QA).invert(); y.quaternion.copy(QA).multiply(lab.cam.quaternion); }, thd = (a) => `<tr style="color:#54655D">${a.map((t) => td(t)).join('')}</tr>`, B_ = (v) => `<b>${v}</b>`;
+const btns = (V_) => { const L = BT(); if (!L.length) return; const b = V_.back; V_.back = (c) => { if (b) b(c); L.forEach((q) => btn(c, bP(q[0]), q[1], 16, !!q[2])); }; };
+const under = (V_, f) => { const b = V_.back; V_.back = (c) => { if (b) b(c); f(c); }; };
+const dot = (c, p, r = 14) => { c.fillStyle = '#F2B138'; c.strokeStyle = '#fff'; c.lineWidth = 3.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill(); c.stroke(); };
+const over = (V_, f) => { const b = V_.front; V_.front = (c) => { f(c); if (b) b(c); }; }, tx = (c, t, p, s, col = '#20312A', al = 'center') => { c.fillStyle = col; c.font = FN(s, 800); c.textAlign = al; c.textBaseline = 'middle'; c.fillText(t, p.x, p.y + 1); }, box = (c, x, y, w, h, r = 14, f = '#fff') => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }, arr = (c, p, q, col = '#54655D', w = 4) => { const a_ = Math.atan2(q.y - p.y, q.x - p.x); c.strokeStyle = c.fillStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x - Math.cos(a_) * 10, q.y - Math.sin(a_) * 10); c.stroke(); c.beginPath(); c.moveTo(q.x, q.y); for (const s of [2.6, -2.6]) c.lineTo(q.x + Math.cos(a_ + s) * 15, q.y + Math.sin(a_ + s) * 15); c.fill(); };
+
+const hx = (c) => '#' + c.toString(16).padStart(6, '0'), hide = () => { for (const k in GPD) GPD[k].visible = false; GM.visible = GK.visible = false; };
+const lgd = (c) => { const D = D_(), r = RR(), T = tall(); const it = [['○', '여자'], ['□', '남자'], ...D.lg]; const pc = !!PC(), wd = tall() ? 8 : 0; if (pc && !T) { const w = 176, x0 = Math.max(12, at(-6.3, 0, 0).x - w - 14), y0 = W.top + 12; box(c, x0, y0, w, it.length * 30 + 12, 12); it.forEach(([m, t], i) => { const n = typeof t === 'number', y = y0 + 21 + i * 30, x = x0 + 14; c.strokeStyle = '#20312A'; c.lineWidth = 2; c.beginPath(); if (n) { c.fillStyle = hx(t); c.roundRect(x, y - 8, 16, 16, 4); c.fill(); } else if (m === '○') { c.arc(x + 8, y, 7.5, 0, 7); c.stroke(); } else { c.rect(x + 1, y - 7, 14, 14); c.stroke(); } tx(c, n ? m : t, { x: x + 25, y }, 15, '#20312A', 'left'); }); return; } if (pc) r.y = SR().y + SR().h + 4; box(c, r.x, r.y, r.w, 34, 12); let x = r.x + (T ? 60 : 14); c.font = FN(15, 700); for (const [m, t] of it) { const n = typeof t === 'number', s = n ? m : t; c.strokeStyle = '#20312A'; c.lineWidth = 2; c.beginPath(); if (n) { c.fillStyle = hx(t); c.roundRect(x, r.y + 10, 15, 15, 4); c.fill(); } else if (m === '○') { c.arc(x + 8, r.y + 17, 7.5, 0, 7); c.stroke(); } else { c.rect(x + 1, r.y + 10, 14, 14); c.stroke(); } tx(c, s, { x: x + 21, y: r.y + 17 }, 15, '#20312A', 'left'); c.font = FN(15, 800); x += 21 + c.measureText(s).width + (T ? 40 : 16); } };
+function sp_(V_, d) {
+  hide(); const D = D_(), s = s_(), k = st(), T = tall(), fre = !shell.locked, r = RR(), pc = !!PC(), h = d && 'km'.includes(d.n[0]) ? d.n : ''; GPD[S.g].visible = true;
+  under(V_, (c) => lgd(c)); over(V_, (c) => {
+    D.P.forEach((p, i) => { const q = at(p[0], p[1], .3), z = lab.u; if (S.g === 'g2') { tx(c, D.K[p[3]], q, Math.max(17, z * .5), '#2E2348'); tx(c, i + 1, at(p[0] - .98, p[1] + .72, .3), Math.max(14, z * .27), '#54655D'); } else tx(c, S.g === 'g3' && i === 8 ? '(가)' : i + 1, at(p[0] - (S.g === 'g3' && i === 8 ? 1.12 : 1.02), p[1] + .72, .3), Math.max(14, z * .28), '#20312A');
+      if (k > 0) { const e = slP(i), v = s.g[i], w = s.m[i]; if (v < 0 || h === 'm' + i) { c.setLineDash([6, 5]); c.fillStyle = 'rgba(255,255,255,.85)'; c.strokeStyle = '#54655D'; } else { c.fillStyle = '#fff'; c.strokeStyle = s.ok ? '#1F6F5C' : w ? '#D9622B' : '#F2B138'; } c.lineWidth = w ? 4 : 2.5; c.beginPath(); c.roundRect(e.x - e.w / 2, e.y - e.h / 2, e.w, e.h, e.h / 2); c.fill(); c.stroke(); c.setLineDash([]); if (v >= 0 && h !== 'm' + i) tx(c, D.C[v], e, D.C[v].length > 5 ? Math.min(e.h * .62, e.w / 6.3) : Math.min(22, e.h * .72)); } });
+    if (A.sel >= 0 && s.ok) { const g = inh(A.sel), p = D.P[A.sel]; if (g) [4, 5].forEach((j, n) => { const a_ = D.P[p[j]], b = at(p[0] + (a_[0] < D.P[p[5 - n]][0] ? -.5 : .5), p[1] + .75, .4), f = at(a_[0], a_[1] - 1.5, .4), t = clamp(A.at * 1.1 - n * .25, 0, 1), e = t * t * (3 - 2 * t), col = n ? '#C2477A' : '#2F6FB5', q = { x: f.x + (b.x - f.x) * e, y: f.y + (b.y - f.y) * e }; if (t > .05) arr(c, f, q, col, 5); c.fillStyle = col; c.beginPath(); c.arc(q.x, q.y, Math.max(15, lab.u * .3), 0, 7); c.fill(); tx(c, g[n], q, Math.max(17, lab.u * .33), '#fff'); }); }
+    if (h) card(W, c, { x: d.x, y: d.y, w: 130, h: 48 }, D.C[h[0] === 'k' ? +h[1] : s.g[+h.slice(1)]]); });
+  if (pc) return; const pr = PR(); if (k < 3 ) nm('nt', { x: r.x + r.w / 2, y: r.y + lgH() }, D.note, 0);
+  if (k === 1) under(V_, (c) => D.C.forEach((t, i) => { if (h !== 'k' + i) card(W, c, gcP(i), t); }));
+  const trv = k === 4 && A.tr && S.g === 'g1'; if (trv) under(V_, (c) => traits(c, pr)); else if (k > 1 && !(k === 4 && s.sm)) under(V_, (c) => { const R_ = gnR(), dl = d && d.n[0] === 'l' ? +d.n[1] : -1; box(c, pr.x, pr.y, pr.w, pr.h); tx(c, `${D.ln}의 생식세포`, { x: gnP(0).x, y: pr.y + 17 }, 15, '#54655D'); tx(c, `${D.rn}${S.g === 'g3' ? '' : '의'} 생식세포`, { x: gnP(2).x, y: pr.y + 17 }, 15, '#54655D'); s.ln.forEach((v, j) => { if (!v) return; const p = gnP(j >> 1), q = gnP(2 + (j & 1)); c.strokeStyle = D.kc[D.f(D.l[j >> 1], D.r[j & 1])]; c.lineWidth = 5; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); }); if (dl >= 0) { const p = gnP(dl); c.strokeStyle = '#F2B138'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(d.x, d.y); c.stroke(); }
+    [0, 1, 2, 3].forEach((j) => { const p = gnP(j); c.fillStyle = j < 2 ? '#DCE9F4' : '#F7E3E4'; if (D.P[D.sr[j < 2 ? 0 : 1]][2] === 0 && S.g === 'g3') c.fillStyle = j < 2 ? '#F7E3E4' : '#DCE9F4'; c.strokeStyle = k === 2 && fre ? '#F2B138' : '#54655D'; c.lineWidth = k === 2 ? 4 : 2; c.beginPath(); c.arc(p.x, p.y, R_, 0, 7); c.fill(); c.stroke(); tx(c, (j < 2 ? D.l : D.r)[j % 2], p, R_ * .95); });
+    s.ln.forEach((v, j) => { const q = rsP(j), l = D.l[j >> 1], e = D.r[j & 1], f = D.f(l, e); c.fillStyle = v ? '#fff' : 'rgba(255,255,255,.4)'; c.strokeStyle = v ? D.kc[f] : '#B9C4BF'; c.lineWidth = v ? 3.5 : 2; if (!v) c.setLineDash([6, 5]); c.beginPath(); c.roundRect(q.x - q.w / 2, q.y - q.h / 2, q.w, q.h, 12); c.fill(); c.stroke(); c.setLineDash([]); if (v) { tx(c, uni(l, e, D.o), { x: q.x, y: q.y - q.h * .2 }, Math.min(22, q.h * .36)); tx(c, D.K[f], { x: q.x, y: q.y + q.h * .22 }, Math.min(17, q.h * .3, q.w / (D.K[f].length * .82)), '#20312A'); } }); });
+  if (k === 4 && s.sm && !trv) under(V_, (c) => { box(c, pr.x, pr.y, pr.w, pr.h); tx(c, `${S.g === 'g3' ? '(가)와 정상 남자' : '6과 7'}의 자녀 100명`, { x: pr.x + 14, y: pr.y + 18 }, 16, '#54655D', 'left'); const n = D.K.length, g3 = S.g === 'g3', y0 = pr.y + 36, h_ = Math.min(58, (pr.h - 44 - (g3 ? 58 : 0)) / n), w0 = g3 ? 124 : 74, bw = pr.w - w0 - 84; D.K.forEach((t, i) => { const y = y0 + h_ * (i + .5), v = Math.round(s.sm[i] * A.sa); tx(c, t, { x: pr.x + 14, y }, 16, '#20312A', 'left'); box(c, pr.x + w0, y - 9, bw, 18, 9, '#E9EEEB'); if (v) box(c, pr.x + w0, y - 9, Math.max(10, bw * v / 100), 18, 9, D.kc[i]); tx(c, `${v}명`, { x: pr.x + pr.w - 14, y }, 17, '#20312A', 'right'); }); if (g3 && A.sa >= 1) [[0, '딸'], [2, '아들']].forEach(([j, t], i) => { const a_ = s.sm[j] + s.sm[j + 1], b = s.sm[j + 1]; tx(c, `${t} ${a_}명 가운데 적록 색맹 ${b}명 (${pct(b, a_) ?? 0} %)`, { x: pr.x + 14, y: y0 + h_ * n + 14 + i * 25 }, 16, '#1F6F5C', 'left'); }); });
+  btns(V_);
+}
+const TRS = [['혀 말기', '가능', '불가능'], ['눈꺼풀', '쌍꺼풀', '외까풀'], ['귓불 모양', '분리형', '부착형'], ['이마선 모양', 'V자형', '일자형'], ['엄지 모양', '굽는 엄지', '굽지 않는 엄지'], ['보조개', '있음', '없음']];
+function icon(c, i, v, x, y, r) {   // 형질 그림: r = 반지름
+  const sk = '#F0C49E', dk = '#A0683F', hr = '#3B2A20', C = (f, a, b, u, w = u, q = 0) => { c.fillStyle = f; c.beginPath(); c.ellipse(a, b, u, w, q, 0, 7); c.fill(); }, P = (col, w, f) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = 'round'; c.beginPath(); f(); c.stroke(); };
+  c.save(); c.translate(x, y); c.scale(r / 40, r / 40); c.beginPath(); c.arc(0, 0, 40, 0, 7); c.fillStyle = '#EAF1F5'; c.fill(); c.clip();
+  if (i === 0) { C(sk, 0, 0, 42); C('#C9605E', 0, 2, 27, 18); C('#4A1F22', 0, 2, 22, 13); if (v) C('#E77F86', 0, 10, 16, 11); else P('#E77F86', 8, () => { c.arc(0, 0, 11, .1, Math.PI - .1); }); }
+  if (i === 1) { C(sk, 0, 0, 42); P(hr, 5, () => { c.moveTo(-24, -20); c.quadraticCurveTo(0, -32, 24, -20); }); C('#fff', 0, 6, 22, 12); C('#2A211C', 0, 5, 9, 10); C('#fff', 3, 1, 3); P(hr, 4, () => { c.moveTo(-23, 5); c.quadraticCurveTo(0, -15, 23, 5); }); if (!v) P(dk, 3, () => { c.moveTo(-21, -5); c.quadraticCurveTo(0, -23, 22, -4); }); }
+  if (i === 2) { c.fillStyle = sk; c.fillRect(-42, -42, 30, 84); c.beginPath(); c.moveTo(-14, -18); c.bezierCurveTo(-6, -38, 28, -32, 24, -6); c.bezierCurveTo(22, 8, 12, 12, v ? 6 : 14, v ? 18 : 16); if (v) c.lineTo(-14, 34); else { c.bezierCurveTo(16, 34, -4, 34, -5, 18); c.lineTo(-14, 14); } c.fill(); P(dk, 3, () => { c.moveTo(-14, -18); c.bezierCurveTo(-6, -38, 28, -32, 24, -6); c.bezierCurveTo(22, 8, 12, 12, v ? 6 : 14, v ? 18 : 16); if (v) c.lineTo(-14, 34); else { c.bezierCurveTo(16, 34, -4, 34, -5, 18); c.lineTo(-13, 14); } }); P(dk, 2.5, () => { c.moveTo(-4, -14); c.bezierCurveTo(4, -26, 18, -18, 12, -4); c.quadraticCurveTo(4, 2, 2, 8); }); }
+  if (i === 3) { C(sk, 0, 10, 28, 34); c.fillStyle = hr; c.beginPath(); c.moveTo(-34, 14); c.bezierCurveTo(-38, -44, 38, -44, 34, 14); c.lineTo(27, 12); c.quadraticCurveTo(27, -8, 20, -12); if (v) c.lineTo(-20, -12); else { c.quadraticCurveTo(8, -14, 0, -1); c.quadraticCurveTo(-8, -14, -20, -12); } c.quadraticCurveTo(-27, -8, -27, 12); c.fill(); C(hr, -11, 13, 3.5); C(hr, 11, 13, 3.5); }
+  if (i === 4) { C(sk, 2, 32, 24, 19); P(sk, 17, () => { c.moveTo(-8, 28); c.lineTo(-6, 0); if (v) c.lineTo(-5, -20); else c.quadraticCurveTo(-7, -14, -20, -22); }); P(dk, 2, () => { c.moveTo(-13, 1); c.lineTo(1, 0); }); for (const k of [0, 1, 2]) P(dk, 2, () => { c.moveTo(6, 22 + k * 7); c.lineTo(24, 22 + k * 7); }); }
+  if (i === 5) { C(sk, 0, 0, 42); P('#C9605E', 5, () => { c.moveTo(-15, 2); c.quadraticCurveTo(0, 17, 15, 2); }); if (!v) for (const k of [-1, 1]) P(dk, 3.5, () => { c.moveTo(k * 23, -5); c.quadraticCurveTo(k * 29, 3, k * 23, 11); }); }
+  c.restore();
+}
+function traits(c, pr) { box(c, pr.x, pr.y, pr.w, pr.h); const T = tall(), n = 3, w = pr.w / n, h = (pr.h - 40) / 2; tx(c, T ? '한 쌍의 대립유전자로 단순하게 나타냈어요' : '뚜렷한 형질을 한 쌍의 대립유전자로 단순하게 나타냈어요', { x: pr.x + pr.w / 2, y: pr.y + 20 }, 15, '#54655D'); TRS.forEach((t, i) => { const x = pr.x + w * (i % 3 + .5), y = pr.y + 38 + h * (i / 3 | 0), r = Math.min(w * .225, (h - 62) / 2); c.strokeStyle = '#D5DEDA'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(x - w / 2 + 5, y, w - 10, h - 8, 12); c.stroke(); tx(c, t[0], { x, y: y + 18 }, 16); [0, 1].forEach((v) => { const q = x + (v ? 1 : -1) * w * .235, m = y + 30 + (h - 62) / 2; icon(c, i, v, q, m, r); tx(c, t[v + 1], { x: q, y: m + r + 13 }, t[v + 1].length > 5 ? 11.5 : 14, '#20312A'); }); }); }
+function s4(V_, d, dt) {
+  hide(); const k = s4s(), T = tall(), r = RR(), fre = !shell.locked, kf = kfs(); GM.visible = !kf; GK.visible = kf;
+  if (!kf) {
+    const D = []; STK.forEach((l, p) => l.forEach((g, i) => { const t = A.tw[p] ? clamp((A.tw[p] - .0) / (1.1 + i * .09), 0, 1) : 1, s = S.th[p] ? S.th[p][i] : 0, sd = A.sd ? A.sd[p * 5 + i] : .5, lift = d && d.n === 'h' + p ? A.hv * 1.1 : 0; g.position.set(stX(p, i) + Math.sin(t * Math.PI) * (sd - .5) * .5, .21 + 4 * (3 + sd) * t * (1 - t) * (A.tw[p] ? 1 : 0) + lift, 1 - Math.sin(t * Math.PI) * .6); g.rotation.set(0, 0, 0); if (A.tw[p]) g.rotation.set(0, (1 - t) * (sd - .5) * 3, (1 - t) * (6 + Math.round(sd * 4) * 2) * Math.PI + s * Math.PI); else g.rotation.z = s * Math.PI; if (t >= 1) D.push([g, p, i, s]); }));
+    const bs = (p) => { const e = A.bd[p]; return e * e * (3 - 2 * e); }, jo = S.jo ? (A.jt ? clamp(A.jt / 1.2, 0, 1) : 1) : 0, je = jo * jo * (3 - 2 * jo), sp = A.sp || SP0.map((v, i) => v + (EG0[i] - v) * je); SPM.position.set(...sp); SPM.visible = jo < 1; SPM.y.visible = !!(k === 3 && fre && !busy()); face(SPM.y); HR.forEach((q, p) => { q.visible = !!(k === 1 && fre && !S.th[p]); q.position.set(p ? 3.2 : -3.2, 1.1 + (d && d.n === 'h' + p ? A.hv * 1.2 : 0), 1); face(q); });
+    BDS.forEach((l, p) => l.forEach((b, i) => { const e = bs(p), c = p ? EG0 : sp, x = [c[0] + (i - 2) * .53, c[1] + (S.jo ? (p ? -.32 : .32) * je : 0), c[2] + .35], q = [stX(p, i), .5, 1]; b.visible = e > .02; b.position.set(...q.map((v, j) => v + (x[j] - v) * e)); }));
+    over(V_, (c) => { D.forEach(([g, p, i, s]) => { if (S.pg[p][i] < 0) { tx(c, '?', at(g.position.x, g.position.y + .15, g.position.z), lab.u * .5, '#54655D'); return; } const l = al(p, i); tx(c, l[s], at(g.position.x, g.position.y + .15, g.position.z - .1), lab.u * .5); tx(c, `뒤 ${l[1 - s]}`, at(g.position.x, g.position.y, g.position.z + 1.22), Math.max(13, lab.u * .24), '#54655D'); }); [0, 1].forEach((p) => { if (A.bd[p] > .9) BDS[p].forEach((b, i) => tx(c, go_(p, i), at(b.position.x, b.position.y, b.position.z + .2), Math.max(13, lab.u * .32))); }); });
+    nm('dn', at(-3.2, 0, 3), '<b>부</b>의 염색체 모형', 4); nm('mn', at(3.2, 0, 3), '<b>모</b>의 염색체 모형', 4); if (jo < 1 && !(d && d.n === 's0')) nm('sn', at(sp[0], sp[1] + .7, sp[2]), '<b>정자</b>', -30); nm('en', at(EG0[0], EG0[1] + 1.5, EG0[2]), jo >= 1 ? '<b>수정란</b>' : '<b>난자</b>', -30);
+  } else {
+    const n = S.kd.length, cur = k === 5 ? n : -1, two = n + (cur >= 0 ? 1 : 0) > 1; FC.forEach((f, i) => { const v = i < n ? S.kd[i].p : i === cur ? S.pk : null; f.visible = !!v; if (v) { f.set(v); f.position.set(two ? (i ? 2.1 : -2.1) : 0, .35, 0); const p = at(f.position.x, -1.45, 0), sx = v[5] < 0 ? '' : ` · ${PH[5][v[5]]}`, cv_ = v[4] < 0 ? '' : ` · ${PH[4][v[4]]}`; nm('fn' + i, p, `<b>${i ? '둘째' : '첫째'} 아이</b>${sx}${cv_}`, 2); if (v[4] >= 0) over(V_, (c) => { const q = at(f.position.x, -1.45, 0), z = 11; q.y += 52; box(c, q.x - 74, q.y - 17, 148, 34, 12); ['#D8463C', '#4E9A46'].forEach((u, j) => { c.fillStyle = v[4] ? ['#A08A3C', '#958A42'][j] : u; c.beginPath(); c.arc(q.x + 26 + j * 26, q.y, z, 0, 7); c.fill(); }); tx(c, '빨강·초록', { x: q.x - 32, y: q.y }, 14, '#54655D'); }); } });
+  }
+  if (k === 5) under(V_, (c) => { const g = kidG(), t = tbR(), h = t.h / 6; box(c, t.x, t.y, t.w, t.h); TN.forEach((n, i) => { const y = t.y + h * (i + .5); if (S.bad[i]) box(c, t.x + 4, y - h / 2 + 3, t.w - 8, h - 6, 10, '#FBE3D6'); tx(c, n, { x: t.x + 12, y }, 16, '#54655D', 'left'); tx(c, i < 5 ? g[i] : let_(g[4]).includes('Y') ? 'XY' : 'XX', { x: t.x + t.w * .375, y }, 19); [0, 1].forEach((j) => btn(c, vP(i, j), PH[i][j], 15, S.pk[i] === j)); }); });
+  else if (k === 8) bars(V_); else table(V_, k, fre); btns(V_);
+}
+function table(V_, k, fre) {
+  under(V_, (c) => { const t = tbR(), h = t.h / 7; box(c, t.x, t.y, t.w, t.h); ['형질', '부', '모', '첫째', '둘째'].forEach((n, i) => tx(c, n, tC(0, i), 16, '#54655D')); TN.forEach((n, i) => { const y = t.y + h * (i + 1); c.strokeStyle = '#D5DEDA'; c.lineWidth = 1; c.beginPath(); c.moveTo(t.x + 8, y); c.lineTo(t.x + t.w - 8, y); c.stroke(); tx(c, n, tC(i + 1, 0), Math.min(16, t.w / 32 + 3), '#54655D'); const put_ = (q, g, p) => { if (!g) { tx(c, '—', q, 15, '#A9B6B0'); return; } const two = h > 40 && i < 5; tx(c, i < 5 ? g : '', { x: q.x, y: q.y - (two ? h * .16 : 0) }, 19); tx(c, i < 5 ? (two ? p : '') : p, { x: q.x, y: q.y + (two ? h * .24 : 0) }, i < 5 ? 13 : 16, i < 5 ? '#54655D' : '#20312A'); };
+    [0, 1].forEach((p) => { const q = tC(i + 1, p + 1), g = i < 5 ? gen(p, i) : 'x'; if (k === 0 && i < 5) { c.fillStyle = g ? '#fff' : '#F3F7F5'; c.strokeStyle = '#1F6F5C'; c.lineWidth = 2; c.beginPath(); c.roundRect(q.x - q.w / 2 + 4, q.y - h / 2 + 4, q.w - 8, h - 8, 10); c.fill(); c.stroke(); if (!g) { tx(c, '누르기', q, 14, '#1F6F5C'); return; } } put_(q, g, i < 5 ? PH[i][phe(g, i)] : PH[5][1 - p]); }); [0, 1].forEach((j) => { const kd = S.kd[j]; put_(tC(i + 1, j + 3), kd && (i < 5 ? kd.g[i] : 'x'), kd && PH[i][kd.p[i]]); }); }); });
+}
+function bars(V_) {
+  under(V_, (c) => { const t = tbR(), m = S.mn, L_ = [['혀 말기 가능', m.c[0], m.n], ['V자형 이마선', m.c[1], m.n], ['보조개 있음', m.c[2], m.n], ['분리형 귓불', m.c[3], m.n], ['남자', m.b, m.n], ['딸 중 적록 색맹', m.db, dau()], ['아들 중 적록 색맹', m.sb, m.b]], h = (t.h - 58) / 7; box(c, t.x, t.y, t.w, t.h); tx(c, tall() ? `아이 ${m.n}명` : `아이 ${m.n}명 (단순하게 나타낸 모형이에요)`, { x: t.x + 14, y: t.y + 18 }, 17, '#20312A', 'left'); tx(c, '┃ 기대되는 비율', { x: t.x + t.w - 14, y: t.y + 18 }, 14, '#C93A2E', 'right'); L_.forEach(([n, v, a_], i) => { const y = t.y + 34 + h * (i + .5), x0 = t.x + 146, w = t.w - 146 - 74, e = exp_(i); tx(c, n, { x: t.x + 12, y }, 15, '#20312A', 'left'); box(c, x0, y - 8, w, 16, 8, '#E9EEEB'); if (a_ && v) box(c, x0, y - 8, Math.max(8, w * v / a_), 16, 8, i > 4 ? '#5FA65A' : i === 4 ? '#8A6FB5' : '#4E8FD0'); c.fillStyle = '#C93A2E'; c.fillRect(x0 + w * e / 100 - 1.5, y - 13, 3, 26); tx(c, a_ ? `${pct(v, a_)} %` : '—', { x: t.x + t.w - 10, y }, 15, '#20312A', 'right'); }); tx(c, `부 ${TN.slice(0, 5).map((_, i) => gen(0, i)).join(' ')}   모 ${TN.slice(0, 5).map((_, i) => gen(1, i)).join(' ')}`, { x: t.x + t.w / 2, y: t.y + t.h - 13 }, Math.min(14, t.w / 34), '#54655D'); });
+}
+function board(V_, d) { const P = PC(); if (!P) return; const a = pcA(), h = d && d.n[0] === 'p' ? +d.n[1] : -1, b0 = V_.back; P.N.forEach((t, i) => tag('sn' + i, { x: b2G(i).x, y: b2G(i).y - 52 }, 'name', t)); V_.back = (c) => { if (b0) b0(c); [0, 1].forEach((i) => { if (a[i]) card(W, c, b2G(i), P.C[P.a[i]], true); else slot(c, b2G(i), h >= 0); }); P.C.forEach((t, i) => { if (i !== h) card(W, c, c2G(i), t); }); }; if (h >= 0) over(V_, (c) => card(W, c, { ...c2G(0), x: d.x, y: d.y }, P.C[h])); }
+function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) over(V_, (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i])); }
+const ROOM = lab.scene.children.filter((m) => m.isMesh); ROOM.forEach((m) => { m.visible = false; }); lab.scene.background = new THREE.Color(0xE9EFF0); let mdk = '';
+W.onTick = (dt) => {
+  const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; live = Math.max(0, live - dt); run = 0; A.u += dt; if (!shell.locked) tick(Math.min(.05, dt) * TS);
+  const md = S.g + (Q() || '') + (PC()?.k || '') + (S.g === 'g4' ? s4s() : st()) + S.pk + A.sel; if (md !== mdk) { mdk = md; live = 1; lab.R.shadowMap.needsUpdate = true; }
+  frame(); (S.g === 'g4' ? s4 : sp_)(V_, d, Math.min(.1, dt * TS));
+  board(V_, d); cards(V_, d); kit.end(); W.V = V_; if (live > 0) lab.R.shadowMap.needsUpdate = true; A.rt = (A.rt || 0) + dt; const go_ = !!d || live > 0 || (run > 0 && A.rt > .035); if (go_) A.rt = 0; lab.render(dt, go_);
 };
-function mockKidHint(idx) {
-  const ph = mock.phase();
-  if (ph === 'parents') return HINTS.mParent();
-  if (ph === 'next') return { target: '#mAgainBtn', text: '<b>둘째 아이 만들기</b>를 눌러요. 둘째는 염색체를 새로 던져요.' };
-  if (ph === 'throw' || ph === 'qthrow') return HINTS.mThrow();
-  if (ph === 'join') return { target: '#mSperm', action: 'drag', to: '#mEgg', text: '정자를 끌어 <b>난자</b>에 놓아 같은 번호끼리 짝지어요.' };
-  if (ph === 'qjoin') return { target: '#mStep', action: 'look', text: '정자와 난자를 짝 짓는 것은 무엇을 뜻할까요?' };
-  if (ph === 'pheno') return { target: Object.keys(mock.S.pick).length >= 6 ? '#mFaceBtn' : '#mStep', action: Object.keys(mock.S.pick).length >= 6 ? 'click' : 'look', text: '기록표의 유전자형을 보고 표현형을 골라 <b>얼굴 완성</b>을 눌러요.' };
-  void idx;
-  return { target: '#mStep', action: 'look' };
-}
-MISSIONS.forEach(m => { m.hint = HINTS[m.id]; });
-const MIDS = new Set(MISSIONS.map(m => m.id));
-const TABNUM = { auto: '①', xlink: '②', mock: '③' };
-const MDONE = new Set();
-const groupDone = g => MISSIONS.filter(m => m.tab === g.tab).every(m => MDONE.has(m.id));
-let missionKey = '';
-function checkMissions(quiet = false) {
-  const fresh = [], before = GROUPS.filter(groupDone).map(g => g.tab);
-  for (const m of MISSIONS) if (!MDONE.has(m.id) && m.ok()) { MDONE.add(m.id); fresh.push(m); }
-  const key = [...MDONE].sort().join(',') + '|' + JSON.stringify(progressExtra());
-  if (key !== missionKey) {
-    missionKey = key;
-    if (!app.locked) {
-      const steps = {}, labels = {};
-      MISSIONS.forEach(m => { steps[m.id] = MDONE.has(m.id); labels[m.id] = m.label; });
-      SimBridge.progress(steps, labels, progressExtra());
-    }
-    renderMissions();
-  }
-  if (fresh.length && !quiet) {
-    const n = MDONE.size, m = fresh[fresh.length - 1];
-    const newBig = GROUPS.filter(g => groupDone(g) && !before.includes(g.tab));
-    if (n === MISSIONS.length) { toast(`🎉 모든 미션 완료! 대미션 3개·소미션 ${n}개`, 4200); sfx.fanfare(); }
-    else if (newBig.length) { toast(`🏅 대미션 완료: ${newBig[newBig.length - 1].name}!`, 4000); sfx.fanfare(); }
-    else { toast(`✓ 미션 완료: ${TABNUM[m.tab]} ${m.text} (${n}/${MISSIONS.length})`, 3400); setTimeout(() => sfx.mission(), 250); }
-    const chip = $('#btnMission'); chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
-    if (!app.locked) save.saveNow(snapshot);
-  }
-}
-function genoTries() { return (T().tries || 0) + (A().tries || 0) + (C().tries || 0); }
-function progressExtra() {
-  return {
-    bigMissions: GROUPS.map(g => TABNUM[g.tab] + (groupDone(g) ? '✓' : '○')).join(' '),
-    genoTries: genoTries(),
-    kidsTotal: M().many.M,
-    parentSet: mock.summary(),
-  };
-}
-function renderSteps() {
-  const ms = MISSIONS.filter(m => m.tab === app.tab);
-  const next = ms.find(m => !MDONE.has(m.id));
-  $('#steps').innerHTML = ms.map((m, i) => `<li class="${MDONE.has(m.id) ? 'done' : ''}${next === m ? ' now' : ''}" title="${m.text}"><i>${MDONE.has(m.id) ? '✓' : i + 1}</i><span>${m.step}</span></li>`).join('');
-}
-function renderMissions() {
-  const n = MDONE.size, N = MISSIONS.length, big = GROUPS.filter(groupDone).length;
-  $('#mCount').textContent = `${n}/${N}`;
-  $('#mpSum').textContent = n === N ? '모두 완료!' : `대미션 ${big}/${GROUPS.length} · 소미션 ${n}/${N}`;
-  $('#mBar').style.width = `${(n / N) * 100}%`;
-  $('#btnMission').classList.toggle('all', n === N);
-  document.querySelectorAll('.tab').forEach(b => {
-    const g = GROUPS.find(x => x.tab === b.dataset.tab), d = g && groupDone(g);
-    b.classList.toggle('done', !!d); b.title = (d ? '대미션 완료! — ' : '') + g.name;
-  });
-  const next = MISSIONS.find(m => !MDONE.has(m.id));
-  $('#mpList').innerHTML = GROUPS.map(g => {
-    const ms = MISSIONS.filter(m => m.tab === g.tab), k = ms.filter(m => MDONE.has(m.id)).length, gd = k === ms.length;
-    const items = ms.map(m => {
-      const d = MDONE.has(m.id), nx = next && next.id === m.id;
-      return `<li><button class="mitem${d ? ' done' : ''}${nx ? ' next' : ''}" data-id="${m.id}"><i>${d ? '✓' : '○'}</i><span class="mx">${m.text}${nx ? ' <em>← 다음 할 일</em>' : ''}</span></button></li>`;
-    }).join('');
-    return `<li class="mgroup${gd ? ' done' : ''}"><div class="mg-h"><span>${gd ? '🏅' : '🎯'} ${g.name}</span><small>${gd ? '완료!' : `${k}/${ms.length}`}</small></div><ol>${items}</ol></li>`;
-  }).join('');
-  renderSteps();
-  guide && guide.refresh();
-}
-let guide = null;
-function openMissions() { renderMissions(); const cr = $('#btnMission').getBoundingClientRect(); $('#missionPop').style.top = `${Math.round(cr.bottom + 6)}px`; $('#missionPop').hidden = false; $('#btnMission').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeMissions() { if ($('#missionPop').hidden) return; $('#missionPop').hidden = true; $('#btnMission').setAttribute('aria-expanded', 'false'); }
-$('#btnMission').addEventListener('click', e => { e.stopPropagation(); closeRestart(); $('#missionPop').hidden ? openMissions() : (closeMissions(), sound.softLow()); });
-$('#mpList').addEventListener('click', e => {
-  const b = e.target.closest('.mitem'); if (!b) return;
-  const m = MISSIONS.find(x => x.id === b.dataset.id);
-  closeMissions(); setTab(m.tab);
-  if (m.view && !app.locked) auto.setView(m.view);
-});
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#missionPop, #btnMission')) closeMissions(); });
 
-/* ═════════════ SimBridge 상태 ═════════════ */
-function bridgeState() {
-  return {
-    tab: app.tab, autoView: auto.view, ...auto.bridge(), ...xlink.bridge(), ...mock.bridge(),
-    genoTries: { tongue: T().tries || 0, abo: A().tries || 0, color: C().tries || 0 },
-    sim100: ctx.lastSim,
-  };
-}
-function flush() {
-  dirty = false;
-  if (!app.locked) SimBridge.setState(bridgeState());
-  syncAutoNums();
-  checkMissions();
-  if (!app.locked) save.saveSoon(snapshot);
-}
-setInterval(() => { if (dirty) flush(); }, 200);
-
-/* ═════════════ 탭·공통 조작 ═════════════ */
-const guard = fn => (...a) => { if (!app.locked) fn(...a); };
-function setTab(t, quiet = false) {
-  if (!MODS[t]) return;
-  if (t === app.tab) { if (!quiet) { sfx.tok(); const st = $('#steps'); st.classList.remove('flash'); void st.offsetWidth; st.classList.add('flash'); } return; }
-  Object.values(MODS).forEach(m => m.closePop && m.closePop());
-  app.tab = t;
-  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
-  document.querySelectorAll('.pane').forEach(p => { p.hidden = p.dataset.pane !== t; });
-  MODS[t].onShow && MODS[t].onShow();
-  renderSteps();
-  if (!quiet) sfx.whoosh();
-  mark();
-}
-document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
-function setPaused(p) {
-  app.paused = p;
-  $('#playIco').textContent = p ? '▶' : '⏸';
-  $('#btnPlay').title = p ? '애니메이션 재생' : '애니메이션 일시정지';
-  document.body.classList.toggle('paused', p);
-  mark();
-}
-$('#btnPlay').addEventListener('click', guard(() => { setPaused(!app.paused); sound.click(); toast(app.paused ? '애니메이션을 멈췄어요 (▶로 다시 재생)' : '애니메이션을 다시 재생해요', 2000); }));
-function setQuality(q) {
-  app.quality = q;
-  document.body.classList.toggle('lowq', q === 'low');
-  $('#btnQuality').title = q === 'high' ? '그래픽 품질: 높음 (누르면 낮음)' : '그래픽 품질: 낮음 (누르면 높음)';
-  $('#btnQuality').setAttribute('aria-pressed', q === 'low');
-  $('#btnQuality').textContent = q === 'high' ? '✨' : '⚡';
-  Object.values(MODS).forEach(m => m.setQuality && m.setQuality(q));
-  mark();
-}
-$('#btnQuality').addEventListener('click', guard(() => { setQuality(app.quality === 'high' ? 'low' : 'high'); sound.click(); toast(app.quality === 'high' ? '그래픽 품질: 높음' : '그래픽 품질: 낮음 (그림자·움직임을 줄여요)', 1800); }));
-const btnMute = $('#btnMute');
-const showMute = () => { btnMute.textContent = sound.muted ? '🔇' : '🔊'; btnMute.setAttribute('aria-pressed', sound.muted); };
-btnMute.addEventListener('click', () => { sound.toggleMute(); showMute(); if (!sound.muted) sound.click(); });
-showMute();
-$('#btnReset').addEventListener('click', guard(() => {
-  MODS[app.tab].reset();
-  sfx.whoosh(); sound.reset();
-  toast(app.tab === 'auto' ? '지금 보이는 가계도의 입력을 처음으로 돌렸어요 · 미션 기록은 그대로예요' : '이 탭의 조작을 처음으로 돌렸어요 · 미션 기록은 그대로예요', 2600);
-  mark(); ctx.save();
-}));
-window.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeMissions(); closeRestart(); Object.values(MODS).forEach(m => m.closePop && m.closePop()); }
-});
-
-/* ═════════════ 잠금 ═════════════ */
-function applyLock(on) {
-  if (on === app.locked) return;
-  if (on) { flush(); save.saveNow(snapshot); }
-  app.locked = on;
-  save.paused = on;           // 잠근 뒤에는 저장 내용을 바꾸지 않음
-  if (on) { closeMissions(); closeRestart(); Object.values(MODS).forEach(m => m.closePop && m.closePop()); }
-}
-SimBridge.onLock = () => applyLock(true);
-new MutationObserver(() => applyLock(document.documentElement.classList.contains('sim-locked')))
-  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-
-/* ═════════════ 이어 하기 (SimSave, 키 science-sim:save:15-3-5-2-02, version 1) ═════════════ */
-const save = new SimSave(UNIT, { version: 1 });
-function snapshot() {
-  const a = auto.snapshot(), x = xlink.snapshot();
-  return {
-    tab: app.tab, autoView: a.view, quality: app.quality, missions: [...MDONE],
-    tongue: a.tongue, abo: a.abo, color: x.color, mock: mock.snapshot(), lastSim: ctx.lastSim,
-    tries: { tongue: T().tries || 0, abo: A().tries || 0, color: C().tries || 0 },
-  };
-}
-function restoreSaved() {
-  const d = save.load(); if (!d) return null;
-  try {
-    (d.missions || []).forEach(id => { if (MIDS.has(id)) MDONE.add(id); });
-    if (d.quality === 'low') setQuality('low');
-    if (!d.keepMissions) {
-      auto.restore({ view: d.autoView, tongue: d.tongue, abo: d.abo });
-      xlink.restore({ color: d.color });
-      mock.restore(d.mock);
-      ctx.lastSim = d.lastSim || null;
-    }
-    return d;
-  } catch (e) { console.warn('저장된 기록 복원 실패', e); save.clear(); return null; }
-}
-function openRestart() { const cr = $('#btnRestart').getBoundingClientRect(); const pop = $('#restartPop'); pop.style.top = `${Math.round(cr.bottom + 6)}px`; pop.hidden = false; $('#btnRestart').setAttribute('aria-expanded', 'true'); sound.soft(); }
-function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
-$('#btnRestart').addEventListener('click', guard(e => { e.stopPropagation(); closeMissions(); $('#restartPop').hidden ? openRestart() : (closeRestart(), sound.softLow()); }));
-$('#rsCancel').addEventListener('click', () => { closeRestart(); sound.softLow(); });
-$('#rsSim').addEventListener('click', guard(() => {
-  save.paused = false; save.saveNow(() => ({ missions: [...MDONE], quality: app.quality, tab: app.tab, keepMissions: true }));
-  save.paused = true; sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-$('#rsAll').addEventListener('click', guard(() => {
-  save.paused = true; save.clear(); sound.reset();
-  setTimeout(() => location.reload(), 150);
-}));
-document.addEventListener('pointerdown', e => { if (!e.target.closest('#restartPop, #btnRestart')) closeRestart(); });
-
-/* ═════════════ 시작 ═════════════ */
-const restored = restoreSaved();
-Object.values(MODS).forEach(m => m.init());
-if (restored && MODS[restored.tab] && restored.tab !== 'auto') setTab(restored.tab, true);
-else MODS.auto.onShow();
-guide = new SimGuide({
-  mount: '#todo', missions: MISSIONS, isDone: id => MDONE.has(id),
-  prefix: m => TABNUM[m.tab], currentTab: () => app.tab,
-  tabButton: t => document.querySelector(`.tab[data-tab="${t}"]`), tabName: t => GROUPS.find(g => g.tab === t).name,
-  sound: { hint: () => sfx.hint() }, locked: () => app.locked,
-  onShow: () => { if (!app.locked) SimBridge.setState({ simHints: { ...guide.count } }); },
-});
-syncAutoNums();
-checkMissions(true); flush(); renderMissions();
-if (restored) {
-  const t = new Date(restored.savedAt || Date.now());
-  const msg = restored.keepMissions ? `실험을 처음으로 돌렸어요 · 미션 기록은 그대로예요 (${MDONE.size}/${MISSIONS.length})`
-    : `저장된 기록을 불러왔어요(${t.getHours()}시 ${t.getMinutes()}분) · 미션 ${MDONE.size}/${MISSIONS.length}`;
-  setTimeout(() => toast(msg, 3800), 400);
-}
-requestAnimationFrame(frame);
-
-// 콘솔 확인용 (모형 상태만)
-window.__sim = { app, auto, xlink, mock, missions: MDONE, bridgeState, guide, setTab };
+try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
+enter(); shell.start();
+window.__sim = { S: () => S, A: () => A, lab, W, PED, kidP, kidG, busy, pos: { qH, qS, b2G, c2G, bP, gcP, slP, psP, gnP, tC, vP, hdP, spP, egP, up: (q, y) => ({ x: q.x, y: q.y + y }) } };   // 자동 점검용
