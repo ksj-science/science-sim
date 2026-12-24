@@ -11,9 +11,13 @@
 <style>
   body.stage { background: #DCE9E6; }
 </style>
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
 </head>
 <body>
 <main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="scene" tabindex="0" role="application" aria-label="물이 담긴 수조와 돋보기로 본 물 입자. 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
   <div id="labels"></div>
   <div class="note" id="note" hidden></div>

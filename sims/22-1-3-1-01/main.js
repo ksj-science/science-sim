@@ -2,6 +2,8 @@
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { clamp } from '../../lib/utils.js';
 import { World, Water } from '../../lib/heat-world.js';
+import { Bench } from '../../lib/bench3d.js';
+import { heat3d } from '../../lib/heat3d.js';
 
 const $ = (id) => document.getElementById(id), G = ['g1', 'g2', 'g3', 'g4'];
 const W = new World($('scene')), cv = $('scene');
@@ -16,11 +18,13 @@ const INK_END = 7;
 const fresh = () => ({ g: 'g1', pred: -1, ink: -1, T: [10, 60], heat: false, cool: false, same: false, put: {}, part: 'match', order: ['b', 'c', 'a'], sorted: false, sh: 20 });
 let S = fresh(), drag = null, pull = 0, miss = 0, flaskY = 0, anim = null, spoken = '';
 
+const B = new Bench($('gl'), W, { busy: () => !!drag || shell.locked }); heat3d(B, W);
+
 /* ───────── 자리 ───────── */
 const tall = () => W.tall;
 const flagHome = () => ({ x: W.W / 2, y: W.ty + (W.H - W.ty) * (tall() ? .62 : .5) });
-const flagSpot = (i) => { const t = W.tank[0]; return { x: [W.tank[0].x, W.W / 2, W.tank[1].x][i], y: t.y + t.h * (tall() && i === 1 ? -.22 : .58), r: Math.min(W.tr * 1.15, i === 1 && !tall() ? 70 : 99) }; };
-const barY = () => W.top + 6 * W.k + pull, pullMax = () => 44 * W.k;
+const flagSpot = (i) => { const t = W.tank[0]; return { x: [W.tank[0].x, W.W / 2, W.tank[1].x][i], y: t.y + t.h * (tall() && i === 1 ? -.5 : .58), r: Math.min(W.tr * 1.15, i === 1 && !tall() ? 70 : 99) }; };
+const barY = () => Math.max(W.top + 6 * W.k, W.tank[0].y - 78 * W.k) + pull, pullMax = () => 44 * W.k;
 const barKnob = () => ({ x: W.W / 2, y: barY() });
 const toolHome = (n) => (tall() ? { x: W.W / 2 + (n === 'fire' ? 1 : -1) * W.tr * 1.35, y: W.ty + (W.H - W.ty) * .56 } : { x: W.W / 2, y: W.tank[0].y + W.th * (n === 'fire' ? .68 : .3) });
 const lensR = () => W.tw * .325;
@@ -32,8 +36,8 @@ const at = (f) => () => { const r = cv.getBoundingClientRect(), p = f(); return 
 const H = (from, to, text) => ({ target: '#scene', point: at(from), action: 'drag', toPoint: at(to), text });
 const tankMid = (i) => () => ({ x: W.tank[i].x, y: W.tank[i].y + W.th * .5 });
 const MISSIONS = [
-  { id: 'inkPredict', tab: 'g1', label: '예측', text: '어느 물에서 잉크가 더 빨리 퍼질까요? 깃발을 끌어 예측해 보세요', ok: () => S.pred >= 0, hint: () => H(flagHome, () => flagSpot(1), '깃발을 끌어 내 생각과 같은 동그라미에 놓아요') },
-  { id: 'inkDrop', tab: 'g1', label: '잉크실험', text: '손잡이를 아래로 당겨 두 물에 잉크를 동시에 떨어뜨려 보세요', ok: () => S.ink >= INK_END, hint: () => (S.pred < 0 ? H(flagHome, () => flagSpot(1), '먼저 깃발을 끌어 예측해요') : H(barKnob, () => ({ x: W.W / 2, y: barY() + pullMax() }), '손잡이를 잡고 아래로 당겨요')) },
+  { id: 'inkPredict', tab: 'g1', label: '예측', text: '어느 물에서 잉크가 더 빨리 퍼질까요? 깃발을 끌어 예측해 보세요', ok: () => S.pred >= 0, hint: () => H(flagHome, () => ({ x: flagHome().x, y: flagHome().y - 54 * W.k }), '깃발을 끌어 내 생각과 같은 동그라미에 놓아요') },
+  { id: 'inkDrop', tab: 'g1', label: '잉크실험', text: '손잡이를 아래로 당겨 두 물에 잉크를 동시에 떨어뜨려 보세요', ok: () => S.ink >= INK_END, hint: () => (S.pred < 0 ? H(flagHome, () => ({ x: flagHome().x, y: flagHome().y - 54 * W.k }), '먼저 깃발을 끌어 예측해요') : H(barKnob, () => ({ x: W.W / 2, y: barY() + pullMax() }), '손잡이를 잡고 아래로 당겨요')) },
   { id: 'heat', tab: 'g2', label: '데우기', text: '불꽃을 끌어 왼쪽 찬물을 40 ℃까지 데워 보세요', ok: () => S.heat, hint: () => H(() => toolHome('fire'), tankMid(0), '불꽃을 왼쪽 수조에 대고 잠시 기다려요') },
   { id: 'cool', tab: 'g2', label: '식히기', text: '얼음을 끌어 오른쪽 뜨거운 물을 20 ℃까지 식혀 보세요', ok: () => S.cool, hint: () => H(() => toolHome('ice'), tankMid(1), '얼음을 오른쪽 수조에 대고 잠시 기다려요') },
   { id: 'same', tab: 'g2', label: '같게하기', text: '두 물의 입자가 똑같이 활발하게 움직이도록 온도를 맞춰 보세요', ok: () => S.same, hint: () => (S.T[0] > S.T[1] ? H(() => toolHome('fire'), tankMid(1), '두 온도가 같아지도록 불꽃이나 얼음을 대요') : H(() => toolHome('fire'), tankMid(0), '두 온도가 같아지도록 불꽃이나 얼음을 대요')) },
@@ -79,6 +83,7 @@ const note = (t) => { const n = $('note'); if (n.textContent !== t) n.textConten
 
 /* ───────── 매 프레임 ───────── */
 W.onTick = (dt) => {
+  B.begin(dt);
   const V = {}, k = W.k, held = (n) => drag && drag.n === n; for (const i in LB) LB[i]._on = false; let nt = '';
   if (S.g === 'g1') {
     if (S.ink >= 0) { const b = S.ink; S.ink += dt; if (b < INK_END && S.ink >= INK_END) { sound.chime(); const ok = S.pred === 2; shell.bubble(W.W / 2, W.tank[0].y + W.th * .3, ok ? '내 예측과 같아요' : '내 예측과 달라요', 2600); talk(); push(); } S.ink = Math.min(S.ink, 11); }
@@ -96,7 +101,7 @@ W.onTick = (dt) => {
     V.tanks = S.T.map((T) => ({ T })); V.lenses = S.T.map((T, i) => { const t = W.tank[i], w = water[WT.g2[i]]; w.step(T, dt); return { x: t.x, y: t.y + t.h * .57, R: lensR(), w, T, path: true }; });
     V.tools = ['ice', 'fire'].map((n) => { const h = held(n) ? drag : toolHome(n); return { x: h.x, y: h.y, art: n, held: held(n) }; }); if (held('ice')) V.tools.reverse();
     S.T.forEach((T, i) => { const t = W.tank[i]; label('t' + i, t.x, t.y + t.h + 10 * k, 'pill', `${Math.round(T)} ℃`); });
-    nt = '둥근 창 속은 물 입자를 나타낸 모형이에요(실제 돋보기로는 보이지 않아요). 움직임의 차이는 실제보다 크게 나타냈어요. 짙은 입자 하나를 따라가 보세요.';
+    nt = '둥근 창 속은 물 입자를 나타낸 모형이에요(실제 돋보기로는 보이지 않아요). 움직임의 차이는 실제보다 크게 나타냈어요. 흰 꼬리가 길수록 빨리 움직이는 입자예요.';
   } else if (S.g === 'g3' && S.part === 'match') {
     V.lenses = WANT.map((o, i) => { const w = water[WT[o]]; w.step(OBJ[o][1], dt); return { x: W.X3[i], y: W.Y3, R: W.R3, w, T: OBJ[o][1], stem: 34 * k }; }); V.rings = []; V.tools = [];
     WANT.forEach((o, i) => { if (!(o in S.put)) V.rings.push({ x: W.X3[i], y: W.slotY, r: W.tr * 1.02, hot: drag && Math.abs(drag.x - W.X3[i]) < W.R3 && drag.y < W.ty }); });
@@ -105,7 +110,7 @@ W.onTick = (dt) => {
   } else if (S.g === 'g3') {
     V.lenses = []; V.tools = []; const f = 1 - Math.exp(-dt * 12);
     S.order.forEach((c, i) => { const w = water[WT[c]], me = held(c); w.sx = me ? drag.x : w.sx === undefined || anim !== 'o' ? W.X3[i] : w.sx + (W.X3[i] - w.sx) * f; w.step(CUP[c], dt); const L = { x: w.sx, y: W.Y3, R: W.R3, w, T: CUP[c], stem: 34 * k }, Q = { x: w.sx, y: W.slotY, art: 'mug', held: me, fixed: S.sorted }; if (me) { V.lenses.push(L); V.tools.push(Q); } else { V.lenses.unshift(L); V.tools.unshift(Q); } if (S.sorted) label('c' + c, w.sx, W.slotY + W.tr + 8, 'name', `${CUP[c]} ℃`); }); anim = 'o';
-    const y = W.ty + (W.H - W.ty) * .5; V.arrow = { x1: W.X3[0] - W.R3 * .4, x2: W.X3[2] + W.R3 * .4, y }; label('lo', W.X3[0], y + 18 * k, 'name', '온도가 낮아요'); label('hi', W.X3[2], y + 18 * k, 'name', '온도가 높아요'); nt = '둥근 창 속은 물 입자를 나타낸 모형이에요.';
+    const y = W.ty + (W.H - W.ty) * .5; V.arrow = { x1: W.X3[0] - W.R3 * .4, x2: W.X3[2] + W.R3 * .4, y }; label('lo', W.X3[0], y + 18 * k, 'name', '온도가 낮아요'); label('hi', W.X3[2], y + 18 * k, 'name', '온도가 높아요'); nt = '둥근 창 속은 물 입자를 나타낸 모형이에요. 흰 꼬리가 길수록 빨리 움직이는 입자예요.';
   } else {
     const F = flask(), w = water[WT.sh], R = Math.min(W.W * (tall() ? .2 : .115), (W.ty - W.top) * .36), x = W.W * (tall() ? .72 : .7), y = W.top + 20 * k + R; if (!drag) flaskY *= Math.exp(-dt * 12);
     if (anim && anim.shake) { anim.shake -= dt; flaskY = -45 * k * (1 + Math.sin(anim.shake * 26)); if (anim.shake <= 0) anim = null; }
