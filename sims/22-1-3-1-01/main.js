@@ -2,6 +2,8 @@
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { clamp } from '../../lib/utils.js';
 import { World, Water } from '../../lib/heat-world.js';
+import { Bench } from '../../lib/bench3d.js';
+import { heat3d } from '../../lib/heat3d.js';
 
 const $ = (id) => document.getElementById(id), G = ['g1', 'g2', 'g3', 'g4'];
 const W = new World($('scene')), cv = $('scene');
@@ -15,6 +17,8 @@ const INK_END = 7;
 
 const fresh = () => ({ g: 'g1', pred: -1, ink: -1, T: [10, 60], heat: false, cool: false, same: false, put: {}, part: 'match', order: ['b', 'c', 'a'], sorted: false, sh: 20 });
 let S = fresh(), drag = null, pull = 0, miss = 0, flaskY = 0, anim = null, spoken = '';
+
+const B = new Bench($('gl'), W, { busy: () => !!drag || shell.locked }); heat3d(B, W);
 
 /* ───────── 자리 ───────── */
 const tall = () => W.tall;
@@ -79,6 +83,7 @@ const note = (t) => { const n = $('note'); if (n.textContent !== t) n.textConten
 
 /* ───────── 매 프레임 ───────── */
 W.onTick = (dt) => {
+  B.begin(dt);
   const V = {}, k = W.k, held = (n) => drag && drag.n === n; for (const i in LB) LB[i]._on = false; let nt = '';
   if (S.g === 'g1') {
     if (S.ink >= 0) { const b = S.ink; S.ink += dt; if (b < INK_END && S.ink >= INK_END) { sound.chime(); const ok = S.pred === 2; shell.bubble(W.W / 2, W.tank[0].y + W.th * .3, ok ? '내 예측과 같아요' : '내 예측과 달라요', 2600); talk(); push(); } S.ink = Math.min(S.ink, 11); }

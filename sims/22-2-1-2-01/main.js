@@ -5,7 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Bench } from '../../lib/bench3d.js';
-import { still3, flame3, dish3, soju3, cover3, tower3, tubeT, match3, bowlT3, filmT3 } from './models.js';
+import { chips3, still3, flame3, dish3, soju3, cover3, tower3, tubeT, match3, bowlT3, filmT3 } from './models.js';
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 Object.assign(ART, {
@@ -24,9 +24,9 @@ const CUP = ['진한 소금물', '물', '소금'], CUPA = 1;
 /* ④ [이름, 끓는점] — 높은 자리(또는 먼저 나오는 차례)부터 */
 const ORD = [[['석유 가스', '30 ℃ 이하'], ['휘발유', '30~140 ℃'], ['등유', '150~280 ℃'], ['경유', '230~350 ℃'], ['중유', '350 ℃ 이상']], [['질소', '−196 ℃'], ['아르곤', '−186 ℃'], ['산소', '−183 ℃']]], SHOW = [[2, 4, 0, 3, 1], [2, 0, 1]];
 
-const fresh = () => ({ g: 'g1', n: 0, t: 0, br: [0, 0, 0], tag: [0, 0], why: -1, soju: false, sea: false, cup: -1, o0: Array(5).fill(0), o1: Array(3).fill(0) });
+const fresh = () => ({ g: 'g1', n: 0, t: 0, br: [0, 0, 0], tag: [0, 0], why: -1, soju: false, sea: false, cup: -1, sn: false, an: false, o0: Array(5).fill(0), o1: Array(3).fill(0) });
 let S = fresh(), spoken = '', run = 0, lever = 0, bt = [0, 0, 0], bi = -1, sj = 0, se = 0;
-const nx = () => (!S.soju ? 0 : !S.sea ? 1 : 2), ph4 = () => (S.o0.every(Boolean) ? 1 : 0), oo = () => (ph4() ? S.o1 : S.o0);
+const nx = () => (S.sea ? 2 : S.soju && S.sn ? 1 : 0), ph4 = () => (S.o0.every(Boolean) && (S.an || S.o1.some(Boolean)) ? 1 : 0), oo = () => (ph4() ? S.o1 : S.o0);
 
 /* ───────── 자리 ───────── */
 const tall = () => W.tall, LEN = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), wrong = () => sound.softLow();
@@ -69,7 +69,7 @@ function push() {
   if (!shell.locked) window.SimBridge.setState({ stage: G.indexOf(S.g) + 1, minutes: Math.round(S.t), running: run ? '가열 중' : '멈춤', tubes: S.n, burn: S.br.map((b, i) => (b ? BURN[i] : '-')).join(' / '), ethanolZone: !!S.tag[1], waterZone: !!S.tag[0], reason: S.why < 0 ? '' : WHY[S.why], soju: S.soju, seaWater: S.sea, collected: S.cup < 0 ? '' : CUP[S.cup], tower: S.o0.filter(Boolean).length, air: S.o1.filter(Boolean).length });
   shell.check();
 }
-const KEYS = { g1: ['n', 't', 'br'], g2: ['tag', 'why'], g3: ['soju', 'sea', 'cup'], g4: ['o0', 'o1'] };
+const KEYS = { g1: ['n', 't', 'br'], g2: ['tag', 'why'], g3: ['soju', 'sn', 'sea', 'cup'], g4: ['o0', 'an', 'o1'] };
 function go(g) { kit.end_(true); const f = fresh(); if (shell.groupDone(g)) KEYS[g].forEach((k) => { S[k] = f[k]; }); S.g = g; enter(); }
 function enter() {
   const dk = { g1: .46, g2: .56, g3: .6, g4: .6 }[S.g], dw = { g1: .69, g2: .74, g3: .74, g4: .78 }[S.g]; if (W.deskTall !== dk || W.deskWide !== dw) { W.deskTall = dk; W.deskWide = dw; W.size(); }
@@ -81,8 +81,11 @@ function talk() {
   if (S.g === 'g2' && S.why === WHYA) return say('g2', '<b>끓는점이 낮은</b> 물질이 먼저 많이 끓어 나와요. 그래서 끓는점 차로 액체 혼합물을 분리해요', '다음', () => go('g3'));
   if (S.g === 'g3' && S.cup === CUPA) return say('g3', '바닷물에서 <b>물만 기체</b>가 되고, 덮개에서 식어 다시 물이 되었어요. 소금은 <b>끓는점이 훨씬 높아</b> 통에 남아요', '다음', () => go('g4'));
   if (S.g === 'g4' && ph4() && S.o1.every(Boolean)) return say('g4', '끓는점이 다른 물질이 섞여 있으면, <b>끓는점 차</b>로 여러 물질을 나누어 얻을 수 있어요', '처음 장면으로', () => go('g1'));
+  if (S.g === 'g3' && S.soju && !nx()) return say('g3a', '술에서 나온 기체가 찬물 그릇 밑에서 식어 액체로 모였어요. 이것이 <b>맑은 소주</b>예요', '다음', next);
+  if (S.g === 'g4' && S.o0.every(Boolean) && !ph4()) return say('g4a', '끓는점이 낮은 물질은 <b>위층</b>, 높은 물질은 <b>아래층</b>에서 나와요', '다음', next);
   if (spoken) { spoken = ''; shell.learn(null); }
 }
+function next() { if (S.g === 'g3') S.sn = true; else S.an = true; talk(); push(); }
 const hi = (x, y, t, ms = 2600) => { shell.clearBubbles(); shell.bubble(x, y, t, ms); };
 
 /* ───────── 끌기 ───────── */
@@ -115,8 +118,8 @@ function order(i, j) { const o = oo(), N = o.length; if (i === j) { o[i] = 1; so
 function key() {
   if (S.g === 'g1') { if (run) return; if (S.n < 3) start(); else { const i = S.br.indexOf(0); if (i >= 0) burn(i); } }
   else if (S.g === 'g2') { if (!S.tag.every(Boolean)) { key.z = !key.z; const i = S.tag.indexOf(0); tagz(i, key.z ? 1 - i : i); } else if (S.why !== WHYA) { key.w = ((key.w ?? -1) + 1) % 3; why(key.w); } }
-  else if (S.g === 'g3') { const p = nx(); if (p < 2) { if (!(p ? se : sj)) put(); } else if (S.cup !== CUPA) { key.c = ((key.c ?? -1) + 1) % 3; cup(key.c); } }
-  else { const o = oo(), i = o.indexOf(0); if (i >= 0) { key.o = !key.o; order(i, key.o && i < o.length - 1 ? i + 1 : i); } }
+  else if (S.g === 'g3') { const p = nx(); if (p < 2) { if (S.soju && !p) next(); else if (!(p ? se : sj)) put(); } else if (S.cup !== CUPA) { key.c = ((key.c ?? -1) + 1) % 3; cup(key.c); } }
+  else { const o = oo(), i = o.indexOf(0); if (i < 0 && !ph4()) next(); else if (i >= 0) { key.o = !key.o; order(i, key.o && i < o.length - 1 ? i + 1 : i); } }
   talk(); push();
 }
 
@@ -140,12 +143,12 @@ function g1(V, dt, d, k) {
   const got = r[3] - (S.n ? CUT[S.n - 1] : 0), full = !run && S.n > 0, lv = full ? CUT[S.n - 1] - (S.n > 1 ? CUT[S.n - 2] : 0) : got, ty = R.y - 22 * k;
   V.back = (c) => {
     B.plate(f.x, f.y, 260 * k, !!run); const hz = B.hp.position.z; c.strokeStyle = '#B9C5BF'; c.lineWidth = 12 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(f.x - LEV() / 2, f.y + 36 * k); c.lineTo(f.x + LEV() / 2, f.y + 36 * k); c.stroke();
-    const L = fh * .5 * r[2] / 100, F = B.flask(f.x, f.y, fw, fh, { lv: L, col: 'rgba(170,196,232,.85)' }); if (on) B.boil(); B.probe(F, '#C2412D', .5);
+    const L = fh * .5 * r[2] / 100, F = B.flask(f.x, f.y, fw, fh, { lv: L, col: 'rgba(170,196,232,.85)' }); if (on) B.boil(); B.probe(F, '#C2412D', .5, .07); const ch = B.obj('chips' + F.r.toFixed(2), () => chips3(F.r)); ch.position.copy(F.position);
     const C = B.glass(R.x, R.y, 210 * k, 190 * k, { z: hz, lv: 140 * k, col: 'rgba(130,196,226,.7)', ice: 5 }), T = B.glass(R.x, ty, 66 * k, 200 * k, { q: 32 * k, z: hz, y: .12, in3: 1, lv: Math.max(0, lv) * 3.6 * k, col: hex(full ? MIX[S.n - 1] : MIX[S.n]) }); void C;
     const a = { x: F.position.x, y: F.position.y + F.H * .84, top: F.position.y + F.H }, b = { x: T.position.x, y: T.position.y + T.H }, P = B.obj(`pipe${a.x.toFixed(2)}${b.x.toFixed(2)}${a.y.toFixed(2)}`, () => still3(a, b)); P.position.z = hz; P.run(W.t, !!on, T.position.y + T.lv + .05);
     W.graph(g); bands(c);
   };
-  kit.label('T', tall() ? f.x - 128 * k : f.x, tall() ? f.y - fh * .82 : f.y - fh - 122 * k, 'pill', `${r[1].toFixed(1)} ℃`); kit.label('m', f.x, f.y + 70 * k, 'name', '물 + 에탄올'); kit.label('c', R.x, R.y + 14 * k, 'name', '찬물'); if (on) { kit.label('v', (f.x + R.x) / 2 + 10 * k, f.y - fh * .86 - 44 * k, 'name', '기체'); } if (on || full) kit.label('l', R.x + (tall() ? 74 : 72) * k + (tall() ? 60 : 24), ty - 210 * k, 'name', full ? `<b>${'①②③'[S.n - 1]}</b>` : '액체');
+  kit.label('T', tall() ? f.x - 128 * k : f.x, tall() ? f.y - fh * .82 : f.y - fh - 122 * k, 'pill', `<small>온도계</small> ${r[1].toFixed(1)} ℃`); kit.label('m', f.x, f.y + 70 * k, 'name', '물 + 에탄올'); kit.label('c', R.x, R.y + 14 * k, 'name', '찬물'); if (on) { kit.label('v', (f.x + R.x) / 2 + 10 * k, f.y - fh * .86 - 44 * k, 'name', '기체'); } if (on || full) kit.label('l', R.x + (tall() ? 74 : 72) * k + (tall() ? 60 : 24), ty - 210 * k, 'name', full ? `<b>${'①②③'[S.n - 1]}</b> 모은 액체` : '모이는 액체');
   if (!run) { if (!S.n) V.tools.push({ ...leverAt(), r: 30 * Math.max(.9, k), art: 'lr', held: kit.held('lever') }); else { const h = kit.held('tube'), p = h ? d : tubeH(); V.tools.push({ ...p, art: 'tube', held: h }); if (h) V.rings.push({ ...rcT(), r: 46 * k, hot: LEN(d, rcT()) < 180 * k }); else kit.label('tu', p.x + W.tr + 60, p.y - 14, 'name', '빈 시험관'); } }
 }
 function g2(V, dt, d, k) {
@@ -158,7 +161,7 @@ function g2(V, dt, d, k) {
 function g3(V, dt, d, k) {
   const p = nx(), H3 = kit.held('put');
   if (p === 0) {
-    if (sj > 0) { sj = Math.min(1, sj + dt * .24); if (sj >= 1) { S.soju = true; sound.chime(); push(); talk(); } }
+    if (sj > 0 && !S.soju) { sj = Math.min(1, sj + dt * .24); if (sj >= 1) { S.soju = true; sound.chime(); push(); talk(); } }
     const o = sojuP(), x = o.x, y = o.y, jx = x + 214 * k, on = sj > 0;
     V.back = (c) => {
       const q = B.desk(x, y - 30 * k), G = B.obj('soju', soju3), z = q.z, J = B.glass(jx, y, 110 * k, 110 * k, { z, lv: Math.max(0, sj - .25) * 90 * k, col: 'rgba(170,206,226,.9)' }), sc = (B.pt(jx, y, z).x - q.x) / 1.6; G.position.set(q.x, 0, z); G.scale.setScalar(sc); G.set(on, sj, W.t, (J.position.y + J.lv + .04) / sc); if (!on) B.steam(1, { r: .5, H: 2.5 * sc, lv: 0, position: G.position });
@@ -167,10 +170,10 @@ function g3(V, dt, d, k) {
     return kit.note(on ? '끓는점이 낮은 에탄올이 먼저 많이 기체가 되어서, 모인 소주에는 에탄올이 더 많아요.' : '지금은 기체가 모두 공기 중으로 날아가고 있어요.');
   }
   if (se > 0 && !S.sea) { se = Math.min(1, se + dt * .22); if (se >= 1) { S.sea = true; sound.chime(); push(); talk(); } }
-  const s = sea(), x = s.x, y = s.y, on = se > 0, cw = 110 * k, L = s.h * (.42 - se * .08), ok = S.cup === CUPA, ch = d && d.n[0] === 'c' ? +d.n[1] : -1;
+  const s = sea(), x = s.x, y = s.y, on = se > 0, cw = 110 * k, L = s.h * (.42 - se * .15), ok = S.cup === CUPA, ch = d && d.n[0] === 'c' ? +d.n[1] : -1;
   V.back = (c) => {
     const sx = tall() ? W.W * .86 : W.W * .06 + 20 * k, sy = W.top + 74 * k; c.fillStyle = '#FFD76B'; c.beginPath(); c.arc(sx, sy, 34 * k, 0, TAU); c.fill(); c.strokeStyle = '#FFD76B'; c.lineWidth = 7 * k; c.lineCap = 'round'; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + W.t * .2; c.beginPath(); c.moveTo(sx + Math.cos(a) * 46 * k, sy + Math.sin(a) * 46 * k); c.lineTo(sx + Math.cos(a) * 60 * k, sy + Math.sin(a) * 60 * k); c.stroke(); }
-    const T = B.glass(x, y, s.w, s.h, { lv: L, col: `rgba(${Math.round(92 - se * 20)},${Math.round(172 - se * 16)},${Math.round(208 - se * 10)},.8)` }), U = B.glass(x, y - 12 * k, cw, 92 * k, { z: T.position.z, y: .05, in3: 1, lv: se * 56 * k, col: 'rgba(196,226,240,.95)' }), K = B.obj('cover' + T.r.toFixed(2), () => cover3(T.r)), y0 = T.position.y + T.H; K.position.set(T.position.x, y0, T.position.z); K.set(on, W.t, T.lv - T.H, U.position.y + U.lv - y0, U.r, !ok);
+    const T = B.glass(x, y, s.w, s.h, { lv: L, col: `rgba(${Math.round(72 - se * 22)},${Math.round(160 - se * 20)},${Math.round(176 - se * 14)},.9)` }), U = B.glass(x, y - 12 * k, cw, 92 * k, { z: T.position.z, y: .05, in3: 1, lv: se * 74 * k, solid: 1, bare: 1, col: 'rgba(72,160,226,1)' }), K = B.obj('cover' + T.r.toFixed(2), () => cover3(T.r)), y0 = T.position.y + T.H; K.position.set(T.position.x, y0, T.position.z); K.set(on, W.t, T.lv - T.H, U.position.y + U.lv - y0, U.r, !ok);
     if (p === 2) { if (ok) card(W, c, { x, y: y - s.h - 60 * k, w: 150, h: 48 }, CUP[CUPA], true); else CUP.forEach((t, i) => { if (ch !== i) card(W, c, cupC(i), t); }); }
   };
   kit.label('s', x - s.w * .32, y + 14 * k, 'name', '바닷물'); kit.label('u', x, y + 14 * k, 'name', on ? '컵' : '빈 컵'); if (on && se > .25 && !ok) kit.label('w', x, y - s.h - 128 * k, 'pill', '덮개에서 식어 물방울로');
@@ -191,4 +194,4 @@ function g4(V, dt, d, k) {
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
 enter(); shell.start();
-window.__sim = { S: () => S, busy: () => !!run || bi >= 0 || sj > 0 && sj < 1 || se > 0 && se < 1, RUN, END, PCT, BOIL, SHOW, pos: { leverAt, LEV, tubeH, rcT, dish, matH, zone, cardAt, qSlot, bowlH, bowlT, filmT, cupC, cupT, tow, ordH } };   // 자동 점검용
+window.__sim = { B, S: () => S, busy: () => !!run || bi >= 0 || sj > 0 && sj < 1 || se > 0 && se < 1, RUN, END, PCT, BOIL, SHOW, pos: { leverAt, LEV, tubeH, rcT, dish, matH, zone, cardAt, qSlot, bowlH, bowlT, filmT, cupC, cupT, tow, ordH } };   // 자동 점검용
