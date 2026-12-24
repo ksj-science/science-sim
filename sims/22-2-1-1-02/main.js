@@ -3,19 +3,14 @@ import { StageShell, sound } from '../../lib/stage-shell.js';
 import { StageKit } from '../../lib/stage-kit.js';
 import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
+import { Bench, THREE, Grains, GEO, mound, mat, glassMat, lathe, rbox, rod, steelMat, blob } from '../../lib/bench3d.js';
+import { stand3, block3, scale3, OBJ3, jar3, egg3, balloon3, room3, alarm3, bottle3, tank3, spoon3 } from './models.js';
 
-const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv);
-const bottle = (col, cap) => svg(60, 90, `<path d="M22 8h16v14q12 8 12 22v36q0 6-6 6H16q-6 0-6-6V44q0-14 12-22z" fill="#fff" stroke="#54655D" stroke-width="3"/><path d="M12 42h36v38q0 4-4 4H16q-4 0-4-4z" fill="${col}"/><path d="M21 4h18v10H21z" fill="${cap}"/>`);
-const tankArt = (col) => svg(60, 90, `<path d="M12 34q0-14 18-14t18 14v48q0 4-4 4H16q-4 0-4-4z" fill="${col}" stroke="#54655D" stroke-width="3"/><path d="M25 8h10v12H25z" fill="#54655D"/><path d="M18 8h24" stroke="#54655D" stroke-width="5" stroke-linecap="round"/><path d="M19 38v36" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".6"/>`);
+const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
+const T = (f, o) => Bench.thumb(f, o);
 Object.assign(ART, {
-  gly: bottle('#BFD9C4', '#54655D'), wat: bottle('#8FC7DB', '#1C6AA3'), oil: bottle('#EFC95B', '#A9741A'), he: tankArt('#D98CA8'), co2: tankArt('#7FA0B8'),
-  wood: svg(80, 56, '<path d="M6 18l14-10h54v30L62 50H6z" fill="#B9793C"/><path d="M6 18h56v32H6z" fill="#D29A5C"/><path d="M12 27q22-6 44 1M12 39q20 6 44-2" fill="none" stroke="#A56A30" stroke-width="3" stroke-linecap="round"/>'),
-  pla: svg(80, 56, '<path d="M10 18h60v32H10z" fill="#D8483B"/><path d="M17 8h12v10H17zM34 8h12v10H34zM51 8h12v10H51z" fill="#B93A2F"/><path d="M16 25h48" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/>'),
-  rub: svg(80, 56, '<path d="M20 8h52L60 48H8z" fill="#5A6A9A"/><path d="M20 8h24L32 48H8z" fill="#fff"/><path d="M20 8h52L60 48H8z" fill="none" stroke="#3E4B75" stroke-width="3" stroke-linejoin="round"/>'),
-  stone: svg(80, 56, '<path d="M8 38Q6 22 24 14T58 10q16 8 15 24-2 15-22 16H24Q10 50 8 38z" fill="#8D8D86"/><path d="M22 22q12-8 26-6" fill="none" stroke="#C2C2BA" stroke-width="5" stroke-linecap="round"/><circle cx="52" cy="34" r="3" fill="#6E6E68"/><circle cx="34" cy="38" r="2.5" fill="#6E6E68"/>'),
-  salt: svg(76, 60, '<path d="M30 30L70 8" stroke="#54655D" stroke-width="7" stroke-linecap="round"/><ellipse cx="22" cy="36" rx="18" ry="12" fill="#9AA8A1" stroke="#54655D" stroke-width="3"/><path d="M7 33q6-16 15-16t15 16q-15 8-30 0z" fill="#fff" stroke="#C9D3CE" stroke-width="2"/>'),
-  egg: svg(80, 60, '<ellipse cx="40" cy="30" rx="36" ry="27" fill="#E9BE93" stroke="#B98A5D" stroke-width="2.5"/><ellipse cx="28" cy="20" rx="11" ry="6" fill="#fff" opacity=".5"/>'),
-  bell: svg(60, 60, '<rect x="8" y="12" width="44" height="36" rx="9" fill="#fff" stroke="#54655D" stroke-width="3.5"/><circle cx="22" cy="30" r="7" fill="#C2412D"/><path d="M36 22h9M36 30h9M36 38h9" stroke="#54655D" stroke-width="3.5" stroke-linecap="round"/>'),
+  gly: T(() => bottle3(0xBFD9C4, 0x54655D)), wat: T(() => bottle3(0x7FBFDB, 0x1C6AA3)), oil: T(() => bottle3(0xEFC23C, 0xA9741A)), he: T(() => tank3(0xD98CA8)), co2: T(() => tank3(0x7FA0B8)),
+  wood: T(OBJ3.wood, { yaw: .4 }), pla: T(OBJ3.pla, { yaw: .4 }), rub: T(OBJ3.rub, { yaw: .4 }), stone: T(OBJ3.stone), salt: T(spoon3), bell: T(alarm3, { yaw: .3 }),
   ask: svg(60, 60, '<path d="M20 22q0-12 11-12t11 11q0 7-7 10-5 2-5 8" fill="none" stroke="#1F6F5C" stroke-width="7" stroke-linecap="round"/><circle cx="30" cy="50" r="4.6" fill="#1F6F5C"/>'),
   pen: svg(60, 60, '<path d="M12 48l4-14L40 10l10 10-24 24z" fill="#1F6F5C"/><path d="M12 48l4-14 10 10z" fill="#F0D3B0"/><path d="M12 48l2-6 4 4z" fill="#20312A"/>'),
 });
@@ -43,11 +38,11 @@ const gr = () => ({ ...gbox(), tMax: 30, lo: 0, hi: 240, xStep: 5, yStep: 40, xN
 const askHome = () => { const h = home(4); return { x: W.W * (tall() ? .66 : .33), y: h.y - 44 * W.k }; }, ringAt = (m) => pt(m === 'al' ? 21 : 24, (m === 'al' ? 21 : 24) * RHO[m]);
 const cyl = () => { const k = W.k, y0 = W.top + 34 * k, y1 = W.ty + 14 * k; return { x: W.W * (tall() ? .36 : .29), w: 250 * k, y0, y1, h: (y1 - y0 - 56 * k) / 3 }; };
 const tray = (i, n) => { const k = W.k, gap = (tall() ? (n === 3 ? 208 : 172) : 188) * k; return tall() ? { x: W.W / 2 + (i - (n - 1) / 2) * gap, y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .75 + (n === 4 ? (i % 2 - .5) * 200 * k : (i - (n - 1) / 2) * gap), y: W.top + (n === 4 ? 110 + Math.floor(i / 2) * 170 : 190) * k }; };
-const cardAt = (i) => ({ ...tray(i, 4), w: 148 * W.k, h: 56 * W.k }), slotX = (i) => { const c = cyl(); return c.x + (i - 1.5) * c.w * .235; };
-const OH = () => 44 * W.k, surf = () => { const c = cyl(); return c.y1 - c.h * S.lq; };
+const cardAt = (i) => ({ ...tray(i, 4), w: 148 * W.k, h: 56 * W.k }), slotX = (i) => { const c = cyl(); return c.x + (i - 1.5) * c.w * .215; };
+const OH = () => 52 * W.k, surf = () => { const c = cyl(); return c.y1 - c.h * S.lq; };
 /** 떠 있는 높이: 밀어낸 액체의 무게가 물체의 무게와 같아지는 자리(물체 윗면 y) */
 const rest = (i) => { const c = cyl(), h = OH(), r = OBJ[i][2], push_ = (y) => { let s = 0; LIQ.slice(0, S.lq).forEach((L, n) => { const b = c.y1 - n * c.h, a = b - c.h; s += L[2] * Math.max(0, Math.min(y + h, b) - Math.max(y, a)); }); return s; }; let lo = surf() - h, hi = c.y1 - h; if (push_(hi) < r * h) return hi; for (let n = 0; n < 30; n++) { const m = (lo + hi) / 2; if (push_(m) < r * h) lo = m; else hi = m; } return hi; };
-const objAt = (i) => ({ x: slotX(i), y: oy[i] + OH() / 2 });
+const SH = (w) => w * .119, objAt = (i) => ({ x: slotX(i), y: oy[i] + OH() / 2 - SH(cyl().w) });   // SH: 그릇 바닥 가운데가 앞쪽 바닥보다 화면에서 높은 만큼
 const bk = () => { const k = W.k, h = 300 * k; return { x: W.W * (tall() ? .5 : .33), w: 350 * k, y: W.ty + 20 * k, h, lv: h * (.52 + (S.wat - 400) / 100 * .1) }; };
 const kitS = (i) => (tall() ? { x: W.W * [.33, .67][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .72 + (i - .5) * 190 * W.k, y: W.top + 210 * W.k });
 const qBox = (i) => { const k = W.k, w = Math.min(430, W.W * .44), h = 52; return tall() ? { x: W.W / 2, y: W.ty + 196 * k + i * 62, w: 430, h } : { x: W.W * .75, y: W.top + 200 * k + i * 68, w, h }; }, qSlot = () => { const q = qBox(0); return { ...q, y: q.y - 80 }; };
@@ -161,46 +156,40 @@ function key() {
 }
 
 /* ───────── 그림 ───────── */
-function block(c, i, x, y, on) {   // x = 가운데, y = 바닥. 1 cm³ 칸이 보이는 조각
-  const [nx, ny, nz] = big(i), u = U(), w = nx * u, h = ny * u, q = nz * u * .3, l = x - w / 2 - q / 2, t = y - h, C = i === 4 ? COL.x : COL[CUBE[i][0]];
-  const face = (p, f) => { c.beginPath(); p.forEach((a, n) => (n ? c.lineTo(...a) : c.moveTo(...a))); c.closePath(); c.fillStyle = f; c.fill(); }, out = [[l, t], [l + q, t - q], [l + q + w, t - q], [l + q + w, y - q], [l + w, y], [l, y]];
-  if (on) { c.beginPath(); out.forEach((a, n) => (n ? c.lineTo(...a) : c.moveTo(...a))); c.closePath(); c.strokeStyle = TOOL; c.lineWidth = 13 * W.k; c.lineJoin = 'round'; c.stroke(); }
-  face([[l, t], [l + w, t], [l + w, y], [l, y]], C[0]); face([[l, t], [l + q, t - q], [l + q + w, t - q], [l + w, t]], C[1]); face([[l + w, t], [l + w + q, t - q], [l + w + q, y - q], [l + w, y]], C[2]);
-  c.strokeStyle = 'rgba(32,49,42,.45)'; c.lineWidth = 1.4; c.beginPath(); for (let n = 0; n <= nx; n++) { c.moveTo(l + n * u, y); c.lineTo(l + n * u, t); c.lineTo(l + n * u + q, t - q); } for (let n = 0; n <= ny; n++) { c.moveTo(l, t + n * u); c.lineTo(l + w, t + n * u); c.lineTo(l + w + q, t + n * u - q); } for (let n = 0; n <= nz; n++) { const e = q * n / nz; c.moveTo(l + e, t - e); c.lineTo(l + w + e, t - e); c.lineTo(l + w + e, y - e); } c.stroke();
-}
 function card(c, q, t, on, ok) { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(q.x - q.w / 2, q.y - q.h / 2, q.w, q.h, q.h / 2); c.fill(); c.strokeStyle = ok ? MAIN : TOOL; c.lineWidth = 4.5; c.stroke(); c.fillStyle = INK; c.font = W.font(Math.max(16, 18 * W.k)); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, q.x, q.y + 1); }
 const slotD = (c, q, hot) => { c.setLineDash([9, 7]); c.fillStyle = hot ? '#fff' : 'rgba(255,255,255,.55)'; c.strokeStyle = hot ? MAIN : SUB; c.lineWidth = 3; c.beginPath(); c.roundRect(q.x - q.w / 2, q.y - q.h / 2, q.w, q.h, q.h / 2); c.fill(); c.stroke(); c.setLineDash([]); };
-const img = (c, a, x, y, w, h) => { const m = ART[a]; if (m.complete && m.width) c.drawImage(m, x - w / 2, y - h / 2, w, h); };
-W.onTick = (dt) => { const V = { tools: [], rings: [] }, k = W.k; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; ({ g1, g2, g3, g4 })[S.g](V, dt, d, k); kit.end(); W.V = V; };
+/** 1 cm³ 칸이 보이는 조각: (x, y) = 화면에서 바닥 가운데. at = 놓을 곳('desk' 책상, {y, z} 저울 위, 'hand' 손) */
+function block(i, x, y, at, on) {
+  const g = B.obj('bk' + i, () => block3(big(i), i === 4 ? 'x' : CUBE[i][0]), 1), p = at === 'desk' ? B.desk(x, y - 12 * W.k) : at === 'hand' ? { ...B.pt(x, y, 1.4) } : { x: B.pt(x, y, at.z).x, y: at.y, z: at.z }; g.position.set(p.x, p.y || 0, p.z); g.scale.setScalar(U() / B.su(g.position)); g.line.visible = !!on; g.shade.visible = at === 'desk'; B.sig += `${x.toFixed(0)},${y.toFixed(0)},${!!on};`;
+}
+W.onTick = (dt) => { const V = { tools: [], rings: [] }, k = W.k; B.begin(dt); kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; ({ g1, g2, g3, g4 })[S.g](V, dt, d, k); kit.end(); W.V = V; };
 function g1(V, dt, d, k) {
   const s = scale(), g = gr(), X = X_(), both = S.al && S.fe, m = S.pan >= 0 ? mass(S.pan) : 0, L = both ? [4] : [0, 1, 2, 3], hold = d && /^c\d/.test(d.n) ? +d.n[1] : -1;
   V.back = (c) => {
-    W.shadow(s.x, W.ty + 16 * k, 170 * k); c.fillStyle = '#54655D'; c.beginPath(); c.roundRect(s.x - 140 * k, s.y, 280 * k, 13 * k, 6 * k); c.fill(); c.fillStyle = '#8B9791'; c.fillRect(s.x - 26 * k, s.y + 12 * k, 52 * k, 12 * k); c.fillStyle = '#E9EEEA'; c.beginPath(); c.roundRect(s.x - 150 * k, s.y + 22 * k, 300 * k, 56 * k, 13 * k); c.fill(); c.fillStyle = INK; c.beginPath(); c.roundRect(s.x - 74 * k, s.y + 29 * k, 148 * k, 42 * k, 8 * k); c.fill();
-    c.fillStyle = '#BFF0D2'; c.font = W.font(27 * k, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.toFixed(1) + ' g', s.x, s.y + 51 * k);
+    const u = B.u, z = B.desk(s.x, W.ty + 6 * k).z, top = B.pt(s.x, s.y, z).y, S3 = B.obj('scale' + top.toFixed(2), () => scale3(300 * k / u, top), 1); S3.position.set(B.pt(s.x, s.y, z).x, 0, z); const q3 = B.lab.px(S3.position.x, S3.dy, z + S3.dz);
+    c.fillStyle = '#BFF0D2'; c.font = W.font(25 * k, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.toFixed(1) + ' g', q3.x, q3.y + 1);
     W.graph(g); c.save(); c.beginPath(); c.rect(g.x, g.y + 30, g.w, g.h - 30); c.clip();
     const seg = (a, b, col, w) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); };
     ['al', 'fe'].forEach((q) => { if (S[q]) seg(pt(0, 0), pt(29.6, 29.6 * RHO[q]), COL[q][3], 4.5); }); if (kit.held('pen')) seg(pt(0, 0), d, MAIN, 4.5); c.restore();
     const dot = (i, col) => { const q = pt(vol(i), mass(i)); c.fillStyle = col; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(q.x, q.y, 9, 0, TAU); c.fill(); c.stroke(); }; S.wt.forEach((v, i) => { if (v) dot(i, COL[CUBE[i][0]][3]); }); if (S.x) { dot(4, COL.x[3]); }
-    if (S.pan >= 0 && S.pan !== hold && (L.includes(S.pan) || !both)) block(c, S.pan, s.x, s.y);
-    L.forEach((i) => { if (S.pan === i || hold === i) return; const h = home(i); c.fillStyle = 'rgba(80,58,28,.2)'; c.beginPath(); c.ellipse(h.x, h.y, big(i)[0] * U() * .7, 7 * k, 0, 0, TAU); c.fill(); block(c, i, h.x, h.y, !(i < 4 && all4()) && !shell.locked); });
+    if (S.pan >= 0 && S.pan !== hold && (L.includes(S.pan) || !both)) block(S.pan, s.x, s.y, { y: top, z });
+    L.forEach((i) => { if (S.pan === i || hold === i) return; const h = home(i); block(i, h.x, h.y, 'desk', !(i < 4 && all4()) && !shell.locked); }); if (hold >= 0) block(hold, d.x, d.y + big(hold)[1] * U() / 2, 'hand', true);
   };
   L.forEach((i) => { if (S.pan === i || hold === i) return; const h = home(i); kit.label('c' + i, h.x, h.y + 4 * k, 'name', `${i === 4 ? '칠한 조각' : NAME[CUBE[i][0]]} <small>${vol(i)} cm³</small>`); });
   ['al', 'fe'].forEach((q) => { if (S[q]) { const v = q === 'al' ? 15 : 16, p = pt(v, v * RHO[q]); kit.label('r' + q, p.x + (q === 'al' ? 92 : -112), p.y + (q === 'al' ? 16 : -30), 'name', `<span style="color:${COL[q][3]}">${NAME[q]} ${RHO[q].toFixed(1)} g/cm³</span>`); } else S.wt.forEach((w, i) => { if (w && CUBE[i][0] === q && CUBE[i][1] === 3) { const p = pt(27, mass(i)); kit.label('n' + q, p.x - 14, p.y + (q === 'al' ? -46 : 16), 'name', `<span style="color:${COL[q][3]}">${NAME[q]}</span>`); } }); });
   if (S.x && !S.same) { const p = pt(12, mass(4)); kit.label('nx', p.x, p.y - 46, 'name', `<span style="color:${COL.x[3]}">칠한 조각</span>`); ['al', 'fe'].forEach((q) => { const r = ringAt(q); if (kit.held('ask')) V.rings.push({ ...r, r: 34 * k, hot: LEN(d, r) < 70 * k }); }); V.tools.push({ ...(kit.held('ask') ? d : askHome()), art: 'ask', held: kit.held('ask') }); }
   if (all4() && !both) { const p = kit.held('pen') ? d : pt(0, 0); V.tools.push({ x: p.x, y: p.y, r: 30, art: 'pen', held: kit.held('pen') }); }
-  if (hold >= 0) V.front = (c) => block(c, hold, d.x, d.y + big(hold)[1] * U() / 2, true);
 }
 function g2(V, dt, d, k) {
   const c0 = cyl(), h = OH(); OBJ.forEach((_, i) => { if (S.ob[i]) { const t = rest(i); oy[i] += (t - oy[i]) * Math.min(1, dt * 3.2); if (Math.abs(t - oy[i]) < .4) oy[i] = t; } });
   V.back = (c) => {
-    W.shadow(c0.x, c0.y1 + 8 * k, c0.w * .62); LIQ.slice(0, S.lq).forEach((L, n) => { const b = c0.y1 - n * c0.h; c.fillStyle = L[3]; c.beginPath(); if (n) c.rect(c0.x - c0.w / 2, b - c0.h, c0.w, c0.h + 1); else c.roundRect(c0.x - c0.w / 2, b - c0.h, c0.w, c0.h, [0, 0, 22 * k, 22 * k]); c.fill(); c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(c0.x - c0.w / 2, b - c0.h, c0.w, 3); });
-    OBJ.forEach((o, i) => { if (S.ob[i]) img(c, o[0], slotX(i), oy[i] + h / 2, h * 1.3, h); });
-    const path = () => { const l = c0.x - c0.w / 2, r = c0.x + c0.w / 2, q = 24 * k; c.beginPath(); c.moveTo(l, c0.y0); c.lineTo(l, c0.y1 - q); c.quadraticCurveTo(l, c0.y1, l + q, c0.y1); c.lineTo(r - q, c0.y1); c.quadraticCurveTo(r, c0.y1, r, c0.y1 - q); c.lineTo(r, c0.y0); }; path(); c.strokeStyle = '#fff'; c.lineWidth = 9 * k; c.lineCap = 'round'; c.stroke(); path(); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 1.6; c.stroke();
+    const v = B.glass(c0.x, c0.y1, c0.w, c0.y1 - c0.y0), u = B.u, J = B.obj('jar' + v.r.toFixed(2), () => jar3(v.r, LIQ.map((L) => L[3])), 1); B.sig += S.lq; J.position.copy(v.position); J.set(S.lq, B.pt(c0.x, c0.y1 - c0.h - SH(c0.w), v.position.z).y - v.position.y);
+    OBJ.forEach((o, i) => { if (!S.ob[i]) return; const g = B.obj('ob' + i, OBJ3[o[0]]), p = B.pt(slotX(i), objAt(i).y, v.position.z + [0, .26, -.2, 0][i]); g.traverse((e) => { e.castShadow = false; }); g.position.copy(p); g.scale.setScalar(h / u); g.position.y -= h / u / 2; });
     if (S.ob.every(Boolean)) CARD.forEach((v, i) => { if (!S.dn[cardObj(i)] && !kit.held('d' + i)) card(c, cardAt(i), v.toFixed(2) + ' g/cm³'); });
   };
   if (d && d.n[0] === 'd') V.front = (c) => { OBJ.forEach((_, j) => { if (!S.dn[j]) { const p = objAt(j); c.setLineDash([8, 7]); c.strokeStyle = LEN(d, p) < 62 * k ? MAIN : SUB; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 38 * k, 0, TAU); c.stroke(); c.setLineDash([]); } }); card(c, { ...cardAt(0), x: d.x, y: d.y }, CARD[+d.n[1]].toFixed(2) + ' g/cm³'); };
-  LIQ.slice(0, S.lq).forEach((L, n) => kit.label('L' + n, c0.x + c0.w / 2 + 92 * k, c0.y1 - (n + .5) * c0.h - 16, 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`));
-  OBJ.forEach((o, i) => { if (S.dn[i]) kit.label('D' + i, c0.x - c0.w / 2 - 100 * k, oy[i] + h / 2 - 16, 'name', `${o[1]} <small>${o[2].toFixed(2)} g/cm³</small>`); });
+  LIQ.slice(0, S.lq).forEach((L, n) => kit.label('L' + n, c0.x + c0.w / 2 + 92 * k, c0.y1 - (n + .5) * c0.h - 16 - SH(c0.w), 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`));
+  OBJ.forEach((o, i) => { if (S.ob[i]) kit.label('D' + i, c0.x - c0.w / 2 - (S.dn[i] ? 100 : 60) * k, objAt(i).y - 16, 'name', o[1] + (S.dn[i] ? ` <small>${o[2].toFixed(2)} g/cm³</small>` : '')); });
   if (S.lq < 3) [0, 1, 2].forEach((i) => { if (poured(i)) return; const L = LIQ[POUR[i]], n = 'l' + i, p = kit.held(n) ? d : tray(i, 3); V.tools.push({ x: p.x, y: p.y, art: L[0], held: kit.held(n) }); if (!kit.held(n)) kit.label('t' + i, p.x, p.y + W.tr + 10, 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`); });
   else if (!S.ob.every(Boolean)) OBJ.forEach((o, i) => { if (S.ob[i]) return; const n = 'o' + i, p = kit.held(n) ? d : tray(i, 4); V.tools.push({ x: p.x, y: p.y, art: o[0], held: kit.held(n), r: W.tr * .95 }); if (!kit.held(n)) kit.label('u' + i, p.x, p.y + W.tr + 8, 'name', o[1]); });
   kit.note('글리세린과 물은 저으면 잘 섞여요. 여기서는 섞이기 전에 층을 이룬 모습이에요. (20 ℃)');
@@ -209,13 +198,12 @@ function g3(V, dt, d, k) {
   const b = bk(), r = brine(), f = r > EGG, ew = 124 * k, eh = 93 * k, sy = b.y - b.lv, tgt = f ? 0 : 1; ey += (tgt - ey) * Math.min(1, dt * 1.6);
   const yt = sy - eh * Math.max(.08, 1 - EGG / r) + eh / 2, yb = b.y - eh / 2 - 6 * k, y = yt + (yb - yt) * ey + Math.sin(W.t * 1.6) * 2 * k * (1 - ey); dust.forEach((p) => { p.y += p.v * dt; }); dust = dust.filter((p) => p.y < 1);
   V.back = (c) => {
-    W.shadow(b.x, b.y + 4 * k, b.w * .6); const l = b.x - b.w / 2, q = 30 * k, path = (t) => { c.beginPath(); c.moveTo(l, t); c.lineTo(l, b.y - q); c.quadraticCurveTo(l, b.y, l + q, b.y); c.lineTo(l + b.w - q, b.y); c.quadraticCurveTo(l + b.w, b.y, l + b.w, b.y - q); c.lineTo(l + b.w, t); };
-    path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.55)'; c.fill(); img(c, 'egg', b.x - 46 * k, y, ew, eh); path(sy); c.closePath(); c.fillStyle = 'rgba(132,194,220,.22)'; c.fill(); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(l + 5 * k, sy, b.w - 10 * k, 4 * k); c.fillStyle = '#fff'; dust.forEach((p) => { c.globalAlpha = clamp(1.2 - p.y * 1.3, 0, 1); c.beginPath(); c.arc(b.x + p.x * b.w * .5, sy + p.y * b.lv, 4 * k, 0, TAU); c.fill(); }); c.globalAlpha = 1;
-    path(b.y - b.h); c.strokeStyle = '#fff'; c.lineWidth = 10 * k; c.lineCap = 'round'; c.stroke(); path(b.y - b.h); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 1.6; c.stroke();
+    const v = B.glass(b.x, b.y, b.w, b.h, { lv: b.lv, col: 'rgba(120,190,222,.5)' }), g = B.obj('egg', egg3), p = B.pt(b.x - 46 * k, y - SH(b.w), v.position.z + .1); g.position.copy(p); g.scale.setScalar(ew / B.u); g.rotation.z = Math.sin(W.t * 1.1) * .06 * (1 - ey);
+    if (dust.length) { const D = B.obj('dust', () => { const e = new Grains(GEO.salt, 26, ['#FFFFFF'], { mat: { emissive: 0xffffff, emissiveIntensity: .4 } }); e.renderOrder = 5.5; return e; }), H = v.lv; D.position.copy(v.position); for (let i = 0; i < 26; i++) { const q = dust[i]; if (q) D.at(i, q.x * v.r * 1.2, H * (1 - q.y), ((i * 37) % 10 / 10 - .5) * v.r, .035 * clamp(1.2 - q.y, 0, 1)); else D.at(i, 0, 0, 0, 0); } D.flush(); }
     if (S.snk) { const ok = S.mix === MIXA; if (ok) card(c, qSlot(), MIXQ[MIXA], 0, 1); else { slotD(c, qSlot(), d && LEN(d, qSlot()) < 90); MIXQ.forEach((t, i) => { if (!kit.held('q' + i)) card(c, qBox(i), t); }); } }
   };
   if (d && d.n[0] === 'q') V.front = (c) => card(c, { ...qBox(0), x: d.x, y: d.y }, MIXQ[+d.n[1]]);
-  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); if (!(tall() && S.snk)) kit.label('m', b.x, b.y + 16 * k, 'name', `물 ${S.wat} g · 소금 ${S.salt} g`);
+  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - SH(b.w) - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); const mt = tall() && S.snk; kit.label('m', mt ? 104 : b.x, mt ? b.y - b.h * .5 : b.y + 16 * k, 'name', `물 ${S.wat} g${mt ? '<br>' : ' · '}소금 ${S.salt} g`);
   if (S.snk) kit.label('q', qSlot().x, qSlot().y - 68, 'name', '소금물의 밀도가 달라진 까닭은');
   else ['salt', 'water'].forEach((n, i) => { if (i && !S.flo) return; const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: i ? 'wat' : 'salt', held: kit.held(n) }); if (!kit.held(n)) kit.label('k' + i, p.x, p.y + W.tr + 10, 'name', i ? '물 <small>100 g</small>' : '소금 <small>10 g</small>'); });
   kit.note('달걀의 밀도는 1.07 g/cm³로 일정하다고 보았어요. 온도는 20 ℃예요.');
@@ -224,16 +212,15 @@ function g4(V, dt, d, k) {
   if (part() === 'bal') {
     if (S.bal) { by += (S.bal === 'he' ? -1 : 1) * dt * .75; if (Math.abs(by) >= 1.25) { if (S.bal === 'he') { S.up = true; sound.chime(); } else { S.bal = ''; hi(bal().x, W.ty - 40 * k, '공기보다 밀도가 커서 가라앉았어요. 다른 기체로 해 봐요'); } by = 0; talk(); push(); } }
     const q = { ...bal() }; q.y = Math.max(W.top + 80 * k, Math.min(W.ty - 78 * k, q.y)); const R = (S.bal ? 66 : 34) * k;
-    V.back = (c) => { c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.moveTo(q.x, q.y + R * 1.1); c.quadraticCurveTo(q.x + 14 * k, q.y + R * 1.5, q.x, q.y + R * 1.1 + 60 * k); c.stroke(); c.fillStyle = '#D8483B'; c.beginPath(); c.ellipse(q.x, q.y, R * .92, R * 1.1, 0, 0, TAU); c.fill(); c.beginPath(); c.moveTo(q.x - 8 * k, q.y + R * 1.2); c.lineTo(q.x + 8 * k, q.y + R * 1.2); c.lineTo(q.x, q.y + R * 1.05); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.beginPath(); c.ellipse(q.x - R * .36, q.y - R * .45, R * .16, R * .28, .5, 0, TAU); c.fill(); };
+    V.back = () => { const g = B.obj('balloon', balloon3); g.position.copy(B.pt(q.x, q.y, 0)); g.scale.setScalar(R / B.u); g.rotation.z = Math.sin(W.t * 1.2) * .06; g.tail.rotation.z = Math.sin(W.t * 1.7) * .1; const T = B.obj('stand', stand3); T.position.set(B.pt(bal().x, 0, 0).x, 0, 0); T.set(B.pt(0, bal().y, 0).y - 1.12 * 34 * k / B.u, !S.bal); };
     kit.label('air', W.W * (tall() ? .5 : .72), tall() ? W.ty + 30 * k : W.top + 60 * k, 'pill', '공기 1 L의 질량 1.2 g'); if (!S.bal) ['he', 'co2'].forEach((n, i) => { const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: n, held: kit.held(n) }); if (!kit.held(n)) kit.label('h' + i, p.x, p.y + W.tr + 10, 'name', `${GAS[n][0]} <small>1 L에 ${GAS[n][1]} g</small>`); });
     kit.note('같은 부피(1 L)의 질량이 클수록 밀도가 커요. 풍선 고무의 질량은 아주 작다고 보았어요.'); return;
   }
   const a = ri(); [0, 1].forEach((i) => { const bad = S.rm[i] && S.rm[i] !== ROOM[i][2]; if (leak[i] > 0 && leak[i] < (bad ? 2 : 1)) { const o = leak[i]; leak[i] = Math.min(bad ? 2 : 1, o + dt * .42); if (o < 1 && leak[i] >= 1 && bad) { const s = spotR(i, S.rm[i]); wrong(); hi(s.x - 20 * k, S.rm[i] === 'hi' ? s.y + 50 * k : s.y - 100 * k, `가스가 ${i ? '아래' : '위'}쪽에 모여 경보기가 울리지 않아요`, 3200); } if (leak[i] >= (bad ? 2 : 1)) { const p = S.rm[i], s = spotR(i, p); if (p === ROOM[i][2]) { sound.ding(); sound.chime(); hi(s.x - 20 * k, p === 'hi' ? s.y + 92 * k : s.y - 100 * k, '삐뽀삐뽀! 가스를 찾았어요'); } else { S.rm[i] = ''; leak[i] = 0; } talk(); push(); } } });
   V.back = (c) => [0, 1].forEach((i) => {
-    const r = room(i), lit = i === a || S.rm[i]; c.globalAlpha = lit ? 1 : .55; c.fillStyle = '#54655D'; c.beginPath(); c.roundRect(r.x - 9 * k, r.y - 9 * k, r.w + 18 * k, r.h + 18 * k, 14 * k); c.fill(); c.fillStyle = '#F4EFE4'; c.fillRect(r.x, r.y, r.w, r.h); c.fillStyle = '#C9B48F'; c.fillRect(r.x, r.y + r.h - 12 * k, r.w, 12 * k);
-    c.fillStyle = '#BFDDE6'; c.fillRect(r.x + r.w * .12, r.y + r.h * .24, r.w * .3, r.h * .24); c.strokeStyle = '#fff'; c.lineWidth = 6 * k; c.strokeRect(r.x + r.w * .12, r.y + r.h * .24, r.w * .3, r.h * .24); c.beginPath(); c.moveTo(r.x + r.w * .27, r.y + r.h * .24); c.lineTo(r.x + r.w * .27, r.y + r.h * .48); c.stroke(); const sx = r.x + r.w * .26, fy = r.y + r.h - 12 * k, sh = r.h * .36, sw = r.w * .34; c.fillStyle = '#8B9791'; c.fillRect(sx - sw / 2, fy - sh, sw, sh); c.fillStyle = '#6B7872'; c.fillRect(sx - sw * .38, fy - sh * .74, sw * .76, sh * .56); c.fillStyle = INK; c.fillRect(sx - sw * .3, fy - sh - 9 * k, sw * .6, 9 * k);
-    if (leak[i] > 0) { c.save(); c.beginPath(); c.rect(r.x, r.y, r.w, r.h); c.clip(); const hiG = ROOM[i][2] === 'hi', y0 = fy - sh - 12 * k; for (let n = 0; n < 90; n++) { const t = clamp(Math.min(1, leak[i]) * 2.1 - (n / 90) * 1.05, 0, 1), e = t * t * (3 - 2 * t); if (!t) continue; const u = (n * 61.8 % 100) / 100, w = (n * 75.49 % 100) / 100, tx = r.x + 12 * k + u * (r.w - 24 * k), ty = hiG ? r.y + 8 * k + w * w * r.h * .24 : fy - 6 * k - w * w * r.h * .24, x = sx + (tx - sx) * e + Math.sin(W.t * .9 + n) * 4 * k, y = y0 + (ty - y0) * Math.min(1, e * 1.15) + Math.cos(W.t * .8 + n * 2) * 3 * k; c.fillStyle = i ? 'rgba(150,84,30,.6)' : 'rgba(72,82,170,.55)'; c.beginPath(); c.arc(x, y, 5 * k, 0, TAU); c.fill(); } c.restore(); }
-    ['hi', 'lo'].forEach((p) => { const s = spotR(i, p); if (S.rm[i] === p) { if (leak[i] >= 1 && p === ROOM[i][2]) { c.strokeStyle = '#C2412D'; c.lineWidth = 4 * k; const z = (W.t * 1.2) % 1; c.globalAlpha = 1 - z; c.beginPath(); c.arc(s.x, s.y, (32 + z * 26) * k, 0, TAU); c.stroke(); c.globalAlpha = 1; } img(c, 'bell', s.x, s.y, 58 * k, 58 * k); } else if (i === a && !S.rm[i]) W.ring({ ...s, hot: d && LEN(d, s) < 90 * k }); }); c.globalAlpha = 1;
+    const r = room(i), lit = i === a || S.rm[i], u = B.u, cx = r.x + r.w / 2, f = B.desk(cx, r.y + r.h), w = r.w / u, h = (B.pt(cx, r.y + 26 * k, f.z).y), g = B.obj(`rm${i}${w.toFixed(1)}${h.toFixed(1)}`, () => room3(w, h, i)); g.position.set(B.pt(cx, r.y, f.z).x, 0, f.z); g.gas(leak[i], ROOM[i][2] === 'hi', W.t);
+    ['hi', 'lo'].forEach((p) => { const s = spotR(i, p); if (S.rm[i] === p) { const on = leak[i] >= 1 && p === ROOM[i][2], A = B.obj('al' + i, alarm3); A.position.copy(B.pt(s.x, s.y, f.z - .82)); A.scale.setScalar(.36); A.lamp.emissiveIntensity = on ? 1 + Math.sin(W.t * 9) : .15; if (on) { c.strokeStyle = '#C2412D'; c.lineWidth = 4 * k; const z = (W.t * 1.2) % 1; c.globalAlpha = 1 - z; c.beginPath(); c.arc(s.x, s.y, (32 + z * 26) * k, 0, TAU); c.stroke(); c.globalAlpha = 1; } } else if (i === a && !S.rm[i]) W.ring({ ...s, hot: d && LEN(d, s) < 90 * k }); });
+    if (!lit) { const q = [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]].map(([x, y]) => B.lab.px(g.position.x + x, y, f.z)); c.fillStyle = 'rgba(226,236,232,.5)'; c.beginPath(); q.forEach((p, n) => (n ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y))); c.fill(); }
   });
   [0, 1].forEach((i) => { const r = room(i); kit.label('R' + i, r.x + r.w / 2, r.y + r.h + 14 * k, 'name', `${ROOM[i][0]} <small>${i ? '주성분 프로페인' : '주성분 메테인'}, 1 L에 ${ROOM[i][1]} g</small>`); }); kit.label('air', W.W * (tall() ? .5 : .46), tall() ? W.ty + 84 * k : W.H - 84 * k, 'pill', '공기 1 L에 1.2 g');
   if (a >= 0 && !leak[a]) V.tools.push({ ...(kit.held('bell') ? { x: d.x, y: d.y } : bellHome()), art: 'bell', r: W.tr * .85, held: kit.held('bell') });
