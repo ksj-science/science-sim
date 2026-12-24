@@ -8,12 +8,18 @@
 <link rel="stylesheet" href="../../lib/sim.css">
 <link rel="stylesheet" href="../../lib/vendor/ibm-plex-sans-kr-5.3.1/plex.css">
 <link rel="stylesheet" href="../../lib/stage.css">
+  body.stage { background: #DCE9E6; }
+</style>
 <style>
   body.stage { background: #DCE9E6; }
 </style>
+<script type="importmap">
+{ "imports": { "three": "../../lib/vendor/three-0.170.0/build/three.module.js", "three/addons/": "../../lib/vendor/three-0.170.0/examples/jsm/" } }
+</script>
 </head>
 <body>
 <main id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
   <canvas id="scene" tabindex="0" role="application" aria-label="온도를 바꾸며 물에 녹는 양을 재는 실험대. 끌어서 조작해요. 엔터 키를 누르면 지금 할 일을 한 번 해 줘요."></canvas>
   <div id="labels"></div>
   <div class="note" id="note" hidden></div>

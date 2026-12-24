@@ -113,3 +113,7 @@ body.night { background: #0E1A33; }
 .night .st-brand h1 { color: #fff; } .night .st-brand small { color: #C9D6EE; } .night .note { color: #DCE6F8; }
 .night .stage .sg-todo, .night .st-learn, body.night .sg-todo { box-shadow: 0 0 0 2px rgba(255,255,255,.28); }
 .night .lb.pill { box-shadow: 0 0 0 2px rgba(255,255,255,.28); }
+
+/* 3D 실험대를 돌려 보는 동안: 자리가 정해진 2D 그림·이름표를 옅게 */
+#scene, #labels { transition: opacity .15s; }
+.bench-turn #scene, .bench-turn #labels { opacity: .25; }
