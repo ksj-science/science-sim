@@ -5,8 +5,12 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { rand, makeP, airKind, move as step1, keepIn, keepOutRect, keepOutRound, FX, drawP } from '../../lib/gas.js';
 import { Membrane, setMaxwell, PR, KT } from '../../lib/gas-membrane.js';
+import { Bench, THREE } from '../../lib/bench3d.js';
+import { Stage3, balloon3 } from '../../lib/gas3d.js';
+import { pet3, cap3, base3, jar3, sensor3, pipe3, pump3, valve3, string3, cup3, lid3, straw3, juice3, drinker3, space3 } from './models.js';
 
-const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new World(cv); W.deskWide = .9; W.deskTall = .8; W.size();
+const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new World(cv); W.deskWide = .83; W.deskTall = .78; W.size();
+const BN = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), G3 = new Stage3(BN, W);
 const sign = (d) => svg(60, 60, `<path d="${d}" fill="none" stroke="#20312A" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`);
 Object.assign(ART, {
   gt: sign('M18 14l26 16-26 16'), eq: sign('M14 22h32M14 38h32'), lt: sign('M42 14L16 30l26 16'), up: sign('M30 48V12M15 27l15-15 15 15'), ud: sign('M30 10v40M19 21l11-11 11 11M19 39l11 11 11-11'), turn: sign('M46 30a16 16 0 1 1-6-12M42 8v11H31'),
@@ -17,7 +21,7 @@ Object.assign(ART, {
 });
 /* 장면은 880×600 가상 좌표(바닥 y = 560)를 화면에 맞춰 늘림 */
 const FLOOR = 560, CO = { gas: '#2F7F96', in: '#D9702B', air: '#2C6FB0', rub: '#B8457B' };
-const vt = () => { const y1 = W.ty + 14 * W.k, s = Math.min(W.W / 880, (y1 - W.top + 16) / FLOOR); return { s, ox: W.W / 2 - 440 * s, oy: y1 - FLOOR * s }; };
+const vt = () => { const y1 = W.ty + 44 * W.k, s = Math.min(W.W / 880, (y1 - W.top + 16) / FLOOR); return { s, ox: W.W / 2 - 440 * s, oy: y1 - FLOOR * s }; };
 let T = vt();
 const P = (x, y) => ({ x: T.ox + x * T.s, y: T.oy + y * T.s }), U = (x, y) => ({ x: (x - T.ox) / T.s, y: (y - T.oy) / T.s });
 const world = () => ({ x0: -T.ox / T.s, x1: (W.W - T.ox) / T.s, y0: (W.top - 26 - T.oy) / T.s });
@@ -54,12 +58,10 @@ function stepBottle(dt, d) {
 }
 const over = (d, i) => { const u = U(d.x, d.y); return Math.abs(u.x - BX[i]) < 150 && u.y > 100 && u.y < 380; };
 function drawBottle(c, i) {
-  const x = BX[i], y0 = 112, d = dent[i] * 34, l = x - 107, r = x + 107, out = () => { c.beginPath(); c.moveTo(x - NECK, 82); c.lineTo(x - NECK, 104); c.bezierCurveTo(x - NECK, 128, l, 128, l, 196); c.quadraticCurveTo(l + d * 2, 260, l, 330); c.lineTo(l, FLOOR - 26); c.quadraticCurveTo(l, FLOOR, l + 26, FLOOR); c.lineTo(r - 26, FLOOR); c.quadraticCurveTo(r, FLOOR, r, FLOOR - 26); c.lineTo(r, 330); c.quadraticCurveTo(r - d * 2, 260, r, 196); c.bezierCurveTo(r, 128, x + NECK, 128, x + NECK, 104); c.lineTo(x + NECK, 82); };
-  out(); c.closePath(); c.fillStyle = 'rgba(255,255,255,.62)'; c.fill(); c.save(); out(); c.closePath(); c.clip(); c.fillStyle = '#A9D3E8'; c.fillRect(l - 4, 340, 222, 240); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillRect(l, 340, 214, 4); for (let n = 0; n < 9; n++) { const v = (W.t * .12 + n * .137) % 1; c.globalAlpha = .75 * (1 - v * .4); c.beginPath(); c.arc(l + 22 + (n * 47) % 172, FLOOR - 14 - v * 195, 3 + n % 3, 0, TAU); c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); } c.restore();
-  bot[i].forEach((p) => drawP(c, p, 6, W.d, W.low)); out(); c.strokeStyle = '#fff'; c.lineWidth = 9; c.lineCap = 'round'; c.stroke(); out(); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 2; c.stroke();
-  if (d > 2) { [[l + d, 1], [r - d, -1]].forEach(([q, s]) => W.arrow(q - s * 70, 262, q - s * 8, 262, 13, '#54655D')); }
+  const x = BX[i], d = dent[i] * 34, e = G3.put('pet' + i, () => pet3(2.2), x, FLOOR); e.set(dent[i]); G3.balls(bot[i], 6, (p, u) => u * (p.y < 150 || p.leave ? .1 : .68)); for (let n = 0; n < 12; n++) { const v = (W.t * .12 + n * .137) % 1; G3.dot('#F4FBFF', G3.L(x - 84 + (n * 47) % 168, FLOOR - 14 - v * 195, .45 + (n % 3) * .12), .03 + n % 3 * .01, .55); }
+  if (d > 2) { [[x - 107 + d, 1], [x + 107 - d, -1]].forEach(([q, s]) => W.arrow(q - s * 70, 262, q - s * 8, 262, 13, '#54655D')); }
 }
-const capDraw = (c, x, y, tool) => { if (ART.cap.complete) c.drawImage(ART.cap, x - 38, y - 38, 76, 76); if (tool) { c.strokeStyle = TOOL; c.lineWidth = 6; c.beginPath(); c.roundRect(x - 33, y - 27, 66, 52, 12); c.stroke(); } };
+const capDraw = (i, x, y) => { G3.put('cap' + i, cap3, x, y, 0); }, capRing = (c, x, y) => { c.strokeStyle = TOOL; c.lineWidth = 6; c.beginPath(); c.roundRect(x - 41, y - 32, 82, 62, 14); c.stroke(); };
 
 /* ───────── ② 유리 종 속 풍선 ───────── */
 const JAR = { x0: 190, x1: 590, y0: 60, y1: 500, rt: 100 }, BC = { x: 410, y: 300 }, R1 = 66, SE = { x: 282, y: 170, h: 20 }, IN = { x: 584, y: 478 }, PX = 740, NJ = 230;
@@ -99,22 +101,19 @@ function openValve() { if (refill > 0) return; refill = 1.5; valve = 0; sound.ai
 function drawJar(c, lens) {
   jar.forEach((p) => drawP(c, p, 5, W.d * (lens ? 2 : 1), false)); c.beginPath(); for (let i = 0; i <= B.K; i++) { const q = B.pt(i % B.K); i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y); } c.closePath(); c.fillStyle = 'rgba(240,168,112,.38)'; c.fill(); c.strokeStyle = '#C96A33'; c.lineWidth = 5; c.stroke(); B.inb.forEach((p) => drawP(c, p, 5, W.d * (lens ? 2 : 1), false)); fx.draw(c, true);
 }
+const zJ = (p, u) => { const x = (p.x - 390) / 100; return p.leave ? 0 : u * .8 * Math.sqrt(Math.max(.02, 1.94 ** 2 - x * x)); }, zB = (p, u) => u * .8 * Math.sqrt(Math.max(0, B.meanR() ** 2 - (p.x - BC.x) ** 2 - (p.y - BC.y) ** 2)) / 100;
 function backJar(c) {
-  W.shadow(390, FLOOR, 250); c.fillStyle = '#54655D'; c.beginPath(); c.roundRect(JAR.x0 - 34, JAR.y1 + 4, JAR.x1 - JAR.x0 + 68, 22, 8); c.fill(); c.fillStyle = '#3F4F48'; c.beginPath(); c.roundRect(JAR.x0 + 10, JAR.y1 + 24, JAR.x1 - JAR.x0 - 20, FLOOR - JAR.y1 - 24, 8); c.fill();
-  c.strokeStyle = '#8B9791'; c.lineWidth = 16; c.beginPath(); c.moveTo(JAR.x1 - 4, 492); c.lineTo(PX - 30, 492); c.stroke(); flow.forEach((p) => drawP(c, p, 5, W.d, W.low));
-  const y = handleY(); W.shadow(PX, FLOOR, 74); c.strokeStyle = SUB; c.lineWidth = 12; c.lineCap = 'round'; c.beginPath(); c.moveTo(PX, y); c.lineTo(PX, y + 150); c.stroke(); c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.roundRect(PX - 42, 300, 84, FLOOR - 304, 12); c.fill(); c.strokeStyle = SUB; c.lineWidth = 4; c.stroke(); c.fillStyle = SUB; c.beginPath(); c.roundRect(PX - 36, y + 130, 72, 20, 6); c.fill(); c.beginPath(); c.roundRect(PX - 50, 290, 100, 18, 7); c.fill(); c.beginPath(); c.roundRect(PX - 60, FLOOR - 16, 120, 16, 6); c.fill();
-  c.fillStyle = '#C2412D'; c.beginPath(); c.roundRect(641, 440 - valve, 22, 46, 7); c.fill(); c.fillStyle = SUB; c.beginPath(); c.arc(652, 492, 17, 0, TAU); c.fill();
-  const jp = () => { c.beginPath(); c.moveTo(JAR.x0 - 4, JAR.y1 + 4); c.lineTo(JAR.x0 - 4, JAR.y0 + 100); c.quadraticCurveTo(JAR.x0 - 4, JAR.y0 - 4, JAR.x0 + 100, JAR.y0 - 4); c.lineTo(JAR.x1 - 100, JAR.y0 - 4); c.quadraticCurveTo(JAR.x1 + 4, JAR.y0 - 4, JAR.x1 + 4, JAR.y0 + 100); c.lineTo(JAR.x1 + 4, JAR.y1 + 4); }; jp(); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
-  c.strokeStyle = '#8B9791'; c.lineWidth = 3; c.beginPath(); c.moveTo(BC.x, BC.y + B.meanR()); c.quadraticCurveTo(BC.x + 10, 440, BC.x, JAR.y1 + 4); c.stroke(); c.setLineDash([8, 7]); c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.arc(BC.x, BC.y, B.eqR(1), 0, TAU); if (S.lv > 1) c.stroke(); c.setLineDash([]);
-  drawJar(c); c.save(); c.translate(SE.x, SE.y); c.rotate(ang); c.fillStyle = INK; c.beginPath(); c.roundRect(-20, -20, 40, 40, 8); c.fill(); c.fillStyle = '#E2672E'; c.beginPath(); c.roundRect(-20, -22, 40, 11, 4); c.fill(); c.restore();
-  jp(); c.strokeStyle = '#fff'; c.lineWidth = 9; c.stroke(); jp(); c.strokeStyle = 'rgba(84,101,93,.45)'; c.lineWidth = 2; c.stroke();
+  G3.put('base', base3, 390, FLOOR); G3.put('jar', jar3, 390, JAR.y1 + 3); const a = G3.L(JAR.x1 + 28, 492), b = G3.L(PX - 38, 492), pp = G3.obj('pipe', () => pipe3(a, b)); pp.position.copy(a); G3.balls(flow, 5, () => 0);
+  const y = handleY(), q = G3.put('pump', () => pump3(2.6), PX, FLOOR); q.set(G3.h(y)); G3.put('valve', valve3, 652, 492).set(valve / 100); const t = G3.L(BC.x, JAR.y1), s0 = G3.L(BC.x, BC.y + B.meanR()); G3.obj('str', string3).set(s0, t);
+  const o = G3.put('bal', () => balloon3(B.K), BC.x, BC.y); o.set(B.r, B.cs, B.sn, .01 * G3.q1); G3.balls(jar, 5, zJ); G3.balls(B.inb, 5, zB); G3.put('sen', sensor3, SE.x, SE.y).rotation.z = -ang; fx.draw(c, true);
+  c.setLineDash([8, 7]); c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.arc(BC.x, BC.y, B.eqR(1), 0, TAU); if (S.lv > 1) c.stroke(); c.setLineDash([]);
   // 풍선 막을 미는 힘(길이만)
   const e = B.ema, u = 78 / (1.45 * B.P0), x = 18, bar = (yy, v, col) => { let q = x; v.forEach((n, i) => { c.fillStyle = col[i]; c.fillRect(q, yy, Math.max(0, n * u), 20); q += n * u; }); c.strokeStyle = SUB; c.lineWidth = 2; c.strokeRect(x, yy, 112, 20); }; if (S.look) { c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.roundRect(4, 316, 140, 158, 14); c.fill(); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; const f = Math.max(14, 14 / T.s); c.font = W.font(f); c.fillStyle = CO.in; c.fillText('풍선 속 입자가', x, 332); bar(346, [e.pin], [CO.in]); c.fillStyle = CO.air; c.fillText('유리 종 속 공기와', x, 388); c.fillStyle = CO.rub; c.fillText('고무가', x, 406); bar(420, [e.pout, e.el], [CO.air, CO.rub]); c.fillStyle = SUB; c.fillText('미는 힘', x, 458); }
 }
 
 /* ───────── ③ 빨대 ───────── */
 const CUP = { x0: 290, x1: 620, y0: 330 }, ST = { x0: 420, x1: 462, top: 156 }, LS = { earth: 400, space: 400, sealed: 380, why: 400 }, HEAD = { x: 470, y: 86, r: 50 }, N0 = 9, SUCK = { x: 690, y: 210 }, LID = 300;
-let straw = [], inner = [], h = 0, acc = 0, stars = Array.from({ length: 70 }, () => [Math.random(), Math.random(), rand(1, 2.4)]);
+let straw = [], inner = [], h = 0, acc = 0;
 const still = () => S.st === 'why', place = () => (still() ? 'earth' : S.st), surf = () => LS[place()] + h * (place() === 'sealed' ? 160 : 26), topL = () => LS[place()] - h * (LS[place()] - ST.top);
 const outC = (x, y) => !(x > ST.x0 - 12 && x < ST.x1 + 12 && y > 128) && Math.hypot(x - HEAD.x, y - HEAD.y) > 66 && (place() === 'sealed' ? !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > LID - 24) : !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > CUP.y0 - 10) || (x > CUP.x0 + 12 && x < CUP.x1 - 12 && y < LS.earth - 8));
 const pS = () => straw.length / N0, pO = () => (place() === 'earth' ? 1 : place() === 'space' ? 0 : 80 / (80 + 160 * h));
@@ -128,15 +127,15 @@ function stepStraw(dt) {
   for (const p of inner) { step1(p, dt); const l = p.x < 441, q = keepIn(p, l ? { x0: CUP.x0 + 7, x1: ST.x0 - 7, y0: LID, y1: sy } : { x0: ST.x1 + 7, x1: CUP.x1 - 7, y0: LID, y1: sy }, 5, null); if (q && q.floor) fx.add(q, '#C2412D', true, 1.5); }
   for (const p of straw) { step1(p, dt); if (tl - ST.top > 12) { const q = keepIn(p, { x0: ST.x0, x1: ST.x1, y0: ST.top - 4, y1: tl }, 5, null); if (q && q.floor) fx.add(q, '#C2412D', true, 1.2); } }
 }
+/** 우주에서는 실험실을 숨기고 별 하늘과 달 땅을 보임 */
+const room = BN.lab.scene.children.filter((e) => e.isMesh); let SPC = null;
+function env(on) { if (on && !SPC) { SPC = space3(); BN.lab.scene.add(SPC); } room.forEach((e) => { e.visible = !on; }); if (SPC) SPC.visible = on; }
 function backStraw(c) {
-  const pl = place(), b = world(), sy = surf(), tl = topL(), J = '#B5542E';
-  if (pl === 'space') { c.fillStyle = '#26324A'; c.fillRect(b.x0, (0 - T.oy) / T.s, b.x1 - b.x0, FLOOR - 14 - (0 - T.oy) / T.s); stars.forEach(([x, y, r]) => { c.fillStyle = 'rgba(255,255,255,.8)'; c.beginPath(); c.arc(b.x0 + x * (b.x1 - b.x0), b.y0 + y * (FLOOR - 40 - b.y0), r, 0, TAU); c.fill(); }); c.fillStyle = '#8B9791'; c.fillRect(b.x0, FLOOR - 14, b.x1 - b.x0, W.H); const e = document.querySelector('.st-brand h1').getBoundingClientRect(), u = U(e.left - 10, e.top - 4); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(u.x, u.y, (e.width + 22) / T.s, (e.height + 8) / T.s, 14); c.fill(); }
-  air.forEach((p) => drawP(c, p, 5.5, W.d, W.low)); W.shadow(455, FLOOR, 200);
-  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(CUP.x0, pl === 'sealed' ? LID : CUP.y0, CUP.x1 - CUP.x0, FLOOR - CUP.y0); c.fillStyle = J; c.beginPath(); c.roundRect(CUP.x0, sy, CUP.x1 - CUP.x0, FLOOR - 4 - sy, [0, 0, 20, 20]); c.fill(); c.fillStyle = '#D07A52'; c.fillRect(CUP.x0, sy, CUP.x1 - CUP.x0, 5); inner.forEach((p) => drawP(c, p, 5.5, W.d, W.low));
-  c.fillStyle = 'rgba(255,255,255,.82)'; c.fillRect(ST.x0 - 5, 134, ST.x1 - ST.x0 + 10, 392); c.fillStyle = J; c.fillRect(ST.x0, tl, ST.x1 - ST.x0, 526 - tl); straw.forEach((p) => p.y < tl && drawP(c, p, 5.5, W.d, W.low)); c.strokeStyle = MAIN; c.lineWidth = 6; c.beginPath(); c.moveTo(ST.x0 - 5, 134); c.lineTo(ST.x0 - 5, 526); c.moveTo(ST.x1 + 5, 134); c.lineTo(ST.x1 + 5, 526); c.stroke();
-  c.strokeStyle = '#fff'; c.lineWidth = 10; c.lineJoin = 'round'; c.beginPath(); c.moveTo(CUP.x0, pl === 'sealed' ? LID : CUP.y0); c.lineTo(CUP.x0, FLOOR - 24); c.quadraticCurveTo(CUP.x0, FLOOR - 2, CUP.x0 + 22, FLOOR - 2); c.lineTo(CUP.x1 - 22, FLOOR - 2); c.quadraticCurveTo(CUP.x1, FLOOR - 2, CUP.x1, FLOOR - 24); c.lineTo(CUP.x1, pl === 'sealed' ? LID : CUP.y0); c.stroke(); c.strokeStyle = 'rgba(84,101,93,.45)'; c.lineWidth = 2; c.stroke();
-  if (pl === 'sealed') { c.fillStyle = MAIN; c.beginPath(); c.roundRect(CUP.x0 - 12, LID - 20, ST.x0 - 5 - CUP.x0 + 12, 24, 7); c.roundRect(ST.x1 + 5, LID - 20, CUP.x1 + 12 - ST.x1 - 5, 24, 7); c.fill(); }
-  const x = HEAD.x, y = HEAD.y; c.fillStyle = '#F0C6A4'; c.beginPath(); c.arc(x, y, HEAD.r, 0, TAU); c.fill(); c.beginPath(); c.ellipse(x - 48, y + 10, 11, 8, 0, 0, TAU); c.fill(); c.fillStyle = '#3B2F2A'; c.beginPath(); c.arc(x + 4, y - 4, HEAD.r + 2, -2.6, .9); c.quadraticCurveTo(x + 24, y - 6, x - 40, y - 28); c.fill(); c.fillStyle = INK; c.beginPath(); c.arc(x - 26, y - 4, 4.5, 0, TAU); c.fill(); c.strokeStyle = '#B4533F'; c.lineWidth = 8; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 38, y + 40); c.lineTo(x - 20, y + 44); c.stroke();
+  const pl = place(), sy = surf(), tl = topL();
+  if (pl === 'space') { const e = document.querySelector('.st-brand h1').parentElement.getBoundingClientRect(), u = U(e.left - 10, e.top - 4); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(u.x, u.y, (e.width + 22) / T.s, (e.height + 8) / T.s, 14); c.fill(); }
+  const cap = pl === 'sealed', CX = (CUP.x0 + CUP.x1) / 2, SX = (ST.x0 + ST.x1) / 2, zc = (p, u) => { const x = (p.x - CX) / 100; return Math.abs(x) < 1.6 && p.y > (cap ? LID : CUP.y0) - 6 ? u * .8 * Math.sqrt(Math.max(.02, 1.5 ** 2 - x * x)) : u * .7; };
+  G3.balls(air, 5.5, zc); G3.balls(inner, 5.5, zc); G3.balls(straw.filter((p) => p.y < tl), 5.5, () => 0); G3.put(cap ? 'cupS' : 'cup', () => cup3(cap ? 2.6 : 2.3), CX, FLOOR); G3.put('juice', () => juice3(1.6, .6, 4), CX, FLOOR - 5).set(G3.h(sy) - G3.h(FLOOR - 5)); G3.put('col', () => juice3(.215, .97, 5.3), SX, 526).set(G3.h(tl) - G3.h(526)); G3.put('straw', () => straw3(3.92), SX, 526); if (cap) G3.put('lid', () => lid3((SX - CX) / 100), CX, LID);
+  G3.put('man', drinker3, HEAD.x, HEAD.y);
   fx.draw(c, true);
 }
 const WHY = [[HEAD.x + 96, 98, '입이 당겨서'], [360, 372, '바깥 공기가 눌러서'], [ST.x1 + 60, 245, '빨대가 끌어올려서']].map(([x, y, t]) => ({ x, y, t, r: 34 })), flagHome = { x: 740, y: 470 };
@@ -195,13 +194,13 @@ function talk() {
 /* ───────── 매 프레임 ───────── */
 const phase1 = () => (!(S.opened && !S.open) ? 'cap' : !S.runs.length ? 'count' : !(S.press[0] && S.press[1]) ? 'press' : 'cmp');
 W.onTick = (dt) => {
-  const V = { tools: [], rings: [] }, k = W.k, s = T.s; if (W.low && !thin) { thin = true; air.length = Math.ceil(air.length / 2); } kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d;
+  BN.begin(dt); env(S.g === 'g3' && place() === 'space'); const V = { tools: [], rings: [] }, k = W.k, s = T.s; if (W.low && !thin) { thin = true; air.length = Math.ceil(air.length / 2); } kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d;
   const tool = (n, home, art, r = 44) => { const on = kit.held(n), q = on ? d : P(home.x, home.y); V.tools.push({ x: q.x, y: q.y, r: Math.max(28, r * s), art, held: on }); }, lab = (id, x, y, cls, t) => { const q = P(x, y); kit.label(id, q.x, q.y, cls, t); }, ring = (o, hot) => { const q = P(o.x, o.y); V.rings.push({ ...q, r: o.r * s, hot }); };
   fx.step(dt); let draw;
   if (S.g === 'g1') {
     stepBottle(dt, d); const ph = phase1(), done = ok('compare');
-    draw = (c) => { air.forEach((p) => drawP(c, p, 5.5, W.d, W.low, .5)); BX.forEach((x, i) => { W.shadow(x, FLOOR, 118); drawBottle(c, i); }); fx.draw(c, true); capDraw(c, BX[0], 66); if (ph !== 'cap') capDraw(c, BX[1], 66); };
-    if (ph === 'cap') V.front = (c) => { c.save(); c.translate(T.ox, T.oy); c.scale(s, s); const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capDraw(c, q.x, q.y, true); c.restore(); };
+    draw = (c) => { G3.balls(air, 5.5, (p, u) => u * .7, .5); BX.forEach((x, i) => drawBottle(c, i)); fx.draw(c, true); capDraw(0, BX[0], 66); if (ph !== 'cap') capDraw(1, BX[1], 66); else { const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capDraw(1, q.x, q.y); } };
+    if (ph === 'cap') V.front = (c) => { c.save(); c.translate(T.ox, T.oy); c.scale(s, s); const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capRing(c, q.x, q.y); c.restore(); };
     BX.forEach((x, i) => { if (!i) kit.note('파란 알은 병 속 기체, 두 알이 붙은 것은 바깥 공기(질소·산소) 입자예요. 실제보다 훨씬 크게 그렸어요.'); lab('b' + i, x, 372, 'pill', `병 ${i ? '나' : '가'}`); lab('p' + i, x, 420, 'name', `입자 ${i ? S.nb : NA}개<br>압력 ${atmo(i ? S.nb / NB : 3)}`); const r = S.runs[S.runs.length - 1], v = cnt ? cnt.n[i] : r && (i ? r.b : r.a); if (v !== undefined) lab('c' + i, x, 488, 'name', `충돌 <b>${v}번</b>`); });
     if (ph === 'count') { if (!cnt) { ring(watchSpot, d && near(d, watchSpot)); tool('watch', watchHome, 'watch', 48); } else lab('w', 440, 280, 'pill', `${Math.ceil(cnt.t)}초`); }
     if (ph === 'press') tool('hand', handHome, 'hand', 48);
@@ -220,7 +219,7 @@ W.onTick = (dt) => {
     if (!still()) { bar('b1', 200, '음료 표면을 누르는 압력', pO()); bar('b2', 280, '빨대 속 공기의 압력', pS()); if (!spoken) { const q = kit.held('suck') ? { x: SUCK.x, y: clamp(U(0, d.y).y, SUCK.y - 90, SUCK.y) } : SUCK; V.tools.push({ ...P(q.x, q.y), r: 44 * s, art: 'up', held: kit.held('suck') }); lab('sk', SUCK.x, SUCK.y + 54, 'name', '들이마시기'); } }
     else { WHY.forEach((o, i) => { if (S.why !== 2 || i === 1) { ring(o, d && near(d, o)); lab('y' + i, o.x + (i === 1 ? -110 : i === 2 ? 70 : 60), o.y + 40, 'name', o.t); } }); if (S.why !== 2) tool('flag', flagHome, 'flag', 46); else { const q = P(WHY[1].x, WHY[1].y); V.tools.push({ ...q, r: 32 * s, art: 'flag', fixed: true }); } }
   }
-  V.back = (c) => { c.save(); c.translate(T.ox, T.oy); c.scale(s, s); draw(c); c.restore(); }; kit.end(); W.V = V;
+  V.back = (c) => { G3.begin(T); c.save(); c.translate(T.ox, T.oy); c.scale(s, s); draw(c); c.restore(); }; kit.end(); W.V = V;
 };
 const near = (d, o) => { const q = P(o.x, o.y); return Math.hypot(d.x - q.x, d.y - q.y) < Math.max(40, o.r * T.s * 1.5); };
 
@@ -257,4 +256,4 @@ W.onSize = () => { if (kit.d) kit.end_(true); T = vt(); if (S.g && shell) ({ g1:
 
 try { const d = shell.load(); if (d && d.sc && G.includes(d.sc.g)) S = { ...fresh(), ...d.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
 enter(); shell.start();
-window.__sim = { S: () => S, W, P, B, n: () => ({ b: bot.map((a) => a.length), jar: jar.length, want: want(), R: B.meanR(), h, cnt }), pos: { capAt, capOpenAt, BX, watchHome, watchSpot, handHome, slot, signHome, lensHome, BC, turnAt, SE, PX, hand0, valveAt, SUCK, WHY, flagHome } };   // 자동 점검용
+window.__sim = { S: () => S, W, P, B, G3, BN, n: () => ({ b: bot.map((a) => a.length), jar: jar.length, want: want(), R: B.meanR(), h, cnt }), pos: { capAt, capOpenAt, BX, watchHome, watchSpot, handHome, slot, signHome, lensHome, BC, turnAt, SE, PX, hand0, valveAt, SUCK, WHY, flagHome } };   // 자동 점검용

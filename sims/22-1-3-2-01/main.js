@@ -38,7 +38,7 @@ const rig = () => { const k = W.k, x = W.W * (W.tall ? .5 : .25), s = W.W * (W.t
 const leverAt = () => { const r = rig(); return { x: r.x - 52 * W.k + lever, y: r.y + 30 * W.k }; }, LEV = () => 104 * W.k;
 const bottle = () => { const r = rig(); return { x: r.x, y: r.y - r.h - (W.tall ? 60 : 96) * W.k }; };
 const spot = (i) => { const r = rig(); return { x: [r.X[0], r.x, r.X[1]][i], y: r.y - r.h - 66 * W.k, r: Math.min(W.tr, r.s * .46) }; };
-const flagHome = () => { const r = rig(); return { x: r.x, y: Math.min(W.H - W.tr - 8, r.y + (W.tall ? 34 : 128) * W.k) }; };
+const flagHome = () => { const r = rig(); return { x: r.x, y: Math.min(W.H - W.tr - 8, r.y + (W.tall ? 74 : 128) * W.k) }; };
 const row = (n) => { const k = W.k, y = W.ty - 92 * k, side = !W.tall && n > 2, w = Math.min((side ? 136 : 158) * k, W.W / n * .72), h = w * 1.12, m = W.tall ? 0 : W.W * .05; return Array.from({ length: n }, (_, i) => { const x = m + (W.W - m * 2) * (i + .5) / n; return { x: side ? x - 26 * k : x, y, w, h, bx: side ? x + w * .5 + 22 * k : x, bw: side ? 38 * k : w * .5, by: side ? y + 6 * k : y - h - 82 * k }; }); };
 const fireHome = () => ({ x: W.W * (S.g === 'g2' && S.mys ? (W.tall ? .4 : .41) : .5), y: W.tall ? W.ty + (W.H - W.ty) * .58 : W.ty + 60 * W.k });
 const cells = () => (S.g === 'g4' ? row(2) : S.mys ? row(5) : row(4));
@@ -97,7 +97,7 @@ const SN = Math.sin(.24), CS = Math.cos(.24), room = B.lab.scene.children.filter
 function beaker(x, y, w, h, m, f, on = {}) {
   const U = B.u, wet = m === 'water' || m === 'oil', v = B.glass(x, y, w, h, { ...on, lv: wet ? h * f : 0, col: m === 'oil' ? 'rgba(236,190,66,.95)' : 'rgba(126,186,216,.85)' }), p = v.position, H = h / U / CS, r = v.r; B.sig += m + f.toFixed(3);
   if (!wet) { const e = m === 'iron' ? B.get('iron' + r.toFixed(2), () => iron3(r * 1.02)) : m === 'sand' ? B.get('sand' + r.toFixed(2), () => sand3(r)) : B.get(m + r.toFixed(2), () => hide3(r, m === 'x')); e.position.set(p.x, p.y + .04, p.z); if (e.set) e.set(H * f); }
-  const lo = m === 'iron' ? r * 1.1 + .04 : H * .16, L = H + .16 - lo, t = B.get('therm' + L.toFixed(2), () => therm3(L)); t.position.set(p.x + r * (m === 'iron' ? .28 : .5), p.y + lo, p.z + (wet ? 0 : r * .1)); return v;
+  const lo = m === 'iron' ? r * .45 : H * .16, L = H + .16 - lo, t = B.get('therm' + L.toFixed(2), () => therm3(L)); t.position.set(p.x + r * (m === 'iron' ? .28 : .5), p.y + lo, p.z + (wet ? 0 : r * .1)); return v;
 }
 function hot2(r, run) { const U = B.u, w = (r.s * 2 + r.w * 1.2) / U, e = B.obj('plate2' + w.toFixed(2), () => plate2(w, r.s / U, r.w * .46 / U), 1), p = B.desk(r.x, r.y + 62 * W.k - 1.35 / 2 * SN * U); B.sig += `${p.x.toFixed(2)},${p.z.toFixed(2)}${run}`; e.position.set(p.x, 0, p.z); e.set(run); return { y: .44, z: p.z }; }
 function pourOil(d, on, x, y0, z) { const k = W.k, g = B.obj('oilb', oil3), a = on ? 1.75 + S.oil / 400 : 0, q = B.pt(on ? x : d.x, on ? Math.min(d.y, rig().y - rig().h - 50 * k) : d.y, z); g.rotation.z = a; g.position.set(on ? q.x + Math.sin(a) * 1.02 : q.x, on ? q.y - Math.cos(a) * 1.02 : q.y - .5, z); if (on) { const s = B.obj('stream', () => stream3(0xEBC04A)); s.position.set(q.x, q.y, z); s.scale.y = Math.max(.05, q.y - y0); } }
@@ -152,11 +152,11 @@ function fireScene(V, dt, d, k) {
 const fireOn = () => (S.g === 'g4' ? !S.both : S.mys ? S.jx < M.x[1] : !FOUR.every((m, i) => S.J[i] >= M[m][1]));
 function settle() { if (S.g !== 'g4' || S.both) return; if ([0, 1].every((i) => okT(goT(i)) && !over_[i])) { S.both = true; sound.chime(); talk(); } push(); }
 function beach(V, d, k) {
-  const h = S.h, up = h < 18 ? Math.sin(Math.PI * (h - 6) / 12) : 0, dn = h >= 18 ? Math.sin(Math.PI * (h - 18) / 12) : 0, hy = B.lab.px(0, 0, -4.4).y, y1 = Math.min(W.ty + 150 * k, track().y - 142 * k), L = clamp(up * 1.6, 0, 1), T = [dayT(0, h), dayT(1, h)];
+  const h = S.h, up = h < 18 ? Math.sin(Math.PI * (h - 6) / 12) : 0, dn = h >= 18 ? Math.sin(Math.PI * (h - 18) / 12) : 0, hy = B.lab.px(0, 0, -4.4).y, y1 = Math.min(W.ty + 150 * k, track().y - 142 * k), L = clamp(.34 * Math.max(0, 1 - dn * 4) + up * 1.3, 0, 1), T = [dayT(0, h), dayT(1, h)];
   V.back = (c) => {
-    const g = B.obj('beach', beach3), p = (h < 18 ? h - 6 : h - 18) / 12, X = W.W * (.1 + .8 * p), Y = hy - 20 * k - (h < 18 ? up : dn) * Math.max(30, hy - W.top - 70 * k), q = B.pt(X, Y, -4.1); g.set(L, q, h < 18, W.t); env(L, q);
+    const g = B.obj('beach', beach3), p = (h < 18 ? h - 6 : h - 18) / 12, X = W.W * (.1 + .8 * p), Y = hy - 20 * k - (h < 18 ? up : .4 + .6 * dn) * Math.max(30, hy - W.top - 70 * k), q = B.pt(X, Y, -4.1); g.set(L, q, h < 18, W.t); env(L, q);
     [[W.W * .27, T[1]], [W.W * .8, T[0]]].forEach(([x, v], i) => { const o = B.desk(x, y1 + 20 * k); g.T[i].position.set(o.x, groundY(o.x, o.z) - .06, o.z); g.T[i].set(v); });
-    if (L < .5) { const b = document.querySelector('.st-brand h1').getBoundingClientRect(); c.fillStyle = `rgba(255,255,255,${.85 * (1 - L * 2)})`; c.beginPath(); c.roundRect(b.left - 10, b.top - 4, b.width + 22, b.height + 8, 14); c.fill(); }
+    if (L < .5) { const b = document.querySelector('.st-brand h1').parentElement.getBoundingClientRect(); c.fillStyle = `rgba(255,255,255,${.85 * (1 - L * 2)})`; c.beginPath(); c.roundRect(b.left - 10, b.top - 4, b.width + 22, b.height + 8, 14); c.fill(); }
     const t = track(); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(t.a - 46 * k, t.y - 42 * k, t.b - t.a + 92 * k, 96 * k, 26 * k); c.fill(); c.strokeStyle = '#B9C5BF'; c.lineWidth = 10 * k; c.beginPath(); c.moveTo(t.a, t.y); c.lineTo(t.b, t.y); c.stroke(); c.fillStyle = SUB; c.font = W.font(15); c.textAlign = 'center'; c.textBaseline = 'middle'; ['오전 6시', '낮 12시', '저녁 6시', '밤 12시', '오전 6시'].forEach((s, i) => c.fillText(s, t.a + (t.b - t.a) * i / 4, t.y + 38 * k));
   };
   const y = y1 + 38 * k; kit.label('sea', W.W * .27, y, 'pill', `바닷물 ${T[1].toFixed(1)} ℃`); kit.label('sand', W.W * .8, y, 'pill', `모래 ${T[0].toFixed(1)} ℃`); const q = knob(); kit.label('clk', W.W * .535, y, 'name', `지금 ${clock(S.h)}`); V.tools.push({ ...q, r: Math.max(30, 36 * k), art: 'lr', held: kit.held('knob') });
