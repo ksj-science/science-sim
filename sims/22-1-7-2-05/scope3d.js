@@ -6,6 +6,8 @@ export { THREE };
 const D = Math.PI / 180, V3 = THREE.Vector3;
 export const TILT = 37.5 * D, H0 = 1.45, GR = 2.35;   // TILT: 천체가 지나는 길이 남쪽으로 기운 정도(우리나라 위도), H0: 축의 높이, GR: 바닥의 반지름
 export const aimDir = (a) => new V3(Math.cos(a * D), Math.sin(a * D) * Math.cos(TILT), -Math.sin(a * D) * Math.sin(TILT));
+/** 경통이 천체가 지나는 길에서 남쪽(-)으로 벗어난 각(적위)을 더한 방향 */
+export const skyDir = (a, dec = 0) => aimDir(a).multiplyScalar(Math.cos(dec * D)).addScaledVector(new V3(0, Math.sin(TILT), Math.cos(TILT)), Math.sin(dec * D));
 export const ROLL = (a) => { const t = Math.min(1, Math.max(0, (a - 82) / 16)); return Math.PI * t * t * (3 - 2 * t); };   // 경통이 반대쪽으로 넘어가면 파인더가 늘 위에 오게 돌림
 const M = (color, metalness = .1, roughness = .4, o = {}) => new THREE.MeshStandardMaterial({ color, metalness, roughness, ...o });
 const col = { white: [0xF3F2EC, .1, .35], dark: [0x2B3036, .4, .45], metal: [0xC5CBD3, .85, .25], glass: [0x2C7FA8, .7, .08], black: [0x15171A, .1, .85] }, mat = (k, o) => M(...col[k], o);
@@ -28,7 +30,7 @@ const env = (sp, k) => { const p = new THREE.PMREMGenerator(sp.r); sp.scene.envi
 function paving() { const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = `hsl(36,8%,${66 + r() * 9}%)`; g.fillRect(x * 64, y * 64, 64, 64); } g.strokeStyle = 'rgba(70,64,56,.45)'; g.lineWidth = 2; for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 64, 0); g.lineTo(i * 64, 512); g.moveTo(0, i * 64); g.lineTo(512, i * 64); g.stroke(); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 
 export function buildScope() {
-  const sp = new Space3D(2.5), sc = sp.scene; env(sp, .55); sp.r.shadowMap.enabled = true; sp.r.shadowMap.type = THREE.PCFSoftShadowMap; sp.amb.intensity = .3;
+  const sp = new Space3D(3), sc = sp.scene; env(sp, .55); sp.r.shadowMap.enabled = true; sp.r.shadowMap.type = THREE.PCFSoftShadowMap; sp.amb.intensity = .3;
   const L = sp.add(new THREE.DirectionalLight(0xffffff, 2)); sp.add(L.target); L.castShadow = true; L.shadow.mapSize.set(2048, 2048); Object.assign(L.shadow.camera, { left: -3, right: 3, top: 3, bottom: -3, near: 1, far: 16 }); L.shadow.bias = -.0006; L.shadow.normalBias = .01;
   // 바닥: 돌을 깐 마당과 풀밭 가장자리
   const gr = mesh(sc, new THREE.CylinderGeometry(GR, GR, .08, 90), M(0x5E8148, 0, 1), 0, -H0 - .045), pv = mesh(sc, new THREE.CircleGeometry(GR * .93, 90), new THREE.MeshStandardMaterial({ map: paving(), roughness: .9, metalness: 0, envMapIntensity: .45 }), 0, -H0); pv.rotation.x = -Math.PI / 2; gr.castShadow = pv.castShadow = false; const sw = mesh(sc, new THREE.CircleGeometry(GR, 90), new THREE.ShadowMaterial({ opacity: .4 }), 0, -H0 + .006); sw.rotation.x = -Math.PI / 2; sw.castShadow = false;
@@ -36,12 +38,12 @@ export function buildScope() {
   const n = new V3(0, Math.sin(TILT), Math.cos(TILT)), hub = n.clone().multiplyScalar(-.62), top = new V3(0, hub.y - .16, hub.z); for (let i = 0; i < 3; i++) { const a = (i * 120 + 90) * D, f = new V3(Math.cos(a) * .82, -H0, hub.z + Math.sin(a) * .82), b = top.clone().add(new V3(Math.cos(a) * .09, 0, Math.sin(a) * .09)), leg = (p, q, r, m) => { const e = mesh(sc, new THREE.CylinderGeometry(r, r, p.distanceTo(q), 14), m); e.position.copy(p).add(q).multiplyScalar(.5); e.quaternion.setFromUnitVectors(new V3(0, 1, 0), q.clone().sub(p).normalize()); }; leg(b, b.clone().lerp(f, .6), .055, mat('dark')); leg(b.clone().lerp(f, .5), f, .036, mat('metal')); mesh(sc, new THREE.SphereGeometry(.06, 16, 10), mat('black'), f.x, -H0 + .03, f.z); }
   mesh(sc, new THREE.CylinderGeometry(.16, .18, .14, 36), mat('dark'), top.x, top.y + .02, top.z); const ax = (r, l, m, k) => { const e = mesh(sc, new THREE.CylinderGeometry(r, r, l, 36), m); e.position.copy(n).multiplyScalar(k); e.quaternion.setFromUnitVectors(new V3(0, 1, 0), n); }; ax(.14, .5, mat('white'), -.6); ax(.155, .06, mat('dark'), -.36); ax(.11, .2, mat('metal'), -.27);
   // 경통
-  const eq = sp.add(new THREE.Group()), arm = new THREE.Group(), roll = new THREE.Group(); eq.rotation.x = -TILT; eq.add(arm); arm.add(roll); mesh(arm, new THREE.BoxGeometry(.5, .12, .08), mat('dark'), 0, 0, -.235);
+  const eq = sp.add(new THREE.Group()), arm = new THREE.Group(), roll = new THREE.Group(), dc = new THREE.Group(), wt = new THREE.Group(); eq.rotation.x = -TILT; eq.add(arm); arm.add(dc, wt); dc.add(roll); wt.position.z = -.235; mesh(wt, new THREE.CylinderGeometry(.035, .035, .8, 16), mat('metal'), 0, -.44); mesh(wt, new THREE.CylinderGeometry(.13, .13, .2, 36), mat('dark'), 0, -.68); mesh(arm, new THREE.BoxGeometry(.5, .12, .08), mat('dark'), 0, 0, -.235);
   rod(roll, .19, .19, 2.02, mat('white'), .11); rod(roll, .2, .2, .05, mat('dark'), -.88); for (const x of [-.17, .17]) rod(roll, .212, .212, .07, mat('dark'), x); rod(roll, .075, .075, .3, mat('metal'), -1.1); rod(roll, .1, .1, .1, mat('dark'), -1.24);
   const P = {}; for (const k in AT) { const g = P[k] = new THREE.Group(); PARTS[k](g); g.position.set(AT[k][0], AT[k][1], 0); roll.add(g); g.traverse((e) => { if (e.isMesh) e.userData.o = e.material; }); }
   const ghost = new THREE.MeshStandardMaterial({ color: 0xBFD6EE, transparent: true, opacity: .2, depthWrite: false });
-  return { sp, plane: new THREE.Plane(n.clone(), 0), pose({ a, put, cap, fil, day }) {
-    arm.rotation.z = a * D; roll.rotation.x = ROLL(a); P.cap.visible = !!cap; P.fil.visible = !!fil;
+  return { sp, plane: new THREE.Plane(n.clone(), 0), pose({ a, dec = 0, put, cap, fil, day }) {
+    arm.rotation.z = a * D; dc.rotation.y = -dec * D; const f = Math.cos(ROLL(a)); wt.scale.y = Math.abs(f) < .02 ? .02 : f; roll.rotation.x = ROLL(a); P.cap.visible = !!cap; P.fil.visible = !!fil;
     for (const k of ['obj', 'fin', 'eye', 'foc']) { const on = put.includes(k); P[k].traverse((e) => { if (e.isMesh) { e.material = on ? e.userData.o : ghost; e.castShadow = on; } }); }
     if (day) { L.position.copy(day).multiplyScalar(8); L.color.set(0xFFF3DC); L.intensity = 3.6; sc.environmentIntensity = .5; sp.amb.intensity = 0; pv.material.envMapIntensity = .12; } else { L.position.set(-3, 5, 5); L.color.set(0xC4D4FF); L.intensity = 1.3; sc.environmentIntensity = .4; sp.amb.intensity = .3; pv.material.envMapIntensity = .45; }
   } };

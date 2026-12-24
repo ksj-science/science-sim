@@ -29,7 +29,7 @@ const SHD = msh(new THREE.CylinderGeometry(.075, .125, 1.02, 40, 1, true), bas(0
 const FY = -.3, CAMG = new THREE.Group(), LAMP = new THREE.Group(), STK = msh(new THREE.CylinderGeometry(.012, .012, 1, 10), st(0xB08A5A)), STB = msh(new THREE.CylinderGeometry(.07, .08, .025, 30), st(0x7A5B38)), BEAM = msh(new THREE.CylinderGeometry(.62, .12, 1.95, 40, 1, true), bas(0xFFE9B0, { opacity: .1, side: THREE.DoubleSide }), SX - 1.1); BEAM.rotation.z = Math.PI / 2;
 { const top = msh(new THREE.CylinderGeometry(1.04, 1.04, .05, 80), st(0x8A6A46, { roughness: .8 }), 0, FY - .03); top.scale.x = 1.3; top.position.x = .18; GRM.add(top); CAMG.add(msh(new THREE.BoxGeometry(.17, .15, .2), st(0xE6EBE8)), msh(new THREE.BoxGeometry(.08, .04, .09), st(0x5B6770), 0, .09)); const ln = msh(new THREE.CylinderGeometry(.052, .06, .1, 30), st(0x39434A), .13); ln.rotation.z = Math.PI / 2; const gl = msh(new THREE.CylinderGeometry(.043, .043, .012, 30), st(0x5FA8D8, { emissive: 0x2A5F88, roughness: .15 }), .184); gl.rotation.z = Math.PI / 2; const vw = msh(new THREE.ConeGeometry(.12, OR - .24, 30, 1, true), bas(0x8CC8FF, { opacity: .18, side: THREE.DoubleSide }), .19 + (OR - .24) / 2); vw.rotation.z = Math.PI / 2; CAMG.add(ln, gl, vw); GRM.add(CAMG); [0, 1, 2].forEach((i) => { const a = i * 2.1, e = msh(new THREE.CylinderGeometry(.01, .01, .27, 8), st(0x39434A), Math.cos(a) * .05, -.19, Math.sin(a) * .05); e.rotation.set(Math.sin(a) * .35, 0, -Math.cos(a) * -.35); GRM.add(e); });
   const hd = msh(new THREE.CylinderGeometry(.13, .07, .2, 40, 1, true), st(0xD96A34, { side: THREE.DoubleSide }), 0), bl = msh(new THREE.SphereGeometry(.085, 30, 20), new THREE.MeshBasicMaterial({ color: 0xFFF3CF }), -.02), bk = msh(new THREE.CylinderGeometry(.07, .05, .1, 30), st(0x39434A), .14), pl = msh(new THREE.CylinderGeometry(.016, .016, .28, 10), st(0x39434A), .08, -.16), bs = msh(new THREE.CylinderGeometry(.1, .11, .03, 36), st(0x39434A), .08, FY); hd.rotation.z = bk.rotation.z = Math.PI / 2; LAMP.add(hd, bl, bk, pl, bs); LAMP.position.x = SX + .02; GRM.add(LAMP, BEAM, STK, STB); }
-let yaw = 0, pit = 48; const INC = .22, oy = (a) => (S.g === 'g4' ? -Math.cos(a * D) * INC : 0), o3 = (a) => dir(a, OR, oy(a));   // ④에서는 달이 도는 길을 기울여, 보름달이 지구 그림자 위로 지나감(실제 기울기 약 5°를 크게 나타냄)
+let yaw = 0, pit = 48; const INC = .33, oy = (a) => (S.g === 'g4' ? -Math.cos(a * D) * INC : 0), o3 = (a) => dir(a, OR, oy(a));   // ④에서는 달이 도는 길을 기울여, 보름달이 지구 그림자 위로 지나감(실제 기울기 약 5°를 크게 나타냄)
 
 /* ───────── 자리 ───────── */
 const lay = () => {
@@ -42,9 +42,9 @@ const at = (a, k, y = 0) => { cam(); return SP.P(dir(a, k, y)); }, orb = (a = th
 const win = () => { const q = lay(), r = Math.min(q.pw * .3, q.ph * (W.tall ? .3 : .27)); return { x: q.px + q.pw / 2, y: q.py + r + (W.tall ? 44 : 52), r }; };
 const home = () => { const q = lay(); return { x: q.px + q.pw / 2, y: q.py + q.ph * .42 }; };
 const sticker = (j) => { const q = lay(), n = 4, r = Math.min(q.pw / 11, q.ph / 7.5, 54), y = q.py + q.ph * .5 + (Math.floor(j / n) - .5) * r * 2.7; return { x: q.px + q.pw / 2 + (j % n - 1.5) * r * 2.6, y, r }; };
-const stack = (n, w0, down = 0) => (i) => { const q = lay(), w = Math.min(q.pw - 10, w0), h = 52; return { x: q.px + q.pw / 2, y: q.py + (W.tall ? 108 : q.ph * .36) + down + i * (h + (W.tall ? 12 : 18)), w, h }; };
+const stack = (n, w0, down = 0) => (i) => { const q = lay(), w = Math.min(q.pw - 10, w0), h = 52; return { x: q.px + q.pw / 2, y: q.py + (W.tall ? 156 : q.ph * .36) + down + i * (h + (W.tall ? 12 : 18)), w, h }; };
 const nameAt = (j) => { const q = lay(), w = Math.min(170, (q.pw - 40) / 3); return { x: q.px + q.pw / 2 + (j % 3 - 1) * (w + 16), y: q.py + q.ph * .5 + (Math.floor(j / 3) - .5) * 76, w, h: 52 }; };
-const litAt = stack(3, 330), whyAt = stack(3, 440), feastAt = stack(2, 300), ansAt = () => { const q = lay(); return { x: q.px + q.pw / 2, y: q.py + (W.tall ? 44 : q.ph * .17), w: Math.min(q.pw - 10, 440), h: 58 }; };
+const litAt = stack(3, 330), whyAt = stack(3, 440), feastAt = stack(2, 300), ansAt = () => { const q = lay(); return { x: q.px + q.pw / 2, y: q.py + (W.tall ? 92 : q.ph * .17), w: Math.min(q.pw - 10, 440), h: 58 }; };
 
 /* ───────── 틀 ───────── */
 let shell;
@@ -53,7 +53,7 @@ const H = (f, t, x) => kit.hint(f, t, x), look = (f, text) => ({ target: '#scene
 const MISSIONS = [
   { id: 'lamp', tab: 'g1', label: '전등', text: '어두운 교실이에요. 공은 달, 전등은 태양이에요. 전등을 끌어 빈자리에 놓아 보세요', ok: () => S.lamp, hint: () => H(home, sunP, '전등을 점선 동그라미로 끌어요') },
   { id: 'visit8', tab: 'g1', label: '사진8장', text: '공을 끌어 카메라 둘레를 한 바퀴 돌며, 여덟 곳에서 사진을 찍어 보세요', ok: () => S.seen.length === 8, hint: fwd('공을 화살표 방향으로 둥글게 끌어요') },
-  { id: 'lit', tab: 'g1', label: '빛받는쪽', text: '여덟 자리의 공을 위에서 내려다본 모습이에요. 공에서 전등 빛을 받는 부분은 얼마만큼인가요?', ok: () => S.lit === 2, hint: () => look(() => orb(90), '여덟 공의 밝은 부분을 견주어 봐요. 그다음 알맞은 카드를 빈칸에 놓아요') },
+  { id: 'lit', tab: 'g1', label: '빛받는쪽', text: '여덟 자리의 공을 비스듬히 내려다본 모습이에요. 공에서 전등 빛을 받는 부분은 얼마만큼인가요?', ok: () => S.lit === 2, hint: () => look(() => orb(90), '여덟 공의 밝은 부분을 견주어 봐요. 그다음 알맞은 카드를 빈칸에 놓아요') },
   { id: 'seen', tab: 'g2', label: '지구의눈', text: '이제 진짜 달이에요. 눈을 끌어 지구에 놓고, 지구에서 달을 바라보세요', ok: () => S.eye, hint: () => H(home, eP, '눈을 가운데 지구로 끌어요') },
   { id: 'lap', tab: 'g2', label: '한달', text: '달을 끌어 지구 둘레를 한 바퀴 공전시켜 보세요. 지구에서 본 달은 어떻게 달라지나요?', ok: () => S.turn >= 360, hint: fwd('달을 화살표 방향으로 둥글게 끌어요') },
   { id: 'full', tab: 'g2', label: '보름달', text: '지구에서 둥근 보름달이 보이려면, 달은 어디에 있어야 할까요? 달을 끌어 놓아 보세요', ok: () => S.full, hint: () => look(win, '달을 옮기며 이 창에서 둥근 달을 찾아요') },
@@ -78,7 +78,7 @@ function push() {
 }
 const KEYS = { g1: ['lamp', 'th1', 'seen', 'lit'], g2: ['eye', 'th2', 'turn', 'full', 'fq'], g3: ['card', 'name'], g4: ['th4', 'sh', 'why', 'feast'] };
 function go(g) { kit.end_(true); if (shell.groupDone(g)) { const f = fresh(); KEYS[g].forEach((k) => { S[k] = f[k]; }); } S.g = g; enter(); }
-function enter() { spoken = ''; W.setMode('night'); vis = th(); shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
+function enter() { if (S.g === 'g4') pit = Math.min(pit, 48); spoken = ''; W.setMode('night'); vis = th(); shell.clearBubbles(); shell.closeModal(); shell.learn(null); talk(); push(); }
 function say(k, ...a) { if (spoken === k) return; spoken = k; shell.learn(...a); }
 function talk() {
   if (S.g === 'g1' && S.lit === 2) return say('g1', '공은 늘 <b>전등을 향한 절반</b>이 밝아요. 카메라에서는 그 절반이 자리마다 다르게 보여요', '다음', () => go('g2'));
@@ -99,7 +99,7 @@ function plan(c, q) {   // 비스듬히 내려다본 3D 장면
   BALLS.forEach((p, i) => { const on_ = i === 8 ? !ring : ring, a = i === 8 ? vis : i * 45; p.forEach((m, k) => { m.visible = on_ && k === +one; m.position.copy(o3(a)); m.scale.setScalar(i === 8 ? .09 : quizL ? .1 : .078); m.rotation.y = (a + 180) * D; }); }); STK.visible = STB.visible = one && !ring; STK.scale.y = -FY - .07; STK.position.copy(dir(vis, OR, FY / 2 - .035)); STB.position.copy(dir(vis, OR, FY + .01));
   HALF.visible = hv; if (hv) { const p = o3(vis); HALF.position.copy(p); HALF.scale.setScalar(.09); HALF.lookAt(0, 0, 0); } SP.draw(c, W.d, `${S.g}|${vis.toFixed(2)}|${ring}|${quizL}|${lit}|${hv}`);
   const e = eP(), s_ = sunP(); if (lit) { if (!one) for (let i = 0; i < 3; i += 2) { const z = (i - 1) * .27, a = SP.P(SX - .19, 0, z), b = SP.P(SX - .33, 0, z); W.arrow(a.x, a.y, b.x, b.y, 6, '#FFC27A'); } const p = SP.P(SX, one ? FY : -.13, 0); W.text(one ? '전등' : '태양', s_.x, p.y + 16, 16, '#fff'); }
-  if (S.g === 'g4' && !feastT) { const p = SP.P(-.66, -.09, .1); W.text('지구 그림자', p.x, p.y + 11, 15, '#C9D6F2', 'center', 600); }
+  if (S.g === 'g4' && !feastT) { const p = SP.P(-.74, -.09, .1); W.text('지구 그림자', p.x, p.y + 10, 15, '#C9D6F2', 'center', 600); }
   if (one) { const p = SP.P(0, .14, -.06); W.text('카메라', p.x, p.y - 10, 15, '#fff', 'center', 600); } else { W.text('지구', e.x, e.y + SP.px(new THREE.Vector3(), .125) + 14, 15, '#fff', 'center', 600); if (hv) { const a = SP.P(dir(vis, .14)), b = SP.P(o3(vis).multiplyScalar(.84)); c.strokeStyle = 'rgba(140,203,255,.75)'; c.lineWidth = 2; c.setLineDash([6, 7]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); } }
   // 여덟 자리
   const pf = (p) => { const s = sr() * 1.13; c.beginPath(); c.roundRect(p.x - s, p.y - s, s * 2, s * 2, 7); }, ph = one ? S.seen : S.g === 'g2' ? P8.filter((i) => S.turn >= i * 45 - .5 && S.eye) : S.g === 'g3' ? S.card : P8, mo = orb(vis);
@@ -119,9 +119,9 @@ function panel(V, q, d) {
   if (one && !Q) { if (!S.lamp) tool(V, 'lamp', 'lamp', '전등', d); else kit.label('w', x, ty, 'name', '카메라로 찍은 공'), kit.label('n', x, by, 'pill', `사진 ${S.seen.length}/8장`); }
   if (S.g === 'g2') { if (!S.eye) tool(V, 'eye', 'eye', '관측자의 눈', d); else { kit.label('w', x, ty, 'name', '지구에서 본 달'); const a = S.turn < 360 ? clamp(vis, 0, 360) : on(vis, i) ? i * 45 : norm(vis); kit.label('n', x, by, 'pill', `삭에서 ${Math.round(a / 360 * MONTH)}일 뒤`); if (S.turn < 360) kit.label('n2', x, by + 54, 'name', a < 1 ? '<b>삭</b>: 밝은 쪽이 지구 반대편을 향해 보이지 않아요' : '밝은 쪽은 햇빛을 받는 쪽, 파란 반쪽은 지구에서 보이는 쪽이에요'); } }
   if (S.g === 'g3') kit.label('w', x, q.py + (W.tall ? 4 : q.ph * .08), 'name', S.card.length < 8 ? '지구에서 본 달 붙임딱지' : S.name.length < 6 ? '달의 이름' : '달의 위상');
-  if (S.g === 'g4') { if (S.sh < 3) { kit.label('w', x, ty, 'name', '지구에서 본 달'); kit.label('n', x, by, 'pill', on(vis, 4) ? '보름달이 그림자 위로 비껴 지나가요' : on(vis, 1) || on(vis, 2) ? '그림자는 닿지 않는데, 달 모양은 바뀌었어요' : '달을 옮겨 보세요'); } else if (feasting()) kit.label('w', x, feastAt(0).y - 86, 'name', '우리나라의 명절'); }
+  if (S.g === 'g4') { if (S.sh < 3) { kit.label('w', x, ty, 'name', '지구에서 본 달'); kit.label('n', x, by, 'pill', on(vis, 4) ? '보름달이 그림자 위로 비껴 지나가요' : on(vis, 1) || on(vis, 2) ? '그림자가 달에 닿았나요? 달의 모양은 어떤가요?' : '달을 옮겨 보세요'); } else if (feasting()) kit.label('w', x, feastAt(0).y - 86, 'name', '우리나라의 명절'); }
   if (Q) kit.label('w', x, ansAt().y - 72, 'name', one ? '빛을 받는 부분은' : '달의 모양이 달라져 보이는 까닭은');
-  kit.note(W.tall && S.g === 'g2' && S.eye && S.turn < 360 ? '' : S.g === 'g4' ? '달이 도는 길은 조금 기울어 있어서, 보름달도 보통은 지구 그림자의 위나 아래로 지나가요. 기울기는 실제보다 크게 나타냈어요.' : S.g === 'g1' ? '비스듬히 내려다본 교실이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 실제 전등 빛은 직접 바라보지 않아요.' : '북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.');
+  kit.note(W.tall && (Q || (S.g === 'g2' && S.eye && S.turn < 360)) ? '' : S.g === 'g4' ? '달이 도는 길은 조금 기울어 있어서, 보름달도 보통은 지구 그림자의 위나 아래로 지나가요. 기울기는 실제보다 크게 나타냈어요.' : S.g === 'g1' ? '비스듬히 내려다본 교실이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 실제 전등 빛은 직접 바라보지 않아요.' : '북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.');
 }
 function tool(V, id, art, name, d) { const h = kit.held(id), p = h ? d : home(), t = id === 'lamp' ? sunP() : eP(); V.rings.push({ x: t.x, y: t.y, r: id === 'lamp' ? W.tr * .9 : lay().R * .16, hot: h && kit.near(d.x, d.y, t, W.tr * 1.6) }); V.tools.push({ x: p.x, y: p.y, art, held: h }); if (!h) kit.label(id, p.x, p.y + W.tr + 8, 'name', name); }
 const canMoon = () => (S.g === 'g1' ? S.lamp && S.seen.length < 8 : S.g === 'g2' ? S.eye && !S.fq : S.g === 'g4' && S.sh < 3);
@@ -148,7 +148,7 @@ function pickT(x, y) {
   return canMoon() ? at_('moon', orb(), Math.max(40, mr() * 2.4)) : null;
 }
 function move(d, x, y) {
-  if (d.n === 'view') { yaw = clamp(d.yaw - (d.px - d.x0) * .15, -16, 16); pit = clamp(d.pit + (d.py - d.y0) * .2, 40, S.g === 'g4' ? 54 : 80); return; }
+  if (d.n === 'view') { yaw = clamp(d.yaw - (d.px - d.x0) * .15, -16, 16); pit = clamp(d.pit + (d.py - d.y0) * .2, 40, S.g === 'g4' ? 50 : 80); return; }
   if (d.n !== 'moon') return; const q = cam(); if (Math.hypot(x - q.x, y - q.y) < q.R * .13) return; let a = 0; if (S.g === 'g4') { let m = 1e9; for (let i = 0; i < 360; i++) { const p = SP.P(o3(i)), e = Math.hypot(p.x - x, p.y - y); if (e < m) { m = e; a = i; } } } else { const o = SP.ray(x, y); if (!o) return; a = Math.atan2(-o.z, o.x) / D; } turn(dA(a - th()));
 }
 function turn(da) {   // 달(공)을 da만큼 공전. 자리 가까이에서는 딱 맞음
@@ -164,10 +164,10 @@ function drop(d, cancel) {
   let b = -1, m = lay().R * .27; P8.forEach((i) => { const e = Math.min(Math.hypot(d.x - slot(i).x, d.y - slot(i).y), Math.hypot(d.x - orb(i * 45).x, d.y - orb(i * 45).y) + 12); if (e < m) { m = e; b = i; } }); if (b < 0) return void sound.softLow();
   if (n[0] === 'c') stick(j, b); else if (n[0] === 'n') label(j, b); else feast(j, b);
 }
-function settle() { if (S.g !== 'g2' || S.turn < 360) return; const a = S.th2; if (!S.full) { if (Math.abs(dA(a - 180)) < 8) { S.th2 = 180; S.full = true; sound.chime(); shell.bubble(win().x, win().y + win().r + 62, '태양의 반대쪽에 있을 때, 밝은 반쪽이 모두 보여요', 3000); } } else if (Math.abs(dA(a - 90)) < 8) { S.th2 = 90; S.fq = true; shell.clearBubbles(); sound.chime(); talk(); } }
+function settle() { if (S.g !== 'g2' || S.turn < 360) return; const a = S.th2; if (!S.full) { if (Math.abs(dA(a - 180)) < 8) { S.th2 = 180; S.full = true; sound.chime(); shell.bubble(win().x, win().y + win().r + 128, '태양의 반대쪽에 있을 때, 밝은 반쪽이 모두 보여요', 3000); } } else if (Math.abs(dA(a - 90)) < 8) { S.th2 = 90; S.fq = true; shell.clearBubbles(); sound.chime(); talk(); } }
 function lamp() { S.lamp = true; S.seen = [0]; flash = 1; sound.on ? sound.on() : sound.ding(); push(); }
 function eye() { S.eye = true; sound.whoosh(); push(); }
-function answer(i) { const Q = quizN(); if (!Q) return; S[Q.k] = i + 1; S[Q.k + 'N']++; if (i + 1 === Q.ok) { shell.clearBubbles(); sound.chime(); talk(); } else { sound.off(); const a = ansAt(); shell.bubble(a.x, a.y + 36, Q.k === 'lit' ? '위에서 본 여덟 공의 밝은 부분을 견주어 보세요' : i ? '달의 크기는 늘 같아요. 모양만 달라져 보여요' : '(나), (다)에서 그림자가 달에 닿았나요?', 2600); } push(); }
+function answer(i) { const Q = quizN(); if (!Q) return; S[Q.k] = i + 1; S[Q.k + 'N']++; if (i + 1 === Q.ok) { shell.clearBubbles(); sound.chime(); talk(); } else { sound.off(); const a = ansAt(); shell.bubble(a.x, a.y + 36, Q.k === 'lit' ? '여덟 공의 밝은 부분을 견주어 보세요' : i ? '달의 크기는 늘 같아요. 모양만 달라져 보여요' : '(나), (다)에서 그림자가 달에 닿았나요?', 2600); } push(); }
 const at8 = (i, t) => { const p = slot(i); sound.off(); shell.bubble(clamp(p.x, 170, W.W - 170), p.y + sr() + 8, t, 2600); };
 function stick(j, b) { const i = ORDER[j]; S.tries++; if (S.card.includes(b)) { sound.softLow(); return; } if (i === b) { S.card = [...S.card, b]; shell.clearBubbles(); sound.ding(); } else S.miss++, at8(b, '지구에서 이 달을 바라보면, 밝은 반쪽이 어느 쪽에 얼마나 보일까요?'); push(); }
 function label(j, b) { const i = NORDER[j]; S.tries++; if (i === b) { S.name = [...S.name, b]; shell.clearBubbles(); sound.ding(); talk(); } else at8(b, { 0: '삭은 달이 보이지 않을 때예요', 4: '보름달은 둥글게 보일 때예요' }[i] || (i < 4 ? '삭에서 보름달로 가는 동안에는 오른쪽이 밝아요' : '보름달에서 삭으로 가는 동안에는 왼쪽이 밝아요')); push(); }

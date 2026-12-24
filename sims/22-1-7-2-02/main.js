@@ -34,7 +34,7 @@ const lay = () => {
   const t = W.tall, w = W.W, h = W.H, y0 = W.top + 4, one = S.g === 'g1';
   if (one) { const R0 = t ? (h - y0) * .33 : (h - y0 - 50) / 2, R = Math.min(w * (t ? .46 : .34), R0 / hv()); return { x: w * (t ? .5 : .355), y: y0 + R0 + 4, R, slot: { x: w * (t ? .5 : .79), y: t ? y0 + R0 * 2 + 110 : y0 + (h - y0) * .36 }, ty: h - (t ? 78 : 120), tx: w * (t ? .5 : .79), r: t ? 34 : Math.max(32, 42 * W.k) }; }
   if (t) { const R0 = (h - y0) * .2, R = Math.min(w * .42, R0 / hv()), by = y0 + R0 * 2 + 20, bh = (h - y0) * .335; return { x: w / 2, y: y0 + R0, R, b: { x: 20, y: by, w: w - 40, h: bh }, cy: by + bh + 38, ty: by + bh + 72, th: h - by - bh - 112 }; }
-  const R0 = (h - y0 - 34) / 2, R = Math.min(w * .228, R0 / hv()), bh = (h - y0) * .55; return { x: w * .245, y: y0 + R0 + 4, R, b: { x: w * .5, y: y0 + 4, w: w * .48, h: bh }, cy: y0 + bh + 42, ty: y0 + bh + 76, th: h - y0 - bh - 90 };
+  const R0 = (h - y0 - 34) / 2, R = Math.min(w * .228, R0 / hv()), bh = (h - y0) * .55; return { x: w * .245, y: y0 + R0 + 4, R, b: { x: w * .5, y: y0 + 4, w: w * .48, h: bh }, cy: y0 + bh + 42, ty: y0 + bh + 76, th: h - y0 - bh - (h < 710 ? 118 : 90) };
 };
 const cam = () => { const q = lay(), v = SP.view; v.x = q.x; v.y = q.y; v.R = q.R; v.yaw = yaw; v.pitch = pit; SP.place(); return q; };
 const L3 = (l) => l - L0 - 90, at = (l, q, y) => { cam(); return SP.P(dir(L3(l), q, y ?? (q >= BI ? ry(q) : 0))); };   // 황경 → 화면(1월 1일 지구가 90° 쪽)
@@ -96,7 +96,7 @@ W.onTick = (dt) => {
 };
 function plan(c, q) {   // 3D 우주: 태양·지구·별자리 띠
   const L = lam(vis), nite = Math.abs(spin) > 90, el = L3(L + 180), e3 = dir(el, OR), path = (n, f) => { c.beginPath(); for (let i = 0; i <= n; i++) { const p = f(i / n); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); } }, on = (l, k, y) => SP.P(dir(L3(l), k, y ?? (k >= BI ? ry(k) : 0)));
-  cam(); EA.position.copy(e3); SP.face(EA, L3(L) + spin); EA.pin.visible = S.g !== 'g1'; WD.visible = !nite; WN.visible = nite; WD.rotation.y = L3(L) * D; WN.rotation.y = L3(L + 180) * D; SP.draw(c, W.d, `${S.g}|${vis.toFixed(2)}|${spin.toFixed(1)}`);
+  cam(); EA.position.copy(e3); EA.rotation.y = (-L0 - 90) * D; SP.face(EA, L3(L) + spin + L0 + 90); EA.pin.visible = S.g !== 'g1'; WD.visible = !nite; WN.visible = nite; WD.rotation.y = L3(L) * D; WN.rotation.y = L3(L + 180) * D; SP.draw(c, W.d, `${S.g}|${vis.toFixed(2)}|${spin.toFixed(1)}`);
   RING.forEach((k) => { const P = (t) => on(t.l, .85 - clamp(t.b, -22, 22) / 22 * -.12); c.strokeStyle = 'rgba(170,200,250,.9)'; c.lineWidth = 1.5; c.beginPath(); k.lines.forEach(([i, j]) => { const a = P(k.s[i]), b = P(k.s[j]); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }); c.stroke(); c.fillStyle = '#fff'; for (const i in k.s) { const a = P(k.s[i]); c.beginPath(); c.arc(a.x, a.y, .8 + k.s[i].m * 1.6, 0, TAU); c.fill(); } });
   RING.forEach((k) => { const p = on(k.c.l, .87); W.text(k.name.replace('자리', q.R > 200 ? '자리' : ''), p.x, p.y + 2, 15, '#E4EDFF', 'center', 600); });
   DATE.forEach(([d, n]) => { const p = on(lam(d) + 180, OR), t = on(lam(d) + 180 + 17, OR - .12); c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 4.5, 0, TAU); if (Math.hypot(p.x - SP.P(e3).x, p.y - SP.P(e3).y) > 24) c.fill(); if (q.R > 200 && Math.hypot(t.x - SP.P(e3).x, t.y - SP.P(e3).y) > 46) W.text(n, t.x, t.y, 15, '#fff', 'center', 600); });
@@ -105,6 +105,7 @@ function plan(c, q) {   // 3D 우주: 태양·지구·별자리 띠
   if (!nite || S.g === 'g1') line(L, 'rgba(255,255,255,.95)'); if (nite) line(L + 180, '#8CCBFF');
   if (q.R > 200) { const p = SP.P(dir(0, 0)); W.text('태양', p.x, p.y + SP.px(new THREE.Vector3(), .085) + 13, 15, '#fff'); }
   if (vis < 360) { const f = (t) => on(L + 180 + 13 + t * 26, OR + .11); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 4; c.lineCap = 'round'; path(16, f); c.stroke(); const a = f(1), b = f(.9), t = Math.atan2(a.y - b.y, a.x - b.x), h = 13; c.beginPath(); [[0, h], [2.4, h * .8], [-2.4, h * .8]].forEach(([o, k], i) => { const x = a.x + Math.cos(t + o) * k, y = a.y + Math.sin(t + o) * k; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.fill(); }
+  if (EA.pin.visible) { const v = EA.pin.getWorldPosition(new THREE.Vector3()), p = SP.P(v), o = SP.P(e3), b = p.y >= o.y ? 1 : -1; W.text('우리나라', o.x, o.y + b * (eR() + 20), 15, '#FFB3A3'); }
   if (S.bday >= 0) { const p = on(lam(S.bday) + 180, OR); c.fillStyle = '#F3C9D0'; c.strokeStyle = '#C2412D'; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 9, 0, TAU); c.fill(); c.stroke(); }
 }
 function sky(c, q) {
