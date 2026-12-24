@@ -4,7 +4,7 @@ import { StageKit } from '../../lib/stage-kit.js';
 import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { Bench, THREE, Grains, GEO, mound, mat, glassMat, lathe, rbox, rod, steelMat, blob } from '../../lib/bench3d.js';
-import { block3, scale3, OBJ3, jar3, egg3, balloon3, room3, alarm3, bottle3, tank3, spoon3 } from './models.js';
+import { stand3, block3, scale3, OBJ3, jar3, egg3, balloon3, room3, alarm3, bottle3, tank3, spoon3 } from './models.js';
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 const T = (f, o) => Bench.thumb(f, o);
@@ -39,7 +39,7 @@ const askHome = () => { const h = home(4); return { x: W.W * (tall() ? .66 : .33
 const cyl = () => { const k = W.k, y0 = W.top + 34 * k, y1 = W.ty + 14 * k; return { x: W.W * (tall() ? .36 : .29), w: 250 * k, y0, y1, h: (y1 - y0 - 56 * k) / 3 }; };
 const tray = (i, n) => { const k = W.k, gap = (tall() ? (n === 3 ? 208 : 172) : 188) * k; return tall() ? { x: W.W / 2 + (i - (n - 1) / 2) * gap, y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .75 + (n === 4 ? (i % 2 - .5) * 200 * k : (i - (n - 1) / 2) * gap), y: W.top + (n === 4 ? 110 + Math.floor(i / 2) * 170 : 190) * k }; };
 const cardAt = (i) => ({ ...tray(i, 4), w: 148 * W.k, h: 56 * W.k }), slotX = (i) => { const c = cyl(); return c.x + (i - 1.5) * c.w * .215; };
-const OH = () => 44 * W.k, surf = () => { const c = cyl(); return c.y1 - c.h * S.lq; };
+const OH = () => 52 * W.k, surf = () => { const c = cyl(); return c.y1 - c.h * S.lq; };
 /** 떠 있는 높이: 밀어낸 액체의 무게가 물체의 무게와 같아지는 자리(물체 윗면 y) */
 const rest = (i) => { const c = cyl(), h = OH(), r = OBJ[i][2], push_ = (y) => { let s = 0; LIQ.slice(0, S.lq).forEach((L, n) => { const b = c.y1 - n * c.h, a = b - c.h; s += L[2] * Math.max(0, Math.min(y + h, b) - Math.max(y, a)); }); return s; }; let lo = surf() - h, hi = c.y1 - h; if (push_(hi) < r * h) return hi; for (let n = 0; n < 30; n++) { const m = (lo + hi) / 2; if (push_(m) < r * h) lo = m; else hi = m; } return hi; };
 const SH = (w) => w * .119, objAt = (i) => ({ x: slotX(i), y: oy[i] + OH() / 2 - SH(cyl().w) });   // SH: 그릇 바닥 가운데가 앞쪽 바닥보다 화면에서 높은 만큼
@@ -183,13 +183,13 @@ function g1(V, dt, d, k) {
 function g2(V, dt, d, k) {
   const c0 = cyl(), h = OH(); OBJ.forEach((_, i) => { if (S.ob[i]) { const t = rest(i); oy[i] += (t - oy[i]) * Math.min(1, dt * 3.2); if (Math.abs(t - oy[i]) < .4) oy[i] = t; } });
   V.back = (c) => {
-    const v = B.glass(c0.x, c0.y1, c0.w, c0.y1 - c0.y0), u = B.u, J = B.obj('jar' + v.r.toFixed(2), () => jar3(v.r, LIQ.map((L) => L[3])), 1); J.position.copy(v.position); J.set(S.lq, B.pt(c0.x, c0.y1 - c0.h - SH(c0.w), v.position.z).y - v.position.y);
+    const v = B.glass(c0.x, c0.y1, c0.w, c0.y1 - c0.y0), u = B.u, J = B.obj('jar' + v.r.toFixed(2), () => jar3(v.r, LIQ.map((L) => L[3])), 1); B.sig += S.lq; J.position.copy(v.position); J.set(S.lq, B.pt(c0.x, c0.y1 - c0.h - SH(c0.w), v.position.z).y - v.position.y);
     OBJ.forEach((o, i) => { if (!S.ob[i]) return; const g = B.obj('ob' + i, OBJ3[o[0]]), p = B.pt(slotX(i), objAt(i).y, v.position.z + [0, .26, -.2, 0][i]); g.traverse((e) => { e.castShadow = false; }); g.position.copy(p); g.scale.setScalar(h / u); g.position.y -= h / u / 2; });
     if (S.ob.every(Boolean)) CARD.forEach((v, i) => { if (!S.dn[cardObj(i)] && !kit.held('d' + i)) card(c, cardAt(i), v.toFixed(2) + ' g/cm³'); });
   };
   if (d && d.n[0] === 'd') V.front = (c) => { OBJ.forEach((_, j) => { if (!S.dn[j]) { const p = objAt(j); c.setLineDash([8, 7]); c.strokeStyle = LEN(d, p) < 62 * k ? MAIN : SUB; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 38 * k, 0, TAU); c.stroke(); c.setLineDash([]); } }); card(c, { ...cardAt(0), x: d.x, y: d.y }, CARD[+d.n[1]].toFixed(2) + ' g/cm³'); };
   LIQ.slice(0, S.lq).forEach((L, n) => kit.label('L' + n, c0.x + c0.w / 2 + 92 * k, c0.y1 - (n + .5) * c0.h - 16 - SH(c0.w), 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`));
-  OBJ.forEach((o, i) => { if (S.dn[i]) kit.label('D' + i, c0.x - c0.w / 2 - 100 * k, objAt(i).y - 16, 'name', `${o[1]} <small>${o[2].toFixed(2)} g/cm³</small>`); });
+  OBJ.forEach((o, i) => { if (S.ob[i]) kit.label('D' + i, c0.x - c0.w / 2 - (S.dn[i] ? 100 : 60) * k, objAt(i).y - 16, 'name', o[1] + (S.dn[i] ? ` <small>${o[2].toFixed(2)} g/cm³</small>` : '')); });
   if (S.lq < 3) [0, 1, 2].forEach((i) => { if (poured(i)) return; const L = LIQ[POUR[i]], n = 'l' + i, p = kit.held(n) ? d : tray(i, 3); V.tools.push({ x: p.x, y: p.y, art: L[0], held: kit.held(n) }); if (!kit.held(n)) kit.label('t' + i, p.x, p.y + W.tr + 10, 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`); });
   else if (!S.ob.every(Boolean)) OBJ.forEach((o, i) => { if (S.ob[i]) return; const n = 'o' + i, p = kit.held(n) ? d : tray(i, 4); V.tools.push({ x: p.x, y: p.y, art: o[0], held: kit.held(n), r: W.tr * .95 }); if (!kit.held(n)) kit.label('u' + i, p.x, p.y + W.tr + 8, 'name', o[1]); });
   kit.note('글리세린과 물은 저으면 잘 섞여요. 여기서는 섞이기 전에 층을 이룬 모습이에요. (20 ℃)');
@@ -203,7 +203,7 @@ function g3(V, dt, d, k) {
     if (S.snk) { const ok = S.mix === MIXA; if (ok) card(c, qSlot(), MIXQ[MIXA], 0, 1); else { slotD(c, qSlot(), d && LEN(d, qSlot()) < 90); MIXQ.forEach((t, i) => { if (!kit.held('q' + i)) card(c, qBox(i), t); }); } }
   };
   if (d && d.n[0] === 'q') V.front = (c) => card(c, { ...qBox(0), x: d.x, y: d.y }, MIXQ[+d.n[1]]);
-  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - SH(b.w) - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); if (!(tall() && S.snk)) kit.label('m', b.x, b.y + 16 * k, 'name', `물 ${S.wat} g · 소금 ${S.salt} g`);
+  kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - SH(b.w) - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); const mt = tall() && S.snk; kit.label('m', mt ? 104 : b.x, mt ? b.y - b.h * .5 : b.y + 16 * k, 'name', `물 ${S.wat} g${mt ? '<br>' : ' · '}소금 ${S.salt} g`);
   if (S.snk) kit.label('q', qSlot().x, qSlot().y - 68, 'name', '소금물의 밀도가 달라진 까닭은');
   else ['salt', 'water'].forEach((n, i) => { if (i && !S.flo) return; const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: i ? 'wat' : 'salt', held: kit.held(n) }); if (!kit.held(n)) kit.label('k' + i, p.x, p.y + W.tr + 10, 'name', i ? '물 <small>100 g</small>' : '소금 <small>10 g</small>'); });
   kit.note('달걀의 밀도는 1.07 g/cm³로 일정하다고 보았어요. 온도는 20 ℃예요.');
@@ -212,7 +212,7 @@ function g4(V, dt, d, k) {
   if (part() === 'bal') {
     if (S.bal) { by += (S.bal === 'he' ? -1 : 1) * dt * .75; if (Math.abs(by) >= 1.25) { if (S.bal === 'he') { S.up = true; sound.chime(); } else { S.bal = ''; hi(bal().x, W.ty - 40 * k, '공기보다 밀도가 커서 가라앉았어요. 다른 기체로 해 봐요'); } by = 0; talk(); push(); } }
     const q = { ...bal() }; q.y = Math.max(W.top + 80 * k, Math.min(W.ty - 78 * k, q.y)); const R = (S.bal ? 66 : 34) * k;
-    V.back = () => { const g = B.obj('balloon', balloon3); g.position.copy(B.pt(q.x, q.y, 0)); g.scale.setScalar(R / B.u); g.rotation.z = Math.sin(W.t * 1.2) * .06; g.tail.rotation.z = Math.sin(W.t * 1.7) * .1; };
+    V.back = () => { const g = B.obj('balloon', balloon3); g.position.copy(B.pt(q.x, q.y, 0)); g.scale.setScalar(R / B.u); g.rotation.z = Math.sin(W.t * 1.2) * .06; g.tail.rotation.z = Math.sin(W.t * 1.7) * .1; const T = B.obj('stand', stand3); T.position.set(B.pt(bal().x, 0, 0).x, 0, 0); T.set(B.pt(0, bal().y, 0).y - 1.12 * 34 * k / B.u, !S.bal); };
     kit.label('air', W.W * (tall() ? .5 : .72), tall() ? W.ty + 30 * k : W.top + 60 * k, 'pill', '공기 1 L의 질량 1.2 g'); if (!S.bal) ['he', 'co2'].forEach((n, i) => { const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: n, held: kit.held(n) }); if (!kit.held(n)) kit.label('h' + i, p.x, p.y + W.tr + 10, 'name', `${GAS[n][0]} <small>1 L에 ${GAS[n][1]} g</small>`); });
     kit.note('같은 부피(1 L)의 질량이 클수록 밀도가 커요. 풍선 고무의 질량은 아주 작다고 보았어요.'); return;
   }

@@ -3,11 +3,11 @@ import { StageShell, sound } from '../../lib/stage-shell.js';
 import { StageKit } from '../../lib/stage-kit.js';
 import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
-import { glass, flask, plate, boil, steam } from '../../lib/stage-draw.js';
+import { Bench, THREE } from '../../lib/bench3d.js';
+import { coil3, bottle3, bulb3, board3, field3, wax3 } from './models.js';
 
-const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), RED = '#C2412D';
-const coil = (col) => svg(80, 60, `<path d="M6 44h12c8 0 4-28 12-28s4 28 10 28 4-28 10-28 4 28 12 28h12" fill="none" stroke="#54655D" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 44h12c8 0 4-28 12-28s4 28 10 28 4-28 10-28 4 28 12 28h12" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>`);
-const jar = (col) => svg(60, 76, `<path d="M20 8h20v12q12 6 12 18v26q0 6-6 6H14q-6 0-6-6V38q0-12 12-18z" fill="#fff" stroke="#54655D" stroke-width="3"/><path d="M11 40h38v23q0 4-4 4H15q-4 0-4-4z" fill="${col}"/><path d="M18 4h24v9H18z" fill="#1F6F5C"/>`);
+const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), RED = '#C2412D';
+const coil = (col) => Bench.thumb(() => coil3(col), { pitch: .35, yaw: .3 }), jar = (col) => Bench.thumb(() => bottle3(col));
 Object.assign(ART, {
   lr: svg(60, 60, '<path d="M12 30h36M22 18L10 30l12 12M38 18l12 12-12 12" fill="none" stroke="#20312A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'),
   ud: svg(60, 60, '<path d="M30 12v36M18 22l12-12 12 12M18 38l12 12 12-12" fill="none" stroke="#20312A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -48,7 +48,7 @@ const onPlate = () => { const r = rig(); return { x: r.x, y: r.y - 80 * W.k }; }
 const askHome = () => ({ x: W.W * (tall() ? .7 : .35), y: fl(3).y - 46 * W.k }), ringAt = (n) => { const q = W.graphXY(gr2()); return { x: q.X(BE * (n ? .84 : .5)), y: q.Y(n ? 100 : 78) }; };
 const pn = () => { const k = W.k, x = tall() ? 24 : W.W * .06, w = W.W - x * 2, y = W.top + 16 * k, h = W.H - y - (tall() ? 200 : 122) * k; return { x, y, w, h, a: x + (tall() ? 128 : 160), b: x + w - (tall() ? 92 : 120), rh: (h - 60) / 6, ry: y + 16 }; };
 const tk = () => { const p = pn(); return { x: p.a + (p.b - p.a) * toF(S.T), y: p.y + p.h + 40 * W.k }; };
-const obj = () => ({ x: W.W * (tall() ? .5 : .33), y: W.top + (W.ty - W.top) * .52 }), opt = (i) => (tall() ? { x: W.W * [.2, .5, .8][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .74 + (i - 1) * 176 * W.k, y: W.top + 200 * W.k });
+const obj = () => ({ x: W.W * (tall() ? .5 : .33), y: part() === 1 ? W.ty - 20 * W.k : W.top + (W.ty - W.top) * .52 }), opt = (i) => (tall() ? { x: W.W * [.2, .5, .8][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .74 + (i - 1) * 176 * W.k, y: W.top + 200 * W.k });
 
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
@@ -136,18 +136,17 @@ function key() {
 }
 
 /* ───────── 그림 ───────── */
-W.onTick = (dt) => { const V = { tools: [], rings: [] }, k = W.k; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; ({ g1, g2, g3, g4 })[S.g](V, dt, d, k); kit.end(); W.V = V; };
+W.onTick = (dt) => { const V = { tools: [], rings: [] }, k = W.k; B.begin(dt); kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; ({ g1, g2, g3, g4 })[S.g](V, dt, d, k); kit.end(); W.V = V; };
 const hline = (c, g, T) => { const q = W.graphXY(g); c.strokeStyle = MAIN; c.lineWidth = 3.5; c.setLineDash([10, 7]); c.beginPath(); c.moveTo(q.X(0), q.Y(T)); c.lineTo(q.X(g.tMax), q.Y(T)); c.stroke(); c.setLineDash([]); };
 function g1(V, dt, d, k) {
   if (run === 1 && S.t < HEAT || run === -1 && S.t < END) { const o = S.t, e = run === 1 ? HEAT : END; S.t = Math.min(e, S.t + dt * 3.1); if (Math.floor(o / 2) !== Math.floor(S.t / 2)) sound.tick(S.t / END); if (S.t >= e) { if (run === 1) run = 0; sound.chime(); talk(); push(); } }
   const r = rig(), g = { ...gr1(), series: [0, 1].map((i) => ({ p: S.t ? CURVE[i].slice(0, Math.round(S.t * 6) + 1) : [[0, 25]], col: ['#C2412D', '#1C6AA3'][i], name: ['3 g', '5 g'][i] })) }, on = S.t > 0 && S.t < HEAT || run === 1, N = [now(0), now(1)];
   V.back = (c) => {
-    plate(W, c, r.x, r.y, r.w, on); const wt = clamp((N[0][3] - 25) / 60, 0, 1); glass(W, c, r.x, r.y, r.bw, r.bh * .8, { lv: r.bh * .62, col: `rgba(${150 + 70 * wt},${205 - 20 * wt},${226 - 50 * wt},.6)` });
+    B.plate(r.x, r.y, r.w, on); const wt = clamp((N[0][3] - 25) / 60, 0, 1); B.glass(r.x, r.y, r.bw, r.bh * .8, { lv: r.bh * .62, col: `rgba(${150 + 70 * wt},${205 - 20 * wt},${226 - 50 * wt},.5)` });
     c.strokeStyle = '#B9C5BF'; c.lineWidth = 12 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(r.x - LEV() / 2, r.y + 36 * k); c.lineTo(r.x + LEV() / 2, r.y + 36 * k); c.stroke();
     [0, 1].forEach((i) => {
       const x = r.x + (i ? 58 : -58) * k, w = 62 * k, h = r.bh * .95, y = r.y - 16 * k, f = N[i][2], sh = (i ? 78 : 47) * k, solid = sh * (1 - f);
-      glass(W, c, x, y, w, h, { q: 30 * k, t: 6, in: (e) => { e.fillStyle = 'rgba(255,255,255,.45)'; e.fillRect(x - w / 2, y - h, w, h); if (f > 0) { e.fillStyle = 'rgba(247,226,150,.9)'; e.fillRect(x - w / 2, y - sh, w, sh); } e.fillStyle = '#FBFBF6'; e.fillRect(x - w / 2, y - solid, w, solid); e.fillStyle = '#CBD3CF'; for (let n = 0; n < 40; n++) { const py = y - (n * 38.2 % 100) / 100 * sh; if (y - py < solid) { e.beginPath(); e.arc(x + ((n * 75.49 % 100) / 100 - .5) * w, py, 2.6 * k, 0, TAU); e.fill(); } } } });
-      c.strokeStyle = INK; c.lineWidth = 4.5 * k; c.beginPath(); c.moveTo(x, y - h - 26 * k); c.lineTo(x, y - 18 * k); c.stroke(); c.fillStyle = ['#C2412D', '#1C6AA3'][i]; c.beginPath(); c.roundRect(x - 9 * k, y - h - 44 * k, 18 * k, 34 * k, 6 * k); c.fill();
+      const v = B.glass(x, y, w, h, { q: 30 * k }), wx = B.obj('wax' + i, wax3); wx.position.copy(v.position); wx.set(v.r, solid / h * v.H, sh / h * v.H); B.probe(v, ['#C2412D', '#1C6AA3'][i]);
     });
     W.graph(g); if (S.t >= HEAT && !run || S.mp) hline(c, g, S.line);
   };
@@ -155,15 +154,14 @@ function g1(V, dt, d, k) {
   if (!run && S.t < END) { if (S.t >= HEAT && !S.mp) V.tools.push({ ...knob(), r: 28, art: 'ud', held: kit.held('line') }); else V.tools.push({ ...leverAt(), r: 30 * Math.max(.9, k), art: 'lr', held: kit.held('lever') }); }
   const q = W.graphXY(g); if (S.t >= HEAT && !run || S.mp) kit.label('mp', q.X(5), q.Y(S.line) - 40, S.mp ? 'pill' : 'name', S.mp ? `녹는점 ${MP} ℃` : `${Math.round(S.line)} ℃`); if (S.t >= END) kit.label('fp', q.X(28), q.Y(MP) - 40, 'pill', `어는점 ${MP} ℃`);
 }
-function pot(c, i, x, y, edge) { const f = fl(i), L = LIQ[i], T = Tb(i, S.bt[i]), b = S.on === i && S.bt[i] > tb(i) && S.bt[i] < BE, lv = f.h * [.24, .36, .36, .31][i]; flask(W, c, x, y, f.w, f.h, { lv, col: i === 2 ? '#9CCDE2' : i === 3 ? '#C8BEDF' : '#D5E3DC', edge, in: b ? (e) => boil(W, e, x, y, f.w * .8, lv) : null }); if (b) steam(W, c, x, y - f.h - 6 * W.k); }
+function pot(i, x, y, edge, hand) { const f = fl(i), L = LIQ[i], T = Tb(i, S.bt[i]), b = S.on === i && S.bt[i] > tb(i) && S.bt[i] < BE, lv = f.h * [.24, .36, .36, .31][i]; B.flask(x, y, f.w, f.h, { lv, col: `rgba(${i === 2 ? '130,196,226' : i === 3 ? '176,150,214' : '150,205,176'},.9)`, halo: edge, hand, fizz: b ? 1 : 0 }); if (b) B.steam(1); }
 function g2(V, dt, d, k) {
   if (S.on >= 0 && S.bt[S.on] < BE) { const i = S.on, o = S.bt[i]; S.bt[i] = Math.min(BE, o + dt * 3.6); if (Math.floor(o) !== Math.floor(S.bt[i])) sound.tick(S.bt[i] / BE); if (o < tb(i) && S.bt[i] >= tb(i)) sound.soft(); if (S.bt[i] >= BE) { sound.ding(); talk(); push(); } }
   const r = rig(), live = S.on >= 0 && S.bt[S.on] < BE, line = (i) => { const t = S.bt[i], a = tb(i); return t <= a ? [[0, 20], [t, Tb(i, t)]] : [[0, 20], [a, LIQ[i][3]], [t, LIQ[i][3]]]; }, nm = ['에탄올 50 g', '에탄올 100 g', '물 100 g', '수수께끼'];
   const g = { ...gr2(), series: [0, 1, 2, 3].filter((i) => S.bt[i]).map((i) => ({ p: line(i), col: LIQ[i][4], dim: i < 3 && S.bt[3] > 0 && i === 9 })) }, L = hot3() && S.bp ? [3] : [0, 1, 2], hold = d && d.n[0] === 'f' ? +d.n[1] : -1;
   V.back = (c) => {
-    plate(W, c, r.x, r.y, r.w * .8, live); if (S.on >= 0) pot(c, S.on, r.x, r.y); L.forEach((i) => { if (S.on === i || hold === i) return; const f = fl(i); c.fillStyle = 'rgba(80,58,28,.2)'; c.beginPath(); c.ellipse(f.x, f.y, f.w * .6, 7 * k, 0, 0, TAU); c.fill(); pot(c, i, f.x, f.y, S.bt[i] < BE && !live && !shell.locked ? TOOL : null); }); W.graph(g); if (hot3() && (S.on < 3 && !live || S.bp)) hline(c, g, S.bl);
+    if (hold >= 0) pot(hold, d.x, d.y + fl(hold).h / 2, true, true); B.plate(r.x, r.y, r.w * .8, live); if (S.on >= 0) pot(S.on, r.x, r.y); L.forEach((i) => { if (S.on === i || hold === i) return; const f = fl(i); pot(i, f.x, f.y, S.bt[i] < BE && !live && !shell.locked); }); W.graph(g); if (hot3() && (S.on < 3 && !live || S.bp)) hline(c, g, S.bl);
   };
-  if (hold >= 0) V.front = (c) => pot(c, hold, d.x, d.y + fl(hold).h / 2, TOOL);
   L.forEach((i) => { if (S.on === i || hold === i) return; const f = fl(i); kit.label('n' + i, f.x, f.y + 5 * k, 'name', i === 3 ? '수수께끼 액체' : `<span style="color:${LIQ[i][4]}">${LIQ[i][0]}</span> <small>${LIQ[i][1]} g</small>`); });
   if (S.on >= 0) { const i = S.on; kit.label('T', r.x + 150 * k, r.y - 112 * k, 'pill', `${Tb(i, S.bt[i]).toFixed(0)} ℃`); kit.label('N', r.x + 150 * k, r.y - 112 * k + 46, 'name', S.bt[i] >= tb(i) ? '끓어요' : '데워지고 있어요'); }
   const q = W.graphXY(g); [0, 1, 2, 3].forEach((i) => { if (S.bt[i] < BE) return; const at = [[tb(0) + 1.2, 78, 14], [tb(1) + 3.2, 78, 14], [10.3, 100, -42], [6.2, 78, -42]][i]; kit.label('c' + i, q.X(at[0]), q.Y(at[1]) + at[2], 'name', `<span style="color:${LIQ[i][4]}">${nm[i]}</span>`); });
@@ -199,24 +197,15 @@ const HUE = { cu: '#D98A55', w: '#8C979B', pb: '#6F7B8A', fe: '#A3ABAE', sn: '#D
 function bulb(c, o, k, m, f, good) {
   const R = 122 * k, y = o.y - 24 * k, a = m >= 0 ? USE[0].o[m] : null, melt = a && !good ? clamp((f - .45) * 2.2, 0, 1) : 0, lit = a ? (good ? f : f < .5 ? f * .8 : 0) : 0;
   if (lit) { const g = c.createRadialGradient(o.x, y, 10, o.x, y, R * 2.1); g.addColorStop(0, `rgba(255,221,120,${.9 * lit})`); g.addColorStop(1, 'rgba(255,221,120,0)'); c.fillStyle = g; c.fillRect(o.x - R * 2.1, y - R * 2.1, R * 4.2, R * 4.2); }
-  c.fillStyle = lit ? `rgba(255,240,190,${.35 + .4 * lit})` : 'rgba(255,255,255,.55)'; c.strokeStyle = '#fff'; c.lineWidth = 7 * k; c.beginPath(); c.moveTo(o.x - 40 * k, y + R * 1.3); c.quadraticCurveTo(o.x - 42 * k, y + R * .98, o.x - R * .68, y + R * .73); c.arc(o.x, y, R, Math.PI * .75, Math.PI * .25); c.quadraticCurveTo(o.x + 42 * k, y + R * .98, o.x + 40 * k, y + R * 1.3); c.closePath(); c.fill(); c.stroke(); c.strokeStyle = 'rgba(84,101,93,.5)'; c.lineWidth = 1.5; c.stroke();
-  c.fillStyle = '#8B9791'; c.beginPath(); c.roundRect(o.x - 42 * k, y + R * 1.3, 84 * k, 52 * k, 9 * k); c.fill(); c.strokeStyle = '#6B7872'; c.lineWidth = 4 * k; for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(o.x - 42 * k, y + R * 1.3 + (12 + i * 14) * k); c.lineTo(o.x + 42 * k, y + R * 1.3 + (18 + i * 14) * k); c.stroke(); }
-  c.strokeStyle = SUB; c.lineWidth = 5 * k; c.lineCap = c.lineJoin = 'round'; [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(o.x + s * 14 * k, y + R * 1.3); c.lineTo(o.x + s * 52 * k, y + 6 * k); c.stroke(); });
-  if (!a) { c.setLineDash([8, 8]); c.strokeStyle = SUB; c.lineWidth = 4 * k; c.beginPath(); c.moveTo(o.x - 52 * k, y + 6 * k); c.lineTo(o.x + 52 * k, y + 6 * k); c.stroke(); c.setLineDash([]); return; }
-  c.strokeStyle = lit > .3 ? '#FFB52E' : HUE[a[1]]; c.lineWidth = 7 * k; const pt = (u) => [o.x + (u - .5) * 104 * k, y + 6 * k - Math.abs(Math.sin(u * Math.PI * 4)) * 26 * k + melt * Math.sin(u * Math.PI) * 26 * k]; const seg = (p, q) => { c.beginPath(); for (let u = p; u <= q + 1e-6; u += .02) c[u === p ? 'moveTo' : 'lineTo'](...pt(u)); c.stroke(); }; if (melt > .4) { const e = (melt - .4) * .5; seg(0, .5 - e); seg(.5 + e, 1); c.fillStyle = HUE[a[1]]; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(o.x + (i - 1) * 22 * k, Math.min(y + R * 1.18, y + 30 * k + melt * R * (.6 + i * .2)), 6 * k, 8 * k, 0, 0, TAU); c.fill(); } } else seg(0, 1);
+  const e = B.obj('bulb', bulb3), p = B.pt(o.x, y, 0); e.position.copy(p); e.scale.setScalar(R / B.u); e.set(p.y / e.scale.x, lit, melt, a ? HUE[a[1]] : null, W.t);
 }
 function wire(c, o, k, m, f, good) {
-  const y = o.y + 40 * k, a = m >= 0 ? USE[1].o[m] : null; c.fillStyle = '#2F6B55'; c.beginPath(); c.roundRect(o.x - 210 * k, y - 26 * k, 420 * k, 96 * k, 12 * k); c.fill(); c.fillStyle = '#285C49'; c.fillRect(o.x - 210 * k, y + 52 * k, 420 * k, 10 * k);
-  c.strokeStyle = '#D98A55'; c.lineWidth = 14 * k; c.lineCap = 'round'; [-1, 1].forEach((s) => { c.beginPath(); c.moveTo(o.x + s * 190 * k, y); c.lineTo(o.x + s * 34 * k, y); c.stroke(); });
-  if (a) { const g = good ? clamp((f - .35) * 1.8, 0, 1) : 0; c.fillStyle = HUE[a[1]]; c.strokeStyle = 'rgba(32,49,42,.35)'; c.lineWidth = 2; c.beginPath(); if (g > 0) c.ellipse(o.x, y - 4 * k, (20 + 34 * g) * k, (15 + 5 * g) * k, 0, 0, TAU); else c.roundRect(o.x - 14 * k, y - 34 * k, 28 * k, 34 * k, 6 * k); c.fill(); c.stroke(); }
-  else { c.setLineDash([7, 7]); c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.ellipse(o.x, y, 46 * k, 26 * k, 0, 0, TAU); c.stroke(); c.setLineDash([]); }
-  const p = a ? Math.min(1, f * 4) : 0, ix = o.x + (26 + 60 * (1 - p)) * k, iy = y - (38 + 60 * (1 - p)) * k; c.save(); c.translate(ix, iy); c.rotate(-.75); c.fillStyle = '#54655D'; c.beginPath(); c.moveTo(-8 * k, 0); c.lineTo(20 * k, -9 * k); c.lineTo(20 * k, 9 * k); c.fill(); c.fillStyle = '#A9B6B0'; c.fillRect(20 * k, -9 * k, 74 * k, 18 * k); c.fillStyle = '#C2412D'; c.beginPath(); c.roundRect(92 * k, -17 * k, 112 * k, 34 * k, 14 * k); c.fill(); c.restore(); if (a && f > .2) steam(W, c, o.x - 30 * k, y - 46 * k, 2);
+  const y = W.ty + 14 * k, a = m >= 0 ? USE[1].o[m] : null, e = B.obj('board', board3), q = B.desk(o.x, y); e.position.set(q.x, 0, q.z); e.set(a ? HUE[a[1]] : null, good ? clamp((f - .35) * 1.8, 0, 1) : 0, a ? Math.min(1, f * 4) : 0); if (a && f > .2) B.steam(.7, { r: .3, H: .5, lv: 0, position: e.position.clone().add(new THREE.Vector3(0, .2, .1)) });
 }
 function cold(c, o, k, m, f, good) {
-  c.fillStyle = '#BFD8E6'; c.beginPath(); c.roundRect(o.x - 220 * k, o.y - 176 * k, 440 * k, 320 * k, 22 * k); c.fill(); c.save(); c.clip(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(o.x - 230 * k, o.y + 150 * k); c.lineTo(o.x - 230 * k, o.y + 70 * k); c.quadraticCurveTo(o.x - 110 * k, o.y + 20 * k, o.x + 20 * k, o.y + 82 * k); c.quadraticCurveTo(o.x + 140 * k, o.y + 40 * k, o.x + 230 * k, o.y + 80 * k); c.lineTo(o.x + 230 * k, o.y + 150 * k); c.fill(); for (let i = 0; i < 26; i++) { const p = (W.t * .12 + i * .618) % 1; c.globalAlpha = .9; c.beginPath(); c.arc(o.x + ((i * 75.49 % 100) / 100 - .5) * 430 * k + Math.sin(W.t + i) * 8 * k, o.y - 176 * k + p * 320 * k, 3.4 * k, 0, TAU); c.fill(); } c.globalAlpha = 1; c.restore();
-  const a = m >= 0 ? USE[2].o[m] : null, t = o.y - 150 * k, b = o.y + 96 * k, ice = a && !good ? clamp(f * 1.6 - .3, 0, 1) : 0; c.fillStyle = '#fff'; c.strokeStyle = SUB; c.lineWidth = 4 * k; c.beginPath(); c.roundRect(o.x - 20 * k, t, 40 * k, b - t, 20 * k); c.fill(); c.stroke(); c.beginPath(); c.arc(o.x, b, 36 * k, 0, TAU); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillRect(o.x - 17 * k, b - 50 * k, 34 * k, 40 * k);
+  const u = B.u, a = m >= 0 ? USE[2].o[m] : null, t = o.y - 150 * k, b = o.y + 96 * k, ice = a && !good ? clamp(f * 1.6 - .3, 0, 1) : 0, z0 = Math.max(-1.1, B.desk(o.x, o.y + 144 * k).z), E = B.obj('field', field3), top3 = B.pt(o.x, o.y - 176 * k, z0).y; E.position.set(B.pt(o.x, b, z0).x, 0, z0); const zt = z0 - .32, Yp = (y) => B.pt(o.x, y, zt).y;
   c.fillStyle = INK; c.font = W.font(16 * k); c.textAlign = 'left'; c.textBaseline = 'middle'; const Y = (T) => b - 52 * k - (T + 80) / 100 * (b - t - 80 * k); for (let T = -80; T <= 20; T += 20) { c.fillRect(o.x + 20 * k, Y(T) - 1, 12 * k, 2.5); c.fillText(num(T), o.x + 38 * k, Y(T)); }
-  if (!a) return; const top = Y(good ? 20 - 80 * f : 20 - Math.min(f, .3) * 60), col = HUE[a[1]]; c.fillStyle = col; c.beginPath(); c.arc(o.x, b, 27 * k, 0, TAU); c.fill(); c.fillRect(o.x - 9 * k, top, 18 * k, b - top); if (ice) { c.globalAlpha = ice; c.fillStyle = 'rgba(235,246,252,.85)'; c.beginPath(); c.arc(o.x, b, 27 * k, 0, TAU); c.fill(); c.fillRect(o.x - 9 * k, top, 18 * k, b - top); c.strokeStyle = '#6FA3BD'; c.lineWidth = 2.5 * k; for (let i = 0; i < 7; i++) { const y = top + (b - top) * i / 6; c.beginPath(); c.moveTo(o.x - 8 * k, y); c.lineTo(o.x + 8 * k, y + 10 * k); c.stroke(); } c.globalAlpha = 1; }
+  E.set(top3, Yp(t), Yp(b), a ? HUE[a[1]] : null, a ? Yp(Y(good ? 20 - 80 * f : 20 - Math.min(f, .3) * 60)) : 0, ice, W.t);
 }
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }

@@ -7,7 +7,7 @@ import { card, slot } from '../../lib/stage-draw.js';
 import { Bench, THREE, Grains, GEO, mat, glassMat, lathe, rbox, rod, steelMat, blob, makeTube } from '../../lib/bench3d.js';
 
 /** 탄산음료 병 */
-function cola3() { const g = new THREE.Group(), p = [[0, 0], [.2, 0], [.23, .05], [.23, .62], [.2, .8], [.09, 1.02], [.085, 1.2]], sh = (k, o) => new THREE.Mesh(lathe(p.map(([r, y]) => [r * k, y])), o); const li = sh(.93, new THREE.MeshStandardMaterial({ color: 0xBFE0A8, transparent: true, opacity: .75, roughness: .2 })); li.scale.y = .8; li.renderOrder = 4; const gl = sh(1, glassMat({ min: .1, color: 0xE4F6DC })); gl.renderOrder = 8; const lb = new THREE.Mesh(new THREE.CylinderGeometry(.236, .236, .26, 40, 1, true), mat(0xFFFFFF)); lb.position.y = .4; const st = new THREE.Mesh(new THREE.CylinderGeometry(.238, .238, .09, 40, 1, true), mat(0x1F6F5C)); st.position.y = .4; const cp = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .1, 24), mat(0xC2412D)); cp.position.y = 1.23; [li, gl, lb, st, cp].forEach((m) => { m.castShadow = true; g.add(m); }); return g; }
+function cola3() { const g = new THREE.Group(), p = [[0, 0], [.2, 0], [.23, .05], [.23, .62], [.2, .8], [.09, 1.02], [.085, 1.2]], sh = (k, o) => new THREE.Mesh(lathe(p.map(([r, y]) => [r * k, y])), o); const li = sh(.93, new THREE.MeshStandardMaterial({ color: 0xBFE0A8, transparent: true, opacity: .75, roughness: .2 })); li.scale.y = .8; li.renderOrder = 4; const gl = sh(1, glassMat({ min: .1, color: 0xE4F6DC })); gl.renderOrder = 8; const lb = new THREE.Mesh(new THREE.CylinderGeometry(.236, .236, .26, 40, 1, true), mat(0xFFFFFF)); lb.position.y = .4; const st = new THREE.Mesh(new THREE.CylinderGeometry(.238, .238, .09, 40, 1, true), mat(0x1F6F5C)); st.position.y = .4; const cp = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .1, 24), mat(0xC2412D)); cp.position.y = 1.23; [li, gl, lb, st, cp].forEach((m) => { m.castShadow = true; g.add(m); }); g.cap = cp; return g; }
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 Object.assign(ART, {
   lr: svg(60, 60, '<path d="M12 30h36M22 18L10 30l12 12M38 18l12 12-12 12" fill="none" stroke="#20312A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -37,7 +37,7 @@ const slX = (T) => { const s = sl(); return s.x0 + (s.x1 - s.x0) * (T - s.lo) / 
 const pt = () => { const q = W.graphXY(gr2()); return { x: q.X(S.px), y: q.Y(S.py) }; }, at2 = (T, g) => { const q = W.graphXY(gr2()); return { x: q.X(T), y: q.Y(g) }; }, spot = (n) => at2(SPOT[n][0], sol(SPOT[n][1], SPOT[n][0]));
 const tag = () => ({ x: W.W * (tall() ? .5 : .245), y: tall() ? W.ty + 112 * W.k : W.H - 92 * W.k, w: 350, h: 56 });
 const bath = (i) => { const k = W.k; return { x: W.W * (tall() ? [.27, .73] : [.2, .5])[i], y: W.ty + 26 * k, w: 270 * k, h: 230 * k }; }, sodaH = (i) => { const k = W.k; return tall() ? { x: W.W * [.38, .62][i], y: W.ty + (W.H - W.ty) * .4 } : { x: W.W * [.72, .84][i], y: W.top + 230 * k }; };
-const jar = () => { const k = W.k; return { x: W.W * (tall() ? .42 : .27), y: W.ty + 26 * k, w: 280 * k, h: 300 * k }; }, STR = () => 92 * W.k, hand = () => { const j = jar(); return { x: j.x + j.w / 2 + 112 * W.k, y: j.y - 206 * W.k - pull }; }, val = () => { const j = jar(); return { x: j.x + j.w / 2 + 112 * W.k + vx, y: j.y - 40 * W.k }; };
+const jar = () => { const k = W.k; return { x: W.W * (tall() ? .42 : .27), y: W.ty + 26 * k, w: 280 * k, h: 300 * k }; }, STR = () => 92 * W.k, hand = () => { const j = jar(); return { x: j.x + j.w / 2 + 112 * W.k, y: j.y - 206 * W.k - pull }; }, val = () => { const j = jar(); return { x: j.x + j.w / 2 + 40 * W.k + vx, y: j.y - 34 * W.k }; };
 const qBox = (i) => { const k = W.k, w = Math.min(410, W.W * .56), h = 54; return tall() ? { x: W.W / 2, y: W.ty + 240 * k + i * 66, w, h } : { x: W.W * .76, y: W.top + 200 * k + i * 70, w, h }; }, qSlot = () => { const q = qBox(0); return { ...q, y: q.y - 82 }; };
 const tank = () => { const k = W.k, w = Math.min(560 * k, W.W * .78), h = (W.ty - W.top) * .74; return { x: W.W * (tall() ? .46 : .35), y: W.ty + 24 * k, w, h }; };
 const place = (i) => { const k = W.k, y = W.ty + 30 * k; return { x: W.W * (tall() ? [.27, .73] : [.24, .56])[i], y, w: 250 * k, h: Math.min(340 * k, (W.ty - W.top) * .86) }; }, colaH = () => (tall() ? { x: W.W / 2, y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .83, y: W.top + 260 * W.k }), inP = (i) => { const p = place(i); return { x: p.x, y: p.y - p.h * .32 }; };
@@ -117,7 +117,7 @@ function drop(d, cancel) {
 }
 function swap() { S.sub = 1; S.K = S.T = 10; sound.soft(); }
 function setPt() {
-  if (part2() === 0) { if (Math.abs(S.py - 110) < 5) { S.py = 110; S.max = true; sound.chime(); } else { wrong(); hi(rig().x, Math.max(W.top + 60, rig().y - rig().bh - 96 * W.k), S.py < 110 ? '모두 녹았어요. 더 녹을 수 있을까요?' : '녹지 못하고 가라앉은 것이 있어요'); } }
+  if (part2() === 0) { if (Math.abs(S.py - 110) < 5) { S.py = 110; S.max = true; sound.chime(); } else { wrong(); hi(rig().x, Math.max(W.top + 60, rig().y - rig().bh - 128 * W.k), S.py < 110 ? '모두 녹았어요. 더 녹을 수 있을까요?' : '녹지 못하고 가라앉은 것이 있어요'); } }
   else if (S.px <= 23 && S.px >= 17) { S.px = 20; S.sep = true; sound.chime(); } else hi(rig().x, Math.max(W.top + 60, rig().y - rig().bh - 96 * W.k), S.px > 20 ? '20 ℃까지 더 식혀 봐요' : '너무 차가워요. 20 ℃에 맞춰요');
 }
 function setTop(i) { S.top = i; if (i === 1) sound.chime(); else { wrong(); hi(spot(i).x, spot(i).y - 60 * W.k, i === 3 ? '온도가 달라져도 거의 그대로예요' : '더 가파르게 달라지는 곡선이 있어요'); S.top = -1; } }
@@ -145,11 +145,11 @@ function g1(V, dt, d, k) {
   const r = rig(), g = gr1(), q = W.graphXY(g), u = S.T / 100, full = [0, 1].map(done1);
   V.back = (c) => {
     B.plate(r.x, r.y, r.bw + 60 * k, e > .3 || S.T > 60); B.glass(r.x, r.y, r.bw, r.bh * .84, { lv: r.bh * .66, col: `rgba(${165 + 45 * u},${210 - 8 * u},${228 - 30 * u},.5)` }); if (S.T > 97) B.boil(6); if (S.T > 55) B.steam(clamp((S.T - 55) / 30, 0, 1));
-    M3.forEach((m, i) => { const x = r.x + (i - 1) * 96 * k, w = 66 * k, y = r.y - 14 * k, dis = m - left[i]; B.glass(x, y, w, r.bh * .96, { q: 32 * k, lv: r.bh * .46, col: n ? `rgba(${70},${140},${205},${.7 + dis * .03})` : 'rgba(240,250,255,.95)', pile: { h: left[i] * 8.5 * k + (left[i] > .02 ? 7 * k : 0), col: n ? '#3F8FD4' : '#FFFFFF', dot: n ? '#1C5F9C' : '#DCE6EA' } }); });
+    M3.forEach((m, i) => { const x = r.x + (i - 1) * 96 * k, w = 66 * k, y = r.y - 14 * k, dis = m - left[i]; B.glass(x, y, w, r.bh * .96, { q: 32 * k, lv: r.bh * .46, col: n ? `rgba(${70},${140},${205},${.7 + dis * .03})` : 'rgba(128,178,212,.72)', pile: { h: left[i] * 8.5 * k + (left[i] > .02 ? 7 * k : 0), col: n ? '#3F8FD4' : '#FFFFFF', dot: n ? '#1C5F9C' : '#DCE6EA' } }); });
     W.graph(g); [0, 1].forEach((s) => { const col = SOL[SUBS[s]][1], P = M3.map((m, i) => [q.X(TS[s][i]), q.Y(m), S.cry[s][i]]); if (full[s]) { c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); P.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.stroke(); } P.forEach((p) => { if (p[2]) { c.fillStyle = col; c.beginPath(); c.arc(p[0], p[1], 8 * k, 0, TAU); c.fill(); } }); });
     c.strokeStyle = 'rgba(194,65,45,.55)'; c.setLineDash([6, 6]); c.lineWidth = 2.5; c.beginPath(); c.moveTo(q.X(S.T), q.Y(0)); c.lineTo(q.X(S.T), q.Y(8)); c.stroke(); c.setLineDash([]); track(c, k, [0, 20, 40, 60, 80, 100], '#E2672E');
   };
-  if (n) kit.label('dry', q.X(50), q.Y(tall() ? 1.5 : 1.2), 'name', '<small>물 없는 황산 구리(Ⅱ) 기준이에요. 파란 결정이면 온도가 더 낮아요</small>');
+  if (n) kit.label('dry', q.X(50), q.Y(tall() ? 1.5 : 1.2), 'name', '<small>온도 값은 물 없는 황산 구리(Ⅱ) 기준, 파란색은 구별하려고 칠한 색이에요</small>');
   M3.forEach((m, i) => { const x = r.x + (i - 1) * 96 * k; kit.label('m' + i, x, r.y - r.bh - 36 * k, 'name', `<b>${m} g</b>`); if (S.cry[n][i]) kit.label('c' + i, q.X(TS[n][i]) + (n && i === 2 ? -52 : 52), q.Y(m) - (n && i === 2 ? 44 : 14), 'name', `<small>${TS[n][i].toFixed(1)} ℃</small>`); });
   kit.label('T', tall() ? r.x - r.bw / 2 - 96 * k : Math.max(66, r.x - r.bw / 2 - 72 * k), tall() ? r.y - r.bh : r.y - r.bh * .62, 'pill', `${S.T.toFixed(1)} ℃`); kit.label('sub', tall() ? r.x - r.bw / 2 - 96 * k : r.x, tall() ? r.y - r.bh * .7 + 6 : r.y + 76 * k, 'name', `${SOL[si][0]} <small>물 10 g씩</small>`);
   if (full[0]) kit.label('n0', q.X(tall() ? 14 : 15), q.Y(5.6), 'name', `<span style="color:${SOL[0][1]}">질산 칼륨</span>`); if (full[1]) kit.label('n1', q.X(76), q.Y(3.4), 'name', `<span style="color:${SOL[2][1]}">황산 구리(Ⅱ)</span>`);
@@ -182,7 +182,7 @@ function g3(V, dt, d, k) {
     if (S.air) { if (S.why === WHYA) card(W, c, qs, WHY[WHYA], true); else { slot(c, qs, kit.held('q0') || kit.held('q1') || kit.held('q2')); WHY.forEach((t, i) => { if (!kit.held('q' + i)) card(W, c, qBox(i), t); }); } }
   };
   kit.label('P', j.x, j.y - j.h - 40 * k, 'pill', `압력 ${press.toFixed(2)}기압`); if (!(tall() && S.air)) kit.label('f', j.x, j.y + 14 * k, 'name', e < .1 ? '기포가 거의 없어요' : e < .5 ? '기포가 생겨요' : '기포가 많아요');
-  if (!S.low) { V.tools.push({ ...hand(), r: 30, art: 'ud', held: kit.held('hand') }); kit.label('h', px + 84 * k, j.y - 90 * k, 'name', '펌프'); } else if (!S.air) { V.tools.push({ ...val(), r: 30, art: 'valve', held: kit.held('val') }); kit.label('h', px + 20 * k, j.y - 232 * k, 'name', '밸브를 열면 공기가 들어가요'); }
+  if (!S.low) { V.tools.push({ ...hand(), r: 30, art: 'ud', held: kit.held('hand') }); kit.label('h', px + 84 * k, j.y - 90 * k, 'name', '펌프'); } else if (!S.air) { V.tools.push({ ...val(), r: 30, art: 'valve', held: kit.held('val') }); kit.label('h', px + 6 * k, j.y + 14 * k, 'name', '밸브를 열면 공기가 들어가요'); }
   if (S.air) kit.label('q', qs.x, qs.y - 72, 'name', '기체가 물에 가장 많이 녹는 조건'); const qi = d && d.n[0] === 'q' ? +d.n[1] : -1; if (qi >= 0) V.front = (c) => card(W, c, { ...qBox(qi), x: d.x, y: d.y }, WHY[qi]);
   kit.note('파란 점은 용기 속 공기를 나타내요. 온도는 20 ℃로 일정해요.');
 }
@@ -219,7 +219,7 @@ function g4(V, dt, d, k) {
   if (!S.ok || (S.cola < 0 && ct < 0)) {
     const t = tank(), lv = t.h * .8, u = clamp((S.F - 20) / 7, 0, 1); fy += (.62 - u * .55 - fy) * Math.min(1, dt * 2.2); const gulp = u > .85, bar = { x: t.x + t.w / 2 + 56 * k, y: t.y - 10 * k, h: t.h * .8 }, f = o2(S.F) / 12;
     V.back = (c) => {
-      const U = B.u, dp = 1.1, q = B.desk(t.x, t.y - dp / 2 * .238 * U), w = t.w / U, h = t.h / U, T = B.obj(`tank${w.toFixed(2)}${h.toFixed(2)}`, () => tank3(w, h, dp)); T.position.set(q.x, 0, q.z); T.water.forEach((m) => m.color.set(0x7FCBE8).lerp(new THREE.Color(0xBFD9C9), clamp((S.F - 10) / 20, 0, 1))); T.pl.forEach((p, i) => { p.rotation.z = Math.sin(W.t + i) * .07; });
+      const U = B.u, dp = 1.1, q = B.desk(t.x, t.y - dp / 2 * .238 * U), w = t.w / U, h = t.h / U, T = B.obj(`tank${w.toFixed(2)}${h.toFixed(2)}`, () => tank3(w, h, dp)); T.position.set(q.x, 0, q.z); T.water.forEach((m) => m.color.set(0x7FCBE8).lerp(new THREE.Color(0xA9D3E4), clamp((S.F - 10) / 20, 0, 1))); T.pl.forEach((p, i) => { p.rotation.z = Math.sin(W.t + i) * .07; });
       FISH.forEach((f, i) => { const g = B.obj('fish' + i, () => fish3(f[0])), top = T.lv - .13, y = top - (fy - .07) * (T.lv - .4) * .95 - f[2] * T.lv * (1 - u); g.position.set(q.x + (f[1] + Math.sin(W.t * .5 + i * 2) * .06) * w, Math.max(.36, y), q.z + f[3]); g.swim(W.t + i * 1.7, gulp, Math.cos(W.t * .5 + i * 2), dt); });
       c.fillStyle = '#fff'; c.beginPath(); c.roundRect(bar.x - 17 * k, bar.y - bar.h, 34 * k, bar.h, 17 * k); c.fill(); c.fillStyle = MAIN; c.beginPath(); c.roundRect(bar.x - 12 * k, bar.y - 5 * k - (bar.h - 10 * k) * f, 24 * k, (bar.h - 10 * k) * f, 12 * k); c.fill(); track(c, k, [10, 15, 20, 25, 30], '#E2672E');
     };
@@ -227,7 +227,7 @@ function g4(V, dt, d, k) {
   }
   if (S.cola === 0) { ct += dt; if (ct > 2.6) { S.cola = -1; ct = 0; shell.clearBubbles(); push(); } }
   V.back = (c) => {
-    [0, 1].forEach((i) => { const p = place(i), U = B.u, w = p.w / U, h = p.h / U * (i ? 1 : .94), g = B.obj(`pl${i}${w.toFixed(2)}${h.toFixed(2)}`, () => (i ? fridge : sunny)(w, h)), q = B.desk(p.x, p.y - 58 * k); g.position.set(q.x, 0, q.z); if (S.cola === i) { const b = B.obj('cola', cola3); b.position.set(q.x, g.sy, q.z + .12); if (!i) { const f = B.fizz({ r: .19, lv: .85, position: b.position }, 1, 1.6); f.renderOrder = 9; } } });
+    [0, 1].forEach((i) => { const p = place(i), U = B.u, w = p.w / U, h = p.h / U * (i ? 1 : .94), g = B.obj(`pl${i}${w.toFixed(2)}${h.toFixed(2)}`, () => (i ? fridge : sunny)(w, h)), q = B.desk(p.x, p.y - 58 * k); g.position.set(q.x, 0, q.z); if (S.cola === i) { const b = B.obj('cola', cola3); b.position.set(q.x, g.sy, q.z + .12); b.cap.visible = !!i; if (!i) { const f = B.fizz({ r: .19, lv: .85, position: b.position }, 1, 1.6); f.renderOrder = 9; } } });
   };
   [0, 1].forEach((i) => { const p = place(i); kit.label('p' + i, p.x, p.y + 14 * k, 'name', i ? '냉장고 <small>4 ℃</small>' : '햇볕 드는 창가 <small>35 ℃</small>'); });
   if (S.cola < 0) { const h = kit.held('cola'); V.tools.push({ ...(h ? d : colaH()), art: 'cola', held: h }); if (!h) kit.label('c', colaH().x, colaH().y + W.tr + 8, 'name', '탄산음료'); else [0, 1].forEach((i) => V.rings.push({ ...inP(i), r: 44 * k, hot: LEN(d, inP(i)) < 180 * k })); }
