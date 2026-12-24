@@ -103,7 +103,7 @@ function drawJar(c, lens) {
 }
 const zJ = (p, u) => { const x = (p.x - 390) / 100; return p.leave ? 0 : u * .8 * Math.sqrt(Math.max(.02, 1.94 ** 2 - x * x)); }, zB = (p, u) => u * .8 * Math.sqrt(Math.max(0, B.meanR() ** 2 - (p.x - BC.x) ** 2 - (p.y - BC.y) ** 2)) / 100;
 function backJar(c) {
-  G3.put('base', base3, 390, FLOOR); G3.put('jar', jar3, 390, JAR.y1 + 3); const a = G3.L(JAR.x1 + 28, 492), b = G3.L(PX - 38, 492), pp = G3.obj('pipe', () => pipe3(a, b)); pp.position.copy(a); G3.balls(flow, 5, () => 0);
+  G3.balls(air, 5, (p, u) => u * .7, .5); G3.put('base', base3, 390, FLOOR); G3.put('jar', jar3, 390, JAR.y1 + 3); const a = G3.L(JAR.x1 + 28, 492), b = G3.L(PX - 38, 492), pp = G3.obj('pipe', () => pipe3(a, b)); pp.position.copy(a); G3.balls(flow, 5, () => 0);
   const y = handleY(), q = G3.put('pump', () => pump3(2.6), PX, FLOOR); q.set(G3.h(y)); G3.put('valve', valve3, 652, 492).set(valve / 100); const t = G3.L(BC.x, JAR.y1), s0 = G3.L(BC.x, BC.y + B.meanR()); G3.obj('str', string3).set(s0, t);
   const o = G3.put('bal', () => balloon3(B.K), BC.x, BC.y); o.set(B.r, B.cs, B.sn, .01 * G3.q1); G3.balls(jar, 5, zJ); G3.balls(B.inb, 5, zB); G3.put('sen', sensor3, SE.x, SE.y).rotation.z = -ang; fx.draw(c, true);
   c.setLineDash([8, 7]); c.strokeStyle = SUB; c.lineWidth = 2.5; c.beginPath(); c.arc(BC.x, BC.y, B.eqR(1), 0, TAU); if (S.lv > 1) c.stroke(); c.setLineDash([]);
@@ -201,12 +201,12 @@ W.onTick = (dt) => {
     stepBottle(dt, d); const ph = phase1(), done = ok('compare');
     draw = (c) => { G3.balls(air, 5.5, (p, u) => u * .7, .5); BX.forEach((x, i) => drawBottle(c, i)); fx.draw(c, true); capDraw(0, BX[0], 66); if (ph !== 'cap') capDraw(1, BX[1], 66); else { const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capDraw(1, q.x, q.y); } };
     if (ph === 'cap') V.front = (c) => { c.save(); c.translate(T.ox, T.oy); c.scale(s, s); const q = kit.held('cap') ? U(d.x, d.y) : capAt(); capRing(c, q.x, q.y); c.restore(); };
-    BX.forEach((x, i) => { if (!i) kit.note('파란 알은 병 속 기체, 두 알이 붙은 것은 바깥 공기(질소·산소) 입자예요. 실제보다 훨씬 크게 그렸어요.'); lab('b' + i, x, 372, 'pill', `병 ${i ? '나' : '가'}`); lab('p' + i, x, 420, 'name', `입자 ${i ? S.nb : NA}개<br>압력 ${atmo(i ? S.nb / NB : 3)}`); const r = S.runs[S.runs.length - 1], v = cnt ? cnt.n[i] : r && (i ? r.b : r.a); if (v !== undefined) lab('c' + i, x, 488, 'name', `충돌 <b>${v}번</b>`); });
+    BX.forEach((x, i) => { if (!i) kit.note('파란 알은 병 속 기체, 두 알이 붙은 것은 바깥 공기(질소·산소) 입자예요. 실제보다 훨씬 크게 그렸어요.'); lab('b' + i, x, 372, 'pill', `병 ${i ? '나' : '가'}`); const r = S.runs[S.runs.length - 1], v = cnt ? cnt.n[i] : r && (i ? r.b : r.a); lab('p' + i, x, 424, 'name', `입자 ${i ? S.nb : NA}개<br>압력 ${atmo(i ? S.nb / NB : 3)}${v !== undefined ? `<br>충돌 <b>${v}번</b>` : ''}`); });
     if (ph === 'count') { if (!cnt) { ring(watchSpot, d && near(d, watchSpot)); tool('watch', watchHome, 'watch', 48); } else lab('w', 440, 280, 'pill', `${Math.ceil(cnt.t)}초`); }
     if (ph === 'press') tool('hand', handHome, 'hand', 48);
     if (ph === 'cmp') { [['count', '기체 입자 수'], ['pressure', '기체의 압력']].forEach(([n, t]) => { const o = slot[n]; lab('l' + n, o.x, o.y - 88, 'name', t); if (S.cmp[n]) { const q = P(o.x, o.y); V.tools.push({ ...q, r: o.r * s, art: 'gt', fixed: true }); } else ring(o, d && near(d, o)); }); if (!done) ['gt', 'eq', 'lt'].forEach((n, i) => tool('s' + n, signHome(i), n, 36)); }
   } else if (S.g === 'g2') {
-    stepJar(dt, d); draw = backJar; lab('jp', 740, 120, 'pill', `유리 종 속 ${atmo(lv2p())}`);
+    stepJar(dt, d); draw = backJar; if (S.refilled) kit.note('에어백, 안전 매트, 공기 주머니, 혈압계도 기체의 압력을 이용해요.'); lab('jp', 740, 120, 'pill', `유리 종 속 ${atmo(lv2p())}`);
     if (S.look) lab('rec', 74, 130, 'name', '잰 압력(기압)<br>' + DIRS.map((n) => `${DKO[n]} <b>${S.rec[n] === null ? '–' : S.rec[n].toFixed(1)}</b>`).join('<br>'));
     if (!S.look) { if (!kit.held('lens')) tool('lens', lensHome, 'glass', 44); else V.front = (c) => { const u = U(d.x, d.y), R = 108 * s; c.save(); c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.fillStyle = '#E4F1F0'; c.fill(); c.clip(); c.translate(d.x, d.y); c.scale(s * 2.3, s * 2.3); c.translate(-u.x, -u.y); drawJar(c, true); c.restore(); c.strokeStyle = TOOL; c.lineWidth = 8 * k; c.beginPath(); c.arc(d.x, d.y, R, 0, TAU); c.stroke(); }; }
     else if (nDir() < 4) { const q = turnAt(); V.tools.push({ ...P(q.x, q.y), r: Math.max(26, 30 * s), art: 'turn', held: kit.held('turn') }); }
@@ -214,7 +214,7 @@ W.onTick = (dt) => {
     else if (!S.refilled && refill <= 0) { const q = valveAt(); V.tools.push({ ...P(q.x, q.y), r: Math.max(28, 38 * s), art: 'up', held: kit.held('valve') }); }
     if (S.look && nDir() < 4) lab('sn', SE.x + 4, SE.y + 62, 'name', '압력 센서'); if (S.look && nDir() >= 4 && !S.refilled) lab('pp', PX, 566, 'name', '진공 펌프');
   } else {
-    stepStraw(dt); draw = backStraw; const n = { earth: '지구의 열린 컵', space: '공기가 없는 우주', sealed: '뚜껑으로 막은 병', why: '지구의 열린 컵' }[S.st]; lab('pl', 455, 566, 'pill', n);
+    stepStraw(dt); draw = backStraw; if (!still()) kit.note('압력의 차이는 실제보다 훨씬 크게 나타냈어요.'); const n = { earth: '지구의 열린 컵', space: '공기가 없는 우주', sealed: '뚜껑으로 막은 병', why: '지구의 열린 컵' }[S.st]; lab('pl', 455, 528, 'pill', n);
     const bar = (id, y, t, v) => lab(id, 128, y, 'name', `${t}<br><span class="bar"><i style="width:${Math.round(v * 100)}%"></i></span>`);
     if (!still()) { bar('b1', 200, '음료 표면을 누르는 압력', pO()); bar('b2', 280, '빨대 속 공기의 압력', pS()); if (!spoken) { const q = kit.held('suck') ? { x: SUCK.x, y: clamp(U(0, d.y).y, SUCK.y - 90, SUCK.y) } : SUCK; V.tools.push({ ...P(q.x, q.y), r: 44 * s, art: 'up', held: kit.held('suck') }); lab('sk', SUCK.x, SUCK.y + 54, 'name', '들이마시기'); } }
     else { WHY.forEach((o, i) => { if (S.why !== 2 || i === 1) { ring(o, d && near(d, o)); lab('y' + i, o.x + (i === 1 ? -110 : i === 2 ? 70 : 60), o.y + 40, 'name', o.t); } }); if (S.why !== 2) tool('flag', flagHome, 'flag', 46); else { const q = P(WHY[1].x, WHY[1].y); V.tools.push({ ...q, r: 32 * s, art: 'flag', fixed: true }); } }
