@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { INK, SUB, MAIN, TOOL } from '../../lib/heat-world.js';
 import '../../lib/stage-icons.js';
 import { SkyWorld, CONS, STARS, enu } from '../../lib/sky-world.js';
+import { Space3D, THREE, dir } from '../../lib/space3d.js';
 import { dayIndex, ymd, jdays, noonSun, midnightSouthLam, eclToEq, eqToEcl, lst, conOfDate, norm360, BOUNDS } from '../../lib/astro.js';
 
 const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new SkyWorld(cv);
@@ -20,15 +21,24 @@ const fresh = () => ({ g: 'g1', day: 0, max: 0, rev: 0, revT: 0, shade: false, t
 let S = fresh(), spoken = '', vis = 0, spin = 0, open = 1, hold = 0;
 const full = (o) => DATE.every((_, i) => o[i]), here = () => DATE.findIndex((q) => Math.abs(S.day - q[0]) < .6), night = () => (S.g === 'g3' && !!S.pred) || (S.g === 'g4' && (!S.ori || hold > 0 || S.bday >= 0)), sunCon = (d) => conOfDate(lam(d), jdays(D0 + Math.round(d), 12));
 
+/* ───────── 3D 우주: 태양·지구·별자리 띠(고리처럼 살짝 세운 띠, 가운데 높이가 황도면) ───────── */
+const OR = .5, BI = .7, BO = 1, ry = (q) => (q - .85) * 1.15, SP = new Space3D(), SUN3 = SP.sun(.085), EA = SP.earth(.078), YAW0 = 128, PIT0 = 52;
+const cone = (a0, a1, col, op, seg = 96) => { const p = [], ix = []; for (let i = 0; i <= seg; i++) { const l = a0 + (a1 - a0) * i / seg; [BI, BO].forEach((q) => { const v = dir(l, q, ry(q)); p.push(v.x, v.y, v.z); }); if (i < seg) { const k = i * 2; ix.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, depthWrite: false })); };
+const loop = (q, y, col, op, rr = .0035) => { const m = new THREE.Mesh(new THREE.TorusGeometry(q, rr, 8, 160), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op })); m.rotation.x = Math.PI / 2; m.position.y = y; return m; };
+SP.add(cone(0, 360, 0x3B5C9E, .5), loop(BI, ry(BI), 0xA0BEF0, .5), loop(BO, ry(BO), 0xA0BEF0, .75), loop(.85, 0, 0xFFD9A8, .35, .002), loop(OR, 0, 0xFFFFFF, .6, .004)); const WD = cone(-9, 9, 0xFFC48C, .55, 12), WN = cone(-9, 9, 0x78BEFF, .55, 12); SP.add(WD, WN);
+let yaw = YAW0, pit = PIT0;
+
 /* ───────── 자리 ───────── */
+const hv = () => Math.min(1.06, Math.sin(pit * D) + .2 * Math.cos(pit * D) + .06);
 const lay = () => {
   const t = W.tall, w = W.W, h = W.H, y0 = W.top + 4, one = S.g === 'g1';
-  if (one) { const R = t ? Math.min(w * .44, (h - y0) * .33) : Math.min(w * .3, (h - y0 - 50) / 2); return { x: w * (t ? .5 : .34), y: y0 + R + 4, R, slot: { x: w * (t ? .5 : .79), y: t ? y0 + R * 2 + 110 : y0 + (h - y0) * .36 }, ty: h - (t ? 78 : 120), tx: w * (t ? .5 : .79), r: t ? 34 : Math.max(32, 42 * W.k) }; }
-  if (t) { const R = Math.min(w * .3, (h - y0) * .2), by = y0 + R * 2 + 20, bh = (h - y0) * .335; return { x: w / 2, y: y0 + R, R, b: { x: 20, y: by, w: w - 40, h: bh }, cy: by + bh + 38, ty: by + bh + 72, th: h - by - bh - 112 }; }
-  const R = Math.min(w * .228, (h - y0 - 34) / 2), bh = (h - y0) * .55; return { x: w * .245, y: y0 + R + 4, R, b: { x: w * .5, y: y0 + 4, w: w * .48, h: bh }, cy: y0 + bh + 42, ty: y0 + bh + 76, th: h - y0 - bh - 90 };
+  if (one) { const R0 = t ? (h - y0) * .33 : (h - y0 - 50) / 2, R = Math.min(w * (t ? .46 : .34), R0 / hv()); return { x: w * (t ? .5 : .355), y: y0 + R0 + 4, R, slot: { x: w * (t ? .5 : .79), y: t ? y0 + R0 * 2 + 110 : y0 + (h - y0) * .36 }, ty: h - (t ? 78 : 120), tx: w * (t ? .5 : .79), r: t ? 34 : Math.max(32, 42 * W.k) }; }
+  if (t) { const R0 = (h - y0) * .2, R = Math.min(w * .42, R0 / hv()), by = y0 + R0 * 2 + 20, bh = (h - y0) * .335; return { x: w / 2, y: y0 + R0, R, b: { x: 20, y: by, w: w - 40, h: bh }, cy: by + bh + 38, ty: by + bh + 72, th: h - by - bh - 112 }; }
+  const R0 = (h - y0 - 34) / 2, R = Math.min(w * .228, R0 / hv()), bh = (h - y0) * .55; return { x: w * .245, y: y0 + R0 + 4, R, b: { x: w * .5, y: y0 + 4, w: w * .48, h: bh }, cy: y0 + bh + 42, ty: y0 + bh + 76, th: h - y0 - bh - 90 };
 };
-const OR = .5, scr = (l) => l - L0 - 90, at = (l, r) => { const q = lay(), a = scr(l) * D; return { x: q.x + q.R * r * Math.cos(a), y: q.y - q.R * r * Math.sin(a) }; };   // 황경 → 화면(1월 1일 지구가 맨 위)
-const earth = (d = S.day) => at(lam(d) + 180, OR), eR = () => Math.max(17, lay().R * .075), dayAt = (x, y) => { const q = lay(), a = Math.atan2(-(y - q.y), x - q.x) / D; return norm360(a - 90); };
+const cam = () => { const q = lay(), v = SP.view; v.x = q.x; v.y = q.y; v.R = q.R; v.yaw = yaw; v.pitch = pit; SP.place(); return q; };
+const L3 = (l) => l - L0 - 90, at = (l, q, y) => { cam(); return SP.P(dir(L3(l), q, y ?? (q >= BI ? ry(q) : 0))); };   // 황경 → 화면(1월 1일 지구가 90° 쪽)
+const earth = (d = S.day) => at(lam(d) + 180, OR), eR = () => { cam(); return Math.max(17, SP.px(dir(L3(lam(vis) + 180), OR), EA.r)); }, plane = (x, y) => { cam(); const o = SP.ray(x, y); return o && { a: Math.atan2(-o.z, o.x) / D, r: Math.hypot(o.x, o.z) }; }, dayAt = (x, y) => { const o = plane(x, y); return o ? norm360(o.a - 90) : 0; };
 const card = (i) => { const q = lay(), w = Math.min(150, (q.b.w - 30) / 4); return { x: q.b.x + q.b.w / 2 + (i - 1.5) * (w + 8), y: q.cy, w, h: 46 }; }, tile = (i) => { const q = lay(); return { x: q.tx + ([1, 0, 2][i] - 1) * 156 * (W.tall ? 1.05 : Math.max(.82, W.k)), y: q.ty }; }, toolAt = () => ({ x: lay().b.x + lay().b.w / 2, y: lay().cy + 36 });
 let mark = null;   // 창 안의 표시할 자리(태양·정남)
 
@@ -84,20 +94,18 @@ W.onTick = (dt) => {
   if (S.g === 'g1') side(V, q, d); else panel(V, q, d);
   V.front = (c) => { front(c, q, d); }; kit.end(); W.V = V;
 };
-function plan(c, q) {   // 북극 위에서 내려다본 태양·지구·별자리 띠
-  const { x, y, R } = q, L = lam(vis), nite = Math.abs(spin) > 90, line = (l, col, w) => { const a = earth(vis), b = at(l, .985); c.strokeStyle = col; c.lineWidth = w; c.setLineDash([9, 8]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); };
-  c.fillStyle = 'rgba(120,150,210,.13)'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.arc(x, y, R * .7, 0, TAU, true); c.fill(); c.strokeStyle = 'rgba(160,190,240,.4)'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke();
-  const w = (l, col) => { const a = -scr(l) * D; c.fillStyle = col; c.beginPath(); c.arc(x, y, R, a - .16, a + .16); c.arc(x, y, R * .7, a + .16, a - .16, true); c.fill(); };
-  if (!nite) w(L, 'rgba(255,196,140,.28)'); else w(L + 180, 'rgba(120,190,255,.3)');
-  RING.forEach((k) => { const P = (s) => at(s.l, .85 - clamp(s.b, -22, 22) / 22 * .11); c.strokeStyle = 'rgba(150,185,240,.85)'; c.lineWidth = 1.5; c.beginPath(); k.lines.forEach(([i, j]) => { const a = P(k.s[i]), b = P(k.s[j]); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }); c.stroke(); c.fillStyle = '#fff'; for (const i in k.s) { const a = P(k.s[i]); c.beginPath(); c.arc(a.x, a.y, .8 + k.s[i].m * 1.6, 0, TAU); c.fill(); } });
-  RING.forEach((k) => { const p = at(k.c.l, R > 200 ? .85 : .87); W.text(k.name.replace('자리', R > 200 ? '자리' : ''), p.x, p.y + 2, 15, '#E4EDFF', 'center', 600); });
-  c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, R * OR, 0, TAU); c.stroke();
-  DATE.forEach(([d, n], i) => { const p = earth(d), t = at(lam(d) + 180 + 17, OR - .1); c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 5, 0, TAU); c.fill(); if (R > 200) W.text(n, t.x, t.y, 15, '#fff', 'center', 600); });
-  if (!nite || S.g === 'g1') line(L, 'rgba(255,255,255,.95)', 3); if (nite) line(L + 180, '#8CCBFF', 3);
-  const g = c.createRadialGradient(x, y, 2, x, y, R * .2); g.addColorStop(0, 'rgba(255,190,110,.9)'); g.addColorStop(1, 'rgba(255,150,70,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, R * .2, 0, TAU); c.fill(); c.fillStyle = '#FF9A4D'; c.beginPath(); c.arc(x, y, R * .085, 0, TAU); c.fill(); if (R > 200) W.text('태양', x, y + R * .085 + 13, 15, '#fff');
-  if (vis < 360) W.spin(x, y, R * (OR + .1), scr(lam(vis) + 180) + 13, scr(lam(vis) + 180) + 40, '#fff', 4);
-  const e = earth(vis), r = eR(), a = scr(L), k = W.globe(e.x, e.y, r, 90, a + 90 + spin); c.fillStyle = 'rgba(6,12,30,.62)'; c.beginPath(); c.arc(e.x, e.y, r, -(a - 90) * D, -(a + 90) * D); c.fill(); if (S.g !== 'g1') { c.fillStyle = '#E4432B'; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.arc(k.x, k.y, 5, 0, TAU); c.fill(); c.stroke(); }
-  if (S.bday >= 0) { const p = earth(S.bday); c.fillStyle = '#F3C9D0'; c.strokeStyle = '#C2412D'; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 9, 0, TAU); c.fill(); c.stroke(); }
+function plan(c, q) {   // 3D 우주: 태양·지구·별자리 띠
+  const L = lam(vis), nite = Math.abs(spin) > 90, el = L3(L + 180), e3 = dir(el, OR), path = (n, f) => { c.beginPath(); for (let i = 0; i <= n; i++) { const p = f(i / n); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); } }, on = (l, k, y) => SP.P(dir(L3(l), k, y ?? (k >= BI ? ry(k) : 0)));
+  cam(); EA.position.copy(e3); SP.face(EA, L3(L) + spin); EA.pin.visible = S.g !== 'g1'; WD.visible = !nite; WN.visible = nite; WD.rotation.y = L3(L) * D; WN.rotation.y = L3(L + 180) * D; SP.draw(c, W.d, `${S.g}|${vis.toFixed(2)}|${spin.toFixed(1)}`);
+  RING.forEach((k) => { const P = (t) => on(t.l, .85 - clamp(t.b, -22, 22) / 22 * -.12); c.strokeStyle = 'rgba(170,200,250,.9)'; c.lineWidth = 1.5; c.beginPath(); k.lines.forEach(([i, j]) => { const a = P(k.s[i]), b = P(k.s[j]); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); }); c.stroke(); c.fillStyle = '#fff'; for (const i in k.s) { const a = P(k.s[i]); c.beginPath(); c.arc(a.x, a.y, .8 + k.s[i].m * 1.6, 0, TAU); c.fill(); } });
+  RING.forEach((k) => { const p = on(k.c.l, .87); W.text(k.name.replace('자리', q.R > 200 ? '자리' : ''), p.x, p.y + 2, 15, '#E4EDFF', 'center', 600); });
+  DATE.forEach(([d, n]) => { const p = on(lam(d) + 180, OR), t = on(lam(d) + 180 + 17, OR - .12); c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, p.y, 4.5, 0, TAU); if (Math.hypot(p.x - SP.P(e3).x, p.y - SP.P(e3).y) > 24) c.fill(); if (q.R > 200 && Math.hypot(t.x - SP.P(e3).x, t.y - SP.P(e3).y) > 46) W.text(n, t.x, t.y, 15, '#fff', 'center', 600); });
+  const line = (l, col) => { const u = dir(L3(l)), a = SP.P(e3.clone().addScaledVector(u, .09)), b = on(l, .85), o = SP.P(dir(0, 0)), g = SP.px(new THREE.Vector3(), .085); c.strokeStyle = col; c.lineWidth = 3; c.setLineDash([9, 8]); c.beginPath(); c.moveTo(a.x, a.y);
+    if (l === L) { const h = Math.hypot(o.x - a.x, o.y - a.y), m = Math.hypot(b.x - o.x, b.y - o.y); c.lineTo(o.x + (a.x - o.x) / h * g, o.y + (a.y - o.y) / h * g); c.moveTo(o.x + (b.x - o.x) / m * g, o.y + (b.y - o.y) / m * g); } c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); };
+  if (!nite || S.g === 'g1') line(L, 'rgba(255,255,255,.95)'); if (nite) line(L + 180, '#8CCBFF');
+  if (q.R > 200) { const p = SP.P(dir(0, 0)); W.text('태양', p.x, p.y + SP.px(new THREE.Vector3(), .085) + 13, 15, '#fff'); }
+  if (vis < 360) { const f = (t) => on(L + 180 + 13 + t * 26, OR + .11); c.strokeStyle = c.fillStyle = '#fff'; c.lineWidth = 4; c.lineCap = 'round'; path(16, f); c.stroke(); const a = f(1), b = f(.9), t = Math.atan2(a.y - b.y, a.x - b.x), h = 13; c.beginPath(); [[0, h], [2.4, h * .8], [-2.4, h * .8]].forEach(([o, k], i) => { const x = a.x + Math.cos(t + o) * k, y = a.y + Math.sin(t + o) * k; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.fill(); }
+  if (S.bday >= 0) { const p = on(lam(S.bday) + 180, OR); c.fillStyle = '#F3C9D0'; c.strokeStyle = '#C2412D'; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 9, 0, TAU); c.fill(); c.stroke(); }
 }
 function sky(c, q) {
   const b = q.b, n = night(), l = n ? midL(vis) : noonL(vis); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(b.x - 5, b.y - 5, b.w + 10, b.h + 10, 22); c.fill();
@@ -112,7 +120,7 @@ function sky(c, q) {
 }
 /* ① 오른쪽: 물음과 보기 */
 function side(V, q, d) {
-  if (!W.tall) kit.note('북극 위에서 내려다본 모습이에요. 크기와 거리는 실제와 달라요.'); const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); if (W.tall) kit.note('북극 위에서 내려다본 모습이에요. 크기와 거리는 실제와 달라요.'); return; }
+  if (!W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); if (W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); return; }
   const r = q.r; kit.label('ask', x, q.slot.y - r - 44, 'name', '태양은 별자리 사이를'); const ok = S.rev === 1; if (ok) { V.tools.push({ ...q.slot, art: 'ccw', r, fixed: true }); kit.label('ans', x, q.slot.y + r + 10, 'name', '시계 반대 방향'); kit.label('n', x, q.slot.y + r + 64, 'pill', '1년에 360°'); return; }
   V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) }); TILES.forEach((t, i) => { const h = kit.held('t' + i), p = h ? d : tile(i); V.tools.push({ x: p.x, y: p.y, art: t[0], r, held: h }); if (!h) kit.label('tl' + i, p.x, p.y + r + 8, 'name', t[1]); });
 }
@@ -127,7 +135,7 @@ function panel(V, q, d) {
   if (S.g === 'g4' && S.ori && S.bday < 0) kit.label('le', bx, S.orn ? T.y + W.tr + 48 : q.cy + 44, 'name', S.orn ? '여름에는 오리온자리가 태양과 함께 낮에 떠 있어서 볼 수 없어요' : '겨울에는 오리온자리가 한밤중 남쪽 하늘에 있어요');
   kit.note(S.g === 'g2' && S.tr >= 30 && !full(S.noon) ? '태양은 30일 동안 약 30°, 하루에 약 1°씩 서쪽에서 동쪽으로 움직이는 것처럼 보여요.' : S.g === 'g2' && !S.shade ? '실제로는 햇빛 때문에 태양 쪽 별을 볼 수 없어요. 태양을 직접 바라보면 안 돼요.' : W.tall && S.g !== 'g4' ? '' : S.g === 'g4' ? (S.bday >= 0 ? sunCon(S.bday) === '뱀주인자리' ? '뱀주인자리는 이 그림에 없어요. 전갈자리와 궁수자리 사이를 찾아보세요.' : '흔히 말하는 ‘생일 별자리’와 다를 수 있어요. 실제 태양의 자리는 보통 한 칸쯤 옆이에요.' : '') : '');
 }
-function near(d) { const q = lay(), r = Math.hypot(d.x - q.x, d.y - q.y) / q.R; if (r > .75 || r < .2) return -1; return Math.min(364, dayOf(dayAt(d.x, d.y))); }
+function near(d) { const o = plane(d.x, d.y), r = o ? o.r : 9; if (r > .75 || r < .2) return -1; return Math.min(364, dayOf(dayAt(d.x, d.y))); }
 const dayOf = (deg) => { let lo = 0, hi = 365; while (hi - lo > .5) { const m = (lo + hi) / 2; if (moved(m) < deg) lo = m; else hi = m; } return Math.round(lo); };   // 공전한 각도 → 날수
 function box(c, o, t, held, col) { const w = o.w * (held ? 1.06 : 1), h = o.h; c.fillStyle = '#fff'; c.beginPath(); c.roundRect(o.x - w / 2, o.y - h / 2, w, h, h / 2); c.fill(); c.strokeStyle = col || TOOL; c.lineWidth = 5; c.stroke(); c.font = W.font(18, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = INK; c.fillText(t, o.x, o.y + 1); }
 function front(c, q, d) {
@@ -141,7 +149,8 @@ function front(c, q, d) {
 }
 
 /* ───────── 끌기 ───────── */
-function pick(x, y) {
+function pick(x, y) { const p = pickT(x, y); if (p) return p; const o = plane(x, y); return o && o.r < 1.08 ? { n: 'view', x, y, yaw, pit } : null; }
+function pickT(x, y) {
   const at_ = (n, q, r = 48) => (Math.hypot(x - q.x, y - q.y) < r ? { n, x: q.x, y: q.y } : null), T = () => at_(S.g === 'g2' ? 'shade' : 'cake', toolAt(), W.tr * 1.2), E = () => at_('earth', earth(), Math.max(40, eR() * 1.9));
   if (S.g === 'g1') { if (S.rev === 1) return null; if (S.max >= 365) for (let i = 0; i < 3; i++) { const q = at_('t' + i, tile(i), lay().r * 1.2); if (q) return q; } return E(); }
   if (cards()) for (let i = 0; i < 4; i++) { const o = card(i); if (Math.abs(x - o.x) < o.w / 2 && Math.abs(y - o.y) < o.h / 2 + 6) return { n: 'k' + i, x: o.x, y: o.y }; }
@@ -149,13 +158,14 @@ function pick(x, y) {
   return S.birth ? null : S.orn && S.bday < 0 ? T() : E();
 }
 function move(d, x, y) {
+  if (d.n === 'view') { yaw = d.yaw - (d.px - d.x0) * .4; pit = clamp(d.pit + (d.py - d.y0) * .25, 40, 90); return; }
   if (d.n !== 'earth') return; const o = S.day; let a = dA(dayAt(x, y) - dayAt(earth().x, earth().y)); if (o < 40 && a < -moved(o)) a = -moved(o);
   let n = clamp(o + a / .9856, 0, 365); const t = clamp(moved(o) + a, 0, 360); n = t >= 359.6 ? 365 : t <= .4 ? 0 : dayOf(t); if (o > 330 && a > 0 && moved(o >= 365 ? 364.9 : o) + a >= 359.4) n = 365;
   if (S.g !== 'g1' || n < 365) for (const q of DATE) if (Math.abs(n - q[0]) < 3) n = q[0]; if (n === o) return; S.day = n; S.max = Math.max(S.max, S.g === 'g1' ? n : 0); if (S.g === 'g2' && S.shade) S.tr = Math.max(S.tr, n - S.t0);
   if (here() >= 0) sound.tock(); else if (Math.floor(o / 10) !== Math.floor(n / 10)) sound.tick(.35); if (S.g === 'g1' && ((o < 90 && n >= 90) || n >= 365)) push(); if (S.g === 'g2' && S.tr >= 30 && !shell.done('trail')) push();
 }
 function drop(d, cancel) {
-  const n = d.n, b = lay().b; if (n === 'earth') { settle(); return void push(); } if (cancel) return void sound.softLow();
+  const n = d.n, b = lay().b; if (n === 'view') return; if (n === 'earth') { settle(); return void push(); } if (cancel) return void sound.softLow();
   if (n[0] === 't') { if (kit.near(d.x, d.y, lay().slot, lay().r * 1.8)) choose(+n[1]); else sound.softLow(); return; }
   const inside = d.x > b.x && d.x < b.x + b.w && d.y > b.y && d.y < b.y + b.h;
   if (n === 'shade') { if (inside) shade(); else sound.softLow(); return; }
@@ -187,4 +197,4 @@ W.onSize = () => { if (kit.d) kit.end_(true); };
 
 try { const d = shell.load(); if (d && d.sc && G.includes(d.sc.g)) S = { ...fresh(), ...d.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }
 enter(); shell.start();
-window.__sim = { S: () => S, W, mark: () => mark, open: () => open, lam, midL, pos: { lay, earth, card, tile, toolAt, mid } };   // 자동 점검용
+window.__sim = { S: () => S, SP, view: () => [yaw, pit], W, mark: () => mark, open: () => open, lam, midL, pos: { lay, earth, card, tile, toolAt, mid } };   // 자동 점검용
