@@ -36,7 +36,7 @@ const kn = (n) => { const g = gr(), m = W.graphXY(g); const yh = m.Y(S.ph ?? Th0
 const KR = () => Math.max(26, 30 * W.k);
 const flagAt = () => { const m = W.graphXY(gr()); return { x: m.X(mk), y: m.Y(4) }; };
 const two = () => { const [a, b] = W.tank, w = a.w; const bx = W.tall ? W.W * .5 + w / 2 : W.W * .5 + w * .56, ax0 = W.tall ? w / 2 + 14 : Math.max(w / 2 + 20, W.W * .5 - w * 1.02); return { b: { ...b, x: bx }, a: { ...a, x: S.join ? bx - w - 2 : clamp(ax0 + hx, ax0, bx - w - 2) }, ax0, to: bx - w - 2 }; };
-const disc = () => { const R = Math.min(W.W * (W.tall ? .165 : .13), (W.ty - W.top) * .46), floor = W.ty + 74 * W.k, y = floor - R * .76, bx = W.W * .5 + R * 1.75, ax0 = W.W * .5 - R * 1.8, to = bx - R * (L().id === 'thermo' ? 1.32 : 1.75); return { R, y, floor, bx, ax0, to, ax: S.put ? to : clamp(ax0 + hx, ax0, to) }; };
+const disc = () => { const R = Math.min(W.W * (W.tall ? .165 : .13), (W.ty - W.top) * .46), floor = W.ty + 74 * W.k, y = floor - R * .76, bx = W.W * .5 + R * 1.75, ax0 = W.W * .5 - R * 1.8, to = bx - R * (L().id === 'thermo' ? 1.22 : 1.75); return { R, y, floor, bx, ax0, to, ax: S.put ? to : clamp(ax0 + hx, ax0, to) }; };
 const ends = () => { if (S.g === 'g2') { const q = two(), y = q.a.y + q.a.h * .57; return [{ x: q.a.x, y }, { x: q.b.x, y }]; } const d = disc(), y = d.y; return [{ x: d.ax, y }, { x: d.bx, y }]; };
 const potHome = () => { const r = rig(); return { x: r.home.x + 200 * W.k, y: W.top + (W.tall ? 92 : 62) * W.k }; };
 const needDraw = () => (S.g === 'g2' && S.even && !S.drawn) || (S.g === 'g3' && S.put && !S.dir);
@@ -88,10 +88,10 @@ function talk() {
 const SN = Math.sin(.24), CS = Math.cos(.24);
 function drawRig(o) {
   const r = rig(), k = W.k, U = B.u, full = o.vol / 200, inn = o.inn, [Tc, Th] = o.T, rc = r.cw / 2 / U, hc = r.ch / U / CS;
-  const T = B.glass(r.x, r.y, r.w, r.h, { lv: r.h * .5 + (inn ? (18 + 26 * full) * k : 0), col: wcol(Tc) }), P = o.cup, C = B.obj('cup' + rc.toFixed(2), () => cup3(rc, hc)), y = P.y - rc * SN * U, f = B.desk(P.x, r.y - rc * SN * U);
+  const T = B.glass(r.x, r.y, r.w, r.h, { lv: r.h * .5 + (inn ? (22 + 42 * full) * k : 0), col: wcol(Tc) }), P = o.cup, C = B.obj('cup' + rc.toFixed(2), () => cup3(rc, hc)), y = P.y - rc * SN * U, f = B.desk(P.x, r.y - rc * SN * U);
   const p = inn ? B.pt(P.x, y, T.position.z) : o.held ? B.pt(P.x, y, 1.3) : { x: f.x, y: Math.max(0, B.pt(P.x, y, f.z).y), z: f.z }; C.position.set(p.x, Math.max(inn ? .05 : 0, p.y), p.z ?? (o.held ? 1.3 : T.position.z)); C.set(full * (hc - .2) * .92, wcol(Th, 1).match(/\d+/g).slice(0, 3).reduce((a, v) => a * 256 + +v, 0), .8, o.drag);
   if (Th > 38 && full > .05) B.steam(Math.min(1, (Th - 38) / 25), { r: rc, lv: full * hc, H: hc, position: C.position });
-  if (inn) { const l = B.obj('lid' + T.r.toFixed(2), () => lid3(T.r, T.H * .72, T.H * .8, -r.w * .37 / U, COLD, HOT)); l.position.set(T.position.x, T.H + Math.max(0, C.position.y - .1) * 1.2, T.position.z); }
+  if (inn) { const l = B.obj('lid' + T.r.toFixed(2), () => lid3(T.r, T.H * .72, T.H * .91, -r.w * .37 / U, COLD, HOT)); l.position.set(T.position.x, T.H + Math.max(0, C.position.y - .1) * 1.2, T.position.z); }
   if (inn && Th - Tc > .4) { const w = (8 + 20 * (Th - Tc) / 35) * k, y1 = r.y - r.h * .3; [[-1, r.x - r.cw / 2], [1, r.x + r.cw / 2]].forEach(([s, x]) => W.arrow(x - s * 14 * k, y1, x + s * 58 * k, y1, w, HOT)); }
   return C;
 }
@@ -104,7 +104,7 @@ let lift = 0; const DW = W.deskWide;
 function drawLife(l, D, dt) {
   const s = D.R / B.u, b = B.obj(l.b[2], LIFE3[l.b[2]]), a = B.obj(l.a[2], LIFE3[l.a[2]]), z = B.desk(D.bx, D.floor - D.R * .3).z, w = l.id !== 'thermo', yb = B.desk(D.bx, D.floor), q = B.pt(D.ax, D.y, z), c = B.pt(D.bx, D.y, z); void yb;
   const m = B.su({ x: c.x, y: 0, z }) / B.u, S1 = s / m; b.scale.setScalar(S1); a.scale.setScalar(S1); b.position.set(c.x - (w ? .95 * S1 : 0), 0, z); if (b.tick) b.tick(W.t);
-  const held = kit.held('obj'), t = S.put ? { melon: .02, fish: .5, thermo: .62 }[l.id] : (held ? .55 : 0) + (w ? 0 : held ? .25 : .32); lift += (t - lift) * (1 - Math.exp(-dt * 12)); a.position.set(q.x, lift * S1, z + (w ? 0 : .12 * S1)); return B.lab.px(a.position.x, a.position.y + { melon: .64, thermo: 0, fish: .21 }[l.id] * S1, a.position.z);
+  const held = kit.held('obj'), t = S.put ? { melon: -.13, fish: .5, thermo: .5 }[l.id] : (held ? .55 : 0) + (w ? 0 : held ? .25 : .32); lift += (t - lift) * (1 - Math.exp(-dt * 12)); a.position.set(q.x, lift * S1, z + (w ? 0 : .34 * S1)); return B.lab.px(a.position.x, a.position.y + { melon: .64, thermo: 0, fish: .21 }[l.id] * S1, a.position.z);
 }
 const curve = (t, Vh, i) => { const p = []; for (let q = 0; q < t; q += .1) p.push([q, temps(q, Vh)[i]]); p.push([t, temps(t, Vh)[i]]); return p; };
 
@@ -128,21 +128,21 @@ W.onTick = (dt) => {
     if (!four && S.t < 0) ['pc', 'ph'].forEach((n) => { const p = kn(n); V.tools.push({ x: p.x, y: p.y, r: KR(), art: 'dot', held: kit.held(n) }); });
     if (flag && !S.eq) { const p = flagAt(); V.tools.push({ x: p.x, y: p.y, r: KR(), art: 'flag', held: kit.held('flag') }); }
     if (flag) { const m = temps(mk, 100), b = gbox(), X = W.graphXY(g).X(mk); kit.label('rd', clamp(X, b.x + 170, b.x + b.w - 170), W.graphXY(g).Y(58), 'name', `<span style="color:${HOT}">뜨거운 물 ${m[1].toFixed(1)} ℃</span> · <span style="color:${COLD}">찬물 ${m[0].toFixed(1)} ℃</span>`); }
-    if (!inn) { kit.label('tc', r.x, r.y + 12 * k, 'name', `찬물 ${Tc0} ℃ <small>${Vc} mL</small>`); kit.label('th', cup.x, Math.max(cup.y, r.y) + 12 * k, 'name', `뜨거운 물 ${Th0} ℃ <small>${Math.round(vol)} mL</small>`); }
+    if (!inn) { kit.label('tc', r.x, r.y + 12 * k, 'name', `찬물 ${Tc0} ℃ <small>${Vc} mL</small>`); if (!kit.held('cup')) kit.label('th', cup.x, Math.max(cup.y, r.y) + 12 * k, 'name', `뜨거운 물 ${Th0} ℃ <small>${Math.round(vol)} mL</small>`); }
     else { kit.label('tc', r.x - r.w * .62, r.y - r.h - 100 * k, 'name', `<span style="color:${COLD}">찬물 ${T[0].toFixed(1)} ℃</span>`); kit.label('th', r.x + r.w * .3, r.y - r.h - 100 * k, 'name', `<span style="color:${HOT}">뜨거운 물 ${T[1].toFixed(1)} ℃</span>`); }
   } else if (S.g === 'g2') {
     const q = two(); if (S.join && !S.even) { const e = (S.P[0] + S.P[1]) / 2, f = Math.exp(-dt / 3.1); S.P = S.P.map((v) => e + (v - e) * f); if (S.P[0] - S.P[1] < .5) { S.P = [e, e]; S.even = true; sound.chime(); talk(); push(); } }
     const R = W.tw * .325; wA.step(S.P[0], dt); wB.step(S.P[1], dt); const y = q.a.y + q.a.h * .57;
     V.back = () => { const z = drawBox(q.b, { T: S.P[1] }); drawBox(q.a, { T: S.P[0], halo: !S.join }); W.lens({ x: q.b.x, y, R, z, w: wB, T: S.P[1] }); W.lens({ x: q.a.x, y, R, z, w: wA, T: S.P[0] }); if (S.drawn) W.arrow(q.a.x + R * .5, y, q.b.x - R * .5, y, 24 * k, HOT); };
-    [q.a, q.b].forEach((t, i) => kit.label('p' + i, t.x, t.y + t.h + 10 * k, 'pill', S.even ? `<small>처음 ${i ? 10 : 60} ℃ →</small> ${Math.round(S.P[i])} ℃` : `${i ? '찬물 ' : '뜨거운 물 '}${Math.round(S.P[i])} ℃`)); if (S.drawn) kit.label('ar', (q.a.x + q.b.x) / 2, y - 62 * k, 'name', `<span style="color:${HOT}">열의 이동</span>`);
+    [q.a, q.b].forEach((t, i) => kit.label('p' + i, t.x, t.y + t.h + 10 * k, 'pill', S.even ? `<small>처음 ${i ? 10 : 60} ℃ →</small> ${Math.round(S.P[i])} ℃` : `${i ? '찬물 ' : '뜨거운 물 '}${Math.round(S.P[i])} ℃`)); if (S.drawn) kit.label('ar', (q.a.x + q.b.x) / 2, y - 62 * k, 'name', `<span style="color:${HOT}">열이 이동한 방향</span>`);
     knobs(V, d); kit.note('열이 이동하는 데 걸리는 시간을 짧게, 움직임의 차이를 크게 나타냈어요.');
   } else {
     const l = L(), D = disc(); if (S.put && S.dir && !S.life[l.id]) { S.lt += dt / 4.5; if (S.lt >= 1) { S.lt = 1; S.life[l.id] = true; sound.chime(); talk(); push(); } }
     const f = S.lt >= 1 ? 0 : Math.exp(-S.lt * 5), Ta = l.b[1] + (l.a[1] - l.b[1]) * f, dT = Math.abs(Ta - l.b[1]) / Math.abs(l.a[1] - l.b[1]);
-    V.back = (c) => { const o = drawLife(l, D, dt); if (!S.put) { c.lineWidth = 6 * k; c.strokeStyle = TOOL; c.beginPath(); c.arc(o.x, o.y, D.R * { melon: .84, thermo: .84, fish: .94 }[l.id], 0, 7); c.stroke(); }
+    V.back = (c) => { const o = drawLife(l, D, dt); if (!S.put) { c.lineWidth = 6 * k; c.strokeStyle = TOOL; c.beginPath(); c.arc(o.x, o.y, D.R * { melon: .84, thermo: .84, fish: .84 }[l.id], 0, 7); c.stroke(); }
       if (S.dir && dT > .02) { const s = l.a[1] > l.b[1] ? 1 : -1, m = (D.ax + D.bx) / 2; W.arrow(m - s * D.R * .5, D.y, m + s * D.R * .5, D.y, (12 + 26 * dT) * k, HOT); } };
     kit.label('la', D.ax, D.floor + 34 * k, 'pill', `${l.a[0]} ${S.lt >= 1 ? l.b[1] : Ta.toFixed(Ta % 1 && S.dir ? 1 : 0)} ℃`); kit.label('lb', D.bx, D.floor + 34 * k, 'pill', `${l.b[0]} ${l.b[1]} ℃`); knobs(V, d);
-    kit.note({ melon: '계곡물은 양이 아주 많고 계속 흘러서 온도가 거의 변하지 않아요. 걸리는 시간은 짧게 나타냈어요.', thermo: '체온계는 몸과 열평형이 될 때까지 기다렸다가 읽어요. 걸리는 시간은 짧게 나타냈어요.', fish: '얼음은 녹는 동안 온도가 0 ℃로 유지돼요. 걸리는 시간은 짧게 나타냈어요.' }[l.id]);
+    kit.note({ melon: '계곡물은 양이 아주 많고 계속 흘러서 온도가 거의 변하지 않아요. 걸리는 시간은 짧게 나타냈어요.', thermo: '체온계는 겨드랑이 살에 닿게 끼우고, 몸과 열평형이 될 때까지 기다렸다가 읽어요. 걸리는 시간은 짧게 나타냈어요.', fish: '얼음은 녹는 동안 온도가 0 ℃로 유지돼요. 걸리는 시간은 짧게 나타냈어요.' }[l.id]);
     if (S.put && !S.dir) kit.note('열이 어느 쪽으로 이동할지 먼저 예측해 그어 보세요. 그은 뒤에 시간이 흘러요.');
   }
   kit.end(); W.V = V;
