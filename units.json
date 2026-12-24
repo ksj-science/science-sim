@@ -2399,7 +2399,7 @@
     "summary": "3D 공을 던져 올리고 롤러코스터와 하프파이프를 움직이며, 위치 에너지와 운동 에너지가 전환되고 보존되는지 확인하기",
     "path": "sims/15-3-6-1-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
