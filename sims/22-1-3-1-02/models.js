@@ -1,7 +1,7 @@
 // 22-1-3-1-02 열평형 — 3D 모형(통·금속 컵·주전자·네모 수조·생활 속 물체). 길이 1 = 150k px
 import { THREE, Grains, mat, glassMat, lathe, rbox, rod, steelMat } from '../../lib/bench3d.js';
 import { Vessel, tex } from '../../lib/lab3d.js';
-import { me, soft, tube } from '../../lib/heat3d.js';
+import { me, person3, soft, tube } from '../../lib/heat3d.js';
 const TAU = Math.PI * 2, V = THREE.Vector3, YEL = () => new THREE.MeshBasicMaterial({ color: 0xF2B138, side: THREE.BackSide, toneMapped: false });
 const lt = (p, a, l, n = 60) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), n, a, l);
 
@@ -53,16 +53,7 @@ function creek() {
   g.tick = (t) => st.forEach((e) => { const u = (e.o + t * .16) % 1, L = RX * Math.sqrt(1 - (e.z0 / RZ) ** 2) - .3; e.position.set(-L + u * L * 2, .275, e.z0); e.material.opacity = Math.sin(u * Math.PI) * .75; }); return g;
 }
 /** 체온계: 가운데가 원점, 끝(재는 곳)은 오른쪽 */
-function thermo() { const g = new THREE.Group(), a = new THREE.Group(), w = mat(0xFBFCFA, { roughness: .3 }); const b = rbox(.86, .26, .14, .07, w); b.position.set(-.3, -.13, 0); a.add(b); const n = me(a, lathe([[.055, 0], [.1, .42], [.1, .46], [0, .46]], 24), w, .56, 0, 0); n.rotation.z = Math.PI / 2; const t = me(a, new THREE.CapsuleGeometry(.05, .16, 6, 16), steelMat ? new THREE.MeshStandardMaterial({ color: 0xC6CFCC, metalness: .85, roughness: .2 }) : w, .64, 0, 0); t.rotation.z = Math.PI / 2; const s = rbox(.4, .15, .02, .02, mat(0xA9CDB9, { roughness: .2 })); s.position.set(-.3, -.075, .115); a.add(s); const k = me(a, new THREE.CylinderGeometry(.055, .055, .03, 24), mat(0x1F6F5C), -.62, 0, .125); k.rotation.x = Math.PI / 2; a.rotation.z = .22; g.add(a); return g; }
-/** 사람 윗몸: 왼쪽 겨드랑이가 체온계 끝 자리 */
-function body() {
-  const g = new THREE.Group(), sk = mat(0xF0C6A4, { roughness: .6 }), sh = mat(0x1F6F5C, { roughness: .8 }), hr = mat(0x3B2F2A, { roughness: .9 }), dk = mat(0x2B2420);
-  const t = me(g, lathe([[0, 0], [.5, 0], [.52, .1], [.5, .5], [.53, .82], [.46, 1.0], [.2, 1.1], [0, 1.1]], 60), sh); t.scale.z = .62; me(g, new THREE.CylinderGeometry(.13, .15, .24, 30), sk, 0, 1.16, 0);
-  me(g, new THREE.SphereGeometry(.35, 40, 30), sk, 0, 1.55, 0).scale.set(.94, 1.05, .95); const h = me(g, new THREE.SphereGeometry(.375, 40, 24, 0, TAU, 0, 1.62), hr, 0, 1.6, -.04); h.rotation.x = -.42; h.scale.set(.98, 1, 1);
-  for (const x of [-1, 1]) { me(g, new THREE.SphereGeometry(.032, 14, 10), dk, x * .12, 1.55, .325); me(g, new THREE.SphereGeometry(.06, 16, 12), sk, x * .33, 1.53, 0); }
-  soft(me(g, new THREE.TorusGeometry(.08, .012, 8, 20, 2.2), dk, 0, 1.45, .32)).rotation.z = -Math.PI / 2 - 1.1 + .0 + .0; const arm = (p, r, m) => me(g, tube(p, r, 40), m);
-  arm([[-.42, .92, 0], [-.68, .76, .02], [-.8, .5, .06]], .135, sh); arm([[-.8, .52, .06], [-.76, .26, .2], [-.6, .12, .3]], .095, sk); me(g, new THREE.SphereGeometry(.12, 20, 16), sk, -.54, .12, .33); arm([[.42, .92, 0], [.62, .72, .02], [.67, .4, .06]], .135, sh); arm([[.67, .42, .06], [.68, .2, .12], [.62, .08, .18]], .095, sk); me(g, new THREE.SphereGeometry(.12, 20, 16), sk, .6, .1, .2); return g;
-}
+function thermo() { const g = new THREE.Group(), a = new THREE.Group(), w = mat(0xFBFCFA, { roughness: .3 }); const b = rbox(.86, .26, .14, .07, w); b.position.set(-.3, -.13, 0); a.add(b); const n = me(a, lathe([[.055, 0], [.1, .42], [.1, .46], [0, .46]], 24), w, .56, 0, 0); n.rotation.z = Math.PI / 2; const t = me(a, new THREE.CapsuleGeometry(.05, .16, 6, 16), steelMat ? new THREE.MeshStandardMaterial({ color: 0xC6CFCC, metalness: .85, roughness: .2 }) : w, .64, 0, 0); t.rotation.z = Math.PI / 2; const s = rbox(.4, .15, .02, .02, mat(0xA9CDB9, { roughness: .2 })); s.position.set(-.3, -.075, .115); a.add(s); const k = me(a, new THREE.CylinderGeometry(.055, .055, .03, 24), mat(0x1F6F5C), -.62, 0, .125); k.rotation.x = Math.PI / 2; a.rotation.set(0, .5, .22, 'YXZ'); g.add(a); return g; }
 function fish() {
   const g = new THREE.Group(), a = new THREE.Group(), b = new THREE.SphereGeometry(1, 48, 32), p = b.attributes.position, col = [], A = new THREE.Color(0x527E9C), M = new THREE.Color(0xA9C3D1), D = new THREE.Color(0xF0F5F7), q = new THREE.Color();
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), k = x > 0 ? 1 - x * x * .35 : 1; q.copy(A).lerp(M, Math.min(1, Math.max(0, .55 - y * 1.6))).lerp(D, Math.min(1, Math.max(0, -y * 1.8 - .1))); col.push(q.r, q.g, q.b); p.setXYZ(i, x * .82, y * .34 * k, p.getZ(i) * .17 * k); } b.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); b.computeVertexNormals(); me(a, b, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .35, roughness: .3 }));
@@ -75,5 +66,5 @@ function icebox() {
   const g = new THREE.Group(), W = 3.5, D = 1.6, m = mat(0xDDE6E3, { roughness: .5 }), t = .07, h = .42; me(g, new THREE.BoxGeometry(W, .05, D), m, 0, .025, 0); [[0, D / 2, W, t], [0, -D / 2, W, t], [W / 2, 0, t, D + t], [-W / 2, 0, t, D + t]].forEach(([x, z, a, b]) => me(g, new THREE.BoxGeometry(a, h, b), m, x, h / 2, z)); me(g, new THREE.BoxGeometry(W - .1, .36, D - .1), mat(0xB9DDEB, { roughness: .4 }), 0, .2, 0);
   const n = 150, I = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xE3F5FC, roughness: .12, transparent: true, opacity: .86, emissive: 0xA9D8EA, emissiveIntensity: .2 }), n), o = new THREE.Object3D(); for (let i = 0; i < n; i++) { const u = (i * .618034) % 1, v = (i * .754878) % 1, x = (u - .5) * (W - .4), z = (v - .5) * (D - .35); o.position.set(x, .42 + (i % 3) * .05 + Math.max(0, 1 - ((x - .9) / 1) ** 2) * .22 * (1 - Math.abs(z)), z); o.rotation.set(i * 1.3, i * 2.1, i * .7); o.scale.setScalar(.2 + (i % 4) * .025); o.updateMatrix(); I.setMatrixAt(i, o.matrix); } I.castShadow = I.receiveShadow = true; I.renderOrder = 3; g.add(I); return g;
 }
-export const LIFE3 = { melon, creek, thermo, body, fish, icep: icebox };
+export const LIFE3 = { melon, creek, thermo, body: person3, fish, icep: icebox };
 void Grains;
