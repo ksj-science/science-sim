@@ -271,7 +271,7 @@
     "path": "sims/15-3-7-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -289,7 +289,7 @@
     "path": "sims/15-3-7-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2798,7 +2798,7 @@
     "path": "sims/15-3-6-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2816,7 +2816,7 @@
     "path": "sims/15-3-6-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2833,7 +2833,7 @@
     "path": "sims/15-3-7-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2851,7 +2851,7 @@
     "path": "sims/15-3-7-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2868,7 +2868,7 @@
     "path": "sims/15-3-6-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2886,7 +2886,7 @@
     "path": "sims/15-3-6-2-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
