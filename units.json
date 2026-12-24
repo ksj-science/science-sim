@@ -20,7 +20,7 @@
     "path": "sims/15-3-1-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-1-2-01"
     ],
@@ -38,7 +38,7 @@
     "path": "sims/15-3-1-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-1-2-01-old"
     ],
@@ -55,7 +55,7 @@
     "path": "sims/15-3-1-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -73,7 +73,7 @@
     "path": "sims/15-3-1-2-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -266,17 +266,36 @@
     "id": "15-3-7-1-01",
     "grade": 3,
     "chapter": "Ⅶ. 별과 우주 · 1. 별",
-    "title": "3-7-1. 별의 밝기가 다른 까닭은_v2",
-    "summary": "휴대 전화 손전등을 멀리 하며 거리와 빛의 밝기 관계를 재고, 별을 10 pc로 옮겨 겉보기 등급과 절대 등급을 비교해요",
+    "title": "3-7-1. 별의 밝기가 다른 까닭은_v3",
+    "summary": "3D 실험대에서 불빛의 거리를 바꾸고 별을 10 pc로 옮겨, 별의 밝기가 다른 까닭 알아보기",
     "path": "sims/15-3-7-1-01/",
     "source": "code",
-    "dashboard": true,
-    "gas": "2026-11-26",
+    "dashboard": false,
+    "gas": null,
     "progress": true,
     "hint": true,
     "web": [
       "15-3-7-1-01"
-    ]
+    ],
+    "page": 252,
+    "lesson": "별의 밝기가 다른 까닭은"
+  },
+  {
+    "id": "15-3-7-1-01-old",
+    "grade": 3,
+    "chapter": "Ⅶ. 별과 우주 · 1. 별",
+    "title": "3-7-1. 별의 밝기가 다른 까닭은_v2",
+    "summary": "휴대 전화 손전등을 멀리 하며 거리와 빛의 밝기 관계를 재고, 별을 10 pc로 옮겨 겉보기 등급과 절대 등급을 비교해요",
+    "path": "sims/15-3-7-1-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "15-3-7-1-01-old"
+    ],
+    "group": "15-3-7-1-01"
   },
   {
     "id": "22-1-7-2-02",
@@ -1537,7 +1556,7 @@
     "path": "sims/22-2-8-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -1573,7 +1592,7 @@
     "path": "sims/22-2-8-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "lesson": "02차시",
     "summary": "조도 센서로 거리에 따른 밝기를 재고, 별을 10 pc로 옮겨 절대 등급을 알아보고, 별의 색으로 표면 온도 견주기",
     "web": [
@@ -1607,7 +1626,7 @@
     "path": "sims/22-2-8-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "lesson": "02차시",
     "summary": "풍선을 불며 붙임딱지 사이의 거리를 재고, 여러 은하에서 본 우주 팽창과 우주의 처음 알아보기",
     "web": [
@@ -1982,7 +2001,7 @@
     "progress": true,
     "hint": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-3-1-01"
     ],
@@ -2000,7 +2019,7 @@
     "progress": true,
     "hint": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-3-1-01-old"
     ],
@@ -2017,7 +2036,7 @@
     "progress": true,
     "hint": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-1-1-01"
     ],
@@ -2035,7 +2054,7 @@
     "progress": true,
     "hint": true,
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "web": [
       "15-3-1-1-01-old"
     ],
@@ -2050,7 +2069,7 @@
     "path": "sims/15-3-1-2-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2068,7 +2087,7 @@
     "path": "sims/15-3-1-2-03-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2085,7 +2104,7 @@
     "path": "sims/15-3-2-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2103,7 +2122,7 @@
     "path": "sims/15-3-2-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2120,7 +2139,7 @@
     "path": "sims/15-3-2-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2138,7 +2157,7 @@
     "path": "sims/15-3-2-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2155,7 +2174,7 @@
     "path": "sims/15-3-2-3-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2173,7 +2192,7 @@
     "path": "sims/15-3-2-3-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2190,7 +2209,7 @@
     "path": "sims/15-3-3-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2208,7 +2227,7 @@
     "path": "sims/15-3-3-1-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2225,7 +2244,7 @@
     "path": "sims/15-3-3-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2243,7 +2262,7 @@
     "path": "sims/15-3-3-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2260,7 +2279,7 @@
     "path": "sims/15-3-4-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2278,7 +2297,7 @@
     "path": "sims/15-3-4-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2295,7 +2314,7 @@
     "path": "sims/15-3-5-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2313,7 +2332,7 @@
     "path": "sims/15-3-5-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2330,7 +2349,7 @@
     "path": "sims/15-3-5-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2348,7 +2367,7 @@
     "path": "sims/15-3-5-2-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2365,7 +2384,7 @@
     "path": "sims/15-3-6-1-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2383,7 +2402,7 @@
     "path": "sims/15-3-6-1-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2400,7 +2419,7 @@
     "path": "sims/15-3-6-1-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2418,7 +2437,7 @@
     "path": "sims/15-3-6-1-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2586,7 +2605,7 @@
     "path": "sims/22-2-7-3-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2604,7 +2623,7 @@
     "path": "sims/22-2-7-3-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2621,7 +2640,7 @@
     "path": "sims/22-2-7-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2639,7 +2658,7 @@
     "path": "sims/22-2-7-2-01-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2656,7 +2675,7 @@
     "path": "sims/22-2-7-2-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2674,7 +2693,7 @@
     "path": "sims/22-2-7-2-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2691,7 +2710,7 @@
     "path": "sims/22-2-7-2-03/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2709,7 +2728,7 @@
     "path": "sims/22-2-7-2-04/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2727,7 +2746,7 @@
     "path": "sims/22-2-7-2-03-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2744,7 +2763,7 @@
     "path": "sims/22-2-7-3-02/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2762,7 +2781,7 @@
     "path": "sims/22-2-7-3-02-old/",
     "source": "code",
     "dashboard": true,
-    "gas": null,
+    "gas": "2026-12-24",
     "progress": true,
     "hint": true,
     "web": [
@@ -2774,14 +2793,36 @@
     "id": "15-3-6-2-01",
     "grade": 3,
     "chapter": "Ⅵ. 에너지 전환과 보존 · 2. 에너지의 전환과 이용",
-    "title": "3-6-2. 에너지는 전환되고 보존돼 — 자석 낙하와 손발전기_v2",
-    "summary": "코일을 감은 관에 자석을 떨어뜨리고 손발전기를 돌려 보며, 역학적 에너지가 전기 에너지로 바뀌어도 에너지의 총합은 보존된다는 것을 확인해요",
+    "title": "3-6-2. 에너지는 전환되고 보존돼_v3",
+    "summary": "3D 관에 자석을 떨어뜨리고 손발전기를 돌려, 에너지가 전환되고 보존되는지 알아보기",
     "path": "sims/15-3-6-2-01/",
     "source": "code",
     "dashboard": true,
-    "gas": "2026-12-10",
+    "gas": null,
     "progress": true,
-    "hint": true
+    "hint": true,
+    "web": [
+      "15-3-6-2-01"
+    ],
+    "page": 228,
+    "lesson": "에너지는 전환되고 보존돼"
+  },
+  {
+    "id": "15-3-6-2-01-old",
+    "grade": 3,
+    "chapter": "Ⅵ. 에너지 전환과 보존 · 2. 에너지의 전환과 이용",
+    "title": "3-6-2. 에너지는 전환되고 보존돼 — 자석 낙하와 손발전기_v2",
+    "summary": "코일을 감은 관에 자석을 떨어뜨리고 손발전기를 돌려 보며, 역학적 에너지가 전기 에너지로 바뀌어도 에너지의 총합은 보존된다는 것을 확인해요",
+    "path": "sims/15-3-6-2-01-old/",
+    "source": "code",
+    "dashboard": true,
+    "gas": null,
+    "progress": true,
+    "hint": true,
+    "web": [
+      "15-3-6-2-01-old"
+    ],
+    "group": "15-3-6-2-01"
   },
   {
     "id": "15-3-7-2-01",
@@ -2804,7 +2845,7 @@
     "summary": "3D 자석과 코일을 움직여 검류계 바늘을 보고, 손전등을 흔들고 발전기를 돌리며 전기가 만들어지는 원리 알아보기",
     "path": "sims/15-3-6-2-02/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
