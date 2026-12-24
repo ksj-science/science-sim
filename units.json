@@ -2832,7 +2832,7 @@
     "summary": "3D 풍선에 딱지를 붙여 불고 건포도 빵을 구우며, 우주가 어떻게 팽창하는지 알아보기",
     "path": "sims/15-3-7-2-01/",
     "source": "code",
-    "dashboard": false,
+    "dashboard": true,
     "gas": null,
     "progress": true,
     "hint": true,
