@@ -24,7 +24,7 @@ const cy = () => { const q = lay(); return q.y + q.h * (W.tall ? .52 : .5); }, U
 // ① 눈 — 달 — 태양
 const one = () => { const q = lay(), u = U(), ex = q.x + 46, sx = q.x + q.w - 100 * u, Rs = 88 * u; return { ex, sx, Rs, rm: Rs * .22, y: cy(), ds: sx - ex }; }, mx1 = (m = S.m) => { const o = one(); return pt(o.ex + o.ds * m, o.y); }, ratio = (m = S.m) => .22 / m;
 // ② 일식: 지구(왼쪽) — 달 — 태양(오른쪽). 관측자는 지구에서 태양을 마주 보는 곳
-const sol = () => { const q = lay(), u = U(), ex = q.x + 92 * u, sx = q.x + q.w - 74 * u, Re = 58 * u, Rs = 66 * u, Ro = (sx - ex) * .5, as = Rs / (sx - ex - Re), am = as * 1.06; return { ex, sx, Re, Rs, Ro, as, am, rm: am * (Ro - Re), y: cy() }; };
+const sol = () => { const q = lay(), u = U(), ex = q.x + 92 * u, sx = q.x + q.w - 74 * u, Re = 66 * u, Rs = 50 * u, Ro = (sx - ex) * .38, as = Rs / (sx - ex - Re), am = as * 1.06; return { ex, sx, Re, Rs, Ro, as, am, rm: am * (Ro - Re), y: cy() }; };
 const fS = (u) => { const o = sol(), d = u * (o.as + o.am), dx = o.Ro - o.Re, y = Math.tan(d) * dx, c = Math.sqrt(Math.max(0, o.Ro * o.Ro - y * y)); return { x: o.ex + c, y: o.y - y }; }, sPos = (u) => { const p = fS(u); return pt(p.x, p.y); };
 // ③ 월식: 달(왼쪽) — 지구 — 태양
 const lun = () => { const q = lay(), u = U(), ex = q.x + q.w * .52, sx = q.x + q.w - 66 * u, Re = 52 * u, Rs = 62 * u, Ro = ex - q.x - 60 * u, rm = 17 * u, sh = Re - Ro * (Rs - Re) / (sx - ex); return { ex, sx, Re, Rs, Ro, rm, sh, rho: sh / rm, y: cy() }; };
@@ -33,7 +33,7 @@ const fL = (u) => { const o = lun(), y = -u * (o.sh + o.rm), c = Math.sqrt(o.Ro 
 const fT = (t = S.tl, s = 1) => { const q = lay(), o = lun(), R = Math.min(q.w * .3, o.Ro), a = t * 24 * D; return { x: q.x + q.w * .44 + s * R * Math.cos(a), y: o.y - s * R * Math.sin(a), ex: q.x + q.w * .44, R }; }, tip = (t, s) => { const p = fT(t, s); return pt(p.x, p.y); };
 /* 위의 x·y는 '평평한 그림'의 자리. ①~③은 달이 도는 면에, ④는 세로로 선 면에 옮긴 뒤 비스듬히 봄 */
 const SP = new Space3D(1.42), RV = () => lay().w / 2, w3 = (x, y) => { const q = lay(), k = RV(), X = (x - q.x - q.w / 2) / k, Y = (y - cy()) / k; return S.g === 'g4' ? new THREE.Vector3(X, -Y, 0) : new THREE.Vector3(X, 0, Y); }, ZPL = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
-let yaw = 0, pit = 40; const PIT = { g1: 24, g2: 54, g3: 66, g4: 14 };
+let yaw = 0, pit = 40; const PIT = { g1: 24, g2: 54, g3: 66, g4: 7 };
 const cam = () => { const q = lay(), v = SP.view; v.x = q.x + q.w / 2; v.y = cy(); v.R = RV(); v.yaw = yaw; v.pitch = pit; SP.place(); }, pt = (x, y) => { const v = w3(x, y); cam(); const p = SP.P(v); return { x: p.x, y: p.y, k: SP.px(v, 1) / RV() }; };
 /** 화면 자리 → 평평한 그림의 자리 */
 const flat = (x, y) => { cam(); const q = lay(), k = RV(), o = SP.ray(x, y, S.g === 'g4' ? ZPL : undefined); return o && { x: q.x + q.w / 2 + o.x * k, y: cy() + (S.g === 'g4' ? -o.y : o.z) * k }; };
@@ -108,7 +108,7 @@ const cone3 = (col, n = 64) => { const g = new THREE.BufferGeometry(), I = []; g
   m.set = (a, ra, b, rb, oa, ob) => { t.copy(b).sub(a).normalize(); e1.crossVectors(t, UP).normalize(); e2.crossVectors(t, e1); const p = g.attributes.position, c = g.attributes.color; for (let i = 0; i <= n; i++) { const A = i / n * TAU, u = Math.cos(A), v = Math.sin(A); [[a, ra, oa], [b, rb, ob]].forEach(([o, r, q], k) => { p.setXYZ(i * 2 + k, o.x + (e1.x * u + e2.x * v) * r, o.y + (e1.y * u + e2.y * v) * r, o.z + (e1.z * u + e2.z * v) * r); c.setXYZW(i * 2 + k, C.r, C.g, C.b, q); }); } p.needsUpdate = c.needsUpdate = true; m.visible = true; }; return m; };
 const UMB = cone3(0x000006), PEN = cone3(0x01020C), SEE = cone3(0xFFD9A0); [PEN, UMB, SEE].forEach((e, i) => { e.renderOrder = 4 + i; });
 /** 달 그림자가 지구에 닿은 자리(가운데가 진한 얼룩) */
-const SPT = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(0,0,8,.95)'); q.addColorStop(.16, 'rgba(0,0,8,.85)'); q.addColorStop(.24, 'rgba(0,0,8,.55)'); q.addColorStop(1, 'rgba(0,0,8,0)'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); const t = new THREE.CanvasTexture(c), h = SP.add(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24, 0, TAU, 0, .62), bas({ map: t, side: THREE.FrontSide }))); h.renderOrder = 3; return h; })();
+const SPT = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(0,0,8,.95)'); q.addColorStop(.05, 'rgba(0,0,8,.9)'); q.addColorStop(.1, 'rgba(0,0,8,.62)'); q.addColorStop(.7, 'rgba(0,0,8,.3)'); q.addColorStop(1, 'rgba(0,0,8,0)'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); const t = new THREE.CanvasTexture(c), h = SP.add(new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24, 0, TAU, 0, .76), bas({ map: t, side: THREE.FrontSide }))); h.renderOrder = 3; return h; })();
 const EYE = SP.add(new THREE.Group()), sph = (r, col, x, o = {}) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 28), new THREE.MeshStandardMaterial({ color: col, roughness: .25, emissive: col, emissiveIntensity: .25, ...o })); m.position.x = x; EYE.add(m); return m; }; sph(1, 0xffffff, 0); sph(.62, 0x2F6FC2, .5); sph(.34, 0x0B1020, .82, { emissiveIntensity: 0 });
 const OBS = SP.add(new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xE4432B }))), RING = SP.add(new THREE.Mesh(new THREE.TorusGeometry(1, .005, 8, 160), new THREE.MeshBasicMaterial({ color: 0x9CC7FF }))), ARC = SP.add(new THREE.Mesh(new THREE.TorusGeometry(1, .004, 8, 80, 1.3), bas({ color: 0xffffff, opacity: .5 }))); 
 const DISC = SP.add(new THREE.Mesh(new THREE.CircleGeometry(1, 80), bas({ color: 0x9CC7FF, opacity: .1 }))), AXL = cone3(0xFFD9A0, 8); AXL.renderOrder = 2;
@@ -119,7 +119,7 @@ function space(c) {
   if (EA.visible) { EA.position.copy(E); EA.scale.setScalar(Re / .1); SP.face(EA, g === 'g3' ? 180 : 0); }
   if (g === 'g1') { EYE.visible = true; EYE.position.copy(E); EYE.scale.setScalar(32 / k); const a = Math.asin(o.Rs / o.ds), t = o.ds * Math.cos(a) ** 2 / k, r1 = o.ds * Math.cos(a) * Math.sin(a) / k; SEE.set(new THREE.Vector3(E.x + 28 / k, 0, 0), 0, new THREE.Vector3(E.x + t, 0, 0), r1, .3, .2); }
   const back = M.clone().sub(sunV).normalize(), L = M.distanceTo(sunV);
-  if (g === 'g2') { const len = (m.x - o.ex) / k; UMB.set(M, rm, M.clone().addScaledVector(back, len), Math.max(0, rm - len * (Rs - rm) / L), .8, .8); PEN.set(M, rm, M.clone().addScaledVector(back, len * 1.25), rm + len * 1.25 * (Rs + rm) / L, .45, 0);
+  if (g === 'g2') { const len = (m.x - o.ex) / k; UMB.set(M, rm, M.clone().addScaledVector(back, len), Math.max(0, rm - len * (Rs - rm) / L), .8, .8); PEN.set(M, rm, M.clone().addScaledVector(back, len), rm + len * (Rs + rm) / L, .45, .14);
     const v = M.clone().sub(E), b = v.dot(back), q = b * b - v.lengthSq() + Re * Re; if (q > 0) { const H = v.addScaledVector(back, -b - Math.sqrt(q)); SPT.visible = true; SPT.position.copy(E); SPT.scale.setScalar(Re * 1.012); SPT.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), H.normalize()); }
     OBS.visible = ARC.visible = true; OBS.position.set(E.x + Re, 0, E.z); OBS.scale.setScalar(8 / k); ARC.position.copy(E); ARC.scale.setScalar(o.Ro / k); ARC.rotation.set(Math.PI / 2, .65, 0, 'YXZ'); }
   if (g === 'g3' || g === 'g4') { const len = (g === 'g3' ? o.Ro + 60 * u : fT(0).R * 1.2) / k, f = (x) => Re - x * (Rs - Re) / (sunV.x - E.x); UMB.set(E, Re, new THREE.Vector3(E.x - len, 0, 0), Math.max(0, f(len)), .5, .34); mU.uS.value = Math.max(0, f(E.x - (g === 'g3' ? M.x : fT(vis, -1).x / k - (lay().x + lay().w / 2) / k))); mU.uX.value = E.x; }
@@ -137,7 +137,7 @@ function eyeView(c) {
 }
 function solar(c) {
   const o = sol(), m = sPos(vis), e = pt(o.ex, o.y); space(c); if (moonAt()) { glow(c, m, o.rm); if (S.sMax < .05 || S.osOk) arrow(m, o.rm, true); }
-  name('태양', pt(o.sx, o.y), 0); name('지구', { x: e.x - 6, y: e.y }, o.Re * e.k * 1.22 + 18); name('달', m, -o.rm * m.k - 24); if (cs(vis) > 0) sub('달의 그림자', (m.x + e.x + o.Re) / 2, m.y + o.rm + 34);
+  name('태양', pt(o.sx, o.y), 0); name('지구', { x: e.x - 6, y: e.y }, o.Re * e.k * 1.22 + 18); name('달', m, -o.rm * m.k - 24); { const q = SP.P(OBS.position); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.arc(q.x, q.y, 7, 0, TAU); c.stroke(); sub('보는 곳', q.x + 40, q.y - 16, '#fff'); } if (cs(vis) > 0) sub('달의 그림자', (m.x + e.x + o.Re) / 2, m.y + o.rm + 34);
 }
 function lunar(c) {
   const o = lun(), m = lPos(vis), e = pt(o.ex, o.y), k = RV(), len = o.Ro + 60 * U(); space(c); sides(c, w3(o.ex, o.y), o.Re / k, w3(o.ex - len, o.y), (o.Re - len * (o.Rs - o.Re) / (o.sx - o.ex)) / k, 'rgba(170,190,230,.6)');
@@ -162,12 +162,12 @@ function moonWin(c, v, dx, dy, rho) {   // 달 반지름 1 = R. dx·dy: 지구 �
 function panel(d) {
   const v = wins(), w = v[0], ty = w.y - w.r - 46, by = w.y + w.r + 12, k = quiz();
   if (S.g === 'g1' && !k) { kit.label('w', w.x, ty, 'name', '눈에 보이는 모습'); kit.label('n', w.x, by, 'pill', S.hid ? '태양이 완전히 가려졌어요!' : '달이 가까울수록 크게 보여요'); }
-  if (S.g === 'g2') { kit.label('w', w.x, ty, 'name', '남쪽 하늘의 태양'); const t = cs(vis); kit.label('n', w.x, by, 'pill', t <= 0 ? '태양이 다 보여요' : t >= .999 ? '개기 일식: 태양 전체가 가려짐' : vis < 0 ? '부분 일식: 오른쪽(서)부터 가려져요' : '부분 일식: 오른쪽(서)부터 드러나요'); }
+  if (S.g === 'g2') { kit.label('w', w.x, ty, 'name', '보는 곳에서 본 태양(남쪽 하늘)'); const t = cs(vis); kit.label('n', w.x, by, 'pill', t <= 0 ? '태양이 다 보여요' : t >= .999 ? '개기 일식: 태양 전체가 가려짐' : vis < 0 ? '부분 일식: 오른쪽(서)부터 가려져요' : '부분 일식: 오른쪽(서)부터 드러나요'); }
   if (S.g === 'g3' && !k) { kit.label('w', w.x, ty, 'name', '남쪽 하늘의 달'); const t = cl(vis); kit.label('n', w.x, by, 'pill', t <= 0 ? '둥근 보름달이 보여요' : t >= .999 ? '개기 월식: 달 전체가 가려짐' : vis < 0 ? '부분 월식: 왼쪽(동)부터 가려져요' : '부분 월식: 왼쪽(동)부터 드러나요'); }
   if (S.g === 'g4' && !k) { kit.label('w', w.x, ty, 'name', '삭일 때 태양'); kit.label('w2', v[1].x, ty, 'name', '보름일 때 달'); kit.label('n', w.x, by, 'name', over(1.06, vis * 6) > 0 ? '<b>일식</b>이 일어나요' : '일식이 없어요'); kit.label('n2', v[1].x, by, 'name', over(2.4, vis * 9) > 0 ? '<b>월식</b>이 일어나요' : '월식이 없어요'); }
   if (k) kit.label('q', ans().x, ans().y - 74, 'name', QZ[k].t);
   if (S.g === 'g4' && S.tilt === 2) kit.label('day', ans().x, ans().y + 60, 'name', '우리나라에서 볼 날: 월식 <b>2032년 4월 25일</b> 밤, 일식 <b>2035년 9월 2일</b>');
-  kit.note(S.g === 'g1' || S.g === 'g2' ? '태양은 일식 때에도 맨눈으로 보면 안 돼요. 크기와 거리는 실제와 달라요.' : S.g === 'g4' ? '실제 달의 길은 늘 약 5° 기울어져 있어요. 삭이나 보름의 달이 태양과 지구를 잇는 선 위에 올 때만 일식이나 월식이 일어나요.' : '크기와 거리는 실제와 달라요.');
+  kit.note('빈 곳을 끌면 돌려 볼 수 있어요. ' + (S.g === 'g1' || S.g === 'g2' ? '태양은 일식 때에도 맨눈으로 보면 안 돼요. 크기와 거리는 실제와 달라요.' : S.g === 'g4' ? '실제 달의 길은 늘 약 5° 기울어져 있어요. 삭이나 보름의 달이 태양과 지구를 잇는 선 위에 올 때만, 한 해에 몇 번 일식이나 월식이 일어나요.' : '크기와 거리는 실제와 달라요.'));
 }
 const dash = (c, a, hot) => { c.fillStyle = hot ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, a.h / 2); c.fill(); c.stroke(); c.setLineDash([]); };
 function front(c, d) {
@@ -185,7 +185,7 @@ function pickT(x, y) {
   const m = moonAt(); return m && Math.hypot(x - m.x, y - m.y) < 46 ? { n: 'moon', x: m.x, y: m.y } : null;
 }
 function move(d) {
-  if (d.n === 'view') { yaw = clamp(d.yaw - (d.px - d.x0) * .15, -24, 24); pit = clamp(d.pit + (d.py - d.y0) * .2, S.g === 'g4' ? 4 : 14, S.g === 'g4' ? 40 : 85); return; } if (d.n !== 'moon') return; const f = flat(d.x, d.y); if (!f) return;
+  if (d.n === 'view') { yaw = clamp(d.yaw - (d.px - d.x0) * .15, -24, 24); pit = clamp(d.pit + (d.py - d.y0) * .2, S.g === 'g4' ? 3 : 14, S.g === 'g4' ? 25 : 85); return; } if (d.n !== 'moon') return; const f = flat(d.x, d.y); if (!f) return;
   if (S.g === 'g1') { const o = one(); set(clamp((f.x - o.ex) / o.ds, .14, .8)); } else if (S.g === 'g2') { const o = sol(); set(Math.atan((o.y - f.y) / (o.Ro - o.Re)) / (o.as + o.am)); } else if (S.g === 'g3') { const o = lun(); set((f.y - o.y) / (o.sh + o.rm)); } else { const o = fT(); set((lun().y - f.y) / (o.R * Math.sin(24 * D))); }
 }
 function set(u) {   // 끄는 동안. 한가운데 가까이에서는 딱 맞음
@@ -193,7 +193,7 @@ function set(u) {   // 끄는 동안. 한가운데 가까이에서는 딱 맞음
   u = clamp(Math.abs(u) < (S.g === 'g2' ? .15 : NEAR) ? 0 : u, -END, END); if (S.g === 'g2') { S.us = u; const c = cs(u), first = S.sMax <= .05 && c > .05; S.sMax = Math.max(S.sMax, c); if (first) { sound.tock(); push(); } } else { S.ul = u; const c = cl(u), first = S.lMax <= .05 && c > .05; S.lMax = Math.max(S.lMax, c); if (first) { sound.tock(); push(); } }
 }
 function drop(d, cancel) {
-  const n = d.n; if (n === 'view') return; if (n === 'moon') { settle(); return void push(); } if (cancel) return void sound.softLow(); const j = +n[1]; if (n[0] === 'q') { if (on(d, ans()) || d.px === undefined || Math.hypot(d.px - d.x0, d.py - d.y0) < 6) answer(j); else sound.softLow(); return; } const i = [0, 1, 2].findIndex((s) => on(d, oSlot(s))); if (i < 0) sound.softLow(); else order(i, j);
+  const n = d.n; if (n === 'view') { if (!(Math.hypot(d.px - d.x0, d.py - d.y0) >= 6)) { yaw = 0; pit = PIT[S.g]; } return; } if (n === 'moon') { settle(); return void push(); } if (cancel) return void sound.softLow(); const j = +n[1]; if (n[0] === 'q') { if (on(d, ans()) || d.px === undefined || Math.hypot(d.px - d.x0, d.py - d.y0) < 6) answer(j); else sound.softLow(); return; } const i = [0, 1, 2].findIndex((s) => on(d, oSlot(s))); if (i < 0 && Math.hypot(d.px - d.x0, d.py - d.y0) < 6) { const e = S[ordering()].findIndex((x) => !x); return void order(e, j); } if (i < 0) sound.softLow(); else order(i, j);
 }
 function settle() {
   if (S.g === 'g2' && S.osOk && !S.sEnd && S.us >= 1) { S.sEnd = true; sound.chime(); talk(); } if (S.g === 'g3' && S.what === 1 && !S.lEnd && S.ul >= 1) { S.lEnd = true; sound.chime(); talk(); }

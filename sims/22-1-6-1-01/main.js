@@ -134,7 +134,7 @@ function backStraw(c) {
   const pl = place(), sy = surf(), tl = topL();
   if (pl === 'space') { const e = document.querySelector('.st-brand h1').parentElement.getBoundingClientRect(), u = U(e.left - 10, e.top - 4); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(u.x, u.y, (e.width + 22) / T.s, (e.height + 8) / T.s, 14); c.fill(); }
   const cap = pl === 'sealed', CX = (CUP.x0 + CUP.x1) / 2, SX = (ST.x0 + ST.x1) / 2, zc = (p, u) => { const x = (p.x - CX) / 100; return Math.abs(x) < 1.6 && p.y > (cap ? LID : CUP.y0) - 6 ? u * .8 * Math.sqrt(Math.max(.02, 1.5 ** 2 - x * x)) : u * .7; };
-  G3.balls(air, 5.5, zc); G3.balls(inner, 5.5, zc); G3.balls(straw.filter((p) => p.y < tl), 5.5, () => 0); G3.put(cap ? 'cupS' : 'cup', () => cup3(cap ? 2.6 : 2.3), CX, FLOOR); G3.put('juice', () => juice3(1.6, .6, 4), CX, FLOOR - 5).set(G3.h(sy) - G3.h(FLOOR - 5)); G3.put('col', () => juice3(.215, .97, 5.3), SX, 526).set(G3.h(tl) - G3.h(526)); G3.put('straw', () => straw3(3.92), SX, 526); if (cap) G3.put('lid', () => lid3((SX - CX) / 100), CX, LID);
+  G3.balls(air, 5.5, zc); G3.balls(inner, 5.5, zc); G3.balls(straw.filter((p) => p.y < tl), 5.5, () => 0); G3.put(cap ? 'cupS' : 'cup', () => cup3(cap ? 2.6 : 2.3), CX, FLOOR); G3.put('juice', () => juice3(1.6, .78, 4), CX, FLOOR - 5).set(G3.h(sy) - G3.h(FLOOR - 5)); G3.put('col', () => juice3(.215, .97, 5.3), SX, 526).set(G3.h(tl) - G3.h(526)); G3.put('straw', () => straw3(4.06), SX, 526); if (cap) G3.put('lid', () => lid3((SX - CX) / 100), CX, LID);
   G3.put('man', drinker3, HEAD.x, HEAD.y);
   fx.draw(c, true);
 }
