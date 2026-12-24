@@ -187,6 +187,8 @@ try {
       await el.focus(); await page.keyboard.press('Enter'); await sleep(1500);
       result.controls.push({ label, screen: before.shot !== hash(await page.screenshot()), bridge: before.state !== await bridge(page), sound: (await page.evaluate(() => window.__snd)) > before.snd });
     }
+    // 앞에서 눌러 본 [멈추기]·[화면 가볍게]는 fps를 재기 전에 되돌림
+    await page.evaluate(() => ['btnPause', 'btnLite'].forEach((i) => { const b = document.getElementById(i); if (b && b.getAttribute('aria-pressed') === 'true') b.click(); }));
     if (covered.length) add('낮음', '조작', '다른 요소(열린 창 등)에 가려 바로 누를 수 없었던 버튼: ' + covered.join(', '));
     const ctl = result.controls.filter(c => !c.error);
     if (ctl.length && !ctl.some(c => c.bridge)) add('중간', 'SimBridge', '어떤 조작으로도 SimBridge 상태가 바뀌지 않음');
