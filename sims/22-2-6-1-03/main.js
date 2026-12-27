@@ -126,7 +126,7 @@ const shell = new StageShell({
   unit: '22-2-6-1-03', title: '순환계', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ beats: S.b, at: ST[seg()][0], restPulse: S.r[0] ? BPM[0] : '', exercisePulse: S.r[1] ? BPM[1] : '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

@@ -129,7 +129,7 @@ const shell = new StageShell({
   unit: '22-2-7-2-01', title: '옴의 법칙', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ records: `긴 ${S.rc[0].filter(Boolean).length}/4 · 짧은 ${S.rc[1].filter(Boolean).length}/4`, sorted: `${S.bx.filter(Boolean).length}/9` }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

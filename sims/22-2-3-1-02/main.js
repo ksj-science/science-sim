@@ -111,7 +111,7 @@ const shell = new StageShell({
   unit: '22-2-3-1-02', title: '다양한 거울과 렌즈', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ observed: EK.filter((k) => S.ob[k]).map((k) => `${EL[k].n} ${S.ob[k].filter(Boolean).length}/3`).join(', '), beams: EK.filter((k) => S.bm[k]).length, uses: Object.keys(S.us).length }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

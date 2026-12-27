@@ -119,7 +119,7 @@ const shell = new StageShell({
   unit: '15-3-6-2-01', title: '에너지는 전환되고 보존돼', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ dropRuns: S.rec.filter(Boolean).length, turnsB: S.rb.map((v, i) => (v ? SP[i][3] / 10 : '')).join('/'), campOk: OB.filter((_, i) => okO(i)).length }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const CK = ['보통·연결', '보통·끊음', '많이·연결', '많이·끊음'], TJI = [1, 0, 2, 0];

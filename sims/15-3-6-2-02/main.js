@@ -119,7 +119,7 @@ const shell = new StageShell({
   unit: '15-3-6-2-02', title: '움직이는 자석이 전기를 만들어', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ maxFast: Math.max(0, ...S.log.map((r) => Math.abs(r.p))), stillZero: S.st ? '예' : '아니요', torchBright: Math.round(S.mb) }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const rd = (v, n = 1) => +v.toFixed(n), lb = (r) => ({ who: r.w ? '코일' : '자석', act: ['빼기', '넣기', '가만히'][r.i], pole: r.f ? 'S' : 'N', sign: r.p > 0 ? '+' : r.p < 0 ? '-' : '0', peak: Math.abs(r.p), pace: PA[r.s] || '' }), PA = ['천천히', '보통', '빠르게'];

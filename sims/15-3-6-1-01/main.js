@@ -104,7 +104,7 @@ const shell = new StageShell({
   unit: '15-3-6-1-01', title: '떨어지는 물체의 역학적 에너지', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ 평균속력: n5(0) ? `50cm ${f2(avg(0, 0))} / 0cm ${f2(avg(0, 1))}` : '', 표정답: `${S.tb[S.bl].filter((v) => v !== null).length}/9`, 부딪침처리: S.br ? '기록하려 함' : S.bp ? '버림' : '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

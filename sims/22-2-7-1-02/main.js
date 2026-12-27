@@ -96,7 +96,7 @@ const shell = new StageShell({
   unit: '22-2-7-1-02', title: '정전기 유도', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.gu < 0 ? '' : QZ.gu.t[S.gu], ball: `(−)빨대 ${S.ng ? '✓' : '-'} · (+)유리 막대 ${S.ps ? '✓' : '-'}`, can: `(+) ${S.cp ? '✓' : '-'} · (−) ${S.cn ? '✓' : '-'}` }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {
@@ -147,8 +147,8 @@ function drop(d, cancel) {
 }
 function key() {
   if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); } else if (PC()) { const P = PC(), i = S[P.k].indexOf(0); put(P.a[i], i); }
-  else if (S.g === 'g1') { if (!S.hg) { S.hg = 1; A.v = 1.2; sound.ding(); } else if (S.s0 && S.rb < RUB) { A.rb = 1.6; rub(0); } else A.au = { t: 0, k: 0 }; }
-  else if (S.g === 'g2') A.go = S.fq === 1 && !S.aw ? 12 : A.X < 4 ? 12 : 3; else A.au = { t: 0, k: S.cp ? 1 : 0 };
+  else if (S.g === 'g1') { if (!S.hg) { S.hg = 1; A.v = 1.2; sound.ding(); } else if (S.s0 && S.rb < RUB) { A.rb = 1.6; rub(0); } else if (!A.au) A.au = { t: 0, k: 0 }; }
+  else if (S.g === 'g2') A.go = S.fq === 1 && !S.aw ? 12 : A.X < 4 ? 12 : 3; else if (!A.au) A.au = { t: 0, k: S.cp ? 1 : 0 };
   live = .5; talk(); push();
 }
 

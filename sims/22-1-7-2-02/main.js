@@ -66,7 +66,7 @@ const GROUPS = [{ id: 'g1', tab: '1 공전', name: '지구의 공전' }, { id: '
 shell = new StageShell({
   unit: '22-1-7-2-02', title: '지구 공전과 별자리 변화', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 기록칸: `${Object.keys(S.noon).length + Object.keys(S.night).length}/8`, 예상: S.pred || '-', 생일: S.bday >= 0 ? '✓' : '-' }), snapshot: () => ({ sc: S.bday >= 0 ? { ...S, bday: -1, birth: false, day: 165 } : { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 기록칸: `${Object.keys(S.noon).length + Object.keys(S.night).length}/8`, 예상: S.pred || '-', 생일: S.bday >= 0 ? '✓' : '-' }), whole: () => ({ sc: { ...S } }), snapshot: () => ({ sc: S.bday >= 0 ? { ...S, bday: -1, birth: false, day: 165 } : { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

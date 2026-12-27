@@ -102,7 +102,7 @@ const shell = new StageShell({
   unit: '15-3-1-1-01', title: '화학 반응식 만들기', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ solved: cnt(Object.values(S.ok)) + '/6', equation: eqT(), subscript: S.sb ? 'O' : 'X' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => { kit.end_(true); };
 const eqT = (k = rx()) => { const c = (m, i) => (S.c[k][i] > 1 ? S.c[k][i] : '') + MO[m].f, n = RX[k].L.length; return RX[k].L.map(c).join(' + ') + ' → ' + RX[k].R.map((m, i) => c(m, i + n)).join(' + '); };

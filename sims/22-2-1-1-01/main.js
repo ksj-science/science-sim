@@ -65,7 +65,7 @@ const shell = new StageShell({
   unit: '22-2-1-1-01', title: '용해도', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ max60: S.max ? '110 g' : '', gas: S.why === WHYA ? '○' : '' }),
-  snapshot: () => ({ sc: { ...S, T: S.K } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, T: S.K } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

@@ -127,8 +127,8 @@ let cyl = [], calm = [0, 0, 0], bobs = [0, 0, 0];
 const pOut = (i) => 1 + S.wt[i], weightHome = (i) => ({ x: 836 + (i % 2) * 0, y: 250 + i * 84 }), watch3 = { x: 836, y: 420 }, left = () => 4 - S.wt[1] - S.wt[2];
 function initCyl() { cyl = CX.map((x) => new Cylinder({ x0: x - 88, x1: x + 88, bot: BOT, lpx: LPX, n: 230, r: 3.2, vMax: 4, spd: 1.3, M: 14, cf: 3, tp: true })); cyl.forEach((c, i) => { c.y = c.yFor(4 / pOut(i)); c.pin = pOut(i) * c.P1; c.fill(); }); calm = [0, 0, 0]; cnt = null; fx.clear(); }
 function g3(V, dt, d) {
-  const n = 3; for (let q = 0; q < n; q++) cyl.forEach((c, i) => { const h = c.step(dt / n, pOut(i), q ? null : (p) => fx.sp.length < 90 && fx.add({ x: p.x, y: c.y, nx: 0, ny: -1 }, HOT, false, .6)); if (cnt) cnt.n[i] += h; });
-  cyl.forEach((c, i) => { const e = 4 / pOut(i); calm[i] = Math.abs(c.vol() - e) / e < .09 ? calm[i] + dt : Math.max(0, calm[i] - dt * 2); if (!S.set[i] && S.wt[i] === NEED[i] && calm[i] > .8) { S.set[i] = true; sound.ding(); talk(); push(); } });
+  const n = Math.max(3, Math.ceil(dt / .006)); for (let q = 0; q < n; q++) cyl.forEach((c, i) => { const h = c.step(dt / n, pOut(i), q ? null : (p) => fx.sp.length < 90 && fx.add({ x: p.x, y: c.y, nx: 0, ny: -1 }, HOT, false, .6)); if (cnt) cnt.n[i] += h; });
+  cyl.forEach((c, i) => { const e = 4 / pOut(i); calm[i] = Math.abs(c.vol() - e) / e < .09 ? calm[i] + dt : Math.max(0, calm[i] - dt * .5); if (!S.set[i] && S.wt[i] === NEED[i] && calm[i] > .8) { S.set[i] = true; sound.ding(); talk(); push(); } });
   if (cnt) { const o = Math.ceil(cnt.t); cnt.t -= dt; if (Math.ceil(cnt.t) !== o) sound.tick(.5); if (cnt.t <= 0) { S.c3 = cnt.n; cnt = null; sound.ding(); talk(); push(); } }
   V.back = (c) => {
     vw.begin(c); view3(); cyl.forEach((o, i) => {
@@ -188,7 +188,7 @@ const GROUPS = [{ id: 'g1', tab: '1 주사기', name: '주사기와 압력 센�
 const shell = new StageShell({
   unit: '22-1-6-1-02', title: '기체의 압력과 부피 관계', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 기록수: `${S.rec.length}/6`, 최저용기압력: `${S.minP.toFixed(1)} kPa`, 방울: S.risen ? '수면까지' : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 기록수: `${S.rec.length}/6`, 최저용기압력: `${S.minP.toFixed(1)} kPa`, 방울: S.risen ? '수면까지' : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

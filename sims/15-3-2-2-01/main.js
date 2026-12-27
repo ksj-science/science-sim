@@ -135,7 +135,7 @@ const shell = new StageShell({
   unit: '15-3-2-2-01', title: '포화 수증기량과 이슬점', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ satTemps: S.sr.join(','), judged: nJ(), dewRuns: S.log.length }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const cur = () => (S.g === 'g1' ? [S.T, S.w] : S.g === 'g2' ? [S.px, S.pw] : S.g === 'g3' ? [S.t3, vap3()] : [S.cs >= 0 ? CT[S.cs] : 30, S.cs >= 0 ? Math.min(14, ws(CT[S.cs])) : 14]);

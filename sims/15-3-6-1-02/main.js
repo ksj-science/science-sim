@@ -103,7 +103,7 @@ const shell = new StageShell({
   unit: '15-3-6-1-02', title: '던져 올린 물체의 역학적 에너지', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ maxHeight: S.H, markRows: S.rows.length, cmpOk: `${S.cmp.filter(Boolean).length}/8` }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; S.rows = S.rows.filter((r) => r.v && !r.a); enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const rd = (v, n = 2) => +v.toFixed(n);

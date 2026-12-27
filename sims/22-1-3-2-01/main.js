@@ -68,7 +68,7 @@ const shell = new StageShell({
   unit: '22-1-3-2-01', title: '비열', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.pred < 0 ? '' : ['물', '비슷', '콩기름'][S.pred], packTries: Object.keys(S.packs).map((m) => PACK[m][0]).join('·') }),
-  snapshot: () => ({ sc: { ...S, t: S.t >= END ? END : -1, on: S.packed ? 'water' : '', pt: S.packed ? 30 : -1 } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, t: S.t >= END ? END : -1, on: S.packed ? 'water' : '', pt: S.packed ? 30 : -1 } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

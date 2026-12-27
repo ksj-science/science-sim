@@ -104,7 +104,7 @@ const shell = new StageShell({
   unit: '22-2-7-1-01', title: '마찰 전기', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], electrons: `빨대 ㉠ ${S.q[0]} · ㉡ ${S.q[1]}`, force: `밀려남 ${S.pu ? '✓' : '-'} · 끌려옴 ${S.pl ? '✓' : '-'}` }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

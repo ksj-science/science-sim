@@ -90,7 +90,7 @@ const shell = new StageShell({
   unit: '22-2-5-1-03', title: '광합성에 영향을 주는 환경요인', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.p1 < 0 ? '' : SHP[S.p1], runs: `빛 ${cnt('L')} · CO₂ ${cnt('C')} · 온도 ${cnt('T')}`, best: S.be ? S.be.toFixed(1) + '분' : '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

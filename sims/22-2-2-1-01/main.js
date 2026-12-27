@@ -61,7 +61,7 @@ const shell = new StageShell({
   unit: '22-2-2-1-01', title: '지권의 층상 구조', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ depth: Math.round(S.mx) + ' km', layers: S.nm.filter(Boolean).length + '/4', states: S.st.filter(Boolean).length + '/4', volume: S.vo.filter(Boolean).length + '/4' }),
-  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

@@ -60,7 +60,7 @@ const shell = new StageShell({
   unit: '22-2-1-2-01', title: '끓는점 차를 이용한 분리', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ tubes: S.n + '/3', tower: S.o0.filter(Boolean).length + '/5' }),
-  snapshot: () => ({ sc: { ...S, t: S.n ? END[S.n - 1] : 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, t: S.n ? END[S.n - 1] : 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

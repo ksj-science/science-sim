@@ -95,7 +95,7 @@ const shell = new StageShell({
   unit: '22-2-3-2-01', title: '파동의 발생과 전달', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ guess: S.gu < 0 ? '' : QZ.guess.t[S.gu], measured: S.L ? `파장 ${m2(S.L)} m, 진폭 ${m2(S.Am)} m, 주기 ${m2(S.Pd)}초` : '', photos: S.ph.map((p, i) => (p ? CO[i][0] : '')).filter(Boolean).join(', ') }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

@@ -61,7 +61,7 @@ const shell = new StageShell({
   unit: '22-2-1-1-04', title: '순물질과 혼합물', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ sorted: S.it.filter(Boolean).length + '/8', who: S.who < 0 ? '' : CAND[S.who][0] }),
-  snapshot: () => ({ sc: { ...S, h: S.h >= HT ? HT : 0, c: S.c >= CT ? CT : 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, h: S.h >= HT ? HT : 0, c: S.c >= CT ? CT : 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

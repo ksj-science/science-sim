@@ -104,7 +104,7 @@ const shell = new StageShell({
   unit: '15-3-7-2-01', title: '팽창하는 우주', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ table: `${[...S.r1.v, ...S.r2.v].filter(Boolean).length}/6`, observers: S.bs.length, prediction: P1[S.pr] || '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const rO = (r) => ({ d: r.d || null, l12: r.v[0] ? LEN(0, r.d) : null, l13: r.v[1] ? LEN(1, r.d) : null, l23: r.v[2] ? LEN(2, r.d) : null });

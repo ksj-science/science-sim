@@ -104,7 +104,7 @@ const shell = new StageShell({
   unit: '22-2-2-3-02', title: '화산과 지진의 분포', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ many: S.hi ? `지진 ${S.hi[0]}·화산 ${S.hi[1]}` : '', few: S.lo ? `지진 ${S.lo[0]}·화산 ${S.lo[1]}` : '', band: S.km ? S.km + ' km' : '', koreaJapan: S.kr && S.jp ? `${S.kr[0]}:${S.jp[0]}` : '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

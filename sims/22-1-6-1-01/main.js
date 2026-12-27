@@ -166,7 +166,7 @@ const shell = new StageShell({
   unit: '22-1-6-1-01', title: '기체의 압력과 대기압', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ 병나입자: S.nb, 유리종기압: S.minP, 장면: { earth: '지구', space: '우주', sealed: '막은 병', why: '결론' }[S.st] }),
-  snapshot: () => ({ sc: { ...S, open: false, opened: S.opened && !S.open, nb: S.opened && !S.open ? NB : NA } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, open: false, opened: S.opened && !S.open, nb: S.opened && !S.open ? NB : NA } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

@@ -60,7 +60,7 @@ const GROUPS = [{ id: 'g1', tab: '1 망원경 만들기', name: '망원경 만�
 shell = new StageShell({
   unit: '22-1-7-2-05', title: '천체 망원경 관측소', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 사진: S.F.map((k) => TG[k].n).join('·') || '-', 태양안전실수: S.sg, 틀림: S.miss }), snapshot: () => ({ sc: S }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 사진: S.F.map((k) => TG[k].n).join('·') || '-', 태양안전실수: S.sg, 틀림: S.miss }), snapshot: () => ({ sc: S }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

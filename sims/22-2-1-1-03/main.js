@@ -72,7 +72,7 @@ const shell = new StageShell({
   unit: '22-2-1-1-03', title: '녹는점과 끓는점', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ mp: S.mp ? MP + ' ℃' : '', bp: S.bp ? '78 ℃' : '' }),
-  snapshot: () => ({ sc: { ...S, t: S.t >= END ? END : S.t >= HEAT ? HEAT : 0, bt: S.bt.map((v) => (v >= BE ? BE : 0)), on: S.on >= 0 && S.bt[S.on] >= BE ? S.on : -1 } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, t: S.t >= END ? END : S.t >= HEAT ? HEAT : 0, bt: S.bt.map((v) => (v >= BE ? BE : 0)), on: S.on >= 0 && S.bt[S.on] >= BE ? S.on : -1 } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

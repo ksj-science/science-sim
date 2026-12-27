@@ -61,7 +61,7 @@ const shell = new StageShell({
   unit: '22-1-3-1-02', title: '열평형', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.ph === null || S.pc === null ? '' : `뜨 ${Math.round(S.ph)}·찬 ${Math.round(S.pc)} ℃`, eqMark: S.mark === null ? '' : `${S.mark.toFixed(1)}분`, targetTries: S.tries }),
-  snapshot: () => ({ sc: { ...S, t: S.t >= TMAX ? TMAX : -1, t4: S.t4 >= TMAX && S.goal ? TMAX : -1, P: S.even ? S.P : [60, 10], join: S.even, lt: S.life[L().id] ? 1 : 0, put: !!S.life[L().id] && S.put, dir: !!S.life[L().id] && S.dir } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S, t: S.t >= TMAX ? TMAX : -1, t4: S.t4 >= TMAX && S.goal ? TMAX : -1, P: S.even ? S.P : [60, 10], join: S.even, lt: S.life[L().id] ? 1 : 0, put: !!S.life[L().id] && S.put, dir: !!S.life[L().id] && S.dir } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 
