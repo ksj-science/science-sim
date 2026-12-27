@@ -87,7 +87,7 @@ const shell = new StageShell({
   unit: '22-2-8-2-01', title: '우주 팽창', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ first: cnt(S.a1) + '/3', later: cnt(S.a2) + '/3', bases: cnt(S.bs) + '/4' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => { kit.end_(true); };
 function push() {

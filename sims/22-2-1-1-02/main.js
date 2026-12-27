@@ -75,7 +75,7 @@ const shell = new StageShell({
   unit: '22-2-1-1-02', title: '밀도', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ salt: S.salt ? S.salt + ' g' : '', brine: S.salt ? brine().toFixed(2) : '' }),
-  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; mend(); enter(); },
 });
 shell.onLock = () => kit.end_(true);
 
@@ -227,5 +227,5 @@ function g4(V, dt, d, k) {
 }
 
 window.__sim = { S: () => S, pos: { mid, home, scale, pt, ringAt, askHome, tray, cyl, inCyl, objAt, cardAt, kitS, bk, qBox, qSlot, bal, bellHome, spotR, pan }, RHO, CARD, cardObj, leak: () => leak };
-const sv = shell.load(); if (sv && sv.sc) S = { ...fresh(), ...sv.sc }; if (S.pan > 3 && !S.x) S.pan = -1; if (!S.up) S.bal = ''; S.rm = S.rm.map((v, i) => (v === ROOM[i][2] ? v : ''));
+const sv = shell.load(); if (sv && sv.sc) S = { ...fresh(), ...sv.sc }; mend(); function mend() { if (S.pan > 3 && !S.x) S.pan = -1; if (!S.up) S.bal = ''; S.rm = S.rm.map((v, i) => (v === ROOM[i][2] ? v : '')); }
 shell.start(); enter();

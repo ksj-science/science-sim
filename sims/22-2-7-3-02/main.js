@@ -162,7 +162,7 @@ const shell = new StageShell({
   unit: '22-2-7-3-02', title: '코일이 받는 힘과 전동기', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ swing: S.ob.filter(Boolean).length + '/4', move: S.rx.map((v) => v || '-').join('/'), rpm: Math.round(Math.abs(A.rp) / 5) * 5 }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc, sg: 0 }; enter(); },
 });
 shell.onLock = () => { kit.end_(true); mute(); };
 function push() {
@@ -229,6 +229,7 @@ function drop(d, cancel) {
   talk(); push();
 }
 function key() {
+  A.ok = 0;
   const P = PC(), need = (s, m) => { if (S.s !== s) { if (S.sw) sw(); else swp(); } else if (S.mp !== m) flip(); else if (!near()) S.d = 3; else if (!S.sw) sw(); }; if (Q()) { key.q = ((key.q ?? -1) + 1) % 3; quiz(key.q); }
   else if (P) { const k = S[P.k].indexOf(0); if (k >= 0) put(P.a[k], k); }
   else if (S.g === 'g1') { if (!S.of) { if (S.sw) sw(); S.d = 3; } else if (!full(S.ob)) { const i = S.ob.indexOf(0); need(i > 1 ? -1 : 1, i % 2 ? -1 : 1); } else if (!S.pv) bt('n1'); else if (!S.sw) sw(); else flip(); }

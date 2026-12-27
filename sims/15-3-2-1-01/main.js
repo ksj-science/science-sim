@@ -94,7 +94,7 @@ const shell = new StageShell({
   unit: '15-3-2-1-01', title: '복사 평형과 온실 효과', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ cupRunsDone: S.runs.length, earthTempC: +S.E.toFixed(1), ghg: S.gh }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; if (S.g === 'g4' && S.im === 2 && !S.nb) S.E = 15; /* 기온이 오르는 것을 처음부터 다시 봄 */ enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const AB = () => (S.on ? 100 * ab() : 0), EM = () => 100 * (S.T - T0) / 14;

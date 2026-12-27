@@ -59,7 +59,7 @@ const GROUPS = [{ id: 'g1', tab: '1 회전목마', name: '회전목마' }, { id:
 shell = new StageShell({
   unit: '22-1-7-2-01', title: '지구 자전과 겉보기 운동', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 천구시간: `${R1(S.dayMax)}시간`, 본하늘: DIR.filter((d) => S.shot[d[0]]).map((d) => d[1]).join('') || '-', 방향카드: S.putT ? `${S.putT}번에` : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 천구시간: `${R1(S.dayMax)}시간`, 본하늘: DIR.filter((d) => S.shot[d[0]]).map((d) => d[1]).join('') || '-', 방향카드: S.putT ? `${S.putT}번에` : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const near4 = () => DIR[Math.round(norm(S.az) / 90) % 4];

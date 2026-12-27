@@ -113,7 +113,7 @@ const shell = new StageShell({
   unit: '22-2-4-1-02', title: '주기율표', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ lens: `${S.mg} ${NM[S.mg]}`, sorted: S.so.filter((v) => v >= 0).length, guess: S.qr < 0 ? '' : QZ.rb.t[S.qr] }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const bits = (n) => n.toString(2).replace(/0/g, '').length;

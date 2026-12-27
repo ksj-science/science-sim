@@ -98,7 +98,7 @@ const shell = new StageShell({
   unit: '22-2-6-2-02', title: '배설계', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ wastes: S.ws.filter(Boolean).length, organs: S.n.filter(Boolean).length, nephron: `여과 ${S.fi.filter(Boolean).length}/6 · 재흡수 ${S.re.filter(Boolean).length}/3 · 분비 ${S.se}`, compared: S.ex.filter(Boolean).length }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

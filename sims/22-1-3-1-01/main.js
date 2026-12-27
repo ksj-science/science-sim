@@ -51,7 +51,7 @@ const shell = new StageShell({
   unit: '22-1-3-1-01', title: '온도와 입자 운동', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); },
   go, extra: () => ({ predict: S.pred < 0 ? '' : PRED[S.pred], temps: S.T.map(Math.round).join(' / ') + ' ℃', shakeTemp: Math.round(S.sh) }),
-  snapshot: () => ({ sc: { ...S, ink: S.ink >= INK_END ? INK_END : -1, T: S.T.map((t) => Math.round(t * 10) / 10) } }), restart: () => { drop(true); S = fresh(); miss = 0; enter(); },
+  snapshot: () => ({ sc: { ...S, ink: S.ink >= INK_END ? INK_END : -1, T: S.T.map((t) => Math.round(t * 10) / 10) } }), restart: () => { drop(true); S = fresh(); miss = 0; enter(); }, restore: (v) => { drop(true); S = { ...fresh(), ...v.sc }; miss = 0; enter(); },
 });
 shell.onLock = () => drop(true);
 
@@ -132,7 +132,7 @@ function pick(x, y) {
   if (S.g === 'g3') { if (S.sorted) return null; const i = W.X3.findIndex((q) => near(x, y, { x: q, y: W.slotY }) || near(x, y, { x: q, y: W.Y3 }, W.R3)); return i < 0 ? null : { n: S.order[i], x: W.X3[i], y }; }
   const f = flask(); return Math.abs(x - f.x) < f.w * .55 && y > f.y && y < f.y + f.h ? { n: 'flask', x: f.x, y: f.y } : null;
 }
-cv.addEventListener('pointerdown', (e) => { if (shell.locked || drag) return; const [x, y] = XY(e), p = pick(x, y); if (!p) return; run.pause(false); cv.setPointerCapture(e.pointerId); drag = { ...p, dx: x - p.x, dy: y - p.y, y0: y, f0: flaskY, far: 0 }; if (p.n === 'flask') anim = null; sound.tap(); cv.style.cursor = 'grabbing'; });
+cv.addEventListener('pointerdown', (e) => { if (shell.locked || drag) return; const [x, y] = XY(e), p = pick(x, y); if (!p) return; shell.used(); run.pause(false); cv.setPointerCapture(e.pointerId); drag = { ...p, dx: x - p.x, dy: y - p.y, y0: y, f0: flaskY, far: 0 }; if (p.n === 'flask') anim = null; sound.tap(); cv.style.cursor = 'grabbing'; });
 cv.addEventListener('pointermove', (e) => {
   const [x, y] = XY(e); if (!drag) { cv.style.cursor = !shell.locked && pick(x, y) ? 'grab' : ''; return; }
   if (drag.n === 'pull') { pull = clamp(y - drag.y0, 0, pullMax()); if (pull >= pullMax() * .94) { drag = null; ink(); } return; }
@@ -159,7 +159,7 @@ cv.addEventListener('pointerup', () => drop()); cv.addEventListener('pointercanc
 
 /* 키보드(엔터·스페이스): 지금 할 일을 한 번 */
 cv.addEventListener('keydown', (e) => {
-  if (!['Enter', ' '].includes(e.key) || shell.locked || drag || shell.modalOpen) return; e.preventDefault(); run.pause(false);
+  if (!['Enter', ' '].includes(e.key) || shell.locked || drag || shell.modalOpen) return; e.preventDefault(); shell.used(true); run.pause(false);
   if (S.g === 'g1') { if (S.pred < 0) { S.pred = 2; sound.ding(); push(); } else if (S.ink < 0) ink(); }
   else if (S.g === 'g2') { if (S.same) return; if (!S.heat) S.T[0] = Math.min(95, S.T[0] + 10); else if (!S.cool) S.T[1] = Math.max(2, S.T[1] - 10); else S.T[1] += clamp(S.T[0] - S.T[1], -10, 10); if (S.T[0] >= 40) S.heat = true; if (S.T[1] <= 20) S.cool = true; else if (S.heat && S.cool && S.T[0] === S.T[1]) S.same = true; sound.tick(S.T[0] / 95); talk(); push(); }
   else if (S.g === 'g3' && S.part === 'match') { const o = Object.keys(OBJ).find((q) => !(q in S.put)); if (o) place(o, WANT.indexOf(o)); }

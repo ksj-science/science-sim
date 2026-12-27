@@ -42,7 +42,7 @@ const rabbitPt = (r) => () => { const b = W.box(r); return { x: b.x, y: b.y - b.
 const drag2 = (a, b, text) => ({ target: '#scene', point: a, toPoint: b, action: 'drag', text });
 const mid = (f) => W.rabbits.filter((r) => !r.gone && f(r)).sort((a, b) => Math.abs(a.u - .5) - Math.abs(b.u - .5))[0];
 function hint() {
-  const nx = document.getElementById('btnNext'); if (nx) return { target: nx, action: 'click', text: '<b>눌러서</b> 이어 가요.' };
+  const nx = document.getElementById('btnNext'); if (nx && !nx.disabled && (!shell.at || shell._mid())) return { target: nx, action: 'click', text: '<b>눌러서</b> 이어 가요.' };
   if (shell.modalOpen) return { target: '#stCard .main', action: 'click', text: '<b>눌러서</b> 이어 가요.' };
   if (S.busy) return { target: '#scene', action: 'look', text: '움직임이 끝날 때까지 지켜봐요.' };
   if (S.scene === 's1') { const r = mid((q) => !q.nest && nestN(q.color) < 2); if (!r) return null; const n = W.nests.find((q) => q.color === r.color); return drag2(rabbitPt(r), at(W.X(n.u), W.Y(n.v) - 20), '토끼를 끌어 <b>털색이 같은</b> 흰 동그라미에 놓아요.'); }
@@ -62,7 +62,8 @@ const shell = new StageShell({
   go: (g) => { if (g === current()) return; if (g === 'g3' && current() === 'g4') { S.gen = 0; S.sw = { L: 0, R: 0 }; } jump(g); },
   extra: () => ({ generation: S.lastVarGen, predict: (NAME[S.predict.L] || '-') + '/' + (NAME[S.predict.R] || '-'), noVarSurvivors: S.nvSurv ?? '' }),
   snapshot: () => ({ keep: { sumSeen: S.sumSeen, nvTried: S.nvTried, nvSurv: S.nvSurv, lastVar: S.lastVar, lastVarGen: S.lastVarGen, predict: S.predict }, sc: stable }),
-  restart: () => scene1(),
+  busy: () => S.busy, restart: () => scene1(), tabStart: (g) => { drop(true); jump(g); },
+  restore: (v) => { drop(true); if (v.sc) { Object.assign(S, v.keep); restore(v.sc); } else scene1(); },
 });
 shell.onLock = () => { drop(true); tok++; S.busy = false; };
 window.__sim = { S, W, shell };      // 자동 점검용
@@ -250,7 +251,7 @@ function split() { COLORS.forEach((c) => W.rabbits.filter((r) => r.color === c).
 const cv = $('scene'), XY = (e) => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
 const near = (x, y, q, r) => Math.hypot(x - q.x, y - q.y) < r;
 cv.addEventListener('pointerdown', (e) => {
-  if (shell.locked || drag) return; run.pause(false); const [x, y] = XY(e), k = W.k; cv.setPointerCapture(e.pointerId);
+  if (shell.locked || drag) return; shell.used(); run.pause(false); const [x, y] = XY(e), k = W.k; cv.setPointerCapture(e.pointerId);
   if (W.sun && near(x, y, W.sunAt(W.sun.p), 54 * k)) { drag = { t: 'sun' }; W.sun.held = true; sound.tap(); return; }
   if (S.busy) return;
   if (S.scene === 's2' && !S.river) { drag = { t: 'river', pts: [[clamp(x / W.W, .3, .7), 0]] }; W.trail = false; return; }
@@ -298,7 +299,7 @@ cv.addEventListener('pointerup', () => drop()); cv.addEventListener('pointercanc
 
 /* 키보드(엔터·스페이스): 지금 할 일을 한 번 */
 cv.addEventListener('keydown', (e) => {
-  if (!['Enter', ' '].includes(e.key) || shell.locked || drag || shell.modalOpen) return; e.preventDefault(); run.pause(false); if (S.busy) return;
+  if (!['Enter', ' '].includes(e.key) || shell.locked || drag || shell.modalOpen) return; e.preventDefault(); shell.used(true); run.pause(false); if (S.busy) return;
   if (S.scene === 's1') { const r = mid((q) => !q.nest && nestN(q.color) < 2) || mid((q) => !q.nest); if (r) { const n = W.nests.find((q) => q.color === r.color); r.u = n.u; r.v = n.v + .03; drag = { t: 'rabbit', o: r }; drop(); } }
   else if (S.scene === 's2' && !S.river) flow(RIVER.map((p) => p.slice())).then((ok) => { if (ok) { push(); learn2(); } });
   else if (phase() === 'hunt') { const r = mid((q) => !q.tested && q.side === (S.sw.L < 2 ? 'L' : 'R')); if (r && !W.hawk.away) attack(r, W.hawkHome()); }

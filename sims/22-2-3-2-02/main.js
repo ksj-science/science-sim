@@ -132,7 +132,7 @@ const shell = new StageShell({
   unit: '22-2-3-2-02', title: '소리의 특성', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ guess: S.gu < 0 ? '' : QZ.guess.t[S.gu], amplitude: S.M[1] ? `약 ${f1(S.M[0])}칸 → 세게 ${f1(S.M[1])}칸` : '', period: S.P[1] ? `낮은 ${f2(S.P[0])} ms → 높은 ${f2(S.P[1])} ms` : '', timbre: full(2) ? pt(2) : '' }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; if (S.vac && S.qw === 1 && !S.bk && !S.ar) S.ar = 5; enter(); },
 });
 shell.onLock = () => { kit.end_(true); snd.stopVoice(); };
 function push() {

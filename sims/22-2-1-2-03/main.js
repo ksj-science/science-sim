@@ -88,7 +88,7 @@ const shell = new StageShell({
   unit: '22-2-1-2-03', title: '다양한 방법으로 혼합물 분리하기', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ separated: ['sand', 'oil', 'water', 'salt'].filter((k) => got(k)).length + '/4', mixture: S.pk.map((k) => SUB[k].n).join('+'), uses: S.us.filter(Boolean).length + '/6' }),
-  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 

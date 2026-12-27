@@ -123,7 +123,7 @@ const shell = new StageShell({
   unit: '22-2-7-3-01', title: '전류가 만드는 자기장', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ voltage: S.v + ' V', angles: S.rw.map((v) => v || '-').join('/'), clips: S.hl }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); FF.all(0); FE.all(0); FF.upd(1); FE.upd(0); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); FF.all(0); FE.all(0); FF.upd(1); FE.upd(0); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; FF.all(0); FE.all(0); FF.upd(1); FE.upd(0); enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

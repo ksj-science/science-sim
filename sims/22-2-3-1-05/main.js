@@ -115,7 +115,7 @@ const shell = new StageShell({
   unit: '22-2-3-1-05', title: '물체의 색과 영상 장치', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ objects: OK_.filter((k) => Object.keys(S.sn[k]).length).map((k) => `${OB[k].n} ${Object.keys(S.sn[k]).length}/5`).join(', '), pairs: Object.keys(S.pr).length, mixed: S.mx, dots: Object.keys(S.dt).map((k) => NM[k]).join('·') }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

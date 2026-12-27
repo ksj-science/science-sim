@@ -68,7 +68,7 @@ const GROUPS = [{ id: 'g1', tab: '1 공과 전등', name: '공과 전등' }, { i
 shell = new StageShell({
   unit: '22-1-7-2-03', title: '달의 위상 변화', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 붙임딱지: `${S.card.length}/8`, 틀린횟수: S.miss, 이름: `${S.name.length}/6` }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 붙임딱지: `${S.card.length}/8`, 틀린횟수: S.miss, 이름: `${S.name.length}/6` }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

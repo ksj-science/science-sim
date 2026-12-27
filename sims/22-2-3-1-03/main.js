@@ -103,7 +103,7 @@ const shell = new StageShell({
   unit: '22-2-3-1-03', title: '물체를 보는 과정', version: 1, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ sources: TK_.filter((k) => S.src[k]).map((k) => TN[k]).join('·'), paths: ['L', 'B', 'C', 'F'].filter((k) => S['p' + k]).map((k) => ({ L: '전등', B: '책', C: '컵', F: '물고기' }[k])).join('·'), depth: S.rec.map((r) => `${r[0]}→${r[1]} cm`).join(', ') }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

@@ -71,7 +71,7 @@ const GROUPS = [{ id: 'g1', tab: '1 해를 가린 달', name: '해를 가린 달
 shell = new StageShell({
   unit: '22-1-7-2-04', title: '일식과 월식 관측소', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 일식최대: `${Math.round(S.sMax * 100)}%`, 월식최대: `${Math.round(S.lMax * 100)}%`, 순서틀림: S.miss }), snapshot: () => ({ sc: { ...S, os: S.osOk ? S.os : ['', '', ''], ol: S.olOk ? S.ol : ['', '', ''] } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 일식최대: `${Math.round(S.sMax * 100)}%`, 월식최대: `${Math.round(S.lMax * 100)}%`, 순서틀림: S.miss }), snapshot: () => ({ sc: { ...S, os: S.osOk ? S.os : ['', '', ''], ol: S.olOk ? S.ol : ['', '', ''] } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const now = () => (S.g === 'g2' ? cs(S.us) : S.g === 'g3' ? cl(S.ul) : 0), stateOf = () => { const c = now(), s = S.g === 'g2' ? 'Solar' : 'Lunar'; return c <= 0 ? 'none' : (c >= .999 ? 'total' : 'partial') + s; };

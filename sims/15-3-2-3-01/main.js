@@ -127,7 +127,7 @@ const shell = new StageShell({
   unit: '15-3-2-3-01', title: '기압과 바람, 전선', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || g === 'g4' || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ predict: S.pd < 0 ? '' : QZ.pd.t[S.pd], smokeDir: S.rec.filter((r) => r[2] !== 9).map((r) => recS(r)).join(', '), fronts: `${S.fp[0] >= 1 ? '한랭✓' : '한랭○'} ${S.fp[1] >= 1 ? '온난✓' : '온난○'}` }),
-  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: JSON.parse(JSON.stringify(S)) }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 const dirS = (r) => (r[2] === 9 ? '&nbsp;' : !r[2] ? '곧게 위로' : r[2] > 0 ? '왼쪽 → 오른쪽' : '오른쪽 → 왼쪽'), recS = (r) => `${NMm[r[0]]}-${NMm[r[1]]}:${!r[2] ? '위로' : r[2] > 0 ? NMm[r[0]] + '→' + NMm[r[1]] : NMm[r[1]] + '→' + NMm[r[0]]}`;

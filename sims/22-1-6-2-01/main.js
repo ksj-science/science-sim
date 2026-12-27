@@ -170,7 +170,7 @@ const GROUPS = [{ id: 'g1', tab: '1 빨대', name: '빨대 실험' }, { id: 'g2'
 const shell = new StageShell({
   unit: '22-1-6-2-01', title: '기체의 온도와 부피 관계', version: 2, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
-  extra: () => ({ 기록칸: `${S.rec.length}/6`, 그래프: S.line ? '✓' : '-', 인형까닭: S.whyTries ? `${S.whyTries}번 만에` : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  extra: () => ({ 기록칸: `${S.rec.length}/6`, 그래프: S.line ? '✓' : '-', 인형까닭: S.whyTries ? `${S.whyTries}번 만에` : '-' }), snapshot: () => ({ sc: { ...S } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc }; enter(); },
 });
 shell.onLock = () => kit.end_(true);
 function push() {

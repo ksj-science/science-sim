@@ -105,7 +105,7 @@ const shell = new StageShell({
   unit: '15-3-1-2-02', title: '마그네슘을 태워 질량비 찾기', version: 3, groups: GROUPS, missions: MISSIONS,
   current: () => S.g, open: (g) => { const i = G.indexOf(g); return i === 0 || shell.groupDone(G[i - 1]) || MISSIONS.some((m) => m.tab === g && shell.done(m.id)); }, go,
   extra: () => ({ completeRows: cnt(S.rec), oxygenOk: S.ob.filter((_, i) => oOK(i)).length, ratioMgO: S.rt === 2 ? '3:2' : '' }),
-  snapshot: () => ({ sc: { ...JSON.parse(JSON.stringify(S)), on: 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); },
+  snapshot: () => ({ sc: { ...JSON.parse(JSON.stringify(S)), on: 0 } }), restart: () => { kit.end_(true); S = fresh(); enter(); }, restore: (v) => { kit.end_(true); S = { ...fresh(), ...v.sc, on: 0 }; enter(); },
 });
 shell.onLock = () => { kit.end_(true); S.on = 0; };
 function push() {
