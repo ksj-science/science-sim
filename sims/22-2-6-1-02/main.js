@@ -1,4 +1,5 @@
 // 소화계 — ① 침의 소화 작용(아이오딘·베네딕트 반응, 온도) ② 음식이 지나는 길과 소화효소 ③ 작은창자에서 흡수 (A안, 3D)
+import { loft3, limb3, hand3 } from '../../lib/people3d.js';
 import { StageShell, sound } from '../../lib/stage-shell.js';
 import { StageKit } from '../../lib/stage-kit.js';
 import { clamp, damp } from '../../lib/utils.js';
@@ -48,7 +49,12 @@ function gut(pts, rf, m, n = 80, k = 26) { const c = new THREE.CatmullRomCurve3(
 const noisy = (g, k, sd) => { const p = g.attributes.position, v = new V3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const f = 1 + k * (Math.sin(v.x * 5 + sd) * Math.cos(v.y * 6 + sd * 2) + Math.sin(v.z * 7 + sd)); p.setXYZ(i, v.x * f, v.y * f, v.z * f); } g.computeVertexNormals(); return g; };
 const fl = (c, o = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: .42, clearcoat: .5, clearcoatRoughness: .4, side: THREE.DoubleSide, ...o });
 const SKN = new THREE.MeshPhysicalMaterial({ color: 0xF0C3A2, roughness: .6, transparent: true, opacity: .34, depthWrite: false, side: THREE.DoubleSide });
-{ const s = (g, x, y, z, sx, sy, sz) => { const m = mesh(g, SKN, x, y, z); m.scale.set(sx, sy, sz); m.renderOrder = 1; BD.add(m); }; s(lathe([[0, -.55], [.95, -.5], [1.22, -.1], [1.14, .5], [1.0, 1.2], [1.12, 2.1], [1.32, 2.9], [1.3, 3.25], [.95, 3.5], [.42, 3.66], [.36, 3.95], [.36, 4.05]], 60), 0, 0, -.1, 1, 1, .55); s(new THREE.SphereGeometry(1, 44, 32), 0, 4.75, -.1, .68, .86, .72); [-1, 1].forEach((k) => { const a = gut([[k * 1.2, 3.2, -.1], [k * 1.55, 2.6, -.1], [k * 1.72, 1.6, -.1], [k * 1.85, .7, 0]], (t) => .27 - t * .1, SKN, 40); a.renderOrder = 1; BD.add(a); }); [-.26, .26].forEach((x) => { const e = mesh(new THREE.SphereGeometry(.055, 16, 12), mat(0x3A2C26), x, 4.92, .55); BD.add(e); }); }
+{ const put = (m) => { m.traverse((e) => { e.renderOrder = 1; e.castShadow = e.receiveShadow = false; }); BD.add(m); return m; }, end = (t) => Math.sqrt(Math.max(0, 1 - (Math.max(0, .06 - t) / .06) ** 2)), HD = new THREE.SphereGeometry(1, 48, 36), p = HD.attributes.position;
+  put(loft3([[-.55, 0, 0], [-.54, .9, .46], [-.1, 1.2, .64], [.5, 1.12, .6], [1.2, 1.02, .56], [2.1, 1.15, .62], [2.8, 1.36, .64], [3.15, 1.36, .56], [3.38, 1.06, .46], [3.55, .66, .38], [3.75, .42, .34], [4.1, .36, .33]], SKN, 60)).position.z = -.1;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), t = Math.max(0, -y); p.setXYZ(i, p.getX(i) * .7 * (1 - .18 * t * t), y * .87, p.getZ(i) * .7 * (1 - .06 * t * t)); } HD.computeVertexNormals(); put(mesh(HD, SKN, 0, 4.76, -.1));
+  [-1, 1].forEach((k) => { put(limb3([[k * 1.12, 3.08, -.12], [k * 1.44, 2.5, -.14], [k * 1.62, 1.75, -.12], [k * 1.74, 1.1, -.04], [k * 1.84, .42, .06]], (t) => (.3 - .13 * t) * end(t), SKN, 60)); const h = put(hand3(SKN, 0, k)); h.position.set(k * 1.835, .47, .06); h.rotation.set(-.1, 0, k * .1); h.scale.setScalar(5); const e = put(mesh(new THREE.SphereGeometry(1, 20, 16), SKN, k * .71, 4.74, -.12)); e.scale.set(.08, .18, .12);
+    const y = mesh(new THREE.SphereGeometry(1, 18, 14), mat(0x3A2C26, { roughness: .3 }), k * .27, 4.93, .54); y.scale.set(.062, .085, .04); const b = mesh(new THREE.CapsuleGeometry(.02, .14, 4, 10), mat(0x6B4A3A), k * .28, 5.13, .5); b.rotation.set(0, k * .4, Math.PI / 2 - k * .03); BD.add(y, b); });
+  const n = put(mesh(new THREE.SphereGeometry(1, 18, 14), SKN, 0, 4.72, .6)); n.scale.set(.075, .1, .1); }
 const OR = {}; { const g = (k, m, cs = true) => { m.castShadow = cs; m.receiveShadow = true; BD.add(m); OR[k] = m; return m; };
   const mo = mesh(new THREE.SphereGeometry(1, 28, 20), fl(0xB8404A), 0, 4.42, .42); mo.scale.set(.26, .12, .2); g('입', mo); [-.42, .42].forEach((x) => { const m = mesh(noisy(new THREE.SphereGeometry(1, 20, 16), .08, 2), fl(0xE8B7A6), x, 4.42, .15); m.scale.set(.13, .19, .13); BD.add(m); });
   g('식도', gut([[0, 4.3, .25], [0, 4.0, .02], [.02, 3.4, 0], [.08, 2.95, .02]], (t) => .1 + .01 * Math.sin(t * 40), fl(0xDE9A86)));

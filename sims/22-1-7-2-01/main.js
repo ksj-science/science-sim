@@ -161,7 +161,7 @@ function g3(V, d) {
     half(false);
     c.fillStyle = 'rgba(127,176,105,.72)'; c.beginPath(); for (let i = 0; i < 72; i++) { const p = see([Math.sin(i * 5 * D) * .99, Math.cos(i * 5 * D) * .99, 0]); i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); } c.closePath(); c.fill(); c.strokeStyle = '#CFE6BF'; c.lineWidth = 2; c.stroke();
     PUT.forEach((n, i) => { const p = see([Math.sin(i * 90 * D) * .86, Math.cos(i * 90 * D) * .86, 0]); W.text(n, p.x, p.y, 20, '#fff'); });
-    const o = see([0, 0, 0]), s = q.R / 260; c.fillStyle = '#E4432B'; c.beginPath(); c.arc(o.x, o.y - 30 * s, 7 * s, 0, TAU); c.fill(); c.beginPath(); c.roundRect(o.x - 7 * s, o.y - 22 * s, 14 * s, 24 * s, 6 * s); c.fill();
+    const o = see([0, 0, 0]), s = q.R / 260; c.fillStyle = '#E4432B'; c.beginPath(); c.arc(o.x, o.y - 37 * s, 6 * s, 0, TAU); c.fill(); c.beginPath(); c.roundRect(o.x - 6.5 * s, o.y - 30 * s, 13 * s, 17 * s, 5 * s); c.fill(); c.strokeStyle = '#E4432B'; c.lineCap = 'round'; for (const k of [-1, 1]) { c.lineWidth = 4 * s; c.beginPath(); c.moveTo(o.x + k * 5 * s, o.y - 27 * s); c.lineTo(o.x + k * 10 * s, o.y - 15 * s); c.stroke(); c.lineWidth = 5 * s; c.beginPath(); c.moveTo(o.x + k * 3.4 * s, o.y - 15 * s); c.lineTo(o.x + k * 3.8 * s, o.y); c.stroke(); }
     if (S.pole) { const a = see(NP.map((v) => v * 1.14)), b = see(NP.map((v) => v * -1.14)); c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 3; c.setLineDash([9, 8]); c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); c.setLineDash([]); }
     half(true);
   };
