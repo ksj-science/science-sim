@@ -96,7 +96,7 @@ function frame(snap) {
   const F = (f, pi = .1) => lab.frame(f, SR(), { snap, pitch: pi }); if (S.g !== 'g4') F({ x: 0, y: -.42, z: 0, w: 12.7, h: 9.4 }, .06); else if (kfs()) F({ x: 0, y: tall() ? -.25 : .1, z: 0, w: 8.6, h: tall() ? 5.6 : 4.8 }, .04); else F({ x: 0, y: 1.75, z: 0, w: 14.4, h: 7 }, .42);
 }
 const kfs = () => { const k = s4s(); return k === 5 || k === 6 || k === 7 || (k === 8 && S.kd.length > 1); };
-W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; const yaw0 = () => { lab.y0 = 0; };
+W.onSize = () => { yaw0(); lab.yaw = lab.y0; frame(true); lab.touch(600); }; lab.o.turn = .28; const yaw0 = () => { lab.y0 = 0; };
 
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
