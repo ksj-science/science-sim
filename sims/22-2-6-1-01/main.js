@@ -26,7 +26,7 @@ const RN = ['아이오딘 용액', '수산화 나트륨 + 황산 구리', '수�
 const FD = ['쌀밥', '달걀', '식용유', '귤', '소금', '물'], NU = ['탄수화물', '단백질', '지방', '바이타민', '무기염류', '물'], NF = ['주로 에너지원으로 쓰임', '에너지원, 근육 등 몸을 구성', '에너지원, 에너지를 저장', '적은 양으로 몸의 기능 조절', '뼈와 혈액 등을 구성', '영양소와 노폐물 운반, 체온 조절'], FA = [0, 0, 0, 1, 1, 1], TN = ['에너지원으로 쓰여요', '에너지원이 아니에요'];
 const FW = ['밥을 먹으면 힘이 나는 까닭을 생각해 봐요', '달걀을 먹어도 힘을 낼 수 있을까요?', '기름진 음식은 열량이 높아요. 에너지를 낼 수 있을까요?', '바이타민은 적은 양만 필요해요. 에너지를 내는 물질일까요?', '소금만 먹으면 에너지를 얻을 수 있을까요?', '물만 마시면 에너지를 얻을 수 있을까요?'];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

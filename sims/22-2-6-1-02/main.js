@@ -23,7 +23,7 @@ const TT = [5, 35, 90], TW = ['차가운 물', '따뜻한 물', '뜨거운 물']
 const iodN = (s) => (s > .05 ? '청람색' : '변화 없음'), benN = (m) => (m >= .5 ? '황적색' : m >= .1 ? '조금 변함' : '변화 없음');
 const EN = [['아밀레이스', '침', 0], ['펩신', '위액', 1], ['아밀레이스', '이자액', 0], ['트립신', '이자액', 1], ['쓸개즙', '간에서 만듦', 2], ['라이페이스', '이자액', 2], ['작은창자의 소화효소', '', -1]], EC = [0x3FA7A0, 0xC2504A, 0x3FA7A0, 0x8E5BB5, 0x6F9A2E, 0x3D7EC4, 0xD0679D], ST_ = [[0], [1], [2, 3, 4, 5, 6]], RW = ['녹말', '단백질', '지방'];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

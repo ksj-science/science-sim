@@ -18,7 +18,7 @@ const fresh = () => ({ g: 'g1', lf: 0, br: 0, lt: 0, pd: -1, r: [null, null, nul
 /* lf: 잎이 용기 안, br: 숨을 불어 넣음, lt: 전등 켬, pd·wy·pa·ga: 카드 답, r: [빛·잎, 잎만, 빛만] 실험의 [CO2 변화 ppm, O2 변화 %p], wa: 물 줌, zm: 기공 확대 화면, st: 기공 봄, co: 기공에 넣은 CO2 수, sl: 엽록체 자리(0 물, 1 이산화 탄소, 2 빛, 3 포도당, 4 산소) */
 let S = fresh(), spoken = '', live = 0; const C0 = 2450, O0 = 20.7, fr = () => ({ t: 0, C: S.br ? C0 : 450, O: S.br ? O0 : 20.9, run: null, tr: [], w: S.wa, hold: 0, o2: [], sy: 0 }); let A = fr(); const CND = ['빛 비춤 · 잎 있음', '빛 없음 · 잎 있음', '빛 비춤 · 잎 없음'];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 /* ───────── ① 밀폐 용기·센서·전등·숨 봉지·시금칫잎 ───────── */

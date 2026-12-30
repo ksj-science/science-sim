@@ -22,7 +22,7 @@ const fresh = () => ({ g: 'g1', at: 'Li', e: 3, l: 0, ch: -1, f: 0, mg: 0, nu: -
 /* at: 지금 원자, e: 전자 수, l·f·mg: 리튬·플루오린·마그네슘을 이온으로, ch·nu·nm·rd·pd·wy: 카드 답, s1·s2: 나트륨·산화 이온의 이온식, dx: 만든 이온, cu·mn: 푸른색·보라색의 자리(mm, 오른쪽 +, null = 없음), tc·tm: 떨어뜨린 뒤 시간(분), V: 전압, sw: 전극을 바꾸어 연결, d1·d2: 떨어뜨린 적, run·mr·sr: 이동을 확인, see: 돋보기, s0: 바꾼 적, mb: 바꾼 뒤 움직인 거리, vi: 돋보기로 보는 수용액 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, jt: 0, P: [], rot: 0, ph: '', lx: null, z: 0, pk: '' }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const YE_ = '#F2B138', V0 = 15, MM = .06, XM = 30, neg = () => (S.sw ? 1 : -1);   // neg: (−)극이 있는 쪽(-1 왼쪽)
 
 /* ───────── ①② 원자 모형 ───────── */

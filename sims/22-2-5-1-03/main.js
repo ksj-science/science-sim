@@ -27,7 +27,7 @@ const fresh = () => ({ g: 'g1', L: 2, C: 1, T: 25, r: { L: {}, C: {}, T: {} }, w
 /* L: 켠 전등 수, C: 탄산수소 나트륨 수용액의 농도(%), T: 수조의 온도(℃), r: 요인마다 {값: 6개가 모두 떠오른 시간(분), 0=20분 동안 다 안 떠오름}, sa: 탄산수소 나트륨을 넣어 봄, be: 가장 빠른 기록(분), 나머지: 카드 답 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, tm: 0, run: 0, fin: 0, rise: TH.map(() => null) }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 /* ───────── 수조·비커·잎 조각 ───────── */

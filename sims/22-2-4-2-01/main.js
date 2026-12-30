@@ -20,7 +20,7 @@ const fresh = () => ({ g: 'g1', L: [], h2: 0, sp: 0, pr: -1, o2: 0, o3: 0, df: -
 /* L: 작업대의 원자, h2: 물 분자를 만듦, sp: 물 분자를 쪼갬, pr: 성질 카드, o2·o3: 산소·오존을 만듦, df: 까닭 카드, fa: 분자식에 놓은 수, f1·f2: 물·메테인의 분자식, m1·m2: 이산화 탄소·암모니아, rd: 분자식 읽기, vz: 들여다본 물질(비트), vi: 지금 보는 물질, sm: 한 방울 카드, dx: 만든 분자 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, jt: 0, P: [], rot: .5, fd: '', k: null, lx: null, z: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const jong = (t) => (t.charCodeAt(t.length - 1) - 0xAC00) % 28;   // 받침 번호
 
 /* ───────── 원자 공 ───────── */

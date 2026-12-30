@@ -18,7 +18,7 @@ const fresh = () => ({ g: 'g1', sl: [-1, -1, -1, -1], pol: 1, sw: 0, lt: 0, op: 
 /* sl: 전지·전구·스위치·전선이 놓인 자리(0 위, 1 오른쪽, 2 아래, 3 왼쪽), pol: 전지 방향, sw: 스위치 닫힘, lt·op: 불 켜 봄·끊어 봄, fl: 전지 뒤집음, ln: 돋보기 자리(모서리 0~3), zo·zc: 열림·닫힘일 때 전선 속을 봄, ga·gb: 세는 곳 A·B, ct: 셈, hl·hr: 두 물통의 물 높이(cm), vv: 밸브 열림, pm: 펌프, tk: 흐름이 멈춤, pu: 계속 흐름, mt: 짝 카드, vc·po: 밸브 잠금·펌프 끔 */
 let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ t: 0, u: 0, sa: S.sw ? 0 : 1, br: 0, ba: 0, wh: 0, cs: 0, ht: 0, ds: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

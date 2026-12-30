@@ -23,7 +23,7 @@ const fresh = () => ({ g: 'g1', gu: -1, lg: LG0, at: 0, nz: 0, st: 0, qs: -1, ch
 /* gu: 예상, lg: 확대(화면 높이 10^lg m), at/nz: 원자·원자핵을 봄, st: 축구장 장면, ch: 전하를 잰 입자(1 양성자, 2 중성자, 4 전자), bd: 원자 만들기 장면, a2/a3: 장면 2·3의 [양성자, 중성자, 전자] 수, he: 헬륨 완성, mi: 전자를 빼 봄, nu/pr: 중성자·양성자를 더해 봄, rec: 표에 채운 원자, mq: 숨은 원자, bt: 한 번에 옮기는 수 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, lg: S.lg, N: [], E: [], jt: 0, mt: null, nd: 0, set: 0, dome: S.qs === 1 ? 1 : 0, rv: S.qm === 2 ? 1 : 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .45 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .45 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const cnt = () => (S.g === 'g3' ? S.a3 : S.a2), CC = { p: '#E2503B', n: '#8794A3', e: '#2F74DB' };
 
 /* ───────── 입자 ───────── */

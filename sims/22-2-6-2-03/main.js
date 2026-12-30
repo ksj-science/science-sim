@@ -18,7 +18,7 @@ const z4 = () => ({ n: 0, o: 0, c: 0, u: 0 }), fresh = () => ({ g: 'g1', pd: -1,
 /* pd: 예상, on: 영양소만 보내 봄, r: 세포호흡 횟수, i: 마이토콘드리아에 들어간 영양소·산소, e: 식 채우기, us: 에너지를 쓴 곳, u: 혈액의 위치(1마다 기관 하나), b·c: 혈액과 세포 속 물질(n 영양소, o 산소, c 이산화 탄소, u 요소), k: 세포호흡·내보낸 이산화 탄소·요소, ro: 역할 짝, sp: 멈춘 기관계마다 세포호흡 횟수 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, rx: 0, hold: 0, sm: null, fx: [] }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

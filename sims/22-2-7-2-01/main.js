@@ -22,7 +22,7 @@ const fresh = () => ({ g: 'g1', as: 0, vs: 0, sw: 0, v: 0, w: 0, rc: [[0, 0, 0, 
 /* as·vs: 전류·전압 센서를 이음, sw: 스위치, v: 전원 전압(1.5 V씩 0~4), w: 끼운 니크롬선(0 긴, 1 짧은), rc: 기록, v2·w2: ②의 전압·니크롬선(0 긴, 1 짧은, 2 굵은), zs: 충돌을 봄, sn: 본 니크롬선, cl: 집게에 끼운 시료, ms·bx: 시료를 재어 봄·나누어 담음, cb: 도선 카드 */
 let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ t: 0, sa: 1, u: 0, h: -1, hp: null, n: 0, mt: 0, br: 0, gl: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

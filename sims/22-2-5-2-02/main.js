@@ -25,7 +25,7 @@ const SDAY = 48, WD = 6, hT = (h) => (h >= 24 ? `다음 날 ${h - 24 ? h - 24 + 
 const PN = ['고구마', '감자', '사탕수수', '양파', '깨'], PO = [3, 2, 2, 1, 0], PF = ['뿌리 · 녹말', '땅속줄기 · 녹말', '줄기 · 설탕', '비늘잎 · 포도당', '씨 · 지방, 단백질'], ONM = ['씨', '잎', '줄기', '뿌리'], PW = ['고구마는 땅속에서 자라고, 겉에 잔뿌리가 나 있어요', '감자 겉에는 눈이 여러 개 나 있어요. 눈이 마디마다 달리는 기관은 어디일까요?', '사탕수수는 땅 위로 길게 자라고 마디가 있어요', '양파를 까면 두꺼운 겹이 포개져 있어요. 자라면 겹 끝이 초록색이 돼요', '깨는 심으면 싹이 터서 새 식물이 돼요'];
 const FN_ = ['녹말', '설탕', '포도당'], FS = ['광합성으로 만들어짐', '잎에 잠시 저장', '체관으로 이동'], FA = [2, 0, 1];
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

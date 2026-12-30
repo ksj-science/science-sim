@@ -18,7 +18,7 @@ const TRY = 6, RB = 6, fresh = () => ({ g: 'g1', pl: 0, rl: -1, all: 0, mg: 1, r
 /* pl: 자리를 찾은 블록(비트), rl: 규칙 카드, all: 118개를 모두 보임, mg: 돋보기가 놓인 원소, r1·n1: 찾기, ts: 물에 넣어 본 시료(비트), so: 무리(0 반응함, 1 반응하지 않음), wh: 자리 카드, vw: 다 끝낸 뒤 1 실험대·0 주기율표, qr: 루비듐 예상, rt: 루비듐을 넣어 봄, x1·x2: 숨은 원소, hl: 색으로 보기 */
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, jt: 0, rx: null, pop: S.all ? 9 : 0, fly: 9, seen: 0 }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`, ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const L20 = LOOSE, has = (z) => { const i = L20.indexOf(z); return i < 0 || !!(S.pl & (1 << i)); }, jong = (t) => (t.charCodeAt(t.length - 1) - 0xAC00) % 28;   // 받침 번호
 
 /* ───────── 주기율표 판 ───────── */

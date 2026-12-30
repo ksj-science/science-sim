@@ -15,7 +15,7 @@ const fresh = () => ({ g: 'g1', b: 0, bu: [-1, -1], sw: 0, rc: [0, 0, 0], so: 0,
 /* b: 놓인 회로판(0 전구 1개, 1 직렬, 2 병렬), bu: 전구→끼우개(-1 상자), rc: 잰 회로, so·po: 하나를 뺌, br·ot: 카드 / ab: ②의 전구 4개→자리(0·1 직렬, 2·3 병렬), ms·mp: 잰 개수, rk: 저항 막대 자리(0 끝, 1 옆) / ds·dp: 뺀 장식 전구, gm: 두 무리 연결(0 직렬, 1 병렬), sy·sr: 무리 스위치 / pl: 구멍→기구, on: 구멍 스위치, fz: 퓨즈 이어짐, fb: 끊어진 적 있음 */
 let S = fresh(), spoken = '', live = 0, run = 0; const fr = () => ({ t: 0, sa: 1, u: 0, u2: [0, 0], mt: 0, ht: 0, au: 0, at: 0, L: [1, 1] }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, at = (x, y, z = 0) => lab.px(x, y, z), mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .3 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const mix = (a, b, f) => new THREE.Color(a).lerp(new THREE.Color(b), clamp(f, 0, 1));
 
 

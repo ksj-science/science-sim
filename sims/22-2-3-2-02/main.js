@@ -23,7 +23,7 @@ const fresh = () => ({ g: 'g1', gu: -1, sn: 0, jr: 0, ar: 0, vac: 0, qw: -1, bk:
 let S = fresh(), spoken = '', live = 0; const fr = () => ({ t: 0, s: null, w: null, sw: 0, vib: NOTES.map(() => [9, 0]), dn: -1, dp: 0, av: 1, ph: 0, up: 0, vv: 0, rt: 0, on: 0, n5: 0, o: null }); let A = fr();
 const wrong = () => sound.softLow(), tall = () => W.tall, YE = 0xF2B138, RC = '#D8432F', at = (x, y, z = 0) => lab.px(x, y, z), f1 = (v) => v.toFixed(1), f2 = (v) => v.toFixed(2);
 const sh = (g) => { g.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g; }, mesh = (g, m, x = 0, y = 0, z = 0) => { const e = new THREE.Mesh(g, m); e.position.set(x, y, z); return e; };
-const yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .28 }), FN = (s, w = 600) => `${w} ${s}px "IBM Plex Sans KR", sans-serif`;
+const yel = () => new THREE.MeshStandardMaterial({ color: YE, roughness: .4, emissive: YE, emissiveIntensity: .28 }), FN = (s, w = 600) => `${w} ${s < 22 && window.SimBridge?.app ? s * 1.12 : s}px "IBM Plex Sans KR", sans-serif`;
 const hz = (n) => NOTES[n].f, sw_ = (a) => (a <= 1.5 ? '약하게' : a < 3 ? '보통' : '세게'), nm = (p) => `${INST[p.i].ko} · ${NOTES[p.n].name} · ${sw_(p.A)}`;
 
 /* ───────── 태블릿(소리 분석 화면) ───────── */
