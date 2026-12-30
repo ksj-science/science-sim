@@ -38,7 +38,7 @@ const ST = lab.add(new Steam()); ST.visible = false;
 
 /* ───────── 자리 ───────── */
 const PR = () => ({ x: 0, z: tall() ? -.9 : -.95 }), row = (i, n, dx, z) => ({ x: (i - (n - 1) / 2) * dx, z });
-const gd = () => ({ x: tall() ? 0 : -1.5, z: -1.1 }), igH = (k) => row(IG.indexOf(k), 4, tall() ? 1.4 : 2.1, tall() ? 2.95 : 1.8), mgH = (m) => (tall() ? { x: m === 'd' ? -1.1 : 1.1, z: .75 } : { x: m === 'd' ? 2.45 : 4.55, z: -1.6 });
+const gd = () => ({ x: tall() ? 0 : -1.5, z: -1.1 }), igH = (k) => row(IG.indexOf(k), 4, tall() ? 1.4 : 2.1, tall() ? 3.2 : 1.8), mgH = (m) => (tall() ? { x: m === 'd' ? -1.1 : 1.1, z: .75 } : { x: m === 'd' ? 2.45 : 4.55, z: -1.6 });
 const siteP = (s) => { const g = gd(), q = s === 't' ? GD.top : GD.deep; return { x: g.x + q.x, y: q.y, z: g.z + q.z }; }, sP = (s) => { const q = siteP(s); return at(q.x, q.y + .15, q.z); };
 const seH = (k) => row(SE.indexOf(k), 4, tall() ? 1.45 : 1.9, tall() ? 1.5 : 1.35), paH = (k) => row(PA.indexOf(k), 4, tall() ? 1.45 : 1.9, tall() ? 1.5 : 1.35);
 const trH = (i) => ({ x: (i - 1) * (tall() ? 1.85 : 2.95), z: tall() ? -1.1 : -1 }), inT = (k) => { const i = TY.indexOf(S.so[k] || R[k].t), l = S.dk.o.filter((q) => S.so[q] === TY[i]), n = l.indexOf(k), t = trH(i), s = n ? 1 : -1; return tall() ? { x: t.x + s * .42, z: t.z + .1 } : { x: t.x + s * .6, z: t.z }; };
@@ -54,7 +54,7 @@ const made = (s) => (s === 't' ? S.ig.ba || S.ig.ry : S.ig.ga || S.ig.gr), asked
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, o = { snap, pitch: .5 }, F = (f, r) => lab.frame(f, r, o), T = tall(), full = (b) => ({ x: 8, y: t, w: w - 16, h: h - t - b });
   if (S.g === 'g1' && T) o.pitch = .66;
-  if (S.g === 'g1') F(T ? { x: 0, y: 1.1, z: .6, w: 6, h: 5.8 } : { x: 0, y: 1.1, z: 0, w: 9.6, h: 5 }, full(T ? 300 : 178));
+  if (S.g === 'g1') F(T ? { x: 0, y: .8, z: 1.15, w: 6, h: 7 } : { x: 0, y: 1.1, z: 0, w: 9.6, h: 5 }, full(T ? 300 : 178));
   if (S.g === 'g2' || S.g === 'g3') { o.pitch = .42; F(T ? { x: 0, y: 1, z: .3, w: 6.2, h: 5 } : { x: 0, y: 1.1, z: .1, w: 8, h: 4.7 }, full(T ? 300 : 178)); }
   if (S.g === 'g4') { o.pitch = T ? .8 : .66; F(T ? { x: 0, y: .3, z: .8, w: 6.1, h: 5 } : { x: 0, y: .3, z: .2, w: 9, h: 3.9 }, T ? full(372) : { x: 8, y: t, w: w - 16 - LR() * 2, h: h - t - 90 }); }
   if (S.g === 'g5') { o.pitch = .55; F(T ? { x: 0, y: .3, z: .9, w: 5, h: 4.4 } : { x: 0, y: .3, z: .5, w: 7.8, h: 2.4 }, full(T ? 200 : 110)); }
@@ -172,7 +172,7 @@ function lens(c, x, y, r, f, grab) { c.save(); c.beginPath(); c.arc(x, y, r, 0, 
 function s1(V, d, dt, idle) {
   const g0 = gd(), c = A.cool; GD.position.set(g0.x, 0, g0.z);
   ['d', 'l'].forEach((m) => { const o = MG[m], h = mgH(m), held = d && d.n === 'm' + m; if (c && c.m === m) { const p = siteP(c.s), u = c.t / c.T; o.fresh = false; go3(o, p.x, p.y - (c.s === 't' ? .06 : .2), p.z, 14, dt); o.scale.setScalar(1.15); o.ball.material.color.setRGB(1 - u * .55, 1 - u * .5, 1 - u * .4); } else { o.scale.setScalar(1); o.ball.material.color.setRGB(1, 1, 1); if (held) { const q = onDesk(d.x, d.y, 1); o.p.x = q.x; o.p.z = q.z; go3(o, q.x, .75, q.z, 24, dt); } else go3(o, h.x, 0, h.z, 9, dt); } o.ring.visible = idle && !c && !all(S.ig, IG); if (!held && o.visible && !(c && c.m === m)) tag('m' + m, h.x, 0, h.z + .5, 'name', m === 'd' ? '식으면 <b>어두운 광물</b>이<br>많은 마그마' : '식으면 <b>밝은 광물</b>이<br>많은 마그마', 2); });
-  const S1 = d && d.n[0] === 'm'; ['t', 'd'].forEach((s) => { tag('s' + s, siteP(s).x + .1, siteP(s).y, siteP(s).z, 'name', s === 't' ? '지표' : '땅속 깊은 곳', s === 't' ? (S1 ? 26 : 8) : 40); });
+  const S1 = d && d.n[0] === 'm'; ['t', 'd'].forEach((s) => { tag('s' + s, siteP(s).x + .1, siteP(s).y, siteP(s).z, 'name', s === 't' ? '지표' : '땅속 깊은 곳', s === 't' ? (S1 ? 26 : 8) : tall() ? 4 : 40); });
   IG.forEach((k) => { const h = igH(k); if (S.ig[k]) tag('r' + k, h.x, 0, h.z + .58, 'name', `<b>${R[k].n}</b><br><small>${FEEL[k]}</small>`, 3); });
   const bk = (x) => { if (!S1) return; ['t', 'd'].forEach((s) => { const p = sP(s), r = lab.u * .5; x.save(); x.setLineDash([8, 7]); x.lineWidth = 3; x.strokeStyle = '#fff'; x.fillStyle = 'rgba(255,255,255,.22)'; x.beginPath(); x.ellipse(p.x, p.y, r, r * .72, 0, 0, 7); x.fill(); x.stroke(); x.restore(); }); }; V.back = bk;
   if (c) { c.t += dt; live = .2; const p = sP(c.s), r = T1(), u = clamp(c.t / c.T, 0, 1), lx = tall() ? W.W - r - 24 : clamp(p.x + lab.u * 2.1, r + 20, W.W - r - 20), ly = tall() ? W.top + r + 70 : clamp(p.y - (c.s === 't' ? 0 : lab.u * .8), W.top + r + 64, W.H - r - 160); V.front = (x) => { x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 3; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(lx, ly); x.stroke(); lens(x, lx, ly, r, (q, S0) => { q.fillStyle = c.m === 'd' ? '#C8401F' : '#F58A2C'; q.fillRect(0, 0, S0, S0); grow(q, S0, CS[c.s], PAL[c.k], u * (c.s === 't' ? .05 : .2)); }); }; kit.label('ct', lx, ly + r + 10, 'pill', (c.s === 't' ? '빨리 식는 중' : '아주 천천히 식는 중') + ' <small>같은 배율로 확대</small>'); if (u >= 1) cooled(); }
