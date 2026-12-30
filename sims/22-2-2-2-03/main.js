@@ -152,7 +152,7 @@ function s3(V, d, dt, idle) {
     c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w, t.y); c.stroke(); c.strokeStyle = '#2C7A63'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w * u, t.y); c.stroke(); c.lineCap = 'butt'; const p = tP(u); c.fillStyle = '#F2B138'; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = INK; c.font = W.font(20, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', p.x, p.y + 1);
     if (S.td) { c.font = W.font(17, 700); c.fillStyle = INK; c.fillText('처음 암석', oS(-.92).x, oS(0).y); for (let j = 0; j < 3; j++) { c.fillText('→', oS(j - .5).x, oS(0).y); if (j < S.or) card(W, c, oS(j), ORD[j] + '층', true); else slot(c, oS(j), i >= 0 && j === S.or); } OC.forEach((n, j) => { if (ORD.indexOf(n) >= S.or && j !== i) card(W, c, oH(j), n + '층'); }); }
   }; if (i >= 0) V.front = (c) => card(W, c, { ...oH(0), x: d.x, y: d.y }, OC[i] + '층');
-  kit.label('yr', clamp(tP(u).x, 80, W.W - 80), t.y - 62, 'pill', yr ? `${yr.toLocaleString()}년` : '처음');
+  kit.label('yr', tall() ? clamp(tP(u).x, 80, W.W - 80) : tP(1).x + 96, tall() ? t.y + 26 : t.y - 18, 'pill', yr ? `${yr.toLocaleString()}년` : '처음');
 }
 function s4(V, d, dt) {
   const b = bg(), i = d && d.n[0] === 'c' ? +d.n[1] : -1; put(BG, b); PG.position.set(b.x, 3, b.z);
