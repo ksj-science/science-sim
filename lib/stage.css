@@ -127,3 +127,34 @@ body.night { background: #0E1A33; }
 /* 3D 실험대를 돌려 보는 동안: 자리가 정해진 2D 그림·이름표를 옅게 */
 #scene, #labels { transition: opacity .15s; }
 .bench-turn #scene, .bench-turn #labels { opacity: .25; }
+
+/* 휴대폰 앱(app/, ?app=1): 가로 화면을 1190px 넘는 가상 화면으로 그려 0.6~0.7배로 줄여 보여 주므로, 글자·단추를 그만큼 크게.
+   머리줄은 한 줄(지도로·이전·할 일·다음·멈추기·미션), 나머지 단추는 미션 창 안 */
+.app .st-top { left: 16px; right: 16px; top: 12px; flex-wrap: nowrap; }
+.app .st-top::after, .app .st-brand h1 { display: none; }
+.app .st-round { width: 66px; height: 66px; border-radius: 33px; } .app .st-round svg { width: 32px; height: 32px; }
+.app .st-count { height: 66px; border-radius: 33px; font-size: 22px; padding: 0 20px; }
+.app .st-say { top: 12px; left: 92px; right: 262px; gap: 10px; align-items: center; justify-content: space-between; }
+.app .sg-t, .app .st-learn > span { text-wrap: balance; }
+.app .st-say > #todo, .app .st-say > .st-learn { flex: 0 1 auto; }
+.app .stage .sg-todo, .app.app .stage .sg-todo, .app .st-learn { min-height: 66px; border-radius: 33px; font-size: 24px; line-height: 1.22; padding: 4px 26px; gap: 14px; }
+.app body.stage .sg-todo { min-height: 66px; border-radius: 33px; font-size: 24px; line-height: 1.22; padding: 4px 26px; }
+.app body.stage .sg-hbtn { min-height: 52px; border-radius: 26px; font-size: 21px; padding: 0 18px; margin-right: -18px; }
+.app .st-learn { padding-right: 12px; } .app .st-learn.nobtn { padding-right: 26px; }
+.app .st-next { min-height: 52px; border-radius: 26px; font-size: 21px; }
+.app .st-nav { min-height: 66px; border-radius: 33px; font-size: 23px; padding: 0 20px; } .app .st-nav svg { width: 28px; height: 28px; }
+.app #btnPrev { padding: 0 18px; } .app #btnPrev span { display: none; } .app #btnNext { padding-right: 12px; }
+.app #btnNext[data-quiz="1"] { background: #D8432A; }
+.app .lb.pill { font-size: 26px; } .app .lb.name { font-size: 20px; padding: 3px 12px; } .app .lb.name small { font-size: 17px; }
+.app .note { font-size: 20px; bottom: 8px; } .app .st-bubble { font-size: 23px; } .app .st-tag { font-size: 21px; }
+.app body.stage .toast { font-size: 22px; top: 92px; border-radius: 28px; }
+.app body.stage .sg-bubble { font-size: 22px; max-width: 420px !important; } .app body.stage .sg-bubble button { min-height: 50px; font-size: 20px; padding: 3px 16px; border-radius: 14px; } .app .sg-finger { font-size: 60px; }
+.app .st-pop { top: 88px; right: 16px; width: 620px; max-height: calc(100vh - 100px); padding: 20px 24px; border-radius: 30px; overscroll-behavior: contain; }
+.app .st-pop h2 { font-size: 26px; margin-top: 10px; } .app .st-mg > div { font-size: 22px; } .app .st-mg li { font-size: 21px; } .app .st-mg li button { padding: 12px 10px; }
+.app .st-pop .st-tabs { flex-wrap: wrap; border-radius: 26px; background: var(--st-soft); gap: 6px; padding: 8px; } .app .st-pop .st-tab { min-height: 58px; font-size: 21px; border-radius: 29px; padding: 0 18px; }
+.app .st-opt { font-size: 24px; padding: 18px 20px; } .app .st-opt small { font-size: 19px; }
+.st-aprow { display: flex; gap: 10px; border-top: 2px solid var(--st-soft); margin-top: 12px; padding-top: 14px; }
+.st-aprow label { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 700; } .st-aprow .st-round { background: var(--st-soft); }
+.app .st-card h2 { font-size: 32px; } .app .st-card p { font-size: 23px; } .app .st-btn { min-height: 62px; border-radius: 31px; font-size: 23px; padding: 0 28px; }
+/* 단원이 직접 정한 작은 글자(표·이름표)도 휴대폰에서는 키움 */
+.app .lb [style*="font-size:12px"], .app .lb[style*="font-size:12px"] { font-size: 16px !important; } .app .lb [style*="font-size:13px"], .app .lb[style*="font-size:13px"] { font-size: 16px !important; } .app .lb [style*="font-size:14px"], .app .lb[style*="font-size:14px"] { font-size: 17px !important; } .app .lb [style*="font-size:15px"], .app .lb[style*="font-size:15px"] { font-size: 18px !important; } .app .lb [style*="font-size:16px"], .app .lb[style*="font-size:16px"] { font-size: 19px !important; } .app .lb [style*="font-size:17px"], .app .lb[style*="font-size:17px"] { font-size: 19px !important; } .app .lb [style*="font-size:18px"], .app .lb[style*="font-size:18px"] { font-size: 20px !important; } .app .lb td { padding-top: 2px !important; padding-bottom: 2px !important; } .app .note { font-size: 18px; }

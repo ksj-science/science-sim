@@ -1,0 +1,3 @@
+// 아이콘 PNG 만들기: node app/android/icon.mjs <출력 res 폴더>
+import { createRequire } from 'node:module'; import fs from 'node:fs'; const { chromium } = createRequire('/opt/node-tools/node_modules/')('playwright');
+const out = process.argv[2], b = await chromium.launch(); for (const [d, s] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) { const p = await b.newPage({ viewport: { width: s, height: s } }); await p.goto(new URL('icon.html', import.meta.url).href); fs.mkdirSync(`${out}/mipmap-${d}`, { recursive: true }); await p.screenshot({ path: `${out}/mipmap-${d}/ic_launcher.png`, omitBackground: true }); await p.close(); } await b.close();

@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+/* 휴대폰 앱 묶기: node tools/build-app.mjs [--quiz 폴더]
+ *   app/data.json(섬·역 목록)과 app/quiz.json(연습 문제 — .gitignore, 저장소에 올리지 않음)을 만들고
+ *   .work/app/www/ 에 앱·v3 시뮬레이터·공통 파일만 모은다. APK는 app/android/build.sh
+ * 문제 원본: .work/app/quiz/*.txt — "@단원ID" 아래 한 줄에 하나: 미션ID|질문|정답|오답|오답[|오답]|까닭 (드라이브 문항 대기열에 백업) */
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), at = (...p) => path.join(root, ...p), R = 'ⅠⅡⅢⅣⅤⅥⅦⅧ';
+const THEME = { '1Ⅱ': 'forest', '1Ⅲ': 'volcano', '1Ⅵ': 'cloud', '1Ⅶ': 'space', '2Ⅰ': 'crystal', '2Ⅱ': 'volcano', '2Ⅲ': 'palm', '2Ⅳ': 'crystal', '2Ⅴ': 'forest', '2Ⅵ': 'palm', '2Ⅶ': 'mill', '2Ⅷ': 'space', '3Ⅰ': 'crystal', '3Ⅱ': 'cloud', '3Ⅲ': 'palm', '3Ⅳ': 'forest', '3Ⅴ': 'forest', '3Ⅵ': 'mill', '3Ⅶ': 'space' };
+const v3 = JSON.parse(fs.readFileSync(at('units.json'), 'utf8')).filter((u) => u.title.endsWith('_v3')), D = [];
+for (const u of v3) {
+  const [big, mid] = u.chapter.split(' · '), r = big[0], n = big.slice(2).trim(), k = u.grade + r; let x = D.find((q) => q.k === k); if (!x) D.push(x = { k, g: u.grade, r, n, t: THEME[k] || 'palm', s: [] });
+  x.s.push({ id: u.id, n: u.title.replace(/^[\d-]+\. /, '').replace(/_v3$/, '').replace(/: 변이와.*/, ''), d: u.summary, c: mid, o: +mid[0] * 1000 + (u.page || 0) });
+}
+D.sort((a, b) => a.g - b.g || R.indexOf(a.r) - R.indexOf(b.r)); D.forEach((x) => { x.s.sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); x.s.forEach((s) => delete s.o); delete x.k; });
+fs.writeFileSync(at('app/data.json'), JSON.stringify(D));
+const qd = at('.work/app/quiz'), Q = {}; let cur = null, no = 0;
+if (fs.existsSync(qd)) {
+  for (const f of fs.readdirSync(qd).filter((q) => q.endsWith('.txt')).sort()) for (const l of fs.readFileSync(path.join(qd, f), 'utf8').split('\n')) {
+    if (!l.trim()) continue; if (l[0] === '@') { cur = Q[l.slice(1).trim()] = []; continue; } const p = l.split('|'); if (p.length < 6) throw new Error('문제 형식: ' + l);
+    const o = p.slice(2, -1), a = o[0], h = [...p[1]].reduce((v, c) => (v * 31 + c.codePointAt(0)) % 9973, no++) % o.length, r = o.slice(1); r.splice(h, 0, a); cur.push({ m: p[0], q: p[1], o: r, a: h, w: p[p.length - 1] });   // 정답 자리를 고르게 섞음
+  }
+  fs.writeFileSync(at('app/quiz.json'), JSON.stringify(Q));
+}
+const out = at('.work/app/www'); fs.rmSync(out, { recursive: true, force: true }); const cp = (p) => fs.cpSync(at(p), path.join(out, p), { recursive: true, filter: (s) => !/\/(android|demo\.json)$|\.md$/.test(s) });
+cp('app'); v3.forEach((u) => cp('sims/' + u.id)); fs.readdirSync(at('lib')).filter((f) => f !== 'vendor').forEach((f) => cp('lib/' + f));
+['ibm-plex-sans-kr-5.3.1', 'jua-5.3.0', 'three-0.170.0'].forEach((f) => cp('lib/vendor/' + f)); if (v3.some((u) => /chartjs/.test(fs.readFileSync(at('sims', u.id, 'index.html'), 'utf8')))) cp('lib/vendor/chartjs-4.4.6');
+const miss = v3.filter((u) => (Q[u.id] || []).length < 5).map((u) => u.id); console.log(`섬 ${D.length}, 역 ${v3.length}, 문제 ${no}${miss.length ? ' / 문제 모자람: ' + miss.join(' ') : ''}`);

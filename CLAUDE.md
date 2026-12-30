@@ -187,6 +187,12 @@
 - `[학생명렬]`은 올해 학년도 학번(2026학년도 `26`)만 씁니다(`currentYearPrefix_()`). 시트에 지난해 명렬이 있어도 무시됩니다.
 - 예전 껍데기 웹앱(`shell/`, 프로젝트 "과학 시뮬레이터 웹앱", AKfycbzNCp…)은 더 쓰지 않습니다. 학생에게는 수업용 웹앱 링크만 줍니다.
 
+## 휴대폰 앱 "과학 탐험 지도" (2026-12-30부터, 안드로이드 APK·오프라인)
+- v3 시뮬레이터를 모두 담은 앱. 화면은 `app/`(지도·목록·확인 문제·결과), 안드로이드 껍데기는 `app/android/`. 시뮬레이터는 `?app=1`(휴대폰 모드 — `lib/stage-shell.js` `_app()`·`_tidy()`, `lib/stage.css` `.app`)로 띄웁니다. 이 모드가 아닐 때의 화면은 바뀌지 않게 합니다.
+- **연습 문제에는 정답이 들어 있어 저장소에 올리지 않습니다**(`app/quiz.json`은 `.gitignore`). 원본은 드라이브 문항 대기열 폴더의 `app-quiz-source.txt` → 새 세션에서는 내려받아 `.work/app/quiz/all.txt`로 두고 만듭니다. APK도 저장소에 올리지 않습니다.
+- 만들기: `node tools/build-app.mjs` → `bash app/android/build.sh`(필요한 꾸러미는 파일 첫머리) → `.work/app/science-map.apk`. 새 v3 단원을 만들면 문제 5개(형식은 `tools/build-app.mjs` 첫머리)와 `app/img/<ID>.webp`(360×191)를 더하고 `AndroidManifest.xml`의 `versionCode`를 올립니다.
+- 서명 키(`science-map-key.jks`)는 선생님이 보관합니다. 같은 키로 만들어야 지우지 않고 덮어 설치되므로, 다시 만들 때 `KEY=`로 그 파일을 줍니다. 저장소에 올리지 않습니다.
+
 ## 전자동 파이프라인 (`/시뮬레이터`)
 - 서브에이전트(`.claude/agents/`): `curriculum-analyst`(설계서) → `sim-builder`(구현·수정, 자동 점검으로 스스로 확인) → 자동 점검 `tools/check-sim.mjs` + `sim-reviewer`(과학·학생 UX, Sonnet, 코드 수정 금지) → `activity-writer`(수업 자료, Sonnet).
 - 높음이 있으면 `sim-builder`가 고치고, 자동 점검은 다시 전부, 검수자는 고친 것만 확인(수정 최대 2회).

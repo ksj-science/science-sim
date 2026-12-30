@@ -31,3 +31,6 @@ node_modules/
 .clasprc.json
 .env
 .env.*
+
+# 앱 연습 문제(정답 포함) — 공개 저장소에 올리지 않음
+app/quiz.json
