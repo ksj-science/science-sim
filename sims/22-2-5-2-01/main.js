@@ -102,7 +102,7 @@ W.onSize = () => { place_(); frame(true); lab.touch(600); };
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key, grab });
 const H = (...a) => kit.hint(...a), look = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'look', text }), btnH = (p, text) => ({ target: '#scene', point: kit.at(p), action: 'click', text });
-const runH = (w) => () => (A.run ? look(() => tuP(1), '용액의 색이 어떻게 달라지는지 지켜봐요') : S.w !== w ? H(() => wP(), () => wP(w), `손잡이를 '${WN[w]}'로 끌어요`) : btnH(goP, '이 단추를 누르면 30분이 지나요')), giv = (l, to, t) => () => { const i = l.find((k) => !S.o[k]) ?? l[0]; return H(() => obP(i), to, `${ON[i]}${t}`); };
+const runH = (w) => () => (A.run ? look(() => tuP(1), '용액의 색이 어떻게 달라지는지 지켜봐요') : S.w !== w ? H(() => wP(), () => wP(w), `손잡이를 '${WN[w]}'로 끌어요`) : btnH(goP, '이 단추를 누르면 30분이 지나요')), giv = (l, to, t) => () => { const i = l.find((k) => !S.o[k]) ?? l[0]; return H(() => obP(i), to, `${ON[i]}${(ON[i].charCodeAt(ON[i].length - 1) - 44032) % 28 ? '을' : '를'}${t}`); };
 const MISSIONS = [
   { id: 'foil', tab: 'g1', label: '포일감싸기', text: '세 시험관에 초록색 BTB 용액이 들어 있어요. 알루미늄 포일을 끌어 시험관 C를 감싸 보세요', ok: () => !!S.fo, hint: () => H(rlP, () => tuP(2), '포일을 시험관 C로 끌어요') },
   { id: 'pred', tab: 'g1', label: '예상', text: '햇빛 아래에 30분 두면 B와 C는 어떤 색이 될까요? 예상 카드를 끌어 놓아 보세요', ok: () => S.pd >= 0, hint: () => look(() => tuP(1), '빛을 받는 B와 빛을 받지 못하는 C를 견주어 봐요') },
@@ -118,8 +118,8 @@ const MISSIONS = [
   { id: 'nigQ', tab: 'g2', label: '밤의작용', text: '밤에 식물은 무엇을 할까요? 카드를 끌어 놓아 보세요', ok: () => S.nq === 0, hint: () => look(() => at(2, 2.6, 0), '어느 쪽 분자가 움직이는지 봐요') },
   { id: 'even', tab: 'g2', label: '같은때', text: '맑은 날 낮에도 식물 밖에서 보면 기체가 드나들지 않는 것 같은 때가 있어요. 그 시각을 찾아보세요', ok: () => !!S.ba, hint: () => (S.cu ? btnH(cuP, '맑은 날로 바꾸고 찾아봐요') : H(() => hP(), () => hP(S.h > 12 ? 17.5 : 6.5), '아침이나 저녁 무렵에서 손잡이를 조금씩 끌어 봐요')) },
   { id: 'evenQ', tab: 'g2', label: '같은까닭', text: '이때 왜 기체가 드나들지 않는 것처럼 보일까요? 카드를 끌어 놓아 보세요', ok: () => S.bq === 1, hint: () => look(() => at(0, 2.6, 0), '왼쪽과 오른쪽의 분자 수를 견주어 봐요') },
-  { id: 'give', tab: 'g3', label: '호흡재료', text: '엽록체에서 포도당과 산소가 만들어졌어요. 두 물질을 미토콘드리아로 끌어 호흡에 써 보세요', ok: () => !!(S.o[0] && S.o[1]), hint: giv([0, 1], miP, '을(를) 미토콘드리아로 끌어요') },
-  { id: 'back', tab: 'g3', label: '광합성재료', text: '호흡으로 이산화 탄소와 물이 생기고 에너지가 나왔어요. 두 물질을 다시 엽록체로 보내 보세요', ok: () => !!(S.o[2] && S.o[3]), hint: giv([2, 3], chP, '을(를) 엽록체로 끌어요') },
+  { id: 'give', tab: 'g3', label: '호흡재료', text: '엽록체에서 포도당과 산소가 만들어졌어요. 두 물질을 미토콘드리아로 끌어 호흡에 써 보세요', ok: () => !!(S.o[0] && S.o[1]), hint: giv([0, 1], miP, ' 미토콘드리아로 끌어요') },
+  { id: 'back', tab: 'g3', label: '광합성재료', text: '호흡으로 이산화 탄소와 물이 생기고 에너지가 나왔어요. 두 물질을 다시 엽록체로 보내 보세요', ok: () => !!(S.o[2] && S.o[3]), hint: giv([2, 3], chP, ' 엽록체로 끌어요') },
   { id: 'sort', tab: 'g3', label: '특징나누기', text: '광합성과 호흡의 특징을 나누어 볼까요? 카드 6장을 알맞은 쪽으로 끌어 보세요', ok: sorted, hint: () => { const i = S.so.findIndex((v) => v < 0); return look(() => chG(Math.max(0, i)), '어느 쪽의 특징인지 생각하며 위 칸으로 끌어요'); } },
   { id: 'use', tab: 'g3', label: '에너지쓰임', text: '호흡으로 나온 에너지는 식물에서 어디에 쓰일까요? 카드를 끌어 놓아 보세요', ok: () => S.en === 2, hint: () => look(miP, '식물이 살아가는 데 필요한 일을 떠올려 봐요') },
 ];
