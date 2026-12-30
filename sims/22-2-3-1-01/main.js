@@ -192,7 +192,7 @@ function s123(V, d, dt, idle) {
   if (q.mir || q.tir) { if (q.i > 1) lb('r', q.up ? -wd(q.i / 2) : -180 + wd(q.i / 2), 1.08, '반사각', q.i, CR_); } else if (!q.none) lb('r', q.up ? -180 + wd(q.r / 2) : -wd(q.r / 2), q.up ? 1.0 : 1.08, '굴절각', q.r, CT);
   tag('nl', p2(0, BR + .16), 'name', '<small><b>법선</b>(면에 수직인 선)</small>'); if (g !== 'g1') { tag('m1', p2(-66, BR * .72), 'name', '공기'); if (S.m && !(d && d.n[0] === 'b')) tag('m2', p2(-106, DR * .82), 'name', M[S.m].t); } else tag('m1', p2(-93, 1.05), 'name', '거울', 24);
   if (g === 'g1') { const x = T ? W.W / 2 : at(-4.1, 0, 0).x, y = T ? (Q() ? W.H - 396 : at(0, 0, .6).y + 40) : at(0, CY + .4, 0).y; tag('tb', { x: T && Q() ? 130 : x, y }, 'name', S.rc.length ? (T ? `<b>입사각</b> ${S.rc.map((v) => v + '°').join(' · ')}<br><b>반사각</b> ${S.rc.map((v) => v + '°').join(' · ')}` : `<b>입사각 → 반사각</b><br>${S.rc.map((v) => `${v}° → ${v}°`).join('<br>')}`) : '<small>레이저를 놓으면<br>잰 각을 적어 줘요</small>'); }
-  if (g !== 'g1' && F > .001 && !q.tir && q.i > 12) tag('fr', p2(back, BR * 1.06), 'name', '<small>일부는 반사</small>');
+  if (g !== 'g1' && F > .001 && !q.tir && q.i > 12 && !(T && Q())) tag('fr', p2(back, BR * 1.06), 'name', '<small>일부는 반사</small>');
   if (g === 'g2' && T && S.gp.length && !Q()) { const L = S.gp.slice(-4); tag('gp', { x: W.W / 2, y: W.H - 36 }, 'name', '<small>입사각 → 굴절각</small> ' + L.map(([m, i]) => `<span style="color:${M[m].d}">${M[m].t} ${i}° → <b>${Math.round(ray2(i, m))}°</b></span>`).join(' · ')); }
   if (q.tir) tag('tir', at(0, CY + BR * .62, ZB), 'pill', '전반사');
 }
