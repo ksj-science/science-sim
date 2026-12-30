@@ -166,7 +166,7 @@ function g3(V, d) {
     half(true);
   };
   V.front = () => { if (!done || kit.held('hand')) W.dial(dialT(), vis.day * 15, [R1(S.day) + '시간', deg(S.day) + '°'], { fill: vis.day * 15, held: kit.held('hand') }); };
-  if (done && !kit.held('hand')) { if (S.pole) { const p = poleAt(); V.tools.push({ x: p.x + 9, y: p.y - 14, art: 'flag', r: 24, fixed: true }); kit.label('np', p.x, p.y - 76, 'name', '천구의 북극 <small>북극성 근처</small>'); } else { const h = kit.held('flag'), p = h ? d : flagHome(); V.tools.push({ x: p.x, y: p.y, art: 'flag', held: h }); if (!h) kit.label('fl', p.x, p.y + W.tr + 8, 'name', '깃발'); } if (!W.tall || S.pole) { const f = flagHome(); kit.label('n', f.x, f.y + (S.pole ? -20 : -W.tr - 72), 'pill', '24.0시간 · 360°'); } }
+  if (done && !kit.held('hand')) { if (S.pole) { const p = poleAt(); V.tools.push({ x: p.x + 9, y: p.y - 14, art: 'flag', r: 24, fixed: true }); kit.label('np', p.x, p.y - 76, 'name', '천구의 북극 <small>북극성 근처</small>'); } else { const h = kit.held('flag'), p = h ? d : flagHome(); V.tools.push({ x: p.x, y: p.y, art: 'flag', held: h }); if (!h) kit.label('fl', p.x, p.y + (W.tall ? -W.tr - 36 : W.tr + 8), 'name', '깃발'); } if (!W.tall || S.pole) { const f = flagHome(); kit.label('n', f.x, f.y + (S.pole ? -20 : -W.tr - 72), 'pill', '24.0시간 · 360°'); } }
   kit.label('me', q.x, q.y + 14, 'name', '관측자'); kit.note(W.tall ? '천구는 별이 붙어 있는 것처럼 보이는 가상의 구예요. 실제로 도는 것은 지구예요. 천구를 끌면 옆으로 돌려 볼 수 있어요.' : '천구는 별이 붙어 있는 것처럼 보이는 가상의 구예요. 실제로 도는 것은 지구예요. 천구를 끌면 옆으로 돌려 볼 수 있어요.');
 }
 
