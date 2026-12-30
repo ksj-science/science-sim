@@ -59,7 +59,7 @@ MISSIONS.forEach((m) => { m.hint = hint; });
 const shell = new StageShell({
   unit: '22-1-2-2-01', title: '토끼 무리의 대모험', version: 1, groups: GROUPS, missions: MISSIONS, current,
   open: (g) => { const i = GROUPS.findIndex((q) => q.id === g); return i === 0 || g === current() || MISSIONS.some((m) => m.tab === g && shell.done(m.id)) || shell.groupDone(GROUPS[i - 1].id); },
-  go: (g) => { if (g === current()) return; if (g === 'g3' && current() === 'g4') { S.gen = 0; S.sw = { L: 0, R: 0 }; } jump(g); },
+  go: (g) => { if (g === current() || (g === 'g5' && S.busy && to5 === tok)) return; if (g === 'g3' && current() === 'g4') { S.gen = 0; S.sw = { L: 0, R: 0 }; } jump(g); },
   extra: () => ({ generation: S.lastVarGen, predict: (NAME[S.predict.L] || '-') + '/' + (NAME[S.predict.R] || '-'), noVarSurvivors: S.nvSurv ?? '' }),
   snapshot: () => ({ keep: { sumSeen: S.sumSeen, nvTried: S.nvTried, nvSurv: S.nvSurv, lastVar: S.lastVar, lastVarGen: S.lastVarGen, predict: S.predict }, sc: stable }),
   busy: () => S.busy, restart: () => scene1(), tabStart: (g) => { drop(true); jump(g); },
@@ -204,8 +204,9 @@ async function generation() {
 const setSigns = () => W.signs.forEach((s) => { s.mark = S.predict[s.s] ? (top(count(s.s)) === S.predict[s.s] ? '맞음' : '다름') : ''; });
 
 const RING = { L: '#1E5FA8', R: '#D9601A' };
+let to5 = -1;   // 다시 만나는 장면으로 넘어가는 중이면 탭을 또 눌러도 처음부터 다시 하지 않음
 async function scene5() {      // 아주 오랜 시간 → 강이 마르고 다시 만남
-  const my = ++tok; S.busy = true; drop(true); shell.learn(null); W.hawk = W.sun = null; const y = $('years'); y.textContent = '오랜 시간이 흘러'; y.classList.add('show'); sound.sweep(); await wait(600);
+  const my = ++tok; to5 = my; S.busy = true; drop(true); shell.learn(null); W.hawk = W.sun = null; const y = $('years'); y.textContent = '오랜 시간이 흘러'; y.classList.add('show'); sound.sweep(); await wait(600);
   for (const n of ['오랜 시간이 흘러', '더 오랜 시간이 흘러', '더 오랜 시간이 흘러', '아주 오랜 시간 뒤']) { if (my !== tok) return; y.textContent = n; await wait(330); }
   await wait(350); if (my !== tok) return; S.busy = false; meet(); y.classList.remove('show'); push();
 }
