@@ -133,14 +133,15 @@ function measure(p, q) {
 function seen() { if (S.k > 1.95 && !S.bs.includes(S.b)) { S.bs.push(S.b); sound.chime(); push(); talk(); } }
 function base(i) { if (i === S.b) return; S.b = i; S.k = 1; S.rw = []; A.go = null; sound.tock(); live = 1.5; }
 function mR(i) { S.rw = [...S.rw.filter((q) => q !== i), i].slice(-4); A.ml = i; sound.ding(); if (S.k < 1.95) hi({ x: rzP(i).x, y: rzP(i).y - 50 }, '반죽을 2배로 부풀리면 표가 마저 채워져요', 2400); }
-function setT(v) { const o = S.t; S.t = v < .005 ? 0 : v > .995 ? 1 : v; [0, .25, .5, .75, 1].forEach((q, i) => { if ((o - q) * (S.t - q) <= 0) S.tr[i] = 1; }); if (S.t === 0 && !S.bk) { S.bk = 1; sound.chime(); push(); talk(); } if (S.t === 1 && S.bk && !S.fw) { S.fw = 1; A.au = 0; sound.chime(); push(); talk(); } }
+// setT dir: 움직이는 방향(떠나는 쪽 끝에 다시 붙지 않게). 되감기·재생 단추는 끝에 있으면 반대쪽 끝에서 다시 시작하고, 가는 쪽 끝에 닿을 때만 멈춤
+function setT(v, dir = 0) { const o = S.t; S.t = v < .005 && dir <= 0 ? 0 : v > .995 && dir >= 0 ? 1 : clamp(v, 0, 1); [0, .25, .5, .75, 1].forEach((q, i) => { if ((o - q) * (S.t - q) <= 0) S.tr[i] = 1; }); if (S.t === 0 && !S.bk) { S.bk = 1; sound.chime(); push(); talk(); } if (S.t === 1 && S.bk && !S.fw) { S.fw = 1; A.au = 0; sound.chime(); push(); talk(); } }
 function bt(n) {
-  live = 1.2; shell.clearBubbles(); if (n === 'n0') setD(S.D - 2); else if (n === 'n1') { if (S.k > 1.95) { S.k = 1; sound.whoosh(); } else { A.go = { a: S.k, t: 0 }; sound.whoosh(); } } else { const s = n === 'n2' ? -1 : 1; A.au = A.au === s ? 0 : s; if (A.au < 0 && S.t === 0) A.au = 0; if (A.au > 0 && S.t === 1) A.au = 0; sound.whoosh(); }
+  live = 1.2; shell.clearBubbles(); if (n === 'n0') setD(S.D - 2); else if (n === 'n1') { if (S.k > 1.95) { S.k = 1; sound.whoosh(); } else { A.go = { a: S.k, t: 0 }; sound.whoosh(); } } else { const s = n === 'n2' ? -1 : 1; A.au = A.au === s ? 0 : s; if (A.au < 0 && S.t === 0) S.t = 1; if (A.au > 0 && S.t === 1) S.t = 0; sound.whoosh(); }
   talk(); push();
 }
 function tick(dt) {
   if (S.g === 'g3') run = .1; const g = A.go; if (g && S.g === 'g2') { run = .1; g.t = Math.min(1, g.t + dt / 2.6); const q = g.t * g.t * (3 - 2 * g.t); S.k = g.a + (2 - g.a) * q; if (g.t >= 1) { S.k = 2; A.go = null; seen(); talk(); push(); } }
-  if (S.g === 'g3' && A.au) { setT(S.t + A.au * dt / 4); if (S.t === 0 || S.t === 1) { A.au = 0; push(); } }
+  if (S.g === 'g3' && A.au) { setT(S.t + A.au * dt / 4, A.au); if ((A.au < 0 && S.t === 0) || (A.au > 0 && S.t === 1)) { A.au = 0; push(); } }
 }
 
 /* ───────── 끌기 ───────── */
