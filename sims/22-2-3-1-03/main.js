@@ -175,7 +175,7 @@ function key() {
 }
 
 /* ───────── 그림 ───────── */
-const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, p.y + dy, cls, t);
+const tag = (id, p, cls, t, dy = 0) => kit.label(id, p.x, Math.min(p.y + dy, W.H - 38), cls, t);
 W.onTick = (dt) => { dt *= TS; const V = { tools: [], rings: [] }; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; A.x = damp(A.x ?? S.hx, S.hx, d && d.n === 'boy' ? 40 : 6, dt); if (Math.abs(A.x - S.hx) > .004) live = .15; frame(); live = Math.max(0, live - dt); A.t += dt; scene(V, d, dt); kit.end(); W.V = V; lab.render(dt, !!d || live > 0); };
 const go3 = (o, x, y, z, r, dt) => { if (o.fresh) { o.p.set(x, y, z); o.fresh = false; } else { if (Math.abs(o.p.x - x) + Math.abs(o.p.y - y) + Math.abs(o.p.z - z) > .003) live = Math.max(live, .12); o.p.set(damp(o.p.x, x, r, dt), damp(o.p.y, y, r, dt), damp(o.p.z, z, r, dt)); } o.position.copy(o.p); };
 function scene(V, d, dt) {
@@ -188,7 +188,7 @@ function scene(V, d, dt) {
 function s1(V, d, dt, idle) {
   const pu = d && d.n === 'cord' ? A.pull : 0, c = cordP(pu), top = LP.y + .1; CORD.ball.position.set(c.x, c.y, c.z); CORD.line.scale.y = top - c.y; CORD.line.position.set(c.x, (top + c.y) / 2, c.z); if (!S.lit || (S.on && S.mk && !SRC2())) tag('cd', at(c.x, c.y - .3, c.z), 'name', '당기는 줄'); TH.candle.flame.scale.x = 1 + Math.sin(W.t * 9) * .06; if (S.on === 0) live = Math.max(live, .05);
   TK_.forEach((k) => { const m = TH[k], h = d && d.n === 't' + k, p = thP(k); m.ring.visible = !!(idle && S.mk && !SRC2() && !S.src[k]); if (h) { const r = lab.pick(d.x, d.y, 1.4); go3(m, r.x, Math.max(0, r.y - .35), 1.4, 26, dt); } else go3(m, p.x, p.y, p.z, 11, dt); m.position.y = m.p.y; if (!h && S.lit && m.visible) tag('n' + k, at(m.p.x, m.p.y, m.p.z + .3), 'name', TN[k], 14); });
-  if (S.mk) { const t = TR(); TRAY.position.set(t.x, 0, t.z); if (!SRC2()) tag('tr', at(t.x + 1.05, .05, t.z), 'name', '← 깜깜해도<br>보이는 물체'); }
+  if (S.mk) { const t = TR(); TRAY.position.set(t.x, 0, t.z); if (!SRC2()) { const q = at(t.x + 1.35, .05, t.z); tag('tr', { x: q.x, y: Math.min(q.y, W.H - 100) - 10 }, 'name', '← 깜깜해도<br>보이는 물체'); }; }
   if (maskOn()) { const h = d && d.n === 'mask'; MASK.visible = true; if (h) { const r = lab.pick(d.x, d.y, .5); go3(MASK, r.x + .3, r.y, .5, 30, dt); } else if (S.mask) go3(MASK, A.x, HY + .07, 0, 14, dt); else { const m = maskH(); go3(MASK, m.x + .2, m.y, m.z, 11, dt); tag('mk', at(m.x, m.y, m.z), 'name', '눈가리개', -34); } }
 }
 /* 빛이 지나가는 길: 화살표 */
@@ -203,11 +203,11 @@ function s2(V, d, dt, idle) {
     if (t) { if (t !== 'L') arrow(c, N.L, N.E, { w: 3, c: '#C99A6A' }); if (t === 'C') { arrow(c, N.L, N.B, { w: 3, c: '#C99A6A' }); arrow(c, N.B, N.E, { w: 3, c: '#C99A6A' }); } nodes(c, N, d); }
     else if (show) { const cutA = (a, b, x) => ({ x, y: a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x), z: 0 }); if (!on1) for (const a of [20, 55, 90, 125, 160]) { const r = a * Math.PI / 180; arrow(c, N.B, { x: N.B.x + Math.cos(r) * 1.25, y: N.B.y + Math.sin(r) * 1.25, z: 0 }, { w: 2.5, c: '#E9A27F', g: 0 }); } arrow(c, N.L, on1 ? cutA(N.L, N.B, bd) : N.B, { g: on1 ? 4 : 16 }); if (!on1) { arrow(c, N.B, on2 ? cutA(N.B, N.E, bd) : N.E, { g: on2 ? 4 : 16 }); if (!on2) run(c, [N.L, N.B, N.E]); } }
   };
-  if (t) { for (const k of Object.keys(N)) tag('nd' + k, k === t && t === 'B' ? { x: P(N[k]).x + 80, y: P(N[k]).y } : P(N[k]), k === t ? 'pill' : 'name', k === t ? `${N[k].n}${k === 'L' || k === 'B' || k === 'C' ? '이' : ''} 보이는 까닭은?` : N[k].n, k === 'L' ? -46 : k === 'E' ? -44 : 40); }
+  if (t) { for (const k of Object.keys(N)) tag('nd' + k, k === t && t === 'B' ? { x: P(N[k]).x + 80, y: P(N[k]).y } : P(N[k]), k === t ? 'pill' : 'name', k === t ? `${N[k].n}${k === 'L' || k === 'B' || k === 'C' ? '이' : ''} 보이는 까닭은?` : N[k].n, k === 'L' ? (k === t ? -112 : -46) : k === 'B' && k === t ? 58 : k === 'E' ? -44 : 40); }
   else { if (!Q()) tag('ndB', P(N.B), 'name', '책', 44); if (boyOn() && S.sp.length < 2) { const h = P(headP()); if (idle) { const b0 = V.back; V.back = (c) => { b0(c); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.ellipse(h.x, h.y, lab.u * .68, lab.u * .72, 0, 0, 7); c.stroke(); }; } tag('bm', { x: h.x, y: h.y - lab.u * .72 - 20 }, 'name', '← 옮기기 →'); } }
 }
 function s3(V, d, dt, idle) {
-  A.d = damp(A.d ?? S.dep, S.dep, d && d.n === 'fi' ? 40 : 8, dt); if (Math.abs(A.d - S.dep) > .02) live = .15; const w = water(A.d), N = ND(), T = tall(); FI.visible = true; FI.fresh = true; go3(FI, FX, fy(A.d), 0, 9, dt); live = Math.max(live, .05); const hd = d && d.n === 'fg', gh = S.pF; FG.visible = !!gh; if (hd) { const r = lab.pick(d.x, d.y, 0); go3(FG, r.x, r.y, .1, 30, dt); } else if (S.wh) { FG.fresh = true; go3(FG, w.ap.x, w.ap.y, 0, 9, dt); } else { const p = FGP(); go3(FG, p.x, p.y, 0, 11, dt); if (gh) tag('fg', P(p), 'name', '흐린 물고기', -40); }
+  A.d = damp(A.d ?? S.dep, S.dep, d && d.n === 'fi' ? 40 : 8, dt); if (Math.abs(A.d - S.dep) > .02) live = .15; const w = water(A.d), N = ND(), T = tall(); FI.visible = true; FI.fresh = true; go3(FI, FX, fy(A.d), 0, 9, dt); live = Math.max(live, .05); const hd = d && d.n === 'fg', gh = S.pF; FG.visible = !!gh; if (hd) { const r = lab.pick(d.x, d.y, 0); go3(FG, r.x, r.y, .1, 30, dt); } else if (S.wh) { FG.fresh = true; go3(FG, w.ap.x, w.ap.y, 0, 9, dt); } else { const p = FGP(); go3(FG, p.x, p.y, 0, 11, dt); if (gh) tag('fg', P(p), 'name', '흐린 물고기', -72); }
   V.back = (c) => {
     if (!S.pF) { nodes(c, N, d); return; } const E = { ...EYE() }, pf = { ...w.F, z: 0 }; for (const [s, e] of [[w.a, -1], [w.b, 1]]) { const o = { x: E.x + e * .085, y: E.y - e * .085, z: .1 }, m = { x: s.x, y: WY, z: 0 }; const L = (a, b, dash, col) => { const p = P(a), q = P(b); c.setLineDash(dash); c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 6; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); c.strokeStyle = col; c.lineWidth = 3; c.stroke(); c.setLineDash([]); }; L(pf, m, [], EC); L(m, o, [], EC); L(m, { ...w.ap, z: 0 }, [9, 7], '#2F5FB3'); }
     run(c, [pf, { x: w.m.x, y: WY, z: 0 }, E]);

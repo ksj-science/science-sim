@@ -34,7 +34,7 @@ const DROP = [.62, 1].map((k) => { const g = new THREE.Group(), m = mesh(dropGeo
 const PIP = (() => { const g = new THREE.Group(), b = new THREE.Group(), gl = new THREE.MeshPhysicalMaterial({ color: 0xE4F4FA, roughness: .05, transparent: true, opacity: .55 }); b.add(mesh(lathe([[.02, 0], [.05, .12], [.09, .2], [.09, .62]], 28), gl), mesh(lathe([[.012, .02], [.04, .12], [.07, .2], [.07, .48], [0, .48]], 24), pond.dropM), mesh(lathe([[.1, .6], [.12, .66], [.17, .78], [.17, .95], [.09, 1.08], [0, 1.1]], 32), mat(0xD8573F, { roughness: .45 }))); b.position.y = .12; g.b = b; sh(b); g.add(b, blob(.22)); return tool(ring(g, .34)); })();
 const LAND = lab.add(mesh(new THREE.RingGeometry(.2, .26, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .9, depthWrite: false }))); LAND.rotation.x = -Math.PI / 2; LAND.renderOrder = 9;
 const DR = lab.add(ring(new THREE.Group(), .34, 0)), LR = lab.add(ring(new THREE.Group(), .36, 0));
-const SRC = [8, 16, 14], shelfP = (k) => (tall() ? { x: -1.5 + k * 1.5, z: 4.15 } : { x: 4.05, z: -1.75 + k * 1.72 }), pw = (o, h = 0) => at(o.x * PS, h, o.z * PS), D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const SRC = [8, 16, 14], shelfP = (k) => (tall() ? { x: -1.5 + k * 1.5, z: 4.15 } : { x: 4.05, z: -2.35 + k * 2.08 }), pw = (o, h = 0) => at(o.x * PS, h, o.z * PS), D2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /* ───────── ②③ 용수철 실험대 ───────── */
 const K = 2.7, YC = 2.62, X0 = -LEN * K / 2, wx = (x) => X0 + x * K, wy = (y) => YC + y * K, BZ = -.3, LG = new THREE.Group(); lab.add(LG);
@@ -245,7 +245,7 @@ function s2(V_, d, dt, idle) {
   if (!g3 || A.f) tag('ce', at(X0 + LEN * K + .45 + pl, YC - .3, 0), 'name', '진동의 중심', g3 ? (tall() ? 46 : 26) : 6); if (!A.f && since < 6 && !g3) tag('go', at(wx(2.2), wy(.62), 0), 'name', '파동이 퍼지는 방향 →', -14);
   if (M.length) { const a = M.find((m) => m.k > 0), b = M.find((m) => m.k < 0); if (a) tag('m1', at(wx(a.x), wy(a.y), 0), 'name', '마루', -44); if (b) tag('m2', at(wx(b.x), wy(b.y), 0), 'name', '골', 16); }
   if (g3) { const p = metP(); MET.visible = true; MET.position.set(p.x, 0, p.z); MET.w.position.y = wt(); MET.r.rotation.z = A.f ? MET.r.rotation.z : -.36 * Math.sin(ph); live = A.f ? live : .2; tag('pt', at(p.x, 0, p.z), 'name', `주기 <b>${m2(S.T)}초</b><br>진동수 <b>${m2(1 / S.T)} Hz</b>`, tall() ? -8 : 2); tag('at', at(X0 - .28, wy(S.A), .1), 'name', `진폭 <b>${m2(S.A)} m</b>`, -50); tag('vt', at(X0 + LEN * K + .55 + pl, wy(-.17), 0), 'name', keepA() && free ? `← ${VN[S.v]} →` : VN[S.v], 0); }
-  const r2 = S.r.map((_, i) => rP(i)), dx = Math.abs(S.r[0][0] - S.r[1][0]), dy = Math.abs(S.r[0][1] - S.r[1][1]); if (ms) { const x = (r2[0].x + r2[1].x) / 2, y = Math.max(r2[0].y, r2[1].y); tag('rl', { x, y }, 'pill', g3 ? `가로 ${m2(dx)} m · 세로 ${m2(dy)} m` : S.L ? `세로 ${m2(dy)} m` : `가로 ${m2(dx)} m`, 22); }
+  const r2 = S.r.map((_, i) => rP(i)), dx = Math.abs(S.r[0][0] - S.r[1][0]), dy = Math.abs(S.r[0][1] - S.r[1][1]); if (ms) { const x = (r2[0].x + r2[1].x) / 2, y = Math.max(r2[0].y, r2[1].y); tag('rl', { x, y }, 'pill', g3 ? `가로 ${m2(dx)} m · 세로 ${m2(dy)} m` : S.L && !(dy < .03 && Math.abs(dx - S.L) < .03) ? `세로 ${m2(dy)} m` : `가로 ${m2(dx)} m`, 22); }
   if (gph() && !A.wait) { const g = GR(); tag('gt', { x: (gx(S.m[0]) + gx(S.m[1])) / 2, y: g.y + 4 }, 'pill', `${m2(Math.abs(S.m[0] - S.m[1]))}초`, -46); }
   V_.back = (c) => {
     if (A.tr > .06 && !A.f) { const X = wx(S.rx) + pl * S.rx / LEN; line(c, [at(X + .26, wy(A.tr), 0), at(X + .26, wy(-A.tr), 0)], '#1D8A4C', 3); }

@@ -175,7 +175,7 @@ function s1(V, d, dt, idle) {
   };
   if (up) tag('mr', at(-MW / 2 + .8, 0, 0), 'name', '거울이 있던 자리', 6); else tag('mr', at(MW / 2 - .7, MH + .1, 0), 'name', '반투명 거울', -40);
   if (up || S.rec.length >= 2) { tag('da', at(a[0] + .55, 0, a[1] / 2), 'name', `<b style="color:#B93E1D">${CM(a[1])}</b>`, -14); if (S.b) tag('db', at(S.b.x + .55, 0, S.b.z / 2), 'name', `<b style="color:${VC}">${CM(S.b.z)}</b>`, -14); }
-  if (S.lifted) tag('rc', tall() ? { x: 170, y: W.top + 60 } : { x: 172, y: W.top + 14 }, 'name', `<b>거울까지의 거리</b><br>${S.rec.map((r) => `<span style="color:#B93E1D">빨간 ${r[0]} cm</span> · <span style="color:${VC}">파란 ${r[1]} cm</span> · 두 말 사이 ${r[0] + r[1]} cm`).join('<br>')}`);
+  if (S.lifted) tag('rc', tall() ? { x: 170, y: W.top + 60 } : { x: 184, y: W.top + 14 }, 'name', `<b>거울까지의 거리</b><br>${S.rec.map((r) => `<span style="color:#B93E1D">빨간 ${r[0]} cm</span> · <span style="color:${VC}">파란 ${r[1]} cm</span> · 두 말 사이 ${r[0] + r[1]} cm`).join('<br>')}`);
 }
 function s2(V, d, dt, idle) {
   live = Math.max(live, .05); RED.visible = true; RED.ring.visible = false; go3(RED, OB.x, 0, OB.z, 11, dt); tag('ra', at(OB.x, 0, OB.z), 'name', '빨간 말', 16); EYE.visible = true; EYE.ring.visible = !!(idle && eyeOn() && S.sp.length < 2); go3(EYE, S.ex, 0, EZ, d && d.n === 'eye' ? 40 : 10, dt); tag('ey', at(S.ex, 0, EZ), 'name', eyeOn() && S.sp.length < 2 ? '← 눈 →' : '눈', 16);
