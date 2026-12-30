@@ -127,7 +127,7 @@ function talk() {
 const hi = (p, t, ms = 2800) => { shell.clearBubbles(); shell.bubble(p.x, Math.max(p.y, W.top + 60), t, ms); };
 
 /* ───────── 사건 ───────── */
-function put(k) { S[k] = 1; sound.ding(); hi(low(), k === 'q' ? '규모 6.5 이상의 큰 지진 2,303번을 하나씩 찍고 있어요' : '화산 1,571개를 하나씩 찍고 있어요', 3600); }
+function put(k) { S[k] = 1; sound.ding(); hi(low(), k === 'q' ? '규모 6.5 이상의 큰 지진 2,303번을 지구본에 찍어요' : '화산 1,571개를 지구본에 찍어요', 3600); }
 function setLens(l) {
   if (S.g === 'g3') l = isK(l) ? [127.8, 37.2] : isJ(l) ? [140, 37.5] : l;   // 나라 가까이에 놓으면 대표 자리로 붙음
   S.ln = l; const n = count(l, LK[S.g]);
@@ -148,7 +148,7 @@ function pick(x, y) {
   if (next()) { const r = it('t' + next(), tkP(), 66); if (r) return r; }
   if (lensUse()) { const p = lensP(), k = lensS() * lab.u, r = it('ln', p, k + 14) || it('ln', { x: p.x + k * 1.2, y: p.y + k * 1.2 }, k * .7); if (r) return { n: 'ln', x: p.x, y: p.y }; }
   if (S.g === 'g2' && S.tr < NA) { const p = penP(), r = it('pn', p, 46) || it('pn', { x: p.x + 22, y: p.y - 40 }, 40); if (r) return { n: 'pn', x: p.x, y: p.y }; }
-  if (A.lg) for (const i of [0, 1]) if (Math.abs(x - A.lg[0]) < 110 && Math.abs(y - A.lg[1] - i * 34) < 17) return { n: i ? 'kv' : 'kq', x, y };
+  if (A.lg) for (const i of [0, 1]) if (Math.abs(x - A.lg[0]) < 110 && Math.abs(y - A.lg[1] - i * 36) < 18) return { n: i ? 'kv' : 'kq', x, y };
   if (Math.hypot(x - glP().x, y - glP().y) < glR() * 1.02 || S.g === 'g3') return { n: 'gl', x, y };
   return null;
 }
@@ -193,7 +193,7 @@ function lens(d, dt) {
   const p = at(m.p.x, m.p.y, m.p.z), k = s * lab.u; if (l) { const n = count(l, LK[S.g]); tag('ln', { x: p.x, y: p.y - k - 26 }, 'pill', `지진 ${n[0]} · 화산 ${n[1]}`); } else if (!h) tag('ln', { x: p.x, y: p.y + k + 40 }, 'name', `돋보기 <small>반지름 ${LK[S.g].toLocaleString()} km</small>`);
 }
 const rec = (id, p, a, n) => tag(id, p, 'name', `${a} ${n ? `<b>지진 ${n[0]} · 화산 ${n[1]}</b>` : '<small>아직 못 찾았어요</small>'}`);
-function legend(x, y, v = true) { const o = (h, t) => (h ? `<span style="opacity:.4">${t}</span>` : t); kit.label('k1', x, y, 'name', o(A.hq, '<span style="color:#5B2A9C">●</span> 지진 <small>규모 6.5 이상, 1965~2016년</small>')); if (v) { kit.label('k2', x, y + 34, 'name', o(A.hv, '<span style="color:#E0322A">▲</span> 화산')); if (S.g !== 'g3') { kit.label('k0', x, y + 62, 'name', '<small>누르면 숨기거나 보여요</small>'); A.lg = [x, y]; } } }
+function legend(x, y, v = true) { const o = (h, t) => (h ? `<span style="opacity:.4">${t}</span>` : t); kit.label('k1', x, y, 'name', o(A.hq, '<span style="color:#5B2A9C">●</span> 지진 <small>규모 6.5 이상, 1965~2016년</small>')); if (v) { kit.label('k2', x, y + 36, 'name', o(A.hv, '<span style="color:#E0322A">▲</span> 화산')); if (S.g !== 'g3') { kit.label('k0', x, y + 70, 'name', '<small>누르면 숨기거나 보여요</small>'); A.lg = [x, y]; } } }
 function s1(V, d, dt, idle) {
   const k = next(), T = tall(), c = glP(), x = T ? 120 : c.x - glR() * 1.12 - 155;
   if (k) { const m = TK[k], h = d && d.n === 't' + k; m.visible = true; m.ring.visible = idle; if (h) { const r = lab.pick(d.x, d.y, 2.2); go3(m, r.x, r.y - .4, 2.2, 24, dt); } else { go3(m, tH().x, 0, tH().z, 9, dt); tag('tk', T ? at(tH().x, 0, tH().z + .7) : at(tH().x, 1.12, tH().z), 'name', k === 'q' ? '지진계' : '화산', T ? 4 : -4); } }
@@ -210,7 +210,7 @@ function s2(V, d, dt, idle) {
 function s3(V, d, dt, idle) {
   V.back = (c) => { const h = W.top + 6, g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(226,238,235,.96)'); g.addColorStop(.55, 'rgba(226,238,235,.8)'); g.addColorStop(1, 'rgba(226,238,235,0)'); c.fillStyle = g; c.fillRect(0, 0, W.W, h); };
   const T = tall(), nm = (id, a, b, t, cls = 'name') => { if (front(a, b, .5)) tag(id, spx(a, b, 1.003), cls, t); };
-  legend(T ? 150 : 160, W.top + 40); kit.label('k3', T ? 150 : 160, W.top + 108, 'name', '<span style="color:#C9A55A">━</span> 판의 경계');
+  legend(T ? 150 : 160, W.top + 40); kit.label('k3', T ? 150 : 160, W.top + 112, 'name', '<span style="color:#C9A55A">━</span> 판의 경계');
   if (!d || d.n !== 'ln') { if (!S.kr) nm('c1', 127.6, 37.4, '우리나라'); if (!S.jp) nm('c2', 138.3, 36.6, '일본'); }
   nm('p1', 119, 47, '<small>유라시아판</small>'); nm('p2', 149, 33, '<small>태평양판</small>'); nm('p3', 134.5, 27, '<small>필리핀판</small>');
   if (S.qw === QZ.why.a) { nm('q1', T ? 133 : 135, T ? 39.6 : 37.4, '경주 규모 5.8 <small>2016년</small><br>포항 규모 5.4 <small>2017년</small>'); nm('v1', 128.1, 43.1, '<small>백두산</small>'); nm('v2', 125.4, 32.6, '<small>한라산</small>'); }

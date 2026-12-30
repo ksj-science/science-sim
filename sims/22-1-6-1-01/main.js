@@ -119,7 +119,8 @@ let straw = [], inner = [], h = 0, acc = 0;
 const still = () => S.st === 'why', place = () => (still() ? 'earth' : S.st), surf = () => LS[place()] + h * (place() === 'sealed' ? 160 : 26), topL = () => LS[place()] - h * (LS[place()] - ST.top);
 const outC = (x, y) => !(x > ST.x0 - 12 && x < ST.x1 + 12 && y > 128) && Math.hypot(x - HEAD.x, y - HEAD.y) > 66 && (place() === 'sealed' ? !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > LID - 24) : !(x > CUP.x0 - 14 && x < CUP.x1 + 14 && y > CUP.y0 - 10) || (x > CUP.x0 + 12 && x < CUP.x1 - 12 && y < LS.earth - 8));
 const pS = () => straw.length / N0, pO = () => (place() === 'earth' ? 1 : place() === 'space' ? 0 : 80 / (80 + 160 * h));
-function initStraw() { h = still() ? 1 : 0; acc = 0; fx.clear(); const sp = place() === 'space'; air = sp ? [] : scatter(airN(34), outC); inner = place() === 'sealed' ? Array.from({ length: 16 }, (_, i) => makeP(i % 2 ? rand(CUP.x0 + 14, ST.x0 - 14) : rand(ST.x1 + 14, CUP.x1 - 14), rand(LID + 12, 370), airKind())) : []; straw = sp || still() ? [] : Array.from({ length: N0 }, () => makeP(rand(ST.x0 + 7, ST.x1 - 7), rand(ST.top + 8, LS[place()] - 10), airKind())); }
+function initStraw() { h = still() ? 1 : 0; acc = 0; fx.clear(); const sp = place() === 'space'; air = sp ? [] : scatter(airN(34), outC); inner = place() === 'sealed' ? Array.from({ length: 16 }, (_, i) => makeP(i % 2 ? rand(CUP.x0 + 14, ST.x0 - 14) : rand(ST.x1 + 14, CUP.x1 - 14), rand(LID + 12, 370), airKind())) : []; straw = sp || still() ? [] : Array.from({ length: N0 }, () => makeP(rand(ST.x0 + 7, ST.x1 - 7), rand(ST.top + 8, LS[place()] - 10), airKind()));
+  if (S.st === 'earth' && S.reached || S.st === 'sealed' && S.suck.sealed >= 2) { straw = []; h = S.st === 'earth' ? 1 : .52; } }   // 이미 해낸 장면을 되살리면 음료가 올라가 있는 모습으로
 const sucking = () => kit.held('suck') && SUCK.y - U(0, kit.d.y).y > 30;
 function stepStraw(dt) {
   if (!dt) return;   // 잠깐 멈춤

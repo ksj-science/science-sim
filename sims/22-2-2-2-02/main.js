@@ -38,7 +38,7 @@ const ST = lab.add(new Steam()); ST.visible = false;
 
 /* ───────── 자리 ───────── */
 const PR = () => ({ x: 0, z: tall() ? -.9 : -.95 }), row = (i, n, dx, z) => ({ x: (i - (n - 1) / 2) * dx, z });
-const gd = () => ({ x: tall() ? 0 : -1.5, z: -1.1 }), igH = (k) => row(IG.indexOf(k), 4, tall() ? 1.4 : 2.1, tall() ? 2.95 : 1.9), mgH = (m) => (tall() ? { x: m === 'd' ? -1.1 : 1.1, z: .75 } : { x: m === 'd' ? 2.3 : 4, z: -1.15 });
+const gd = () => ({ x: tall() ? 0 : -1.5, z: -1.1 }), igH = (k) => row(IG.indexOf(k), 4, tall() ? 1.4 : 2.1, tall() ? 2.95 : 1.8), mgH = (m) => (tall() ? { x: m === 'd' ? -1.1 : 1.1, z: .75 } : { x: m === 'd' ? 2.45 : 4.55, z: -1.6 });
 const siteP = (s) => { const g = gd(), q = s === 't' ? GD.top : GD.deep; return { x: g.x + q.x, y: q.y, z: g.z + q.z }; }, sP = (s) => { const q = siteP(s); return at(q.x, q.y + .15, q.z); };
 const seH = (k) => row(SE.indexOf(k), 4, tall() ? 1.45 : 1.9, tall() ? 1.5 : 1.35), paH = (k) => row(PA.indexOf(k), 4, tall() ? 1.45 : 1.9, tall() ? 1.5 : 1.35);
 const trH = (i) => ({ x: (i - 1) * (tall() ? 1.85 : 2.95), z: tall() ? -1.1 : -1 }), inT = (k) => { const i = TY.indexOf(S.so[k] || R[k].t), l = S.dk.o.filter((q) => S.so[q] === TY[i]), n = l.indexOf(k), t = trH(i), s = n ? 1 : -1; return tall() ? { x: t.x + s * .42, z: t.z + .1 } : { x: t.x + s * .6, z: t.z }; };
@@ -49,7 +49,7 @@ const onDesk = (x, y, h = .4) => { lab.pick(x, y, 0); const r = lab.ray.ray, t =
 const H0 = .34, UP = (hot) => (hot ? 1.75 : 1.95), LO = (hot) => .16 + (hot ? .62 : 4 * H0 * .66), plY = (hot, p) => lerp(UP(hot), LO(hot), p), knP = (hot, p) => { const q = PR(); return at(q.x, plY(hot, p) + .45, q.z + .16); }, boxP = () => { const q = PR(); return at(q.x, S.g === 'g2' ? 1.1 : .6, q.z); };
 const qH = (i) => { const w = tall() ? 440 : 292; return tall() ? { x: W.W / 2, y: W.H - 210 + i * 70, w, h: 56 } : { x: W.W / 2 + (i - 1) * (w + 16), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 80 } : { ...qH(1), y: qH(1).y - 68 });
 const uH = (i) => (tall() ? { x: W.W / 2 + (i % 2 - .5) * 250, y: W.H - 140 + Math.floor(i / 2) * 72, w: 230, h: 56 } : { x: W.W / 2 + (i - 1.5) * 226, y: W.H - 56, w: 208, h: 56 }), nH = (i) => (tall() ? { x: W.W / 2 + (i % 3 - 1) * 170, y: W.H - 116 + Math.floor(i / 3) * 64, w: 150, h: 52 } : { x: W.W / 2 + (i - 2.5) * 166, y: W.H - 42, w: 150, h: 52 });
-const LR = () => (tall() ? 88 : Math.min(98, W.H * .125)), loH = () => (tall() ? { x: W.W / 2, y: W.H - LR() - 190 } : { x: W.W - LR() - 34, y: W.H * .55 });
+const LR = () => (tall() ? 88 : Math.min(98, W.H * .125)), loH = () => (tall() ? { x: W.W / 2, y: W.H - LR() - 190 } : { x: W.W - LR() - 14, y: W.H * .55 });
 const made = (s) => (s === 't' ? S.ig.ba || S.ig.ry : S.ig.ga || S.ig.gr), asked = () => (S.g === 'g1' ? !!(made('t') && made('d')) && !A.cool : S.g === 'g2' ? S.pr >= 1 : S.g === 'g3' ? all(S.me, PA) : false), qk = () => 'q' + S.g[1], qok = () => S[qk()] === QZ[S.g].a, sorted = () => all(S.so, S.dk.o), seen = () => all(S.ob, S.dk.o);
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, o = { snap, pitch: .5 }, F = (f, r) => lab.frame(f, r, o), T = tall(), full = (b) => ({ x: 8, y: t, w: w - 16, h: h - t - b });
@@ -192,7 +192,7 @@ function s3(V, d, dt, idle, P) {
   if (S.on) { const hh = Math.min(.95, y - .2), w = 1 + (.95 - hh) * .45, a = SA[S.on], b = SB[S.on]; if (A.pp > .96) { A.bake += dt; live = .2; } const u = clamp(A.bake / 1.8, 0, 1); [a, b].forEach((m, i) => { m.visible = !i || u > 0; m.scale.set(w + i * .004, hh + i * .004, w + i * .004); m.position.set(P.x, .2 + hh / 2, P.z); m.material.emissive.setRGB(A.ht * .3 * (1 - u * .4), A.ht * .06, 0); }); b.material.opacity = u; tag('on', P.x, .16, P.z + .85, 'name', u > 0 ? '뜨겁게 눌리는 중' : R[S.on].n, 2); if (A.bake > 2.3) baked(); }
   if (S.on && idle && A.pp < .9) { const q = at(P.x + 1.55, 1.3, P.z); kit.label('tip', q.x + 40, q.y, 'name', '<small>높은 열과 압력</small>'); }
   PA.forEach((k) => { const h = paH(k); if (S.on === k || (d && d.n === 'r' + k)) return; tag('r' + k, h.x, 0, h.z + .58, 'name', S.me[k] ? `<b>${R[ME[k]].n}</b><br><small>${jo(R[k].n, '이', '가')} 변했어요</small>` : `<b>${R[k].n}</b>`, 3); });
-  if (asked()) { const b = SB.gr; b.visible = true; b.material.opacity = 1; b.material.emissive.setRGB(0, 0, 0); b.scale.set(1.12, .62, 1.12); b.position.set(P.x, .52, P.z); tag('on', P.x, .16, P.z + .85, 'name', '편마암', 2); const q = at(P.x - 1.75, 1.7, P.z); kit.label('ar', q.x, q.y, 'name', '<small>누른 힘</small><br><b>↓</b>'); }
+  if (asked()) { const b = SB.gr; b.visible = true; b.material.opacity = 1; b.material.emissive.setRGB(0, 0, 0); b.scale.set(1.12, .62, 1.12); b.position.set(P.x, .52, P.z); tag('on', P.x + 1.8, .75, P.z, 'name', '편마암'); const q = at(P.x - 1.75, 1.7, P.z); kit.label('ar', q.x, q.y, 'name', '<small>누른 힘</small><br><b>↓</b>'); }
   else if (idle && !S.on) kit.note('빈 곳을 끌면 돌려 볼 수 있어요');
 }
 function s4(V, d, dt) {
