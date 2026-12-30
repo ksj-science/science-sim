@@ -125,7 +125,7 @@ function setLine() {
 }
 function put(i) { S.on = i; S.bt[i] = .001; sound.soft(); }
 function who(i) { if (!i) { S.same = true; sound.chime(); } else { wrong(); hi(ringAt(1).x, ringAt(1).y - 74 * W.k, '새 그래프가 평평해진 온도와 달라요'); } }
-function tryT() { const n = S.s.indexOf(0); if (n >= 0 && okG(n)) { S.s[n] = 1; sound.chime(); } else if (n >= 0) { const g = GOAL[n], i = st(g[0], S.T) === g[1] ? 2 : 0; hi(W.W / 2, tk().y - 74 * W.k, `지금 ${SUBST[g[i]][0]}${g[i] === 1 || g[i] === 2 || g[i] === 3 ? '은' : '는'} ${ST[st(g[i], S.T)]}예요`); } }
+function tryT() { const n = S.s.indexOf(0); if (n >= 0 && okG(n)) { S.s[n] = 1; sound.chime(); } else if (n >= 0) { const g = GOAL[n], i = st(g[0], S.T) === g[1] ? 2 : 0; hi(W.W * (tk().x > W.W / 2 ? .3 : .7), tk().y + 16 * W.k, `지금 ${SUBST[g[i]][0]}${g[i] === 1 || g[i] === 2 || g[i] === 3 ? '은' : '는'} ${ST[st(g[i], S.T)]}예요`); } }
 function use(i) { hold_ = part(); try_ = i; ut = 0; sound.soft(); }
 function key() {
   if (S.g === 'g1') { if (run) return; if (!S.t || S.mp) { if (S.t < END) heat(); } else { S.line = MP; setLine(); } }
