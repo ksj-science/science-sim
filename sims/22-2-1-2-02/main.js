@@ -210,7 +210,7 @@ function g3(V, dt, d, k) {
     if (p1) { if (ok) card(W, c, qS(), HOW[HOWA], true); else { slot(c, qS(), hh >= 0); HOW.forEach((t, i) => { if (i !== hh) card(W, c, cH(i), t); }); } }
   };
   kit.label('a', Q.X(43), Q.Y(100) - 40, 'name', '<small>60 ℃에서 녹인 양</small> 100 g'); if (n > .5) kit.label('n', Q.X(20) - 74, Q.Y((100 + S.v) / 2) - 18, 'pill', `${Math.round(n)} g`);
-  if (!p1) { tag('b', 0, 0, 1.1, 'name', '20 ℃ 물 100 g', 6); tag('c', 0, 2.1, 0, 'name', `<small>점선에서 점까지</small> ${Math.round(n)} g`, -46); V.tools.push({ ...hd(), r: 28, art: 'ud', held: kit.held('hd') }); } else kit.label('q', qS().x, qS().y - 70, 'name', '소금물에서 소금을 얻으려면'); if (p1 && !ok) tag('b', 0, 0, 1.1, 'name', '소금물', 0); if (ok) tag('b', 0, 0, 1.1, 'name', '소금', 0);
+  if (!p1) { tag('b', 0, 0, 1.1, 'name', '20 ℃ 물 100 g', 6); tag('c', 0, 2.1, 0, 'name', `<small>점선에서 점까지</small> ${Math.round(n)} g`, -46); V.tools.push({ ...hd(), r: 28, art: 'ud', held: kit.held('hd') }); } else kit.label('q', qS().x, qS().y - 70, 'name', '소금물에서 소금을 얻으려면'); if (p1 && !ok) tag('b', 0, 0, 1.1, 'name', '소금물', -14); if (ok) tag('b', 0, 0, 1.1, 'name', '소금', -14);
   if (hh >= 0) V.front = (c) => card(W, c, { ...cH(0), x: d.x, y: d.y }, HOW[hh]);
 }
 let k4 = '';

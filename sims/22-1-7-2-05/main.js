@@ -22,7 +22,7 @@ let S = fresh(), spoken = '', va = 18, IMG = null;
 
 /* ───────── 자리 ───────── */
 const lay = () => { const t = W.tall, w = W.W, h = W.H, y0 = W.top + 4; return t ? { x: 14, y: y0, w: w - 28, h: (h - y0) * .42, px: 16, py: y0 + (h - y0) * .43, pw: w - 32, ph: (h - y0) * .57 - 36 } : { x: 22, y: y0, w: w * .56, h: h - y0 - 48, px: w * .56 + 36, py: y0, pw: w * .44 - 56, ph: h - y0 - 48 }; };
-const cur = () => (S.g === 'g2' ? S.fil && !S.F.includes('sun') && 'sun' : S.g === 'g3' ? !S.F.includes('moon') && 'moon' : S.g === 'g4' ? ['jup', 'sat'].find((k) => !S.F.includes(k)) : '') || '', shown = () => cur() || (S.g === 'g2' && S.fil ? 'sun' : S.g === 'g3' ? 'moon' : ''), rec = () => S.g === 'g4' && !cur();
+const cur = () => (S.g === 'g2' ? S.fil && !S.F.includes('sun') && 'sun' : S.g === 'g3' ? !S.F.includes('moon') && 'moon' : S.g === 'g4' ? (shell && shell.at && shell.at.mode === 'view' && MISSIONS[shell.at.i].id === 'jupCenter' ? 'jup' /* 해낸 장면을 볼 때는 찍은 목성 */ : ['jup', 'sat'].find((k) => !S.F.includes(k))) : '') || '', shown = () => cur() || (S.g === 'g2' && S.fil ? 'sun' : S.g === 'g3' ? 'moon' : ''), rec = () => S.g === 'g4' && !cur();
 let yaw = 0, pit = 14; const SC = buildScope(), SP = SC.sp;
 const scope = () => { const q = lay(), one = S.g === 'g1', u = one ? Math.min(q.w * .84 / 370, q.h * .75 / 290) : Math.min(q.w * .32 / 205, q.h * .375 / 205), p0 = 14 * D, dn = (H0 * Math.cos(p0) + GR * Math.sin(p0)) * u * 100, s = { u, x: q.x + q.w * (one ? .47 : .5), y: q.y + q.h - dn - (one ? 26 : 24) }; Object.assign(SP.view, { x: s.x, y: s.y, R: u * 100, yaw, pitch: pit }); SP.place(); return s; };   // 가대의 축 = (0, 0, 0), 100 = 1
 const dec = () => (S.g === 'g3' ? TG.moon.dec : 0), pt = (p, a) => { const f = a * D, y = -p[1] / 100 * Math.cos(ROLL(a)), x = p[0] / 100; const e = dec() * D; return new THREE.Vector3(x * Math.cos(e), y, x * Math.sin(e)).applyAxisAngle(new THREE.Vector3(0, 0, 1), f).applyAxisAngle(new THREE.Vector3(1, 0, 0), -TILT); };
@@ -110,7 +110,7 @@ function field(c) {
 }
 const goal = (c, p, r) => { c.fillStyle = 'rgba(255,255,255,.35)'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([8, 7]); c.beginPath(); c.arc(p.x, p.y, r, 0, TAU); c.fill(); c.stroke(); c.setLineDash([]); };
 /** 땅에 생긴 경통 그림자의 이름표 */
-function shade() { if (!cur() || aimed()) return; const v = aimDir(TG.sun.T), f = [186, -150].map((x) => { const p = pt([x, 0], va), k = (p.y + H0) / v.y; return SP.P(p.x - v.x * k, -H0, p.z - v.z * k); }), e = f[0].y > f[1].y ? f[0] : f[1]; kit.label('sh', clamp((f[0].x + f[1].x) / 2, lay().x + 80, lay().x + lay().w - 80), Math.min(e.y + 14, W.H - 74), 'name', '경통의 그림자'); }
+function shade() { if (!cur() || aimed()) return; const v = aimDir(TG.sun.T), f = [186, -150].map((x) => { const p = pt([x, 0], va), k = (p.y + H0) / v.y; return SP.P(p.x - v.x * k, -H0, p.z - v.z * k); }), e = f[0].y > f[1].y ? f[0] : f[1]; kit.label('sh', clamp((f[0].x + f[1].x) / 2, lay().x + 80, lay().x + lay().w - 80), Math.min(e.y + 14, W.H - 104), 'name', '경통의 그림자'); }
 
 /* 접안렌즈·파인더 창 */
 const buf = document.createElement('canvas'), sharp = document.createElement('canvas'), small = document.createElement('canvas'); let bk = ''; const PAD = 1.7;   // 번진 빛이 잘리지 않게 창보다 넓게 그림

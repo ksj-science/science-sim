@@ -164,7 +164,7 @@ function block(i, x, y, at, on) {
 }
 W.onTick = (dt) => { const V = { tools: [], rings: [] }, k = W.k; B.begin(dt); kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d; ({ g1, g2, g3, g4 })[S.g](V, dt, d, k); kit.end(); W.V = V; };
 function g1(V, dt, d, k) {
-  const s = scale(), g = gr(), X = X_(), both = S.al && S.fe, m = S.pan >= 0 ? mass(S.pan) : 0, L = both ? [4] : [0, 1, 2, 3], hold = d && /^c\d/.test(d.n) ? +d.n[1] : -1;
+  const s = scale(), g = gr(), X = X_(), both = S.al && S.fe, m = S.pan >= 0 && (!both || S.pan === 4) ? mass(S.pan) : 0, L = both ? [4] : [0, 1, 2, 3], hold = d && /^c\d/.test(d.n) ? +d.n[1] : -1;
   V.back = (c) => {
     const u = B.u, z = B.desk(s.x, W.ty + 6 * k).z, top = B.pt(s.x, s.y, z).y, S3 = B.obj('scale' + top.toFixed(2), () => scale3(300 * k / u, top), 1); S3.position.set(B.pt(s.x, s.y, z).x, 0, z); const q3 = B.lab.px(S3.position.x, S3.dy, z + S3.dz);
     c.fillStyle = '#BFF0D2'; c.font = W.font(25 * k, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.toFixed(1) + ' g', q3.x, q3.y + 1);

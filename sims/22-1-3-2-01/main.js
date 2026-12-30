@@ -45,7 +45,7 @@ const fireHome = () => ({ x: W.W * (S.g === 'g2' && S.mys ? (W.tall ? .4 : .41) 
 const cells = () => (S.g === 'g4' ? row(2) : S.mys ? row(5) : row(4));
 const under = (p) => cells().findIndex((c) => Math.abs(p.x - c.x) < c.w * .72 && p.y > c.y - 20 * W.k && p.y < W.ty + 74 * W.k);
 const askHome = () => { const c = cells()[4]; return { x: c.x, y: c.y - c.h * .45 }; };
-const track = () => ({ a: W.W * .1, b: W.W * .9, y: W.H - 74 * W.k }), knob = () => { const t = track(); return { x: t.a + (t.b - t.a) * (S.h - 6) / 24, y: t.y }; };
+const track = () => ({ a: W.W * .1, b: W.W * .9, y: W.H - 84 * W.k }), knob = () => { const t = track(); return { x: t.a + (t.b - t.a) * (S.h - 6) / 24, y: t.y }; };
 const tummy = () => { const floor = W.ty - (W.tall ? 0 : 52) * W.k, Q = Math.min(W.W * .34, (floor - W.top - 34) / 2.05); return { x: W.W / 2, y: floor - Q * .5, R: Q * .62, Q, floor }; };
 const packHome = (m) => ({ x: W.W * (W.tall ? [.2, .5, .8] : [.3, .5, .7])[PK.indexOf(m)], y: W.ty + (W.H - W.ty) * (W.tall ? .4 : .14) });
 
@@ -158,7 +158,7 @@ function beach(V, d, k) {
     const g = B.obj('beach', beach3), p = (h < 18 ? h - 6 : h - 18) / 12, X = W.W * (.1 + .8 * p), Y = hy - 20 * k - (h < 18 ? up : .4 + .6 * dn) * Math.max(30, hy - W.top - 70 * k), q = B.pt(X, Y, -4.1); g.set(L, q, h < 18, W.t); env(L, q);
     [[W.W * .27, T[1]], [W.W * .8, T[0]]].forEach(([x, v], i) => { const o = B.desk(x, y1 + 20 * k); g.T[i].position.set(o.x, groundY(o.x, o.z) - .06, o.z); g.T[i].set(v); });
     if (L < .5) { const b = document.querySelector('.st-brand h1').parentElement.getBoundingClientRect(); c.fillStyle = `rgba(255,255,255,${.85 * (1 - L * 2)})`; c.beginPath(); c.roundRect(b.left - 10, b.top - 4, b.width + 22, b.height + 8, 14); c.fill(); }
-    const t = track(); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(t.a - 46 * k, t.y - 42 * k, t.b - t.a + 92 * k, 96 * k, 26 * k); c.fill(); c.strokeStyle = '#B9C5BF'; c.lineWidth = 10 * k; c.beginPath(); c.moveTo(t.a, t.y); c.lineTo(t.b, t.y); c.stroke(); c.fillStyle = SUB; c.font = W.font(15); c.textAlign = 'center'; c.textBaseline = 'middle'; ['오전 6시', '낮 12시', '저녁 6시', '밤 12시', '오전 6시'].forEach((s, i) => c.fillText(s, t.a + (t.b - t.a) * i / 4, t.y + 38 * k));
+    const t = track(); c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.roundRect(t.a - 46 * k, t.y - 42 * k, t.b - t.a + 92 * k, 112 * k, 26 * k); c.fill(); c.strokeStyle = '#B9C5BF'; c.lineWidth = 10 * k; c.beginPath(); c.moveTo(t.a, t.y); c.lineTo(t.b, t.y); c.stroke(); c.fillStyle = SUB; c.font = W.font(15); c.textAlign = 'center'; c.textBaseline = 'middle'; ['오전 6시', '낮 12시', '저녁 6시', '밤 12시', '오전 6시'].forEach((s, i) => c.fillText(s, t.a + (t.b - t.a) * i / 4, t.y + 52 * k));
   };
   const y = y1 + 38 * k; kit.label('sea', W.W * .27, y, 'pill', `바닷물 ${T[1].toFixed(1)} ℃`); kit.label('sand', W.W * .8, y, 'pill', `모래 ${T[0].toFixed(1)} ℃`); const q = knob(); kit.label('clk', W.W * .535, y, 'name', `지금 ${clock(S.h)}`); V.tools.push({ ...q, r: Math.max(30, 36 * k), art: 'lr', held: kit.held('knob') });
 }

@@ -26,7 +26,7 @@ const tall = () => W.tall;
 const flagHome = () => ({ x: W.W / 2, y: W.ty + (W.H - W.ty) * (tall() ? .62 : .5) });
 const flagSpot = (i) => { const t = W.tank[0]; return { x: [W.tank[0].x, W.W / 2, W.tank[1].x][i], y: t.y + t.h * (tall() && i === 1 ? -.5 : .58), r: Math.min(W.tr * 1.15, i === 1 && !tall() ? 70 : 99) }; };
 const barY = () => Math.max(W.top + 6 * W.k, W.tank[0].y - 78 * W.k) + pull, pullMax = () => 44 * W.k;
-const barKnob = () => ({ x: W.W / 2, y: barY() });
+const barKnob = () => ({ x: W.W / 2, y: barY() + 42 * W.k });
 const toolHome = (n) => (tall() ? { x: W.W / 2 + (n === 'fire' ? 1 : -1) * W.tr * 1.35, y: W.ty + (W.H - W.ty) * .56 } : { x: W.W / 2, y: W.tank[0].y + W.th * (n === 'fire' ? .68 : .3) });
 const lensR = () => W.tw * .325;
 const objHome = (i) => ({ x: W.X3[['cold', 'bath', 'tea'].indexOf(i)], y: W.homeY });
