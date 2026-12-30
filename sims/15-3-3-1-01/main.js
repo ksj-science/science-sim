@@ -154,7 +154,7 @@ function drop(d, cancel) {
   else if (n[0] === 'p') { const k = [0, 1].find((j) => Math.abs(d.x - b2G(j).x) < 135 && Math.abs(d.y - b2G(j).y) < 46); if (k !== undefined) put(i, k); else hi({ x: W.W / 2, y: b2G(0).y - 100 }, '카드를 점선 칸으로 끌어 놓아요', 2000); }
   else if (n[0] === 'n') bt(n);
   else if (n === 'u0') { const q = wsP(); if (Math.abs(d.x - q.x) < Math.max(70, lab.u * 1.4) && Math.abs(d.y - q.y) < lab.u * 2.4) { S.rd = 1; A.t = 0; A.on = 1; A.end = S.ck ? 4 : 1; sound.ding(); } else hi({ x: d.x, y: d.y - 90 }, '무빙워크의 시작하는 곳(0초)으로 끌어요', 2000); }
-  else if (n === 'e0') { if (still && S.gs < 0) hi({ x: d.x, y: d.y - 90 }, '무빙워크 위로 끌어요', 2000); else { S.gs = A.ex; sound.ding(); } }
+  else if (n === 'e0') { if ((still && S.gs < 0) || !(A.ex >= 0)) hi({ x: d.x, y: d.y - 90 }, '무빙워크 위로 끌어요', 2000); else { S.gs = A.ex; sound.ding(); } }
   else if (n[0] === 'r') { const m = A.bx; A.bx = 0; if (S.g === 'g3' && full(S.p2)) A.t = S.T; if (S.g !== 'g3') { if (m > .3) start(i); else hi({ x: d.x, y: d.y - 80 }, '오른쪽으로 밀어요', 1800); } }
   else if (n === 'm0') { S.mu++; const k = [1, 2, 3, 4].find((j) => Math.abs(A.mc - 25 * j) <= 1); if (k) { A.mc = 25 * k; if (!S.t1[k]) { S.t1[k] = 1; if (full(S.t1)) sound.chime(); else sound.ding(); } } else if (!full(S.t1)) hi({ x: d.x, y: d.y + 60 }, '바늘을 잔상의 뒤 끝에 맞춰요', 2000); }
   else if (n[0] === 'k') { const j = [0, 1, 2, 3, 4].find((q) => q !== i && Math.hypot(d.x - dtP(q).x, d.y - dtP(q).y) < 40); if (j === undefined) hi({ x: d.x, y: d.y - 70 }, '1초 뒤의 점까지 끌어요', 2000); else if (Math.abs(j - i) > 1) { S.mc++; wrong(); hi({ x: d.x, y: d.y - 70 }, `${Math.abs(j - i)}초 동안의 거리예요. 이웃한 두 점을 이어요`, 2800); } else { S.t2[Math.min(i, j)] = 1; if (full(S.t2)) sound.chime(); else sound.ding(); } }
