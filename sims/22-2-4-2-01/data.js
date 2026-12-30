@@ -17,4 +17,4 @@ export const DEX = ['H2', 'O2', 'O3', 'N2', 'H2O', 'H2O2', 'CO', 'CO2', 'NH3', '
 export const match = (L) => [...DEX, 'N2H4'].find((k) => MOL[k].at.length === L.length && MOL[k].f.every(([e, n]) => L.filter((a) => a === e).length === n)) || null;
 export const html = (k) => MOL[k].f.map(([e, n]) => e + (n > 1 ? `<sub>${n}</sub>` : '')).join('');
 /** 확대해 볼 물질 */
-export const SEE = [['물', '물 분자(H<sub>2</sub>O)가 수없이 많이 모여 있어요'], ['공기', '질소 분자(N<sub>2</sub>)와 산소 분자(O<sub>2</sub>)가 섞여 있어요. 다른 기체도 조금 있어요'], ['드라이아이스', '이산화 탄소 분자(CO<sub>2</sub>)가 규칙적으로 모인 고체예요'], ['헬륨', '분자를 이루지 않고 원자 하나하나로 떨어져 있어요']];
+export const SEE = [['물', '물 분자(H<sub>2</sub>O)가 아주 많이 모여 있어요'], ['공기', '질소 분자(N<sub>2</sub>)와 산소 분자(O<sub>2</sub>)가 섞여 있어요. 다른 기체도 조금 있어요'], ['드라이아이스', '이산화 탄소 분자(CO<sub>2</sub>)가 규칙적으로 모인 고체예요'], ['헬륨', '분자를 이루지 않고 원자 하나하나로 떨어져 있어요']];
