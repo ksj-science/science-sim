@@ -243,7 +243,7 @@ function openRestart() {
 function closeRestart() { if ($('#restartPop').hidden) return; $('#restartPop').hidden = true; $('#btnRestart').setAttribute('aria-expanded', 'false'); }
 
 // ── 미션 ─────────────────────────────────────
-function missionUnlocked(id) { return id === 'parts' || id === 'record' || S.done.m1Parts; }
+function missionUnlocked(id) { return window.SimBridge.demo || id === 'parts' || id === 'record' || S.done.m1Parts; }
 function setMission(id, quiet = false) {
   if (!missionUnlocked(id)) { toast('먼저 ① 부품 익히기를 끝내요'); sfx.thud(); return; }
   if (id === 'record') {

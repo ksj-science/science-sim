@@ -1217,12 +1217,15 @@ function startSim(M) {
     console.warn('저장된 기록 복원 실패', e);
     save.clear(); MDONE = {}; restored = null; scene1();
   }
+  var demoSc = null;   // 미션마다 시작하는 장면(demo.json)
+  if (SimBridge.demo) fetch('demo.json').then(function (r) { return r.json(); }).then(function (d) { demoSc = d; }).catch(function () { /* 없으면 안내만 넘어감 */ });
   guide = new M.SimGuide({
     mount: '#todo', missions: MISSIONS, isDone: function (id) { return !!MDONE[id]; },
     prefix: function (m) { return GROUPS.find(function (g) { return g.id === m.tab; }).num; },
     focus: function () { return S.mode === 'none' ? 'g6' : 'g' + S.stage; },
     sound: { hint: function () { sound.sparkle(); } },
     locked: function () { return S.locked; },
+    onSkip: function (m) { if (demoSc && demoSc[m.id]) restoreScene(JSON.parse(JSON.stringify(demoSc[m.id]))); },   // 교사용 시연(?demo=1)
     onShow: function () { if (!S.locked) SimBridge.setState({ simHints: Object.assign({}, guide.count) }); }
   });
   window.__sim.guide = guide;
