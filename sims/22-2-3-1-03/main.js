@@ -203,7 +203,7 @@ function s2(V, d, dt, idle) {
     if (t) { if (t !== 'L') arrow(c, N.L, N.E, { w: 3, c: '#C99A6A' }); if (t === 'C') { arrow(c, N.L, N.B, { w: 3, c: '#C99A6A' }); arrow(c, N.B, N.E, { w: 3, c: '#C99A6A' }); } nodes(c, N, d); }
     else if (show) { const cutA = (a, b, x) => ({ x, y: a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x), z: 0 }); if (!on1) for (const a of [20, 55, 90, 125, 160]) { const r = a * Math.PI / 180; arrow(c, N.B, { x: N.B.x + Math.cos(r) * 1.25, y: N.B.y + Math.sin(r) * 1.25, z: 0 }, { w: 2.5, c: '#E9A27F', g: 0 }); } arrow(c, N.L, on1 ? cutA(N.L, N.B, bd) : N.B, { g: on1 ? 4 : 16 }); if (!on1) { arrow(c, N.B, on2 ? cutA(N.B, N.E, bd) : N.E, { g: on2 ? 4 : 16 }); if (!on2) run(c, [N.L, N.B, N.E]); } }
   };
-  if (t) { for (const k of Object.keys(N)) tag('nd' + k, k === t && t === 'B' ? { x: P(N[k]).x + 80, y: P(N[k]).y } : P(N[k]), k === t ? 'pill' : 'name', k === t ? `${N[k].n}${k === 'L' || k === 'B' || k === 'C' ? '이' : ''} 보이는 까닭은?` : N[k].n, k === 'L' ? (k === t ? -112 : -46) : k === 'B' && k === t ? 58 : k === 'E' ? -44 : 40); }
+  if (t) { for (const k of Object.keys(N)) tag('nd' + k, k === t && t === 'B' ? { x: P(N[k]).x + 80, y: P(N[k]).y } : P(N[k]), k === t && !window.__stage?.hush ? 'pill' : 'name', k === t && !window.__stage?.hush ? `${N[k].n}${k === 'L' || k === 'B' || k === 'C' ? '이' : ''} 보이는 까닭은?` : N[k].n, k === 'L' ? (k === t ? -112 : -46) : k === 'B' && k === t ? 58 : k === 'E' ? -44 : 40); }
   else { if (!Q()) tag('ndB', P(N.B), 'name', '책', 44); if (boyOn() && S.sp.length < 2) { const h = P(headP()); if (idle) { const b0 = V.back; V.back = (c) => { b0(c); c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.ellipse(h.x, h.y, lab.u * .68, lab.u * .72, 0, 0, 7); c.stroke(); }; } tag('bm', { x: h.x, y: h.y - lab.u * .72 - 20 }, 'name', '← 옮기기 →'); } }
 }
 function s3(V, d, dt, idle) {
@@ -214,7 +214,7 @@ function s3(V, d, dt, idle) {
     const rg = (p) => { c.strokeStyle = '#F2B138'; c.lineWidth = 5; c.beginPath(); c.ellipse(p.x, p.y, lab.u * .5, lab.u * .34, 0, 0, 7); c.stroke(); }; if (idle && !S.wh) rg(P(FGP())); if (idle && S.wh && !Q()) rg(P(w.F));
     if (S.wh) { const x = TX[0] + .28, a = at(x, WY), b = at(x, fy(A.d)), e = at(x + .5, WY), g = at(x + .5, w.ap.y); for (const [p, q, col] of [[a, b, '#C2571A'], [e, g, '#2F5FB3']]) { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x, q.y); c.stroke(); c.strokeStyle = col; c.lineWidth = 3.5; c.stroke(); } }
   };
-  if (!S.pF) for (const k of Object.keys(N)) tag('nd' + k, P(N[k]), k === 'F' ? 'pill' : 'name', k === 'F' ? '물고기가 보이는 까닭은?' : N[k].n, k === 'F' ? 44 : -42);
+  if (!S.pF) for (const k of Object.keys(N)) tag('nd' + k, P(N[k]), k === 'F' && !window.__stage?.hush ? 'pill' : 'name', k === 'F' && !window.__stage?.hush ? '물고기가 보이는 까닭은?' : N[k].n, k === 'F' ? 44 : -42);
   else { tag('fr', at(FX, fy(A.d)), 'name', '실제 물고기', 36); if (S.wh) { tag('fs', at(w.ap.x + .5, w.ap.y), 'name', '보이는 자리', -4); const x = TX[0] + .28; tag('d1', at(x - .1, fy(A.d)), 'name', `<span style="color:#C2571A">실제 <b>${S.dep} cm</b></span>`, 18); tag('d2', at(x + .6, WY), 'name', `<span style="color:#2F5FB3">보이는 깊이 <b>약 ${seenD()} cm</b></span>`, -16); } }
   tag('wa', at(TX[1] - .25, WY - .25, .8), 'name', '물'); if (S.rec.length) { const p = T ? { x: 110, y: W.top + 60 } : { x: at(-3.5, 0).x, y: at(0, 2.2).y }; tag('rc', p, 'name', `<b>실제 → 보이는 깊이</b><br>${S.rec.map((r) => `${r[0]} → 약 ${r[1]} cm`).join('<br>')}`); }
 }
