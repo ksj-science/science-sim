@@ -201,7 +201,7 @@
 - 점검: `node tools/check-app.mjs <ID> …` — 앱에서 단원을 끝까지 돌려 잠금·확인 문제·끝 화면·다시 열기를 봅니다(그림은 `.work/app/check/`). `lib/stage-shell.js`를 고치면 여러 묶음으로 나눠 전체를 돌립니다.
 - **연습 문제에는 정답이 들어 있어 저장소에 올리지 않습니다**(`app/quiz.json`은 `.gitignore`). 원본은 드라이브 문항 대기열 폴더의 `app-quiz-source.txt` → 새 세션에서는 내려받아 `.work/app/quiz/all.txt`로 두고 만듭니다. APK도 저장소에 올리지 않습니다.
 - 만들기: `node tools/build-app.mjs` → `bash app/android/build.sh`(`SDK=`·`BT=`에 줄 구글 공식 도구는 파일 첫머리) → `.work/app/science-map.aab`(구글플레이용)·`.apk`(바로 설치용). 새 v3 단원을 만들면 문제 5개(형식은 `tools/build-app.mjs` 첫머리)와 `app/img/<ID>.webp`(360×191)를 더하고 `AndroidManifest.xml`의 `versionCode`를 올립니다.
-- 구글플레이(2026-12-31부터 등록 준비): 앱 ID `kr.hanam.sciencemap`(등록하면 못 바꿈), 개인정보처리방침은 `privacy.html`. 앱이 모으는 정보가 생기면 이 문서와 콘솔 '데이터 보안' 답을 먼저 고칩니다. 스토어 글·그림은 저장소에 올리지 않습니다.
+- 구글플레이(2026-12-31부터 등록 준비): 앱 ID `kr.jjunsaem.sciencemap`(등록하면 못 바꿈), 개인정보처리방침은 `privacy.html`. 앱이 모으는 정보가 생기면 이 문서와 콘솔 '데이터 보안' 답을 먼저 고칩니다. 스토어 글·그림은 저장소에 올리지 않습니다.
 - 서명 키(`science-map-key.jks`)는 선생님이 보관합니다. 같은 키로 만들어야 지우지 않고 덮어 설치되므로, 다시 만들 때 `KEY=`로 그 파일을 줍니다. 저장소에 올리지 않습니다.
 
 ## 전자동 파이프라인 (`/시뮬레이터`)
