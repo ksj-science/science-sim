@@ -241,7 +241,7 @@ function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = Q
 let zoomed = null;
 W.onTick = (dt) => {
   dt *= TS; const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; A.t += dt; live = Math.max(0, live - dt);
-  if (A.jt && A.t > A.jt && !d) { settle(); talk(); push(); }
+  if (A.jt && A.t > A.jt && !d && !window.__stage?.hush) { settle(); talk(); push(); }
   frame(); const g3 = S.g === 'g3', z = g3 && !!S.vi; if (zoomed !== z) { zoomed = z; ROOM.forEach((m) => { m.visible = !z; }); lab.scene.background = z ? BG : null; lab.touch(500); lab.R.shadowMap.needsUpdate = true; }
   AG.visible = !g3; if (g3) { DISH.visible = false; EH.visible = false; } TB.visible = g3 && !z; ZG.visible = z; (g3 ? (z ? sZoom : sPaper) : sAtom)(V_, d, dt, idle);
   cards(V_, d); kit.end(); W.V = V_; lab.render(dt, !!d || live > 0);

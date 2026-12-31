@@ -216,7 +216,7 @@ function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = Q
 let zoomed = null;
 W.onTick = (dt) => {
   dt *= TS; const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; A.t += dt; live = Math.max(0, live - dt);
-  if (A.jt && A.t > A.jt && !d) { const f = A.fd; settle(); if (f) S.fa = [0, 0]; talk(); push(); }
+  if (A.jt && A.t > A.jt && !d && !window.__stage?.hush) { const f = A.fd; settle(); if (f) S.fa = [0, 0]; talk(); push(); }
   frame(); const g3 = S.g === 'g3', z = g3 && S.vi >= 0; if (zoomed !== z) { zoomed = z; ROOM.forEach((m) => { m.visible = !z; }); lab.scene.background = z ? BG : null; lab.touch(500); lab.R.shadowMap.needsUpdate = true; }
   BE.visible = !g3; TB.visible = g3 && !z; CUP.visible = TB.visible; ZG.visible = z; if (g3) KS.forEach((k) => { POOL[k].forEach((m) => { m.visible = false; }); HELD[k].visible = false; }); (g3 ? (z ? sZoom : sTable) : sBench)(V_, d, dt, idle);
   cards(V_, d); kit.end(); W.V = V_; lab.render(dt, !!d || live > 0);

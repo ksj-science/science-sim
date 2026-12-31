@@ -250,7 +250,7 @@ function sBench(V_, d, dt, idle) {
 let fc = 0;
 W.onTick = (dt) => {
   dt *= TS; const V_ = {}, g1 = S.g === 'g1'; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; A.t += dt; live = Math.max(0, live - dt);
-  if (A.jt && A.t > A.jt && !d) { A.jt = 0; if (g1) S.st = 1; else if (S.g === 'g2') { S.bd = 1; A.mt = null; } else { mystery(); A.N = []; A.E = []; A.rv = 0; sync(); } shell.clearBubbles(); sound.ding(); talk(); push(); frame(true); }
+  if (A.jt && A.t > A.jt && !d && !window.__stage?.hush) { A.jt = 0; if (g1) S.st = 1; else if (S.g === 'g2') { S.bd = 1; A.mt = null; } else { mystery(); A.N = []; A.E = []; A.rv = 0; sync(); } shell.clearBubbles(); sound.ding(); talk(); push(); frame(true); }
   frame(); ZM.visible = g1 && !S.st; STA.visible = g1 && !!S.st; BE.visible = !g1; if (g1) { HELD.flat().forEach((m) => { m.visible = false; }); if (S.st) sField(V_, dt); else sZoom(V_, d, dt); } else sBench(V_, d, dt, idle);
   cards(V_, d); kit.end(); W.V = V_; fc = (fc + 1) % 6; lab.render(dt, !!d || live > 0 || A.set > 0 || (!g1 && fc % (W.low ? 3 : 2) === 0));   // 가만히 있을 때는 덜 자주 그림
 };

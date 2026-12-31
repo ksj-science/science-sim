@@ -202,7 +202,7 @@ function sSort(V_, d, dt, idle) {
 function cards(V_, d) { const q = Q(), b0 = V_.back; if (!q) return; const Z = QZ[q[0]], i = d && d.n[0] === 'c' ? +d.n[1] : -1; V_.back = (c) => { if (b0) b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) V_.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); }
 W.onTick = (dt) => {
   dt *= TS; const V_ = {}; kit.begin(); if (kit.d && shell.locked) kit.end_(true); const d = kit.d, idle = !shell.locked && !d; A.t += dt; live = Math.max(0, live - dt);
-  if (A.jt && A.t > A.jt && !d) { A.jt = 0; A.sj = 0; A.rx = null; shell.clearBubbles(); talk(); push(); }
+  if (A.jt && A.t > A.jt && !d && !window.__stage?.hush) { A.jt = 0; A.sj = 0; A.rx = null; shell.clearBubbles(); talk(); push(); }
   if (A.rb && A.t > A.rb && !d) { A.rb = 0; S.rt = 1; S.vw = 0; sound.chime(); hi({ x: W.W / 2, y: W.H / 2 }, (S.qr === 1 ? '예상대로예요! ' : '예상과 달라요! ') + '1족 금속인 루비듐도 물과 반응해요', 3400); talk(); push(); }
   const v = view(); if (v !== A.vw) { A.vw = v; lab.home(); if (v === 'sort') SK.forEach((g, i) => { const p = skHome(i); g.position.set(p[0], p[1] + 1, p[2]); }); frame(true); live = .5; } frame();
   BD.visible = v === 'board'; LB.visible = v === 'lab'; TK.visible = v === 'lab'; ST.visible = v === 'sort'; (v === 'board' ? sBoard : v === 'lab' ? sLab : sSort)(V_, d, dt, idle); if (v === 'board') cards(V_, d); kit.end(); W.V = V_; lab.render(dt, !!d || live > 0);

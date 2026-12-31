@@ -272,7 +272,7 @@ function sAir(V_, d, dt, idle) {   // 공기 알갱이: 느리게 본 모습
   const rx = (x0 + x1) / 2, ry = 1.55, rz = .95, D = Math.hypot(rx - sx, ry - sy, rz), u = P(-1, rx, ry, rz); A.mx = w && T - D / C > 0 ? Math.max(A.mx || 0, Math.abs(u)) : 0; const arr = Math.hypot(x1 - sx, .4) / C;
   if (w && !A.s && T > arr && T < arr + .3) A.s = { i: 'kalimba', n: w.n, A: w.A, t0: A.t };
   if (w && S.gu >= 0 && !A.seen && A.t - (A.w0 ?? w.t0) - D / C > 2.4) { A.seen = 1; const f = !S.sn; S.sn = 1; hi(at(0, 3, 0), (S.gu === 1 ? '예상대로예요! ' : f ? '예상과 달라요! ' : '') + '빨간 알갱이는 제자리에서 떨리고, 떨림만 태블릿까지 전해졌어요', 4600); if (f) A.jt = A.t + 5; talk(); push(); }
-  if (A.jt && A.t > A.jt && !d) { A.jt = 0; S.jr = 1; shell.clearBubbles(); push(); return; }
+  if (A.jt && A.t > A.jt && !d && !window.__stage?.hush) { A.jt = 0; S.jr = 1; shell.clearBubbles(); push(); return; }
   if (w && T > .1 && T < 5) tag('sl', at(rx, .3 + hh + .1, 0), 'name', '아주 느리게 본 모습', -26); if (!Q()) tag('rd', at(rx, ry, rz), 'name', '빨간 알갱이', 26);
   V_.back = (c) => { if (w && A.mx > .03) { const a = at(rx - A.mx - .06, ry + .24, rz), b = at(rx + A.mx + .06, ry + .24, rz); line(c, [a, b], RC, 4); for (const p of [a, b]) line(c, [{ x: p.x, y: p.y - 8 }, { x: p.x, y: p.y + 8 }], RC, 4); } if (S.bk && !Q()) btn(c, swP(), '유리 종 실험 보기'); };
 }
@@ -308,7 +308,7 @@ function sPads(V_, d, idle) {
 }
 function cards(V_, d) {
   const q = Q(), b0 = V_.back; if (q) { const Z = QZ[q[0]], i = d && /^c\d$/.test(d.n) ? +d.n[1] : -1; V_.back = (c) => { b0(c); slot(c, qS(), i >= 0); Z.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); }; if (i >= 0) V_.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Z.t[i]); return; }
-  if (!SM()) return; const i = d && /^m\d$/.test(d.n) ? +d.n[1] : -1; V_.back = (c) => { b0(c); EL.forEach((t, k) => { const s = mS(k); c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.roundRect(s.x - s.w / 2 - 104, s.y - 34, s.w + 116, 68, 34); c.fill(); c.fillStyle = '#20312A'; c.font = FN(19, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, s.x - s.w / 2 - 52, s.y + 1); if (S.sm[k] >= 0) card(W, c, s, PR[S.sm[k]], 1); else slot(c, s, i >= 0); }); ORD.forEach((k, j) => { if (S.sm[k] < 0 && j !== i) card(W, c, mH(j), PR[k]); }); };
+  if (!SM() || (window.__stage?.hush && S.sm.some((v) => v < 0))) return; const i = d && /^m\d$/.test(d.n) ? +d.n[1] : -1; V_.back = (c) => { b0(c); EL.forEach((t, k) => { const s = mS(k); c.fillStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.roundRect(s.x - s.w / 2 - 104, s.y - 34, s.w + 116, 68, 34); c.fill(); c.fillStyle = '#20312A'; c.font = FN(19, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, s.x - s.w / 2 - 52, s.y + 1); if (S.sm[k] >= 0) card(W, c, s, PR[S.sm[k]], 1); else slot(c, s, i >= 0); }); ORD.forEach((k, j) => { if (S.sm[k] < 0 && j !== i) card(W, c, mH(j), PR[k]); }); };
   if (i >= 0) V_.front = (c) => card(W, c, { ...mH(0), x: d.x, y: d.y }, PR[ORD[i]]);
 }
 

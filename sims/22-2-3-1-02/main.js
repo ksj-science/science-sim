@@ -194,7 +194,7 @@ function beams(c, k) {
 }
 function use3(V, d, dt) {
   const i = d && /^c\d$/.test(d.n) ? +d.n[1] : -1; EK.forEach((k, j) => { const m = EO[k], r = row(j); m.visible = true; m.ring.visible = false; m.rotation.y = -.85; go3(m, r.x, 0, r.z, 11, dt); tag('n' + k, at(r.x, 0, r.z + .4), 'name', EL[k].n, 14); if (S.us[k]) { const u = USE.find((q) => q[2] === k); tag('u' + k, at(r.x, AY + RR + .1, r.z), 'name', `<b style="color:#1F6B55">✓ ${u[1]}</b>`, -34); } });
-  const cd = (c, q, u) => card(W, c, q, `${u[0]} ${u[1]}`); V.back = (c) => USE.forEach((u, j) => { if (j !== i && !S.us[u[2]]) cd(c, qH(j), u); }); if (i >= 0) V.front = (c) => cd(c, { ...qH(i), x: d.x, y: d.y }, USE[i]);
+  const cd = (c, q, u) => card(W, c, q, `${u[0]} ${u[1]}`); V.back = (c) => USE.forEach((u, j) => { if (j !== i && !S.us[u[2]] && !window.__stage?.hush) cd(c, qH(j), u); }); if (i >= 0) V.front = (c) => cd(c, { ...qH(i), x: d.x, y: d.y }, USE[i]);
 }
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }

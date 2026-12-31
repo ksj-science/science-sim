@@ -127,7 +127,7 @@ function side(V, q, d) {
   V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) }); TILES.forEach((t, i) => { const h = kit.held('t' + i), p = h ? d : tile(i); V.tools.push({ x: p.x, y: p.y, art: t[0], r, held: h }); if (!h) kit.label('tl' + i, p.x, p.y + r + 8, 'name', t[1]); });
 }
 /* ②~④ 오른쪽: 창 이름·이름표·기록표 */
-const cards = () => !HS() && (S.g === 'g2' && S.tr >= 30 && !full(S.noon)) || (S.g === 'g3' && !full(S.night));
+const cards = () => !HS() && ((S.g === 'g2' && S.tr >= 30 && !full(S.noon)) || (S.g === 'g3' && !full(S.night)));
 function panel(V, q, d) {
   const b = q.b, n = night(), bx = b.x + b.w / 2; kit.label('w', bx, b.y + 10, 'name', S.g === 'g3' && !S.pred ? '1월 1일 밤 12시 남쪽 하늘' : `${text(S.day)} <b>${n ? '밤' : '낮'} 12시</b> 남쪽 하늘`);
   if (S.g === 'g3' && !S.pred) V.rings.push({ ...mid(), r: 46, hot: d && d.n[0] === 'k' });

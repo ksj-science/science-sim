@@ -132,7 +132,7 @@ function finWin(c, v, k) {
 }
 const naked = (c, v) => { clipO(c, v, '#1C2B52'); const r = v.r * .72; luna(c, v.x, v.y, r); rim(c, v); };
 function tool(c, k, o, held) { const r = o.r * (held ? 1.08 : 1); c.fillStyle = k === 'sun' || k === 'fil' ? '#fff' : '#DDE6EC'; c.beginPath(); c.arc(o.x, o.y, r, 0, TAU); c.fill(); c.strokeStyle = TOOL; c.lineWidth = 6; c.stroke(); const im = thumbs(k); c.drawImage(im, o.x - r * .92, o.y - r * .92, r * 1.84, r * 1.84); }
-const kitOf = () => (S.g === 'g1' && S.put.length < 4 ? PK : S.g === 'g2' && !S.cap ? ['cap'] : S.g === 'g2' && !S.fil ? ['sun', 'fil'] : []), NAME = { cap: '파인더 뚜껑', fil: '태양 필터', sun: '선글라스' };
+const kitOf = () => (S.g === 'g1' && S.put.length < 4 ? PK : S.g === 'g2' && !S.cap ? ['cap'] : S.g === 'g2' && !S.fil && !HS() ? ['sun', 'fil'] : []), NAME = { cap: '파인더 뚜껑', fil: '태양 필터', sun: '선글라스' };
 function panel(d) {
   const K = kitOf(), q = lay(), v = wins(); K.forEach((k, i) => { if (S.put.includes(k) || (d && d.n === 't' + i)) return; const o = tray(i, K.length); kit.label('t' + i, o.x, o.y + o.r + 10, 'name', PART[k] ? PART[k].n : NAME[k]); });
   if (S.g === 'g1' && S.put.length === 4 && !(HS() && S.jobs.length < 4)) kit.label('jt', q.px + q.pw / 2, job(0).y - 74, 'name', '부품이 하는 일');
