@@ -7,7 +7,7 @@
  *   node tools/pending.mjs                 대기 목록만 출력 (아무것도 바꾸지 않음)
  *   node tools/pending.mjs --json          같은 내용을 JSON으로
  *   node tools/pending.mjs --mark dashboard   대기 중인 모든 단원을 대시보드 반영(dashboard: true)으로 표시
- *   node tools/pending.mjs --mark gas [ID…]   웹앱 배포 끝난 단원에 오늘 날짜 기록(ID 없으면 대기 전부) + deploy.json의 shell 커밋 갱신
+ *   node tools/pending.mjs --mark gas [ID…]   웹앱 배포 끝난 단원에 오늘 날짜 기록(ID 없으면 대기 전부)
  *
  * 판정
  *   대시보드 대기: sims/<ID>/ 폴더는 있는데 units.json에 없음(→ 먼저 등록 필요) 또는 units.json의 dashboard가 false
@@ -16,19 +16,12 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
 const args = process.argv.slice(2);
 const unitsPath = path.join(root, 'units.json');
-const deployPath = path.join(root, 'deploy.json');
 const units = JSON.parse(fs.readFileSync(unitsPath, 'utf8'));
-const deploy = fs.existsSync(deployPath) ? JSON.parse(fs.readFileSync(deployPath, 'utf8')) : {};
 const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); // 한국 날짜
-
-let shellHead = '';
-try { shellHead = execSync('git log -1 --format=%H -- shell/', { cwd: root }).toString().trim(); } catch { /* git 없음 */ }
-const shellPending = false; // 예전 껍데기 웹앱(shell/)은 더 쓰지 않음
 
 const real = units.filter(u => u.grade); // 예시 제외
 const ids = new Set(units.map(u => u.id));
@@ -50,9 +43,7 @@ if (i >= 0) {
   } else if (what === 'gas') {
     const list = pick.length ? gas.filter(u => pick.includes(u.id)) : gas;
     list.forEach(u => { u.gas = today; });
-    if (shellHead) deploy.shell = shellHead;
-    fs.writeFileSync(deployPath, JSON.stringify(deploy, null, 2) + '\n');
-    console.log(`웹앱 배포 표시(${today}): ${list.length}개 ${list.map(u => u.id).join(', ')}${shellHead ? ' · deploy.json shell 갱신' : ''}`);
+    console.log(`웹앱 배포 표시(${today}): ${list.length}개 ${list.map(u => u.id).join(', ')}`);
   } else {
     console.error('--mark 뒤에는 dashboard 또는 gas'); process.exit(2);
   }
@@ -63,8 +54,7 @@ if (i >= 0) {
 const out = {
   unregistered,
   dashboard: dash.map(u => ({ id: u.id, title: u.title, source: u.source || 'code' })),
-  gas: gas.map(u => ({ id: u.id, title: u.title, source: u.source || 'code', answerDraft: hasKey(u.id) })),
-  shellRedeploy: shellPending
+  gas: gas.map(u => ({ id: u.id, title: u.title, source: u.source || 'code', answerDraft: hasKey(u.id) }))
 };
 if (args.includes('--json')) { console.log(JSON.stringify(out, null, 2)); process.exit(0); }
 
