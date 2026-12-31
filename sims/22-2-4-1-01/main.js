@@ -70,7 +70,7 @@ const MP = new V3(0, 1.35 + .02, .3), v0 = new V3();
 
 /* ───────── 상태 ───────── */
 const auto = () => S.g === 'g3' && S.qk === 0, table = () => TAB.every((z) => S.rec.includes(z));
-const Q = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.st && S.qs !== 1 ? ['size', 'qs'] : null) : S.g === 'g2' ? (S.mi && S.qn !== 1 ? ['neut', 'qn'] : null) : S.nu && S.pr && S.qk !== 0 ? ['kind', 'qk'] : S.mq && S.qm !== 2 ? ['mys', 'qm'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.st && S.qs !== 1 ? ['size', 'qs'] : null) : S.g === 'g2' ? (S.mi && S.qn !== 1 ? ['neut', 'qn'] : null) : S.nu && S.pr && S.qk !== 0 ? ['kind', 'qk'] : S.mq && S.qm !== 2 ? ['mys', 'qm'] : null);
 const done = { g1: () => S.qs === 1, g2: () => S.qn === 1, g3: () => S.qm === 2 }, zOn = () => S.g === 'g1' && S.gu >= 0 && !S.st, bOn = () => S.g !== 'g1' && !Q() && !(S.g === 'g3' && S.qk === 0 && table() && !done.g3()), canTray = (i) => bOn() && !(i === 1 && auto()) && (S.g === 'g3' || S.bd || !(S.ch & (1 << i)) || S.ch !== 7), free3 = () => S.g === 'g3' && done.g3();
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const zX = () => (tall() ? W.W - 70 : W.W / 2 + Math.min(470, W.W * .36)), zY = () => [W.top + (tall() ? 90 : 34), W.H - (tall() ? 130 : 48)], zP = (lg = S.lg) => { const [a, b] = zY(); return { x: zX(), y: a + (b - a) * (lg - LG0) / (LG1 - LG0) }; };

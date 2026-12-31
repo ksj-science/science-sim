@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { Bench, THREE } from '../../lib/bench3d.js';
 import { coil3, bottle3, bulb3, board3, field3, wax3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), RED = '#C2412D';
 const coil = (col) => Bench.thumb(() => coil3(col), { pitch: .35, yaw: .3 }), jar = (col) => Bench.thumb(() => bottle3(col));
@@ -34,7 +35,7 @@ const num = (v) => String(v).replace('-', '−');
 
 const fresh = () => ({ g: 'g1', t: 0, mp: false, line: 40, bt: [0, 0, 0, 0], on: -1, bp: false, bl: 40, same: false, T: 25, s: [0, 0, 0], u: [0, 0, 0] });
 let S = fresh(), spoken = '', run = 0, lever = 0, try_ = -1, ut = 0;
-const hot3 = () => S.bt.slice(0, 3).every((v) => v >= BE), part = () => S.u.indexOf(0);
+const hot3 = () => S.bt.slice(0, 3).every((v) => v >= BE), part = () => S.u.indexOf(0), was = () => (HS() && try_ < 0 && part() > 0 ? part() - 1 : -1);   // was: 휴대폰 앱에서 [다음]을 누르기 전에는 방금 해낸 장면
 
 /* ───────── 자리 ───────── */
 const tall = () => W.tall;
@@ -48,7 +49,7 @@ const onPlate = () => { const r = rig(); return { x: r.x, y: r.y - 80 * W.k }; }
 const askHome = () => ({ x: W.W * (tall() ? .7 : .35), y: fl(3).y - 46 * W.k }), ringAt = (n) => { const q = W.graphXY(gr2()); return { x: q.X(BE * (n ? .84 : .5)), y: q.Y(n ? 100 : 78) }; };
 const pn = () => { const k = W.k, x = tall() ? 24 : W.W * .06, w = W.W - x * 2, y = W.top + 16 * k, h = W.H - y - (tall() ? 200 : 122) * k; return { x, y, w, h, a: x + (tall() ? 128 : 160), b: x + w - (tall() ? 92 : 120), rh: (h - 60) / 6, ry: y + 16 }; };
 const tk = () => { const p = pn(); return { x: p.a + (p.b - p.a) * toF(S.T), y: p.y + p.h + 40 * W.k }; };
-const obj = () => ({ x: W.W * (tall() ? .5 : .33), y: (try_ >= 0 ? hold_ : part()) === 1 ? W.ty - 20 * W.k : W.top + (W.ty - W.top) * .52 }), opt = (i) => (tall() ? { x: W.W * [.2, .5, .8][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .74 + (i - 1) * 176 * W.k, y: W.top + 200 * W.k });
+const obj = () => ({ x: W.W * (tall() ? .5 : .33), y: (try_ >= 0 ? hold_ : was() >= 0 ? was() : part()) === 1 ? W.ty - 20 * W.k : W.top + (W.ty - W.top) * .52 }), opt = (i) => (tall() ? { x: W.W * [.2, .5, .8][i], y: W.ty + (W.H - W.ty) * .42 } : { x: W.W * .74 + (i - 1) * 176 * W.k, y: W.top + 200 * W.k });
 
 /* ───────── 미션 ───────── */
 const kit = new StageKit({ canvas: cv, world: W, shell: () => shell, pick, move, drop, key });
@@ -187,6 +188,7 @@ function g3(V, dt, d, k) {
 function g4(V, dt, d, k) {
   const n = part() < 0 ? 2 : part(), N_ = hold_, U = USE[n], o = obj(), i = try_, good = i === U.a; if (i >= 0) { const w = ut; ut += dt * .6; if (w < 1 && ut >= 1) { if (good) { S.u[n] = 1; sound.chime(); hi(o.x, o.y + (N_ === 1 ? 104 : 168) * k, ['녹지 않고 밝게 빛나요', '녹아서 두 전선이 이어졌어요', '얼지 않고 온도를 재요'][n], 2200); } else { wrong(); hi(o.x, o.y + (N_ === 1 ? 104 : 168) * k, U.bad()); } } if (ut >= (good ? 2 : 2.2)) { shell.clearBubbles(); try_ = -1; ut = 0; talk(); push(); } }
   const N = i >= 0 ? n_(n) : n, sh = USE[N], f = clamp(ut, 0, 1), done = part() < 0 && i < 0, m = done ? USE[2].a : i;
+  const pv = was(); if (pv >= 0) { V.back = (c) => [bulb, wire, cold][pv](c, o, k, USE[pv].a, 1, true); return; }
   V.back = (c) => [bulb, wire, cold][done ? 2 : N](c, o, k, m, done ? 1 : f, done || (i >= 0 && i === sh.a));
   if (!done) kit.label('q', tall() ? o.x : opt(1).x, tall() ? W.top + 34 * k : W.top + 74 * k, 'pill', sh.q); 
   if (i < 0 && !done) U.o.forEach((e, j) => { const id = 'u' + j, p = kit.held(id) ? d : opt(j); V.tools.push({ x: p.x, y: p.y, art: e[1], held: kit.held(id) }); if (!kit.held(id)) { kit.label('o' + j, p.x, p.y + W.tr + 8, 'name', `<b>${e[0]}</b>`); kit.label('m' + j, p.x, p.y + W.tr + 38, 'name', `<small>${n === 2 ? '어는점' : '녹는점'} ${num(e[2])} ℃</small>`); } });

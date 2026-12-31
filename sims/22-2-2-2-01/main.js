@@ -6,6 +6,7 @@ import { World, INK, SUB as GREY } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Lab3D, Bubbles, THREE } from '../../lib/lab3d.js';
 import { M, PLATE_H, mineral, plate, clips, bottle, dropper } from './minerals.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const G = ['g1', 'g2', 'g3', 'g4', 'g5'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
@@ -168,7 +169,7 @@ function bench(V, d, dt) {
 function labels(V, d, ks, hk, g4, P, C, B) {
   ks.forEach((k) => { if (k === hk) return; const h = home(k), r = S.g === 'g1' && S.s1[k] ? `<b>${M[k].n}</b><br><small>${S.q1 === QZ.g1.a ? '조흔색' : '가루 색'} ${M[k].stn}</small>` : S.g === 'g3' ? `<b>${M[k].n}</b>` + ((k === 'mg' && S.m3.mg) ? '<br><small>자성 있음</small>' : (k === 'ca' && S.a3.ca) ? '<br><small>염산에 거품</small>' : '') : S.g === 'g5' ? `<b>${M[k].n}</b>${S.us[k] ? `<br><small>${USE[k]}</small>` : ''}` : g4 ? (S.nm[k] ? `<b>${M[k].n}</b>` : `<b>&nbsp;${L4(k)}&nbsp;</b>`) : `<b>${M[k].n}</b>`; tag('m' + k, h.x, 0, h.z + .55, g4 && !S.nm[k] ? 'pill' : 'name', r, 4); });
   if (P && act.on !== 'p') tag('pl', P.x, .1, P.z - P.m.d / 2, 'name', '조흔판', -34); if (C && act.on !== 'c') tag('cl', C.x, .1, C.z - .8, 'name', '클립', -30); if (B && !kit.held('dr')) tag('bt', B.x + .62, .75, B.z, 'name', '스포이트', -10);
-  if (S.g === 'g1' || S.g === 'g2') { const Q = QZ[S.g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, a = S[qk()] === Q.a; if (asked()) V.back = (c) => { if (a) card(W, c, qS(), Q.t[Q.a], true); else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; else if (!d) kit.note(S.g === 'g1' ? '빈 곳을 끌면 돌려 보고, 두 번 누르면 처음 각도로 돌아와요' : ''); if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
+  if (S.g === 'g1' || S.g === 'g2') { const Q = QZ[S.g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, a = S[qk()] === Q.a; if (asked() && !(HS() && !a)) V.back = (c) => { if (a) card(W, c, qS(), Q.t[Q.a], true); else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; else if (!d) kit.note(S.g === 'g1' ? '빈 곳을 끌면 돌려 보고, 두 번 누르면 처음 각도로 돌아와요' : ''); if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
   if (S.g === 'g3' && !d) kit.note('실제로 묽은 염산을 쓸 때는 보안경과 장갑을 껴요');
   if (S.g === 'g5') { const i = d && d.n[0] === 'u' ? +d.n[1] : -1; V.back = (c) => UO.forEach((k, j) => { if (!S.us[k] && j !== i) card(W, c, uH(j), USE[k]); }); if (i >= 0) V.front = (c) => card(W, c, { ...uH(0), x: d.x, y: d.y }, USE[UO[i]]); }
   if (g4) { const i = d && d.n[0] === 'n' ? +d.n[1] : -1; V.back = (c) => { table(c); NO.forEach((k, j) => { if (!S.nm[k] && j !== i) card(W, c, nH(j), M[k].n); }); }; if (i >= 0) V.front = (c) => card(W, c, { ...nH(0), x: d.x, y: d.y }, M[NO[i]].n); }

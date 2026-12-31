@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, SUB, TOOL, MAIN, INK } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Lab3D, Grains, GEO, heap, mound, beaker, bowl, dish, FunnelStand, HotPlate, thermometer, stream, Steam, Bubbles, mat, THREE } from '../../lib/lab3d.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
@@ -20,7 +21,7 @@ const STEP = ['물에 녹이기', '거르기', '물 증발시키기'], SSH = [1,
 
 const fresh = () => ({ g: 'g1', a: 0, f1: 0, hot: false, T: 10, cold: false, filt: false, left: -1, v: 100, read: false, how: -1, st: [0, 0, 0], us: Array(6).fill(0) });
 let S = fresh(), spoken = '', an = 1, fa = 1, Tn = 10;   // an: ① 진행 중인 움직임 0~1, fa: ② 거르는 움직임
-const wrong = () => sound.softLow(), crys = (T) => Math.max(0, MK - sol(K, T)), ph4 = () => (S.st.every(Boolean) && performance.now() > seen ? 1 : 0); let seen = 0;   // seen: 완성한 순서를 보여 주는 동안
+const wrong = () => sound.softLow(), crys = (T) => Math.max(0, MK - sol(K, T)), ph4 = () => (S.st.every(Boolean) && performance.now() > seen && !(HS() && !S.us.some(Boolean)) ? 1 : 0); let seen = 0;   // seen: 완성한 순서를 보여 주는 동안
 
 /* ───────── 3D 기구(장면마다 자리를 바꿔 씀) ───────── */
 const X1 = { J: -4.35, A: -2.45, F: .55, P: 3.35 }, X2 = { rig: -2.25, F: 1.45 }, X4 = [-3.2, -.1, 3], DY = .5, BLUE = '#4FA3E6', CLEAR = '#8CC8E2';
@@ -192,7 +193,7 @@ function g2(V, dt, d, k) {
   V.back = (c) => {
     W.graph(g); c.setLineDash([7, 6]); c.lineWidth = 2.5; [[MK, CK], [MC, CC]].forEach((e) => { c.strokeStyle = e[1]; c.beginPath(); c.moveTo(Q.X(0), Q.Y(e[0])); c.lineTo(Q.X(60), Q.Y(e[0])); c.stroke(); }); c.setLineDash([]); const T = S.filt ? 0 : Tn, y1 = Math.min(MK, sol(K, T)); if (x > .05) { c.strokeStyle = 'rgba(194,65,45,.4)'; c.lineWidth = 12; c.beginPath(); c.moveTo(Q.X(T), Q.Y(MK)); c.lineTo(Q.X(T), Q.Y(y1)); c.stroke(); } [[y1, CK], [MC, CC]].forEach((e) => { c.fillStyle = e[1]; c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(Q.X(T), Q.Y(e[0]), 9, 0, TAU); c.fill(); c.stroke(); });
     if (!S.cold) { const s = sl(), gg = c.createLinearGradient(s.x0, 0, s.x1, 0); gg.addColorStop(0, '#5FA3CB'); gg.addColorStop(1, '#E2672E'); c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.roundRect(s.x0 - 34, s.y - 30, s.x1 - s.x0 + 68, 88, 30); c.fill(); c.lineCap = 'round'; c.strokeStyle = gg; c.lineWidth = 12; c.beginPath(); c.moveTo(s.x0, s.y); c.lineTo(s.x1, s.y + .1); c.stroke(); c.fillStyle = INK; c.font = W.font(16); c.textAlign = 'center'; c.textBaseline = 'middle'; [0, 20, 40, 60].forEach((t) => c.fillText(t + ' ℃', slX(t), s.y + 42)); }
-    if (S.filt && fa >= 1 && !ok) LEFT.forEach((t, i) => { if (i !== li) card(W, c, c2(i), t); });
+    if (S.filt && fa >= 1 && !ok && !HS()) LEFT.forEach((t, i) => { if (i !== li) card(W, c, c2(i), t); });
   };
   { const p = at(rx, 2.75); kit.label('T', p.x, Math.max(W.top + 6, p.y - 74), 'pill', `${Math.round(Tn)} ℃`); if (x > .5 && !S.filt) tag('c', rx, 3.02, 0, 'name', `<small>${S.hot ? '생긴 결정' : '녹지 않은 고체'}</small> ${x.toFixed(0)} g`); }
   kit.label('k', Q.X(53), Q.Y(MK) + 8, 'name', '<small>넣은 양</small> 30 g'); kit.label('u', Q.X(48), Q.Y(MC) - 40, 'name', '<small>넣은 양</small> 1 g'); kit.label('y', Q.X(24), Q.Y(9) - 14, 'name', `<small>녹아 있는 질산 칼륨</small> ${Math.min(MK, sol(K, S.filt ? 0 : Tn)).toFixed(0)} g`);
@@ -201,7 +202,7 @@ function g2(V, dt, d, k) {
 }
 let k3 = '';
 function g3(V, dt, d, k) {
-  const p1 = S.read, g = { ...gr(), series: p1 ? [{ p: curve(K), col: CK, name: '질산 칼륨', noend: true }, { p: curve(NA), col: CN, name: '염화 나트륨', noend: true }] : [{ p: curve(K), col: CK, name: '질산 칼륨', noend: true }] }, Q = W.graphXY(g), n = 100 - S.v, hh = d && d.n[0] === 'h' && d.n !== 'hd' ? +d.n[1] : -1, ok = S.how === HOWA;
+  const p1 = S.read && !(HS() && S.how !== HOWA), g = { ...gr(), series: p1 ? [{ p: curve(K), col: CK, name: '질산 칼륨', noend: true }, { p: curve(NA), col: CN, name: '염화 나트륨', noend: true }] : [{ p: curve(K), col: CK, name: '질산 칼륨', noend: true }] }, Q = W.graphXY(g), n = 100 - S.v, hh = d && d.n[0] === 'h' && d.n !== 'hd' ? +d.n[1] : -1, ok = S.how === HOWA;
   if (p1) { show(P, D, ...(ok ? [VP] : [])); P.position.set(0, 0, 0); D.put(0, DY, 0); D.lv = ok ? .06 : .32; P.heat(ok ? .8 : 0); if (ok) { VP.position.set(0, DY + .3, 0); VP.tick(dt, .7); live = true; } }
   else { show(Q3); Q3.put(0, 0, 0); Q3.lv = 1.55; }
   const kk = [p1, ok, n.toFixed(1)].join(); if (kk !== k3) { k3 = kk; setDry(p1 && ok ? 1 : 0); const m = cr3.n * Math.min(1, n / 70); for (let i = 0; i < cr3.n; i++) { const p = heap(cr3.u[i], .86, .08 + n * .0125); cr3.at(i, p[0], p[1] + .03, p[2], i < m ? .03 : 0); } cr3.flush(); lab.touch(); }

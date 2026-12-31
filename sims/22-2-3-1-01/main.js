@@ -66,7 +66,7 @@ function coinRay(h) {
   let lo = E.x, hi = COX; for (let i = 0; i < 40; i++) { const x = (lo + hi) / 2, s1 = (COX - x) / Math.hypot(COX - x, ys - y0) * 1.33, s2 = (x - E.x) / Math.hypot(x - E.x, E.y - ys); if (s1 > s2) lo = x; else hi = x; }
   const x = (lo + hi) / 2, k = (ry - ys) / (E.y - ys), xr = x + (E.x - x) * k, sl = (E.y - ys) / (E.x - x); return { sx: x, sy: ys, ok: xr > rx && x > rx, app: ys + sl * (COX - x), xr };
 }
-const Q = () => (S.g === 'g1' && S.rc.length >= 3 && S.ql !== QZ.law.a ? ['law', 'ql'] : S.g === 'g2' && S.sv && S.qy !== QZ.why.a ? ['why', 'qy'] : S.g === 'g4' && S.cs && S.qc !== QZ.coin.a ? ['coin', 'qc'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' && S.rc.length >= 3 && S.ql !== QZ.law.a ? ['law', 'ql'] : S.g === 'g2' && S.sv && S.qy !== QZ.why.a ? ['why', 'qy'] : S.g === 'g4' && S.cs && S.qc !== QZ.coin.a ? ['coin', 'qc'] : null);
 const all3 = () => MK.every((k) => S.sn[k]), done = { g1: () => S.ql === QZ.law.a && S.ht, g2: () => S.nm && all3() && S.qy === QZ.why.a, g3: () => S.rv && S.tr, g4: () => S.cs && S.qc === QZ.coin.a };
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), b = q ? (T ? 330 : 172) : T ? 60 : 26, F = (f, p) => lab.frame(f, { x: 8, y: t + 6, w: w - 16, h: h - t - b }, { snap, pitch: p });

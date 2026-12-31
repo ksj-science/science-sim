@@ -70,7 +70,7 @@ const PR = [0, 1, 2, 3, 4].map((k) => { const g = new THREE.Group(), o = new THR
 
 /* ───────── 상태 ───────── */
 const allP = () => S.pl.every(Boolean), allF = () => S.fl.every(Boolean), flw = () => S.g === 'g3' && S.eq === 0;
-const Q = () => (S.g === 'g1' ? (S.d1 && S.lq !== 2 ? ['lq', 'lq'] : S.n1 && S.mq !== 0 ? ['mq', 'mq'] : S.n1 && S.tq !== 1 ? ['tq', 'tq'] : S.f1 && S.uq !== 2 ? ['uq', 'uq'] : null) : S.g === 'g2' ? (allP() && S.fq !== 1 ? ['fq', 'fq'] : null) : S.wn && !A.win && S.eq !== 0 ? ['eq', 'eq'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' ? (S.d1 && S.lq !== 2 ? ['lq', 'lq'] : S.n1 && S.mq !== 0 ? ['mq', 'mq'] : S.n1 && S.tq !== 1 ? ['tq', 'tq'] : S.f1 && S.uq !== 2 ? ['uq', 'uq'] : null) : S.g === 'g2' ? (allP() && S.fq !== 1 ? ['fq', 'fq'] : null) : S.wn && !A.win && S.eq !== 0 ? ['eq', 'eq'] : null);
 const done = { g1: () => S.uq === 2, g2: () => S.fq === 1, g3: allF };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const slG = () => (tall() ? { x0: 70, x1: W.W - 70, y: W.H - 66 } : { x0: W.W * .1, x1: W.W * .62, y: W.H - 56 }), hX = (h) => { const s = slG(); return s.x0 + (h - 6) / 24 * (s.x1 - s.x0); }, hP = (h = S.h) => ({ x: hX(h), y: slG().y }), stP = () => at(0, .9, .2), lfP = () => at(-2.1, 1.5, 1), tbP = () => at(.95, -1.15, .3);

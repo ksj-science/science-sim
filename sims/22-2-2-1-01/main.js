@@ -6,6 +6,7 @@ import { World, ART, svg, INK, SUB as GREY, MAIN } from '../../lib/heat-world.js
 import { card, slot } from '../../lib/stage-draw.js';
 import { Lab3D } from '../../lib/lab3d.js';
 import { LAY, layerAt, vol, Globe, shell as half, probe, CrustBlock, Drill, KM, BZ, SEA, onLoad } from './earth.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }); lab.R.localClippingEnabled = true; onLoad(() => lab.touch(600));
@@ -141,8 +142,8 @@ function g1(V, d) {
 function g2(V, d) {
   show(E); E.open(TH); const h = d ? d.n[0] : '', i = d ? +d.n[1] : -1; E.tick(lab.t, -1);
   V.back = (c) => {
-    LAY.forEach((l, j) => { const q = nS(j), p = lp(j); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x - q.w / 2, q.y); c.stroke(); c.fillStyle = INK; c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fill(); if (S.nm[j]) card(W, c, q, l.n, true); else slot(c, q, h === 'n'); if (named()) { const s = sS(j); if (S.st[j]) card(W, c, s, l.s, true); else slot(c, s, h === 's'); } });
-    if (!named()) NAMES.forEach((j, n) => { if (!S.nm[j] && !(h === 'n' && i === n)) card(W, c, nH(n), LAY[j].n); }); else if (!stated()) SN.forEach((t, n) => card(W, c, sH(n), t));
+    LAY.forEach((l, j) => { const q = nS(j), p = lp(j); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(q.x - q.w / 2, q.y); c.stroke(); c.fillStyle = INK; c.beginPath(); c.arc(p.x, p.y, 5, 0, 7); c.fill(); if (S.nm[j]) card(W, c, q, l.n, true); else slot(c, q, h === 'n'); if (named() && !(HS() && !stated())) { const s = sS(j); if (S.st[j]) card(W, c, s, l.s, true); else slot(c, s, h === 's'); } });
+    if (!named()) NAMES.forEach((j, n) => { if (!S.nm[j] && !(h === 'n' && i === n)) card(W, c, nH(n), LAY[j].n); }); else if (!stated() && !HS()) SN.forEach((t, n) => card(W, c, sH(n), t));
   };
   if (h) V.front = (c) => card(W, c, { ...(h === 'n' ? nH(0) : sH(0)), x: d.x, y: d.y }, h === 'n' ? LAY[NAMES[i]].n : SN[i]);
 }
@@ -150,7 +151,7 @@ function g3(V, d) {
   show(BK, D0, D1); [D0, D1].forEach((D, j) => D.put(DX[j], 0, drY(j, S.dr[j]), BZ + .06, j ? BK.Y(0) + .06 : BK.Y(0) + .2));
   const a = (km) => at(-3.1, BK.Y(km), BZ), ti = d && d.n[0] === 't' ? +d.n[1] : -1, both = S.ok[0] && S.ok[1];
   V.back = (c) => { c.font = W.font(15); c.textAlign = 'right'; c.textBaseline = 'middle'; for (let k = 0; k <= 40; k += 10) { const p = a(k); c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); c.moveTo(p.x - 12, p.y); c.lineTo(p.x, p.y); c.stroke(); c.fillStyle = INK; c.fillText(k ? k : '0 km', p.x - 16, p.y); }
-    if (both) { if (S.th === THA) card(W, c, tS(), THICK[THA], true); else { slot(c, tS(), ti >= 0); THICK.forEach((t, i) => { if (i !== ti) card(W, c, tH(i), t); }); } } };
+    if (both && !(HS() && S.th !== THA)) { if (S.th === THA) card(W, c, tS(), THICK[THA], true); else { slot(c, tS(), ti >= 0); THICK.forEach((t, i) => { if (i !== ti) card(W, c, tH(i), t); }); } } };
   if (ti >= 0) V.front = (c) => card(W, c, { ...tH(0), x: d.x, y: d.y }, THICK[ti]);
   if (!both) [0, 1].forEach((j) => { if (!S.ok[j]) V.tools.push({ x: drP(j).x + 48 * W.k, y: drP(j).y - 4, r: big() * .86, art: 'ud', held: kit.held('d' + j) }); });
   tag('n0', -2.62, BK.Y(9), BZ, 'name', '대륙 지각<br><small>주로 화강암</small>', -14); tag('n1', 2.35, BK.Y(SEA + 2.5), BZ, 'name', '해양 지각 <small>주로 현무암</small>', -2); tag('n2', .3, BK.Y(41), BZ, 'name', '맨틀', -14); tag('n3', .9, BK.Y(2), BZ, 'name', '바닷물', -14);
@@ -162,7 +163,7 @@ function g4(V, d) {
   if (S.pd && plV > .93 && !d) kit.note('지각의 두께를 모두 35 km로 보고 계산한 값이에요');
   const vi = d && d.n[0] === 'v' ? +d.n[1] : -1; if (!S.pd) { V.tools.push({ ...plP(), r: big(), art: 'lr', held: kit.held('pl') }); return; } if (plV < .93) return;
   LAY.forEach((l, j) => { const q = vS(j); kit.label('n' + j, q.x, q.y - 66, 'name', `<b>${l.n}</b>`); }); const f = (j) => `약 ${vol(j).toFixed(1)} %`;
-  V.back = (c) => { LAY.forEach((l, j) => (S.vo[j] ? card(W, c, vS(j), f(j), true) : slot(c, vS(j), vi >= 0))); VO.forEach((j, i) => { if (!S.vo[j] && i !== vi) card(W, c, vH(i), f(j)); }); }; if (vi >= 0) V.front = (c) => card(W, c, { ...vH(0), x: d.x, y: d.y }, f(VO[vi]));
+  V.back = (c) => { if (HS() && !S.vo.every(Boolean)) return; LAY.forEach((l, j) => (S.vo[j] ? card(W, c, vS(j), f(j), true) : slot(c, vS(j), vi >= 0))); VO.forEach((j, i) => { if (!S.vo[j] && i !== vi) card(W, c, vH(i), f(j)); }); }; if (vi >= 0) V.front = (c) => card(W, c, { ...vH(0), x: d.x, y: d.y }, f(VO[vi]));
 }
 
 try { const v = shell.load(); if (v && v.sc && G.includes(v.sc.g)) S = { ...fresh(), ...v.sc }; } catch (e) { console.warn('저장된 기록 복원 실패', e); S = fresh(); }

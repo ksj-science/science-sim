@@ -6,6 +6,7 @@ import { World, INK } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Lab3D, THREE } from '../../lib/lab3d.js';
 import { boulder, tree, block, cave, section, layers, DEEP, plants, seed, drop as dropM, thermo } from './soil.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), TS = +new URLSearchParams(location.search).get('ts') || 1;   // ts: 자동 점검용 빠르기
@@ -126,7 +127,7 @@ const put = (o, h, y = 0) => o.position.set(h.x, y, h.z), carry = (o, on, d, h, 
 function scene(V, d, dt) {
   const g = S.g, idle = !shell.locked && !d; B1.visible = TH.visible = g === 'g1'; D1.visible = g === 'g1' && !S.wt; B2.visible = LB.visible = g === 'g2'; TR.visible = g === 'g2' && A.gr > 0; SD.visible = g === 'g2' && !A.gr; D2.visible = g === 'g2' && !!S.rt && S.cv < 1; SO.visible = SN.visible = PT.visible = g === 'g3'; BG.visible = PG.visible = g === 'g4'; rain.forEach((m) => { m.visible = false; });
   ({ g1: s1, g2: s2, g3: s3, g4: s4 })[g](V, d, dt, idle);
-  if (QZ[g] && asked()) { const Q = QZ[g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, b0 = V.back; V.back = (c) => { if (b0) b0(c); if (qok()) card(W, c, qS(), Q.t[Q.a], true); else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
+  if (QZ[g] && asked() && !(HS() && !qok())) { const Q = QZ[g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, b0 = V.back; V.back = (c) => { if (b0) b0(c); if (qok()) card(W, c, qS(), Q.t[Q.a], true); else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
 }
 function s1(V, d, dt, idle) {
   const b = b1(), h = thH(), done = S.fz >= 3; put(B1, b); B1.scale.setScalar(BS); put(TH, h); TH.scale.setScalar(1.3); TH.set(A.T); TH.k.visible = !!S.wt && !done; A.fl = damp(A.fl || 0, S.wt ? 1 : 0, 3, dt); if (Math.abs(A.fl - (S.wt ? 1 : 0)) > .01) live = .1;
@@ -150,7 +151,7 @@ function s3(V, d, dt, idle) {
   if (!S.td) kit.note(tall() ? '' : '이름표의 숫자는 층이 처음 보인 때예요. 오른쪽 땅도 실제로는 아주 느리게 부서져요');
   const yr = Math.round(u * YEARS / 100) * 100, i = d && d.n[0] === 'o' ? +d.n[1] : -1; V.back = (c) => {
     c.lineCap = 'round'; c.lineWidth = 12; c.strokeStyle = 'rgba(255,255,255,.92)'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w, t.y); c.stroke(); c.strokeStyle = '#2C7A63'; c.beginPath(); c.moveTo(t.x, t.y); c.lineTo(t.x + t.w * u, t.y); c.stroke(); c.lineCap = 'butt'; const p = tP(u); c.fillStyle = '#F2B138'; c.beginPath(); c.arc(p.x, p.y, 21, 0, 7); c.fill(); c.lineWidth = 4; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = INK; c.font = W.font(20, 700); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('↔', p.x, p.y + 1);
-    if (S.td) { c.font = W.font(17, 700); c.fillStyle = INK; c.fillText('처음 암석', oS(-.92).x, oS(0).y); for (let j = 0; j < 3; j++) { c.fillText('→', oS(j - .5).x, oS(0).y); if (j < S.or) card(W, c, oS(j), ORD[j] + '층', true); else slot(c, oS(j), i >= 0 && j === S.or); } OC.forEach((n, j) => { if (ORD.indexOf(n) >= S.or && j !== i) card(W, c, oH(j), n + '층'); }); }
+    if (S.td && !(HS() && !S.or)) { c.font = W.font(17, 700); c.fillStyle = INK; c.fillText('처음 암석', oS(-.92).x, oS(0).y); for (let j = 0; j < 3; j++) { c.fillText('→', oS(j - .5).x, oS(0).y); if (j < S.or) card(W, c, oS(j), ORD[j] + '층', true); else slot(c, oS(j), i >= 0 && j === S.or); } OC.forEach((n, j) => { if (ORD.indexOf(n) >= S.or && j !== i) card(W, c, oH(j), n + '층'); }); }
   }; if (i >= 0) V.front = (c) => card(W, c, { ...oH(0), x: d.x, y: d.y }, OC[i] + '층');
   kit.label('yr', tall() ? clamp(tP(u).x, 80, W.W - 80) : tP(1).x + 96, tall() ? t.y + 26 : t.y - 18, 'pill', yr ? `${yr.toLocaleString()}년` : '처음');
 }

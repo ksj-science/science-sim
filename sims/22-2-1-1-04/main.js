@@ -6,6 +6,7 @@ import { World, ART, svg, INK, SUB, MAIN } from '../../lib/heat-world.js';
 import { card, img } from '../../lib/stage-draw.js';
 import { Bench } from '../../lib/bench3d.js';
 import { cold3, ice3, road3, engine3, scale3, bottle3, oxygen3, diamond3, copper3, milk3, sea3, air3, bag3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 const T3 = (f, o) => Bench.thumb(f, { pitch: .25, ...o });
@@ -25,7 +26,7 @@ const CAND = [['물', '1.00', 100], ['메탄올', '0.79', 65], ['에탄올', '0.
 
 const fresh = () => ({ g: 'g1', h: 0, c: 0, n1: false, cs: false, n2: false, road: false, eng: -1, it: Array(8).fill(0), pr: Array(8).fill(0), me: [0, 0], who: -1 });
 let S = fresh(), spoken = '', run = 0, lever = 0, melt = 0, rest = 0, et = 0, mt = [1, 1];
-const mode = () => (S.cs ? 'cool' : 'heat'), tt = () => (S.cs ? S.c : S.h), full = () => (S.cs ? S.c >= CT : S.h >= HT), now = (i) => CV[mode()][i][Math.min(CV[mode()][i].length - 1, Math.round(tt() * 12))], batch = () => (S.it.slice(0, 4).every(Boolean) ? 1 : 0), allP = () => S.pr.every(Boolean), meas = () => S.me.every(Boolean);
+const mode = () => (S.cs ? 'cool' : 'heat'), tt = () => (S.cs ? S.c : S.h), full = () => (S.cs ? S.c >= CT : S.h >= HT), now = (i) => CV[mode()][i][Math.min(CV[mode()][i].length - 1, Math.round(tt() * 12))], batch = () => (S.it.slice(0, 4).every(Boolean) && !(HS() && !S.it.slice(4).some(Boolean)) ? 1 : 0), allP = () => S.pr.every(Boolean), meas = () => S.me.every(Boolean);
 
 /* ───────── 자리 ───────── */
 const tall = () => W.tall, LEN = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), wrong = () => sound.softLow();
@@ -131,7 +132,7 @@ function g1(V, dt, d, k) {
     if (cold) B.slab('cold', r.x, r.y, r.w, cold3); else B.plate(r.x, r.y, r.w, run === 1);
     c.strokeStyle = '#B9C5BF'; c.lineWidth = 12 * k; c.lineCap = 'round'; c.beginPath(); c.moveTo(r.x - LEV() / 2, r.y + 36 * k); c.lineTo(r.x + LEV() / 2, r.y + 36 * k); c.stroke();
     [0, 1].forEach((i) => { const x = r.x + (i ? 1 : -1) * 88 * k, y = r.y - 8 * k * (cold ? 1 : 0), n = N[i], lv_ = 100 * k * (cold ? 1 : .35 + .65 * n[2] / 100), b = !cold && run && n[1] >= (O[i] ? 99.9 : 103.4), ice = n[3] / 100; const v = B.glass(x, y, 160 * k, 170 * k, { lv: lv_, col: 'rgba(120,190,222,.7)' }); if (b) { B.boil(12); B.steam(1); } if (ice > .01) { const I = B.obj('ice' + i, () => ice3(v.r)); I.position.copy(v.position); I.set(v.lv + .015, v.lv * ice); } B.probe(v, COL[i]); });
-    W.graph(g); if (full() && !S.n2 && !wait && !kit.held('name')) card(W, c, nameH(), '소금물'); if (S.n2 || wait) card(W, c, { ...nameH(), x: onC(0).x, y: onC(0).y + 14 * k, w: 110, h: 42 }, '소금물', true);
+    W.graph(g); if (full() && !S.n2 && !wait && !HS() && !kit.held('name')) card(W, c, nameH(), '소금물'); if (S.n2 || wait) card(W, c, { ...nameH(), x: onC(0).x, y: onC(0).y + 14 * k, w: 110, h: 42 }, '소금물', true);
   };
   if (cold && t > 8.6) { const q = W.graphXY(q0); kit.label('ice', q.X(tall() ? 12.4 : 11.95), q.Y(-4), 'name', `<small>${show[0]}: 다 얼어서 온도가 다시 내려가요</small>`); }
   if (kit.held('name')) { V.front = (c) => card(W, c, { ...nameH(), x: d.x, y: d.y }, '소금물'); [0, 1].forEach((i) => V.rings.push({ ...onC(i), r: 30 * k, hot: LEN(d, onC(i)) < 120 * k && LEN(d, onC(i)) < LEN(d, onC(1 - i)) })); }
@@ -162,7 +163,7 @@ function g3(V, dt, d, k) {
   for (let j = 0; j < 4; j++) { const i = b * 4 + j; if (S.it[i]) continue; const h = kit.held('i' + i), p = h ? d : itH(j); V.tools.push({ ...p, art: ITEM[i][1], held: h }); if (!h) kit.label('i' + i, p.x, p.y + W.tr + 8, 'name', ITEM[i][0]); }
 }
 function g4(V, dt, d, k) {
-  if (!allP()) {
+  if (!allP() || (HS() && !S.me.some(Boolean))) {
     V.back = (c) => { boxes(c, k, over(d)); [0, 1].forEach((n) => { let j = 0; PROP.forEach((e, i) => { if (e[1] !== n) return; const p = inBin(n, j++, 4); if (S.pr[i]) card(W, c, { ...p, w: Math.min(150, bin(0).w * .4), h: 50 }, e[0], true); }); }); PROP.forEach((e, i) => { if (!S.pr[i] && !kit.held('p' + i)) card(W, c, prH(i), e[0]); }); };
     if (d && d.n[0] === 'p') V.front = (c) => card(W, c, { ...prH(+d.n[1]), x: d.x, y: d.y }, PROP[+d.n[1]][0]); [0, 1].forEach((n) => kit.label('b' + n, binC(n).x, bin(n).y + 12 * k, 'pill', ['물질의 특성이에요', '물질의 특성이 아니에요'][n])); return;
   }
@@ -176,7 +177,7 @@ function g4(V, dt, d, k) {
   if (kit.held('fl')) { [0, 1].forEach((i) => { if (!S.me[i]) V.rings.push({ x: stn(i).x, y: stn(i).y - 60 * k, r: 44 * k, hot: Math.abs(d.x - stn(i).x) < 150 * k }); }); }
   if (at < 0 && !kit.held('fl')) kit.label('f', flH().x, flH().y + fh / 2 + 12 * k, 'name', '이름 모를 액체 <small>100 cm³</small>');
   kit.note('실제 실험에서는 액체를 전열기에 바로 올리지 않고 물중탕으로 가열해요.'); kit.label('sa', a.x, a.y + 74 * k, 'name', '저울'); kit.label('sb', b.x, b.y + 74 * k, 'name', '전열기'); if (S.me[0] && mt[0] >= 1) kit.label('v0', a.x, a.y - 212 * k, 'pill', '밀도 0.79 g/cm³'); if (S.me[0] && mt[0] >= 1) kit.label('w0', a.x, a.y - 212 * k + 46, 'name', '<small>79 g ÷ 100 cm³</small>'); if (S.me[1]) kit.label('v1', b.x, b.y - 212 * k, 'pill', mt[1] >= 1 ? '끓는점 78 ℃' : `${Math.round(20 + 58 * Math.min(1, mt[1] * 2))} ℃`);
-  if (M && S.who !== ANS) V.tools.push({ ...(kit.held('ask') ? d : whoH()), art: 'askq', held: kit.held('ask') });
+  if (M && S.who !== ANS && !HS()) V.tools.push({ ...(kit.held('ask') ? d : whoH()), art: 'askq', held: kit.held('ask') });
 }
 ART.askq = svg(60, 60, '<path d="M20 22q0-12 11-12t11 11q0 7-7 10-5 2-5 8" fill="none" stroke="#1F6F5C" stroke-width="7" stroke-linecap="round"/><circle cx="30" cy="50" r="4.6" fill="#1F6F5C"/>');
 

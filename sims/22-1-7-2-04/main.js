@@ -6,6 +6,7 @@ import { MAIN, TOOL } from '../../lib/heat-world.js';
 import '../../lib/stage-icons.js';
 import { SkyWorld } from '../../lib/sky-world.js';
 import { Space3D, THREE } from '../../lib/space3d.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new SkyWorld(cv), END = 1.8, NEAR = .06, hidT = { t: -9 };
 const BODY = ['달', '태양', '지구'], QZ = {
@@ -41,8 +42,8 @@ const flat = (x, y) => { cam(); const q = lay(), k = RV(), o = SP.ray(x, y, S.g 
 const over = (r, d) => { d = Math.abs(d); if (d >= 1 + r) return 0; if (d <= Math.abs(r - 1)) return r >= 1 ? 1 : r * r; const a = Math.acos((d * d + 1 - r * r) / (2 * d)), b = Math.acos((d * d + r * r - 1) / (2 * d * r)); return (a + r * r * b - .5 * Math.sqrt((-d + 1 + r) * (d + 1 - r) * (d - 1 + r) * (d + 1 + r))) / Math.PI; };
 const cs = (u) => over(1.06, u * 2.06), cl = (u) => over(lun().rho, u * (lun().rho + 1));
 const wins = () => { const q = lay(), two = S.g === 'g4', r = Math.min(q.pw * (two ? .22 : .32), q.ph * (W.tall ? .21 : W.H < 700 && ordering() ? .205 : .26)); return two ? [-1, 1].map((s) => ({ x: q.px + q.pw / 2 + s * q.pw * .25, y: q.py + r + 54, r })) : [{ x: q.px + q.pw / 2, y: q.py + r + (W.tall ? 46 : 54), r }]; };
-const quiz = () => (S.g === 'g1' && S.hid && W.t - hidT.t > 2 ? 'size' : S.g === 'g3' && S.olOk && S.what !== 1 ? 'what' : S.g === 'g4' && S.tOn ? 'tilt' : ''), asking = () => { const k = quiz(); return k && S[k] !== QZ[k].ok ? k : ''; };
-const ordering = () => (S.g === 'g2' && S.sTot && !S.osOk ? 'os' : S.g === 'g3' && S.lTot && !S.olOk ? 'ol' : ''), oKey = () => (S.g === 'g2' ? 'os' : 'ol'), oBase = () => { const q = lay(), v = wins()[0]; return Math.min(Math.max(v.y + v.r + 100, q.py + q.ph * .68), W.H - 146); };
+const quiz = () => { const k = quiz_(); return k && HS() && S[k] !== QZ[k].ok ? '' : k; }, quiz_ = () => (S.g === 'g1' && S.hid && W.t - hidT.t > 2 ? 'size' : S.g === 'g3' && S.olOk && S.what !== 1 ? 'what' : S.g === 'g4' && S.tOn ? 'tilt' : ''), asking = () => { const k = quiz(); return k && S[k] !== QZ[k].ok ? k : ''; };
+const ordering = () => (HS() ? '' : S.g === 'g2' && S.sTot && !S.osOk ? 'os' : S.g === 'g3' && S.lTot && !S.olOk ? 'ol' : ''), oKey = () => (S.g === 'g2' ? 'os' : 'ol'), oBase = () => { const q = lay(), v = wins()[0]; return Math.min(Math.max(v.y + v.r + 100, q.py + q.ph * .68), W.H - 146); };
 const oSlot = (i) => { const q = lay(), w = Math.min(128, q.pw / 3 - 16); return { x: q.px + q.pw / 2 + (i - 1) * (w + 16), y: oBase(), w, h: 52 }; }, oCard = (i) => ({ ...oSlot(i), y: oBase() + (W.tall ? 66 : 74) });
 const ans = () => { const q = lay(), w = Math.min(q.pw - 8, 420); return { x: q.px + q.pw / 2, y: q.py + (W.tall ? 60 : q.ph * .2), w, h: 54 }; }, opt = (i) => { const a = ans(); return { ...a, y: a.y + 84 + i * (W.tall ? 60 : 68), h: 50 }; };
 

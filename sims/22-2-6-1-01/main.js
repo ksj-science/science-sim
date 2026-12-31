@@ -66,7 +66,7 @@ const WHT = new THREE.MeshPhysicalMaterial({ color: 0xFBFAF6, roughness: .28, cl
 
 /* ───────── 상태 ───────── */
 const X2 = () => S.bq === 1, full = (a) => a.every(Boolean), allF = () => S.f.every((v) => v >= 0), g1F = () => S.w.every(full);
-const Q = () => (S.g === 'g1' ? (!g1F() ? null : S.rq !== 2 ? ['rq', 'rq'] : S.sq !== 0 ? ['sq', 'sq'] : S.wq !== 1 ? ['wq', 'wq'] : null) : S.g === 'g2' ? (A.run ? null : S.ht && !X2() ? ['bq', 'bq'] : S.xh && full(S.x) && S.xq !== 2 ? ['xq', 'xq'] : null) : !allF() ? null : S.pq !== 0 ? ['pq', 'pq'] : S.vq !== 2 ? ['vq', 'vq'] : S.hq !== 1 ? ['hq', 'hq'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' ? (!g1F() ? null : S.rq !== 2 ? ['rq', 'rq'] : S.sq !== 0 ? ['sq', 'sq'] : S.wq !== 1 ? ['wq', 'wq'] : null) : S.g === 'g2' ? (A.run ? null : S.ht && !X2() ? ['bq', 'bq'] : S.xh && full(S.x) && S.xq !== 2 ? ['xq', 'xq'] : null) : !allF() ? null : S.pq !== 0 ? ['pq', 'pq'] : S.vq !== 2 ? ['vq', 'vq'] : S.hq !== 1 ? ['hq', 'hq'] : null);
 const done = { g1: () => S.wq === 1, g2: () => S.xq === 2, g3: () => S.hq === 1 };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 const wP = (r, f) => at(WX[f], .35, WZ[r]), d1P = (r) => at(BX, 1.1, WZ[r]), dZ = () => 2.3, dX = (r) => (X2() ? TX[r] : -1.85), d2P = (r) => at(dX(r), 1.1, dZ()), tuP = (i) => at(TX[i], 1.75, 0), hwP = () => at(HX(), 1.9, 0);

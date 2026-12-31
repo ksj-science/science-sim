@@ -6,6 +6,7 @@ import { World, INK } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Lab3D, Grains, Steam, THREE } from '../../lib/lab3d.js';
 import { R, PAL, cells, grow, face, rock, ground, magma, heap, press, slab, tray } from './rocks.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const G = ['g1', 'g2', 'g3', 'g4', 'g5'], cv = document.getElementById('scene'), W = new World(cv); W.clear = true;
 const lab = new Lab3D(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
@@ -165,7 +166,7 @@ function scene(V, d, dt) {
   const vis = g === 'g1' ? IG.filter((k) => S.ig[k]) : g === 'g2' ? (S.pr >= 1 ? SE : []) : g === 'g3' ? PA.filter((k) => S.on !== k).map((k) => (S.me[k] ? ME[k] : k)) : g === 'g4' ? S.dk.o : US;
   Object.keys(RK).forEach((k) => { const m = RK[k], v = vis.includes(k); if (v && !m.visible && g !== 'g1' && g !== 'g3') m.fresh = true; m.visible = v; if (!v) return; const h = home(k), held = d && d.n === 'r' + k, s = g === 'g4' ? (T ? (S.so[k] ? .64 : .84) : .95) : g === 'g1' ? .92 : 1; m.scale.setScalar(s); if (held) { const q = onDesk(d.x, d.y, .6); go3(m, q.x, .45, q.z, 24, dt); } else go3(m, h.x, S.so[k] && g === 'g4' ? .08 : 0, h.z, 7, dt); m.shade.visible = m.p.y < .1; m.ring.visible = idle && (g === 'g3' ? PA.includes(k) && !S.me[k] && !S.on : g === 'g4' ? seen() && !S.so[k] : false); });
   if (g === 'g1') s1(V, d, dt, idle); if (g === 'g2') s2(V, d, dt, idle, P); if (g === 'g3') s3(V, d, dt, idle, P); if (g === 'g4') s4(V, d, dt); if (g === 'g5') { const i = d && d.n[0] === 'u' ? +d.n[1] : -1; US.forEach((k) => { const h = usH(k); tag('r' + k, h.x, 0, h.z + .6, 'name', `<b>${R[k].n}</b>${S.us[k] ? `<br><small>${USE[k]}</small>` : ''}`, 4); }); V.back = (c) => UO.forEach((k, j) => { if (!S.us[k] && j !== i) card(W, c, uH(j), USE[k]); }); if (i >= 0) V.front = (c) => card(W, c, { ...uH(0), x: d.x, y: d.y }, USE[UO[i]]); }
-  if (QZ[g] && asked()) { const Q = QZ[g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, a = qok(), b0 = V.back; if (!a || (g !== 'g1' || !all(S.ig, IG))) V.back = (c) => { if (b0) b0(c); if (a) { if (g !== 'g1') card(W, c, qS(), Q.t[Q.a], true); } else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
+  if (QZ[g] && asked() && !(HS() && !qok())) { const Q = QZ[g], i = d && d.n[0] === 'q' ? +d.n[1] : -1, a = qok(), b0 = V.back; if (!a || (g !== 'g1' || !all(S.ig, IG))) V.back = (c) => { if (b0) b0(c); if (a) { if (g !== 'g1') card(W, c, qS(), Q.t[Q.a], true); } else { slot(c, qS(), i >= 0); Q.t.forEach((t, j) => { if (j !== i) card(W, c, qH(j), t); }); } }; if (i >= 0) V.front = (c) => card(W, c, { ...qH(0), x: d.x, y: d.y }, Q.t[i]); }
 }
 /** 돋보기: 가운데 (x,y), 반지름 r, 안쪽 그리기 f(c, 지름) */
 function lens(c, x, y, r, f, grab) { c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); c.translate(x - r, y - r); f(c, r * 2); c.restore(); const g = c.createLinearGradient(x - r, y - r, x + r, y + r); g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(.35, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = grab ? '#F2B138' : '#FFFFFF'; c.lineWidth = 8; c.beginPath(); c.arc(x, y, r, 0, 7); c.stroke(); c.strokeStyle = 'rgba(32,49,42,.55)'; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, r + 4.5, 0, 7); c.stroke(); c.beginPath(); c.arc(x, y, r - 4.5, 0, 7); c.stroke(); }
@@ -201,7 +202,7 @@ function s4(V, d, dt) {
   S.dk.o.forEach((e) => { if (d && d.n === 'r' + e) return; const h = dkH(e); if (S.nm[e]) tag('r' + e, h.x, 0, h.z + .5, 'name', `<b>${R[e].n}</b>`, 2); else if (S.ob[e] && !S.so[e] && e !== k) tag('r' + e, h.x, 0, h.z + .58, 'name', '<small>✓ 관찰함</small>', 2); });
   if (k) kit.label('lt', clamp(L.x, 210, W.W - 210), L.y + r + 12, 'name', R[k].o); else if (!held && !seen()) kit.label('lt', L.x, L.y + r + 10, 'name', '돋보기');
   if (!sorted()) kit.note('같은 암석도 나온 곳에 따라 색과 알갱이 크기가 조금씩 달라요');
-  V.back = (c) => { if (sorted()) S.dk.c.forEach((e, j) => { if (!S.nm[e] && j !== i) card(W, c, nH(j), R[e].n); }); };
+  V.back = (c) => { if (sorted() && !(HS() && !Object.values(S.nm).some(Boolean))) S.dk.c.forEach((e, j) => { if (!S.nm[e] && j !== i) card(W, c, nH(j), R[e].n); }); };
   V.front = (c) => { if (i >= 0) card(W, c, { ...nH(0), x: d.x, y: d.y }, R[S.dk.c[i]].n); c.save(); c.translate(L.x, L.y); c.rotate(T ? Math.PI * .25 : Math.PI * .3); c.fillStyle = '#3D4B45'; c.beginPath(); c.roundRect(r + 4, -9, held ? 74 : 44, 18, 9); c.fill(); c.restore(); lens(c, L.x, L.y, r, (q, D) => { if (k) q.drawImage(face(k).image, 130, 130, 250, 250, 0, 0, D, D); else { q.fillStyle = 'rgba(255,255,255,.35)'; q.fillRect(0, 0, D, D); } }, !shell.locked); };
 }
 

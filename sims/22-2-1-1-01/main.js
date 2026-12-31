@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Bench, THREE, Grains, GEO, mat, glassMat, lathe, rbox, rod, steelMat, blob, makeTube } from '../../lib/bench3d.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 /** 탄산음료 병 */
 function cola3() { const g = new THREE.Group(), p = [[0, 0], [.2, 0], [.23, .05], [.23, .62], [.2, .8], [.09, 1.02], [.085, 1.2]], sh = (k, o) => new THREE.Mesh(lathe(p.map(([r, y]) => [r * k, y])), o); const li = sh(.93, new THREE.MeshStandardMaterial({ color: 0xBFE0A8, transparent: true, opacity: .75, roughness: .2 })); li.scale.y = .8; li.renderOrder = 4; const gl = sh(1, glassMat({ min: .1, color: 0xE4F6DC })); gl.renderOrder = 8; const lb = new THREE.Mesh(new THREE.CylinderGeometry(.236, .236, .26, 40, 1, true), mat(0xFFFFFF)); lb.position.y = .4; const st = new THREE.Mesh(new THREE.CylinderGeometry(.238, .238, .09, 40, 1, true), mat(0x1F6F5C)); st.position.y = .4; const cp = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .1, 24), mat(0xC2412D)); cp.position.y = 1.23; [li, gl, lb, st, cp].forEach((m) => { m.castShadow = true; g.add(m); }); g.cap = cp; return g; }
@@ -179,11 +180,11 @@ function g3(V, dt, d, k) {
     const u = B.u, q = B.desk(j.x, j.y - 20 * k), R = j.w / 2 / u, H = j.h * .93 / u, D = B.obj('dome' + R.toFixed(2) + H.toFixed(2), () => dome(R, H)); D.position.set(q.x, 0, q.z); D.air(press, W.t);
     B.glass(j.x, y, 120 * k, 170 * k, { z: q.z, y: .14, lv: 120 * k, col: 'rgba(158,206,132,.95)', fizz: e });
     const P = B.obj('pump', pump); P.position.set(B.pt(px, j.y, q.z).x, 0, q.z); P.set(pull / u); const X = P.position.x - q.x, L = B.obj('hose' + X.toFixed(1), () => { const e = rod(.05, X - R, mat(0x54655D)); e.rotation.z = Math.PI / 2; return e; }); L.position.set(q.x + (R + X) / 2, .2, q.z); if (S.low && !S.air) { const v = B.obj('valve', () => { const g = new THREE.Group(), w = new THREE.Mesh(new THREE.TorusGeometry(.1, .03, 10, 30), mat(0xC2412D)), n = rod(.03, .3); n.position.y = .15; w.position.y = .32; w.rotation.x = Math.PI / 2; g.add(w, n); return g; }); v.position.set(B.pt(val().x, val().y, q.z + .55).x, .0, q.z + .55); v.rotation.y = vx / 40; }
-    if (S.air) { if (S.why === WHYA) card(W, c, qs, WHY[WHYA], true); else { slot(c, qs, kit.held('q0') || kit.held('q1') || kit.held('q2')); WHY.forEach((t, i) => { if (!kit.held('q' + i)) card(W, c, qBox(i), t); }); } }
+    if (S.air && !(HS() && S.why !== WHYA)) { if (S.why === WHYA) card(W, c, qs, WHY[WHYA], true); else { slot(c, qs, kit.held('q0') || kit.held('q1') || kit.held('q2')); WHY.forEach((t, i) => { if (!kit.held('q' + i)) card(W, c, qBox(i), t); }); } }
   };
   kit.label('P', j.x, j.y - j.h - 40 * k, 'pill', `압력 ${press.toFixed(2)}기압`); if (!(tall() && S.air)) kit.label('f', j.x, j.y + 14 * k, 'name', e < .1 ? '기포가 거의 없어요' : e < .5 ? '기포가 생겨요' : '기포가 많아요');
   if (!S.low) { V.tools.push({ ...hand(), r: 30, art: 'ud', held: kit.held('hand') }); kit.label('h', px + 84 * k, j.y - 90 * k, 'name', '펌프'); } else if (!S.air) { V.tools.push({ ...val(), r: 30, art: 'valve', held: kit.held('val') }); kit.label('h', px + 6 * k, j.y + 14 * k, 'name', '밸브를 열면 공기가 들어가요'); }
-  if (S.air) kit.label('q', qs.x, qs.y - 72, 'name', '기체가 물에 가장 많이 녹는 조건'); const qi = d && d.n[0] === 'q' ? +d.n[1] : -1; if (qi >= 0) V.front = (c) => card(W, c, { ...qBox(qi), x: d.x, y: d.y }, WHY[qi]);
+  if (S.air && !(HS() && S.why !== WHYA)) kit.label('q', qs.x, qs.y - 72, 'name', '기체가 물에 가장 많이 녹는 조건'); const qi = d && d.n[0] === 'q' ? +d.n[1] : -1; if (qi >= 0) V.front = (c) => card(W, c, { ...qBox(qi), x: d.x, y: d.y }, WHY[qi]);
   kit.note('파란 점은 용기 속 공기를 나타내요. 온도는 20 ℃로 일정해요.');
 }
 /* ───────── 3D: 유리 덮개, 펌프, 물고기, 어항, 냉장고, 창가 ───────── */

@@ -8,6 +8,7 @@ import { Membrane, setMaxwell, PR, KT } from '../../lib/gas-membrane.js';
 import { Bench, THREE } from '../../lib/bench3d.js';
 import { Stage3, balloon3 } from '../../lib/gas3d.js';
 import { pet3, cap3, base3, jar3, sensor3, pipe3, pump3, valve3, string3, cup3, lid3, straw3, juice3, drinker3, space3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3'], cv = document.getElementById('scene'), W = new World(cv); W.deskWide = .83; W.deskTall = .78; W.size();
 const BN = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), G3 = new Stage3(BN, W);
@@ -208,7 +209,7 @@ W.onTick = (dt) => {
     BX.forEach((x, i) => { if (!i) kit.note('파란 알은 병 속 기체, 두 알이 붙은 것은 바깥 공기(질소·산소) 입자예요. 실제보다 훨씬 크게 그렸어요.'); lab('b' + i, x, 372, 'pill', `병 ${i ? '나' : '가'}`); const r = S.runs[S.runs.length - 1], v = cnt ? cnt.n[i] : r && (i ? r.b : r.a); lab('p' + i, x, 424, 'name', `입자 ${i ? S.nb : NA}개<br>압력 ${atmo(i ? S.nb / NB : 3)}${v !== undefined ? `<br>충돌 <b>${v}번</b>` : ''}`); });
     if (ph === 'count') { if (!cnt) { ring(watchSpot, d && near(d, watchSpot)); tool('watch', watchHome, 'watch', 48); } else lab('w', 440, 280, 'pill', `${Math.ceil(cnt.t)}초`); }
     if (ph === 'press') tool('hand', handHome, 'hand', 48);
-    if (ph === 'cmp') { [['count', '기체 입자 수'], ['pressure', '기체의 압력']].forEach(([n, t]) => { const o = slot[n]; lab('l' + n, o.x, o.y - 88, 'name', t); if (S.cmp[n]) { const q = P(o.x, o.y); V.tools.push({ ...q, r: o.r * s, art: 'gt', fixed: true }); } else ring(o, d && near(d, o)); }); if (!done) ['gt', 'eq', 'lt'].forEach((n, i) => tool('s' + n, signHome(i), n, 36)); }
+    if (ph === 'cmp' && !(HS() && !done)) { [['count', '기체 입자 수'], ['pressure', '기체의 압력']].forEach(([n, t]) => { const o = slot[n]; lab('l' + n, o.x, o.y - 88, 'name', t); if (S.cmp[n]) { const q = P(o.x, o.y); V.tools.push({ ...q, r: o.r * s, art: 'gt', fixed: true }); } else ring(o, d && near(d, o)); }); if (!done) ['gt', 'eq', 'lt'].forEach((n, i) => tool('s' + n, signHome(i), n, 36)); }
   } else if (S.g === 'g2') {
     stepJar(dt, d); draw = backJar; if (S.refilled) kit.note('에어백, 안전 매트, 공기 주머니, 혈압계도 기체의 압력을 이용해요.'); lab('jp', 740, 120, 'pill', `유리 종 속 ${atmo(lv2p())}`);
     if (S.look) lab('rec', 74, 130, 'name', '잰 압력(기압)<br>' + DIRS.map((n) => `${DKO[n]} <b>${S.rec[n] === null ? '–' : S.rec[n].toFixed(1)}</b>`).join('<br>'));
@@ -221,7 +222,7 @@ W.onTick = (dt) => {
     stepStraw(dt); draw = backStraw; if (!still()) kit.note('압력의 차이는 실제보다 훨씬 크게 나타냈어요.'); const n = { earth: '지구의 열린 컵', space: '공기가 없는 우주', sealed: '뚜껑으로 막은 병', why: '지구의 열린 컵' }[S.st]; lab('pl', 455, 528, 'pill', n);
     const bar = (id, y, t, v) => lab(id, 128, y, 'name', `${t}<br><span class="bar"><i style="width:${Math.round(v * 100)}%"></i></span>`);
     if (!still()) { bar('b1', 200, '음료 표면을 누르는 압력', pO()); bar('b2', 280, '빨대 속 공기의 압력', pS()); if (!spoken) { const q = kit.held('suck') ? { x: SUCK.x, y: clamp(U(0, d.y).y, SUCK.y - 90, SUCK.y) } : SUCK; V.tools.push({ ...P(q.x, q.y), r: 44 * s, art: 'up', held: kit.held('suck') }); lab('sk', SUCK.x, SUCK.y + 54, 'name', '들이마시기'); } }
-    else { WHY.forEach((o, i) => { if (S.why !== 2 || i === 1) { ring(o, d && near(d, o)); lab('y' + i, o.x + (i === 1 ? -110 : i === 2 ? 70 : 60), o.y + 40, 'name', o.t); } }); if (S.why !== 2) tool('flag', flagHome, 'flag', 46); else { const q = P(WHY[1].x, WHY[1].y); V.tools.push({ ...q, r: 32 * s, art: 'flag', fixed: true }); } }
+    else if (!(HS() && S.why !== 2)) { WHY.forEach((o, i) => { if (S.why !== 2 || i === 1) { ring(o, d && near(d, o)); lab('y' + i, o.x + (i === 1 ? -110 : i === 2 ? 70 : 60), o.y + 40, 'name', o.t); } }); if (S.why !== 2) tool('flag', flagHome, 'flag', 46); else { const q = P(WHY[1].x, WHY[1].y); V.tools.push({ ...q, r: 32 * s, art: 'flag', fixed: true }); } }
   }
   V.back = (c) => { G3.begin(T); c.save(); c.translate(T.ox, T.oy); c.scale(s, s); draw(c); c.restore(); }; kit.end(); W.V = V;
 };

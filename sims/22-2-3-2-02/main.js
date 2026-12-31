@@ -81,7 +81,7 @@ function place() {
 
 /* ───────── 상태 ───────── */
 const pi = () => (S.g === 'g3' ? 2 : S.qa === 0 ? 1 : 0), pr = () => S.w[pi()], full = (k = pi()) => !!(S.w[k][0] && S.w[k][1]);
-const Q = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.jr && S.vac && S.qw !== 1 ? ['why', 'qw'] : null) : S.g === 'g2' ? (S.M[0] && S.M[1] && S.qa !== 0 ? ['amp', 'qa'] : S.P[0] && S.P[1] && S.qf !== 1 ? ['freq', 'qf'] : null) : full(2) && S.qt !== 2 ? ['timb', 'qt'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' ? (S.gu < 0 ? ['guess', 'gu'] : S.jr && S.vac && S.qw !== 1 ? ['why', 'qw'] : null) : S.g === 'g2' ? (S.M[0] && S.M[1] && S.qa !== 0 ? ['amp', 'qa'] : S.P[0] && S.P[1] && S.qf !== 1 ? ['freq', 'qf'] : null) : full(2) && S.qt !== 2 ? ['timb', 'qt'] : null);
 const SM = () => S.g === 'g3' && S.ot === 3 && !A.hold && S.sm.some((v) => v < 0), OT = () => S.g === 'g3' && S.qt === 2 && !SM(), smd = () => S.sm.every((v) => v >= 0) || A.n5 > 0;
 const mode = () => (S.g !== 'g2' || A.s ? '' : pi() === 0 ? (full(0) && !(S.M[0] && S.M[1]) ? 'amp' : '') : full(1) && !(S.P[0] && S.P[1]) ? 'per' : ''), tk = () => (S.P[0] ? 1 : 0);   // tk: 지금 주기를 잴 파형
 const done = { g1: () => !!S.bk, g2: () => S.qf === 1, g3: () => S.sm.every((v) => v >= 0) };

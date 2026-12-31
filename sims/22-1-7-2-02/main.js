@@ -7,6 +7,7 @@ import '../../lib/stage-icons.js';
 import { SkyWorld, CONS, STARS, enu } from '../../lib/sky-world.js';
 import { Space3D, THREE, dir } from '../../lib/space3d.js';
 import { dayIndex, ymd, jdays, noonSun, midnightSouthLam, eclToEq, eqToEcl, lst, conOfDate, norm360, BOUNDS } from '../../lib/astro.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new SkyWorld(cv);
 const D0 = dayIndex(2027, 1, 1), SUN = Array.from({ length: 366 }, (_, i) => noonSun(D0 + i).lam), L0 = SUN[0], dA = (a) => norm360(a + 180) - 180;   // 1월 1일에 시작
@@ -121,12 +122,12 @@ function sky(c, q) {
 }
 /* ① 오른쪽: 물음과 보기 */
 function side(V, q, d) {
-  if (!W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); if (W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); return; }
+  if (!W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); const x = q.slot.x, deg = Math.round(moved(S.day)); if (S.max < 365 || (HS() && S.rev !== 1)) { kit.label('n', x, W.tall ? q.slot.y - 40 : q.slot.y - 60, 'pill', text(S.day)); kit.label('n2', x, W.tall ? q.slot.y + 14 : q.slot.y + 2, 'name', `${Math.round(S.day)}일 동안 ${deg}° 공전`); if (W.tall) kit.note('북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.'); return; }
   const r = q.r; kit.label('ask', x, q.slot.y - r - 44, 'name', '태양은 별자리 사이를'); const ok = S.rev === 1; if (ok) { V.tools.push({ ...q.slot, art: 'ccw', r, fixed: true }); kit.label('ans', x, q.slot.y + r + 10, 'name', '시계 반대 방향'); kit.label('n', x, q.slot.y + r + 64, 'pill', '1년에 360°'); return; }
   V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) }); TILES.forEach((t, i) => { const h = kit.held('t' + i), p = h ? d : tile(i); V.tools.push({ x: p.x, y: p.y, art: t[0], r, held: h }); if (!h) kit.label('tl' + i, p.x, p.y + r + 8, 'name', t[1]); });
 }
 /* ②~④ 오른쪽: 창 이름·이름표·기록표 */
-const cards = () => (S.g === 'g2' && S.tr >= 30 && !full(S.noon)) || (S.g === 'g3' && !full(S.night));
+const cards = () => !HS() && (S.g === 'g2' && S.tr >= 30 && !full(S.noon)) || (S.g === 'g3' && !full(S.night));
 function panel(V, q, d) {
   const b = q.b, n = night(), bx = b.x + b.w / 2; kit.label('w', bx, b.y + 10, 'name', S.g === 'g3' && !S.pred ? '1월 1일 밤 12시 남쪽 하늘' : `${text(S.day)} <b>${n ? '밤' : '낮'} 12시</b> 남쪽 하늘`);
   if (S.g === 'g3' && !S.pred) V.rings.push({ ...mid(), r: 46, hot: d && d.n[0] === 'k' });

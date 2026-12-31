@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { Bench, THREE, Grains, GEO, mound, mat, glassMat, lathe, rbox, rod, steelMat, blob } from '../../lib/bench3d.js';
 import { stand3, block3, scale3, OBJ3, jar3, egg3, balloon3, room3, alarm3, bottle3, tank3, spoon3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 const T = (f, o) => Bench.thumb(f, o);
@@ -185,7 +186,7 @@ function g2(V, dt, d, k) {
   V.back = (c) => {
     const v = B.glass(c0.x, c0.y1, c0.w, c0.y1 - c0.y0), u = B.u, J = B.obj('jar' + v.r.toFixed(2), () => jar3(v.r, LIQ.map((L) => L[3])), 1); B.sig += S.lq; J.position.copy(v.position); J.set(S.lq, B.pt(c0.x, c0.y1 - c0.h - SH(c0.w), v.position.z).y - v.position.y);
     OBJ.forEach((o, i) => { if (!S.ob[i]) return; const g = B.obj('ob' + i, OBJ3[o[0]]), p = B.pt(slotX(i), objAt(i).y, v.position.z + [0, .26, -.2, 0][i]); g.traverse((e) => { e.castShadow = false; }); g.position.copy(p); g.scale.setScalar(h / u); g.position.y -= h / u / 2; });
-    if (S.ob.every(Boolean)) CARD.forEach((v, i) => { if (!S.dn[cardObj(i)] && !kit.held('d' + i)) card(c, cardAt(i), v.toFixed(2) + ' g/cm³'); });
+    if (S.ob.every(Boolean) && !HS()) CARD.forEach((v, i) => { if (!S.dn[cardObj(i)] && !kit.held('d' + i)) card(c, cardAt(i), v.toFixed(2) + ' g/cm³'); });
   };
   if (d && d.n[0] === 'd') V.front = (c) => { OBJ.forEach((_, j) => { if (!S.dn[j]) { const p = objAt(j); c.setLineDash([8, 7]); c.strokeStyle = LEN(d, p) < 62 * k ? MAIN : SUB; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, 38 * k, 0, TAU); c.stroke(); c.setLineDash([]); } }); card(c, { ...cardAt(0), x: d.x, y: d.y }, CARD[+d.n[1]].toFixed(2) + ' g/cm³'); };
   LIQ.slice(0, S.lq).forEach((L, n) => kit.label('L' + n, c0.x + c0.w / 2 + 92 * k, c0.y1 - (n + .5) * c0.h - 16 - SH(c0.w), 'name', `${L[1]} <small>${L[2].toFixed(2)} g/cm³</small>`));
@@ -200,11 +201,11 @@ function g3(V, dt, d, k) {
   V.back = (c) => {
     const v = B.glass(b.x, b.y, b.w, b.h, { lv: b.lv, col: 'rgba(120,190,222,.5)' }), g = B.obj('egg', egg3), p = B.pt(b.x - 46 * k, y - SH(b.w), v.position.z + .1); g.position.copy(p); g.scale.setScalar(ew / B.u); g.rotation.z = Math.sin(W.t * 1.1) * .06 * (1 - ey);
     if (dust.length) { const D = B.obj('dust', () => { const e = new Grains(GEO.salt, 26, ['#FFFFFF'], { mat: { emissive: 0xffffff, emissiveIntensity: .4 } }); e.renderOrder = 5.5; return e; }), H = v.lv; D.position.copy(v.position); for (let i = 0; i < 26; i++) { const q = dust[i]; if (q) D.at(i, q.x * v.r * 1.2, H * (1 - q.y), ((i * 37) % 10 / 10 - .5) * v.r, .035 * clamp(1.2 - q.y, 0, 1)); else D.at(i, 0, 0, 0, 0); } D.flush(); }
-    if (S.snk) { const ok = S.mix === MIXA; if (ok) card(c, qSlot(), MIXQ[MIXA], 0, 1); else { slotD(c, qSlot(), d && LEN(d, qSlot()) < 90); MIXQ.forEach((t, i) => { if (!kit.held('q' + i)) card(c, qBox(i), t); }); } }
+    if (S.snk && !(HS() && S.mix !== MIXA)) { const ok = S.mix === MIXA; if (ok) card(c, qSlot(), MIXQ[MIXA], 0, 1); else { slotD(c, qSlot(), d && LEN(d, qSlot()) < 90); MIXQ.forEach((t, i) => { if (!kit.held('q' + i)) card(c, qBox(i), t); }); } }
   };
   if (d && d.n[0] === 'q') V.front = (c) => card(c, { ...qBox(0), x: d.x, y: d.y }, MIXQ[+d.n[1]]);
   kit.label('r', b.x, b.y - b.h - 62 * k, 'pill', `${S.salt ? '소금물' : '물'} ${r.toFixed(2)} g/cm³`); kit.label('e', b.x + (tall() ? 104 : 98) * k, y - SH(b.w) - 14, 'name', `달걀 <small>${EGG.toFixed(2)} g/cm³</small>`); const mt = tall() && S.snk; kit.label('m', mt ? 104 : b.x, mt ? b.y - b.h * .5 : b.y + 16 * k, 'name', `물 ${S.wat} g${mt ? '<br>' : ' · '}소금 ${S.salt} g`);
-  if (S.snk) kit.label('q', qSlot().x, qSlot().y - 68, 'name', '소금물의 밀도가 달라진 까닭은');
+  if (S.snk && !(HS() && S.mix !== MIXA)) kit.label('q', qSlot().x, qSlot().y - 68, 'name', '소금물의 밀도가 달라진 까닭은');
   else ['salt', 'water'].forEach((n, i) => { if (i && !S.flo) return; const p = kit.held(n) ? d : kitS(i); V.tools.push({ x: p.x, y: p.y, art: i ? 'wat' : 'salt', held: kit.held(n) }); if (!kit.held(n)) kit.label('k' + i, p.x, p.y + W.tr + 10, 'name', i ? '물 <small>100 g</small>' : '소금 <small>10 g</small>'); });
   kit.note('달걀의 밀도는 1.07 g/cm³로 일정하다고 보았어요. 온도는 20 ℃예요.');
 }

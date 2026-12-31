@@ -6,6 +6,7 @@ import { MAIN, TOOL } from '../../lib/heat-world.js';
 import '../../lib/stage-icons.js';
 import { Space3D, THREE, dir } from '../../lib/space3d.js';
 import { SkyWorld } from '../../lib/sky-world.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new SkyWorld(cv), P8 = [0, 1, 2, 3, 4, 5, 6, 7];
 const POS = ['가', '나', '다', '라', '마', '바', '사', '아'], NAME = ['삭', '초승달', '상현달', '', '보름달(망)', '', '하현달', '그믐달'], NAMED = [0, 1, 2, 4, 6, 7], MONTH = 29.5, norm = (a) => ((a % 360) + 360) % 360, dA = (a) => norm(a + 180) - 180;
@@ -94,7 +95,7 @@ W.onTick = (dt) => {
   vis += dA(th() - vis) * Math.min(1, dt * 14); flash = Math.max(0, flash - dt * 2.5); const q = lay(); V.back = (c) => plan(c, q); panel(V, q, d); V.front = (c) => front(c, q, d); kit.end(); W.V = V;
 };
 function plan(c, q) {   // 비스듬히 내려다본 3D 장면
-  const { R } = q, one = S.g === 'g1', lit = !one || S.lamp, quizL = one && S.seen.length === 8 && S.lit !== 2, blind = quizL || (S.g === 'g2' && S.turn >= 360 && !S.fq), feastT = S.g === 'g4' && S.why === 3, ring = quizL || S.g === 'g3' || (S.g === 'g4' && S.sh >= 3 && S.why === 3), hv = S.eye && S.g !== 'g1' && S.g !== 'g3' && !ring;   // blind: 사진을 치우고 스스로 찾는 때
+  const { R } = q, one = S.g === 'g1', lit = !one || S.lamp, quizL = one && S.seen.length === 8 && S.lit !== 2 && !HS(), blind = quizL || (S.g === 'g2' && S.turn >= 360 && !S.fq && !HS()), feastT = S.g === 'g4' && S.why === 3, ring = quizL || S.g === 'g3' || (S.g === 'g4' && S.sh >= 3 && S.why === 3), hv = S.eye && S.g !== 'g1' && S.g !== 'g3' && !ring;   // blind: 사진을 치우고 스스로 찾는 때
   cam(); GPS.visible = !one; GRM.visible = one; SHG.visible = S.g === 'g4'; RAY.intensity = lit ? 3.4 : 0; SP.amb.intensity = one ? (lit ? .5 : .9) : .22; LAMP.visible = BEAM.visible = one && S.lamp; CAMG.rotation.y = vis * D; CAMG.children[4].visible = !ring; ORG.rotation.z = S.g === 'g4' ? -Math.atan(INC / OR) : 0; ORG.scale.x = S.g === 'g4' ? 1 / Math.cos(ORG.rotation.z) : 1; EA.spin.rotation.y = .6;
   BALLS.forEach((p, i) => { const on_ = i === 8 ? !ring : ring, a = i === 8 ? vis : i * 45; p.forEach((m, k) => { m.visible = on_ && k === +one; m.position.copy(o3(a)); m.scale.setScalar(i === 8 ? .09 : quizL ? .1 : .078); m.rotation.y = (a + 180) * D; }); }); STK.visible = STB.visible = one && !ring; STK.scale.y = -FY - .07; STK.position.copy(dir(vis, OR, FY / 2 - .035)); STB.position.copy(dir(vis, OR, FY + .01));
   HALF.visible = hv; if (hv) { const p = o3(vis); HALF.position.copy(p); HALF.scale.setScalar(.09); HALF.lookAt(0, 0, 0); } SP.draw(c, W.d, `${S.g}|${vis.toFixed(2)}|${ring}|${quizL}|${lit}|${hv}`);
@@ -113,12 +114,12 @@ function view(c, one) {   // 카메라·지구에서 본 모습
   if (one) { c.save(); c.beginPath(); c.arc(v.x, v.y, r, 0, TAU); c.clip(); c.fillStyle = '#4A3E32'; c.fillRect(v.x - 4, v.y + r * .6, 8, r); c.restore(); }
   if (one || S.eye) { VB[0].visible = !one; VB[1].visible = one; VRAY.position.set(Math.sin(vis * D) * 5, 0, -Math.cos(vis * D) * 5); VB[0].rotation.y = -Math.PI / 2; Object.assign(BV.view, { x: v.x, y: v.y, R: r * .68, yaw: 0, pitch: 0 }); BV.place(); BV.draw(c, W.d, `${one}|${vis.toFixed(2)}`); } if (flash > 0) { c.fillStyle = `rgba(255,255,255,${flash * .7})`; c.beginPath(); c.arc(v.x, v.y, r, 0, TAU); c.fill(); }
 }
-const quiz = () => (S.g === 'g1' && S.seen.length === 8 ? { a: LIT, at: litAt, k: 'lit', ok: 2 } : S.g === 'g4' && S.sh >= 3 && S.why !== 3 ? { a: WHY, at: whyAt, k: 'why', ok: 3 } : null), quizN = () => { const q = quiz(); return q && S[q.k] !== q.ok ? q : null; }, feasting = () => S.g === 'g4' && S.why === 3 && S.feast.length < 2;
+const quiz = () => (S.g === 'g1' && S.seen.length === 8 && !(HS() && S.lit !== 2) ? { a: LIT, at: litAt, k: 'lit', ok: 2 } : S.g === 'g4' && S.sh >= 3 && S.why !== 3 && !HS() ? { a: WHY, at: whyAt, k: 'why', ok: 3 } : null), quizN = () => { const q = quiz(); return q && S[q.k] !== q.ok ? q : null; }, feasting = () => S.g === 'g4' && S.why === 3 && S.feast.length < 2 && !HS();
 function panel(V, q, d) {
   const x = q.px + q.pw / 2, v = win(), Q = quiz(), one = S.g === 'g1', ty = v.y - v.r - 44, by = v.y + v.r + 14, i = idx(vis);
   if (one && !Q) { if (!S.lamp) tool(V, 'lamp', 'lamp', '전등', d); else kit.label('w', x, ty, 'name', '카메라로 찍은 공'), kit.label('n', x, by, 'pill', `사진 ${S.seen.length}/8장`); }
   if (S.g === 'g2') { if (!S.eye) tool(V, 'eye', 'eye', '관측자의 눈', d); else { kit.label('w', x, ty, 'name', '지구에서 본 달'); const a = S.turn < 360 ? clamp(vis, 0, 360) : on(vis, i) ? i * 45 : norm(vis); kit.label('n', x, by, 'pill', `삭에서 ${Math.round(a / 360 * MONTH)}일 뒤`); if (S.turn < 360) kit.label('n2', x, by + 54, 'name', a < 1 ? '<b>삭</b>: 밝은 쪽이 지구 반대편을 향해 보이지 않아요' : '밝은 쪽은 햇빛을 받는 쪽, 파란 반쪽은 지구에서 보이는 쪽이에요'); } }
-  if (S.g === 'g3') kit.label('w', x, q.py + (W.tall ? 4 : q.ph * .08), 'name', S.card.length < 8 ? '지구에서 본 달 붙임딱지' : S.name.length < 6 ? '달의 이름' : '달의 위상');
+  if (S.g === 'g3' && !(HS() && S.name.length < 6)) kit.label('w', x, q.py + (W.tall ? 4 : q.ph * .08), 'name', S.card.length < 8 ? '지구에서 본 달 붙임딱지' : S.name.length < 6 ? '달의 이름' : '달의 위상');
   if (S.g === 'g4') { if (S.sh < 3) { kit.label('w', x, ty, 'name', '지구에서 본 달'); kit.label('n', x, by, 'pill', on(vis, 4) ? '보름달이 그림자 위로 비껴 지나가요' : on(vis, 1) || on(vis, 2) ? '그림자가 달에 닿았나요? 달의 모양은 어떤가요?' : '달을 옮겨 보세요'); } else if (feasting()) kit.label('w', x, feastAt(0).y - 86, 'name', '우리나라의 명절'); }
   if (Q) kit.label('w', x, ansAt().y - 72, 'name', one ? '빛을 받는 부분은' : '달의 모양이 달라져 보이는 까닭은');
   kit.note(W.tall && (Q || (S.g === 'g2' && S.eye && S.turn < 360)) ? '' : S.g === 'g4' ? '달이 도는 길은 조금 기울어 있어서, 보름달도 보통은 지구 그림자의 위나 아래로 지나가요. 기울기는 실제보다 크게 나타냈어요.' : S.g === 'g1' ? '비스듬히 내려다본 교실이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 실제 전등 빛은 직접 바라보지 않아요.' : '북극 쪽 위에서 비스듬히 본 모습이에요. 빈 곳을 끌면 돌려 볼 수 있어요. 크기와 거리는 실제와 달라요.');
@@ -132,7 +133,7 @@ function front(c, q, d) {
   if (Q) { const a = ansAt(), done = S[Q.k] === Q.ok; if (done) W.tag(a, Q.a[Q.ok - 1], false, MAIN); else { c.fillStyle = 'rgba(255,255,255,.35)'; c.strokeStyle = '#fff'; c.lineWidth = 3; c.setLineDash([10, 8]); c.beginPath(); c.roundRect(a.x - a.w / 2, a.y - a.h / 2, a.w, a.h, a.h / 2); c.fill(); c.stroke(); c.setLineDash([]); Q.a.forEach((t, i) => { if (!h('q' + i)) W.tag(Q.at(i), t); }); } }
   if (S.g === 'g3') { const D8 = (o, i, held) => { c.fillStyle = '#0B1326'; c.beginPath(); c.arc(o.x, o.y, o.r + 5, 0, TAU); c.fill(); W.moon(o.x, o.y, o.r, i * 45); c.strokeStyle = TOOL; c.lineWidth = held ? 8 : 6; c.beginPath(); c.arc(o.x, o.y, o.r + 6, 0, TAU); c.stroke(); };
     if (S.card.length < 8) { ORDER.forEach((i, j) => { if (!S.card.includes(i) && !h('c' + j)) D8(sticker(j), i); }); if (d && d.n[0] === 'c') D8({ x: d.x, y: d.y, r: sticker(0).r }, ORDER[+d.n[1]], true); }
-    else if (S.name.length < 6) { NORDER.forEach((i, j) => { if (!S.name.includes(i) && !h('n' + j)) W.tag(nameAt(j), NAME[i]); }); if (d && d.n[0] === 'n') W.tag({ ...nameAt(0), x: d.x, y: d.y }, NAME[NORDER[+d.n[1]]], true); } }
+    else if (S.name.length < 6 && !HS()) { NORDER.forEach((i, j) => { if (!S.name.includes(i) && !h('n' + j)) W.tag(nameAt(j), NAME[i]); }); if (d && d.n[0] === 'n') W.tag({ ...nameAt(0), x: d.x, y: d.y }, NAME[NORDER[+d.n[1]]], true); } }
   if (S.g === 'g4' && S.why === 3) { FEAST.forEach((f, i) => { if (S.feast.includes(i)) { const p = slot(f[2]); W.text(f[0], p.x, p.y - sr() * 1.13 - 15, 19, '#FFD9A8'); } else if (feasting() && !h('f' + i)) W.tag(feastAt(i), `${f[0]} (${f[1]})`); }); }
   if (d && Q && d.n[0] === 'q') W.tag({ ...Q.at(0), x: d.x, y: d.y }, Q.a[+d.n[1]], true); if (d && d.n[0] === 'f') { const f = FEAST[+d.n[1]]; W.tag({ ...feastAt(0), x: d.x, y: d.y }, `${f[0]} (${f[1]})`, true); }
 }

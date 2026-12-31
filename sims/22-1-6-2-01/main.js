@@ -11,6 +11,7 @@ import { Bench, THREE } from '../../lib/bench3d.js';
 import { Stage3 } from '../../lib/gas3d.js';
 import { piston3, weight3 } from '../../lib/gasware3d.js';
 import { cyl3, straw3, heater3, therm3, tub3, ice3, tray3, doll3, kettle3, icebox3, fog3, heli3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv); W.deskWide = .83; W.deskTall = .78; W.size();
 const BN = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked }), G3 = new Stage3(BN, W); BN.lab.R.localClippingEnabled = true;
@@ -64,7 +65,7 @@ function g1(V, dt, d, k) {
   else if (reading) V.tools.push({ ...rulerAt(), r: 34, art: 'ud', held: kit.held('ruler') });
   else if (!S.line) V.tools.push({ ...drawAt(), r: Math.max(28, 32 * k), art: 'pen', held: kit.held('draw') });
   else if (!S.share) { const h = kit.held('sheet') ? d : mid(), R = Math.max(40, 52 * k); V.tools.push({ ...h, r: R, art: 'sheet', held: kit.held('sheet') }); if (!kit.held('sheet')) kit.label('sh', h.x, h.y + R + 6, 'name', '다른 모둠의 그래프'); }
-  else { const q = relSlot(); kit.label('rl', q.x + (W.tall ? 48 : 34), q.y - q.r - 34, 'name', '온도가 높을수록 부피(눈금 수)는'); if (S.rel === 'up') { V.tools.push({ ...q, art: 'up', fixed: true }); kit.label('rk', q.x, q.y + q.r + 6, 'name', '커진다'); } else { V.rings.push({ ...q, hot: d && near(d, q) }); TL.forEach(([, a, t], i) => tileTool(V, d, i, a, t, tile(i), Math.max(34, 40 * k))); } }
+  else if (!(HS() && S.rel !== 'up')) { const q = relSlot(); kit.label('rl', q.x + (W.tall ? 48 : 34), q.y - q.r - 34, 'name', '온도가 높을수록 부피(눈금 수)는'); if (S.rel === 'up') { V.tools.push({ ...q, art: 'up', fixed: true }); kit.label('rk', q.x, q.y + q.r + 6, 'name', '커진다'); } else { V.rings.push({ ...q, hot: d && near(d, q) }); TL.forEach(([, a, t], i) => tileTool(V, d, i, a, t, tile(i), Math.max(34, 40 * k))); } }
 }
 const tileTool = (V, d, i, a, t, q, R) => { const h = kit.held('t' + i) ? d : q; V.tools.push({ ...h, r: R, art: a, held: kit.held('t' + i) }); kit.label('tl' + i, q.x, q.y + R + 5, 'name', t); };
 
@@ -92,7 +93,7 @@ function g2(V, dt, d) {
   if (S.snaps.length === 3) {
     if (!S.lens) { const h = kit.held('lens') ? d : P(lensHome.x, lensHome.y); V.tools.push({ ...h, r: Math.max(32, 42 * vw.s), art: 'glass', held: kit.held('lens') }); }
     else if (!eq2()) [['0 ℃ 쪽에서', S.lo], ['546 ℃ 쪽에서', S.hi]].forEach(([t, v], i) => { const q = P(620 + i * 170, 400); kit.label('w' + i, q.x, q.y, 'name', `${t}<br><b>${v >= 3 ? '✓' : `${Math.floor(v)}초`}</b> / 3초`); });
-    else { const h = P(701, 288); kit.label('mh', h.x, h.y, 'name', '온도가 높아지면'); ROW.forEach(([id, t], i) => { const o = slot(i), q = P(o.x, o.y), b = P(o.x, o.y + o.r + 4); kit.label('r' + i, b.x, b.y, 'name', t.replace('의 ', '의<br>')); if (S.ans[id]) V.tools.push({ ...q, r: o.r * vw.s, art: TL.find((a) => a[0] === S.ans[id])[1], fixed: true }); else V.rings.push({ ...q, r: o.r * vw.s, hot: d && slotAt(d) === i }); }); if (!modelOk()) TL.forEach(([, a, t], i) => { const q = tile2(i); tileTool(V, d, i, a, ['커진다', '그대로', '작아진다'][i], P(q.x, q.y), 30 * vw.s); }); }
+    else if (!(HS() && !modelOk())) { const h = P(701, 288); kit.label('mh', h.x, h.y, 'name', '온도가 높아지면'); ROW.forEach(([id, t], i) => { const o = slot(i), q = P(o.x, o.y), b = P(o.x, o.y + o.r + 4); kit.label('r' + i, b.x, b.y, 'name', t.replace('의 ', '의<br>')); if (S.ans[id]) V.tools.push({ ...q, r: o.r * vw.s, art: TL.find((a) => a[0] === S.ans[id])[1], fixed: true }); else V.rings.push({ ...q, r: o.r * vw.s, hot: d && slotAt(d) === i }); }); if (!modelOk()) TL.forEach(([, a, t], i) => { const q = tile2(i); tileTool(V, d, i, a, ['커진다', '그대로', '작아진다'][i], P(q.x, q.y), 30 * vw.s); }); }
   }
   kit.note('입자는 실제보다 훨씬 크게, 수는 훨씬 적게 그렸어요. 빨간 표시는 입자가 피스톤에 충돌하는 세기예요(차이를 크게 나타냄).');
 }
@@ -129,7 +130,7 @@ function g3(V, dt, d) {
   kit.note(why3() ? '' : '인형 속 입자는 크게 그리고, 빠르기의 차이도 크게 나타냈어요.');
 }
 const why3 = () => S.sq, canDoll = () => !S.hot || !S.cold || S.place !== 'tray', F3 = [[130, '뜨거운 물이<br>속으로 들어가서'], [390, '공기 입자가<br>하나하나 커져서'], [650, '속 공기의 부피가<br>커져서']].map(([x, t]) => ({ x: x + 0, y: 130, t })), flagHome = { x: 815, y: 200 };
-function flags(V, d, F, ans, good) { F.forEach((o, i) => { if (ans === good && i !== good - 1) return; const q = P(o.x, o.y), e = P(o.x, o.y + 44); if (ans !== good) V.rings.push({ ...q, r: 38 * vw.s, hot: d && near(d, q) }); kit.label('f' + i, e.x, e.y, 'name', o.t); }); const o = F[good - 1], f = ans === good ? P(o.x, o.y) : kit.held('flag') ? d : P(flagHome.x, flagHome.y); V.tools.push({ ...f, r: Math.max(30, 40 * vw.s), art: 'flag', held: kit.held('flag'), fixed: ans === good }); }
+function flags(V, d, F, ans, good) { if (HS() && ans !== good) return; F.forEach((o, i) => { if (ans === good && i !== good - 1) return; const q = P(o.x, o.y), e = P(o.x, o.y + 44); if (ans !== good) V.rings.push({ ...q, r: 38 * vw.s, hot: d && near(d, q) }); kit.label('f' + i, e.x, e.y, 'name', o.t); }); const o = F[good - 1], f = ans === good ? P(o.x, o.y) : kit.held('flag') ? d : P(flagHome.x, flagHome.y); V.tools.push({ ...f, r: Math.max(30, 40 * vw.s), art: 'flag', held: kit.held('flag'), fixed: ans === good }); }
 
 /* ───────── ④ 드라이아이스와 풍선 ───────── */
 const BOX = { x: 270, y: 350 }, OUT = { x: 640, y: 250 }, R0 = 96; let he = []; const bR = () => R0 * Math.cbrt((273 + S.bT) / 293);

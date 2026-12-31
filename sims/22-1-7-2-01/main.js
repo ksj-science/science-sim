@@ -5,6 +5,7 @@ import { clamp } from '../../lib/utils.js';
 import { INK, SUB, MAIN } from '../../lib/heat-world.js';
 import '../../lib/stage-icons.js';
 import { SkyWorld, CONS, STARS, enu } from '../../lib/sky-world.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, D = Math.PI / 180, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new SkyWorld(cv); W.deskWide = .74; W.deskTall = .74; W.size();
 const L0 = 2.5;                                    // 0시간일 때의 항성시(시)
@@ -86,7 +87,7 @@ W.onTick = (dt) => {
   ({ g1, g2, g3, g4 })[S.g](V, kit.d); kit.end(); W.V = V;
 };
 function tiles(V, d, T, val, ask) {   // 빈칸 + 보기 셋
-  const q = two(), r = q.r; kit.label('ask', q.slot.x, q.slot.y - r - 42, 'name', ask); if (val === 1) V.tools.push({ ...q.slot, art: T[0][0], r, fixed: true }); else V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) });
+  if (HS() && val !== 1) return; const q = two(), r = q.r; kit.label('ask', q.slot.x, q.slot.y - r - 42, 'name', ask); if (val === 1) V.tools.push({ ...q.slot, art: T[0][0], r, fixed: true }); else V.rings.push({ ...q.slot, r, hot: d && d.n[0] === 't' && kit.near(d.x, d.y, q.slot, r * 1.6) });
   if (val === 1) kit.label('ans', q.slot.x + (W.tall ? 100 : 104), q.slot.y - 14, 'name', T[0][1]);
   else T.forEach((t, i) => { const h = kit.held('t' + i), p = h ? d : tile(i); V.tools.push({ x: p.x, y: p.y, art: t[0], r, held: h }); if (!h) kit.label('tl' + i, p.x, p.y + r + 8, 'name', t[1]); });
 }
@@ -176,7 +177,7 @@ function thumb(k, az, lst, w, h) {
 }
 function photo(c, o, im, col, w = 5) { c.fillStyle = col; c.beginPath(); c.roundRect(o.x - o.w / 2 - w, o.y - o.h / 2 - w, o.w + w * 2, o.h + w * 2, 12); c.fill(); if (im) { c.save(); c.beginPath(); c.roundRect(o.x - o.w / 2, o.y - o.h / 2, o.w, o.h, 8); c.clip(); c.drawImage(im, o.x - o.w / 2, o.y - o.h / 2, o.w, o.h); c.restore(); } }
 function g4(V, d) {
-  if (shots() && wait <= 0) {
+  if (shots() && wait <= 0 && !(HS() && !DIR.some((_, i) => S.m[i]))) {
     V.front = (c) => {
       DIR.forEach(([id, n, az], i) => { const s = mSlot(i); if (S.m[i]) photo(c, s, thumb('q' + i, az, L0 + 12.5, s.w, s.h), '#7FD1B4'); else { c.setLineDash([11, 9]); c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.75)'; c.fillStyle = 'rgba(255,255,255,.08)'; c.beginPath(); c.roundRect(s.x - s.w / 2, s.y - s.h / 2, s.w, s.h, 14); c.fill(); c.stroke(); c.setLineDash([]); } });
       MO.forEach((i) => { if (S.m[i]) return; const h = kit.held('m' + i), s = mHome(i), p = h ? { ...s, x: d.x, y: d.y } : s; photo(c, p, thumb('q' + i, DIR[i][2], L0 + 12.5, s.w, s.h), '#F2B138', 6); });

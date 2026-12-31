@@ -80,7 +80,7 @@ const OBJ = ['glu', 'o2', 'co2', 'h2o'].map((k) => { const g = new THREE.Group()
 
 /* ───────── 상태 ───────── */
 const sorted = () => S.so.every((v) => v >= 0);
-const Q = () => (S.g === 'g1' ? (A.run ? null : S.fo && S.pd < 0 ? ['pd', 'pd'] : (S.r & 1) && S.wb !== 2 ? ['wb', 'wb'] : (S.r & 1) && S.wc !== 0 ? ['wc', 'wc'] : (S.r & 2) && S.cl !== 1 ? ['cl', 'cl'] : null) : S.g === 'g2' ? (S.no && S.dq !== 2 ? ['dq', 'dq'] : S.ni && S.nq !== 0 ? ['nq', 'nq'] : S.ba && S.bq !== 1 ? ['bq', 'bq'] : null) : sorted() && S.en !== 2 ? ['en', 'en'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' ? (A.run ? null : S.fo && S.pd < 0 ? ['pd', 'pd'] : (S.r & 1) && S.wb !== 2 ? ['wb', 'wb'] : (S.r & 1) && S.wc !== 0 ? ['wc', 'wc'] : (S.r & 2) && S.cl !== 1 ? ['cl', 'cl'] : null) : S.g === 'g2' ? (S.no && S.dq !== 2 ? ['dq', 'dq'] : S.ni && S.nq !== 0 ? ['nq', 'nq'] : S.ba && S.bq !== 1 ? ['bq', 'bq'] : null) : sorted() && S.en !== 2 ? ['en', 'en'] : null);
 const done = { g1: () => S.r === 7 && S.cl === 1 && S.wc === 0, g2: () => S.bq === 1, g3: () => S.en === 2 };
 const qH = (i) => { const w = tall() ? 480 : 340; return tall() ? { x: W.W / 2, y: W.H - 190 + i * 66, w, h: 54 } : { x: W.W / 2 + (i - 1) * (w + 22), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 76 } : { ...qH(1), y: qH(1).y - 68 });
 

@@ -6,6 +6,7 @@ import { World, ART, svg, INK, SUB, TOOL, MAIN } from '../../lib/heat-world.js';
 import { card, slot } from '../../lib/stage-draw.js';
 import { Bench } from '../../lib/bench3d.js';
 import { chips3, still3, flame3, dish3, soju3, cover3, tower3, tubeT, match3, bowlT3, filmT3 } from './models.js';
+const HS = () => window.__stage?.hush;   // 휴대폰 앱: [다음]을 누르기 전에는 다음 질문·카드를 숨김
 
 const TAU = Math.PI * 2, G = ['g1', 'g2', 'g3', 'g4'], cv = document.getElementById('scene'), W = new World(cv), B = new Bench(document.getElementById('gl'), W, { busy: () => !!kit.d || shell.locked });
 Object.assign(ART, {
@@ -152,7 +153,7 @@ function g1(V, dt, d, k) {
   if (!run) { if (!S.n) V.tools.push({ ...leverAt(), r: 30 * Math.max(.9, k), art: 'lr', held: kit.held('lever') }); else { const h = kit.held('tube'), p = h ? d : tubeH(); V.tools.push({ ...p, art: 'tube', held: h }); if (h) V.rings.push({ ...rcT(), r: 46 * k, hot: LEN(d, rcT()) < 180 * k }); else kit.label('tu', p.x + W.tr + 60, p.y - 14, 'name', '빈 시험관'); } }
 }
 function g2(V, dt, d, k) {
-  const g = { ...gr(), series: [{ p: RUN.map((e) => [e[0], e[1]]), col: '#C2412D', name: '물 + 에탄올' }] }, Q = W.graphXY(g), z = S.tag.every(Boolean), hz = d && d.n[0] === 'z', hw = d && d.n[0] === 'w', done = S.why === WHYA;
+  const g = { ...gr(), series: [{ p: RUN.map((e) => [e[0], e[1]]), col: '#C2412D', name: '물 + 에탄올' }] }, Q = W.graphXY(g), z = S.tag.every(Boolean) && !(HS() && S.why !== WHYA), hz = d && d.n[0] === 'z', hw = d && d.n[0] === 'w', done = S.why === WHYA;
   V.back = (c) => { W.graph(g); c.setLineDash([5, 6]); c.lineWidth = 2; [78, 100].forEach((T, i) => { c.strokeStyle = i ? '#1C6AA3' : '#B4671F'; c.beginPath(); c.moveTo(Q.X(0), Q.Y(T)); c.lineTo(Q.X(TMAX), Q.Y(T)); c.stroke(); }); c.setLineDash([]); [0, 1].forEach((i) => { if (S.tag[i]) band(c, Q, i ? BOIL : END[1], i ? END[0] : END[2], ZC[i ? 0 : 2]); else if (!z && !hz) card(W, c, cardAt(i, 2), TAGS[i]); }); [0, 1].forEach((i) => { if (S.tag[i]) { const p = zone(i); card(W, c, { x: clamp(p.x, g.x + 170, g.x + g.w - 122), y: p.y + 62 * k, w: 214, h: 46 }, TAGS[i], true); } }); if (hz) [0, 1].forEach((i) => { if (!S.tag[i] && +d.n[1] !== i) card(W, c, cardAt(i, 2), TAGS[i]); }); if (z) { if (done) card(W, c, qSlot(), WHY[WHYA], true); else { slot(c, qSlot(), hw); WHY.forEach((t, i) => { if (!kit.held('w' + i)) card(W, c, cardAt(i, 3), t); }); } } };
   if (hz) { V.front = (c) => card(W, c, { ...cardAt(0, 2), x: d.x, y: d.y }, TAGS[+d.n[1]]); [0, 1].forEach((i) => { if (!S.tag[i]) V.rings.push({ ...zone(i), r: 30 * k, hot: LEN(d, zone(i)) < 130 * k && LEN(d, zone(i)) <= LEN(d, zone(1 - i)) }); }); } if (hw) V.front = (c) => card(W, c, { ...cardAt(0, 3), x: d.x, y: d.y }, WHY[+d.n[1]]);
   if (z) kit.label('q', qSlot().x, qSlot().y - 74, 'name', '에탄올은 물보다…'); [[78, '에탄올 78 ℃'], [100, '물 100 ℃']].forEach((e, i) => kit.label('l' + i, Q.X(i ? (tall() ? 3.6 : 2.6) : tall() ? 12.8 : 17), Q.Y(e[0]) + (i ? -38 : 8), 'name', `<small>끓는점</small> ${e[1]}`));
@@ -174,7 +175,7 @@ function g3(V, dt, d, k) {
   V.back = (c) => {
     const sx = tall() ? W.W * .86 : W.W * .06 + 20 * k, sy = W.top + 74 * k; c.fillStyle = '#FFD76B'; c.beginPath(); c.arc(sx, sy, 34 * k, 0, TAU); c.fill(); c.strokeStyle = '#FFD76B'; c.lineWidth = 7 * k; c.lineCap = 'round'; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + W.t * .2; c.beginPath(); c.moveTo(sx + Math.cos(a) * 46 * k, sy + Math.sin(a) * 46 * k); c.lineTo(sx + Math.cos(a) * 60 * k, sy + Math.sin(a) * 60 * k); c.stroke(); }
     const T = B.glass(x, y, s.w, s.h, { lv: L, col: `rgba(${Math.round(72 - se * 22)},${Math.round(160 - se * 20)},${Math.round(176 - se * 14)},.9)` }), U = B.glass(x, y - 12 * k, cw, 92 * k, { z: T.position.z, y: .05, in3: 1, lv: se * 74 * k, solid: 1, bare: 1, col: 'rgba(72,160,226,1)' }), K = B.obj('cover' + T.r.toFixed(2), () => cover3(T.r)), y0 = T.position.y + T.H; K.position.set(T.position.x, y0, T.position.z); K.set(on, W.t, T.lv - T.H, U.position.y + U.lv - y0, U.r, !ok);
-    if (p === 2) { if (ok) card(W, c, { x, y: y - s.h - 60 * k, w: 150, h: 48 }, CUP[CUPA], true); else CUP.forEach((t, i) => { if (ch !== i) card(W, c, cupC(i), t); }); }
+    if (p === 2) { if (ok) card(W, c, { x, y: y - s.h - 60 * k, w: 150, h: 48 }, CUP[CUPA], true); else if (!HS()) CUP.forEach((t, i) => { if (ch !== i) card(W, c, cupC(i), t); }); }
   };
   kit.label('s', x - s.w * .32, y + 14 * k, 'name', '바닷물'); kit.label('u', x, y + 14 * k, 'name', on ? '컵' : '빈 컵'); if (on && se > .25 && !ok) kit.label('w', x, y - s.h - 128 * k, 'pill', '덮개에서 식어 물방울로');
   if (!on) { V.tools.push({ ...(H3 ? d : bowlH()), art: 'film', held: H3 }); if (H3) V.rings.push({ ...filmT(), r: 46 * k, hot: LEN(d, filmT()) < 200 * k }); else kit.label('t', bowlH().x, bowlH().y + W.tr + 8, 'name', '투명한 덮개와 돌'); } if (ch >= 0) { V.front = (c) => card(W, c, { ...cupC(0), x: d.x, y: d.y }, CUP[ch]); V.rings.push({ ...cupT(), r: 46 * k, hot: LEN(d, cupT()) < 170 * k }); }

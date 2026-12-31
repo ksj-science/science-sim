@@ -74,7 +74,7 @@ const TL = () => { const w = Math.min(W.W - 150, 780); return { x: W.W / 2 - w /
 const glP = () => at(0, CY, 0), glR = () => RG * lab.u, low = () => ({ x: glP().x, y: glP().y + glR() * .86 }), penP = () => spx(...ATL[S.tr], 1.02);
 const count = (L, k) => { const o = geo(L[0], L[1]), m = Math.cos(k / RE), n = (D) => D.reduce((a, q) => a + (geo(q[0], q[1]).dot(o) > m), 0); return [n(QUAKES), n(VOLC)]; }, pct = (D, k) => Math.round(D.filter((q) => q[3] <= k).length / D.length * 100);
 const isK = (l) => l[0] > 124.5 && l[0] < 130 && l[1] > 33 && l[1] < 42.5, isJ = (l) => !isK(l) && l[0] > 129.5 && l[0] < 147 && l[1] > 30 && l[1] < 46;
-const Q = () => (S.g === 'g1' && S.hi && S.lo && S.qb !== QZ.belt.a ? ['belt', 'qb'] : S.g === 'g2' && S.nr && S.qd !== QZ.bnd.a ? ['bnd', 'qd'] : S.g === 'g3' && S.kr && S.jp ? (S.qw !== QZ.why.a ? ['why', 'qw'] : S.qs !== QZ.safe.a ? ['safe', 'qs'] : null) : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' && S.hi && S.lo && S.qb !== QZ.belt.a ? ['belt', 'qb'] : S.g === 'g2' && S.nr && S.qd !== QZ.bnd.a ? ['bnd', 'qd'] : S.g === 'g3' && S.kr && S.jp ? (S.qw !== QZ.why.a ? ['why', 'qw'] : S.qs !== QZ.safe.a ? ['safe', 'qs'] : null) : null);
 const done1 = () => S.q && S.v && S.hi && S.lo && S.qb === QZ.belt.a, done2 = () => S.nr && S.qd === QZ.bnd.a, done3 = () => S.kr && S.jp && S.qw === QZ.why.a && S.qs === QZ.safe.a;
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), F = (f, b, p) => lab.frame(f, { x: 8, y: t + 6, w: w - 16, h: h - t - b }, { snap, pitch: p });

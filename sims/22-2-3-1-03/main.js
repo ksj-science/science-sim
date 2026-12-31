@@ -73,7 +73,7 @@ const seenD = (d = S.dep) => Math.round((WY - water(d).ap.y) * UC);
 const ND = () => { if (S.g === 'g3') { const w = water(); return { F: { ...w.F, z: 0, n: '물고기' }, P: { x: w.m.x, y: WY, z: 0, n: '물 표면' }, E: { ...EYE(), n: '눈' } }; } return { L: { ...LP, n: '전등' }, B: { x: .03, y: .32, z: 0, n: '책' }, C: { x: -.95, y: .45, z: .95, n: '컵' }, E: { ...EYE(), n: '눈' } }; };
 const goal = () => (S.g === 'g2' ? (!S.pL ? 'L' : !S.pB ? 'B' : !S.pC ? 'C' : '') : S.g === 'g3' && !S.pF ? 'F' : ''), WANT = { L: 'LE', B: 'LBE', C: 'LCE', F: 'FPE' };
 const qH = (i) => { const w = tall() ? 480 : 350; return tall() ? { x: W.W / 2, y: W.H - 210 + i * 70, w, h: 56 } : { x: W.W / 2 + (i - 1) * (w + 16), y: W.H - 42, w, h: 54 }; }, qS = () => (tall() ? { ...qH(0), y: qH(0).y - 80 } : { ...qH(1), y: qH(1).y - 68 });
-const blk = () => S.b1 && S.b2, Q = () => (S.g === 'g2' && blk() && S.qs !== QZ.see.a ? ['see', 'qs'] : S.g === 'g3' && S.rec.length >= 2 && S.qa !== QZ.aim.a ? ['aim', 'qa'] : null);
+const blk = () => S.b1 && S.b2, Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g2' && blk() && S.qs !== QZ.see.a ? ['see', 'qs'] : S.g === 'g3' && S.rec.length >= 2 && S.qa !== QZ.aim.a ? ['aim', 'qa'] : null);
 const done = { g1: () => S.lit && S.mk && SRC2(), g2: () => blk() && S.qs === QZ.see.a, g3: () => S.rec.length >= 2 && S.qa === QZ.aim.a }, SRC2 = () => S.src.candle && S.src.phone;
 function frame(snap) {
   const w = W.W, h = W.H, t = W.top, T = tall(), q = Q(), b = q ? (T ? 330 : 172) : T ? 40 : 20, F = (f, p) => lab.frame(f, { x: 8, y: t + (T ? (S.g === 'g3' ? 40 : 196) : 6), w: w - 16, h: h - t - b - (T ? (S.g === 'g3' ? 34 : 190) : 0) }, { snap, pitch: p });

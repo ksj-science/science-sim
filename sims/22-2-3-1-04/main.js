@@ -53,7 +53,7 @@ const bestX = (ex = S.ex) => OB.x + (ex - OB.x) * OB.z / (OB.z + EZ), endX = (bx
 const g1ok = () => !!S.b && S.b.k === 1 && Math.abs(S.b.x - S.a[0]) < .01 && Math.abs(S.b.z + S.a[1]) < .01, two = () => S.rec.length >= 2, amb = () => S.g === 'g3' && S.seen.length >= 2;
 const qH = (i) => { if (S.g === 'g3') { const w = 132; return tall() ? { x: W.W / 2 + (i - 1) * 170, y: W.H - 80, w: amb() ? 158 : w, h: amb() ? 62 : 104 } : { x: W.W / 2 + (i - 1) * 180, y: W.H - 66, w: amb() ? 164 : w, h: amb() ? 62 : 104 }; } const w = tall() ? 480 : Math.min(390, (W.W - 60) / 3); return tall() ? { x: W.W / 2, y: W.H - 210 + i * 70, w, h: 56 } : { x: W.W / 2 + (i - 1) * (w + 16), y: W.H - 42, w, h: 54 }; };
 const qS = () => (S.g === 'g3' ? (tall() ? { x: W.W / 2, y: W.H - 206, w: 132, h: 104 } : { x: W.W / 2 - 440, y: W.H - 66, w: 132, h: 104 }) : tall() ? { ...qH(0), y: qH(0).y - 80 } : { ...qH(1), y: qH(1).y - 68 });
-const Q = () => (S.g === 'g1' && two() && S.lifted && S.qr !== QZ.rule.a ? ['rule', 'qr'] : S.g === 'g2' && S.im && S.sp.length >= 2 && S.qw !== QZ.why.a ? ['why', 'qw'] : null);
+const Q = () => (window.__stage?.hush ? null : Q_()), Q_ = () => (S.g === 'g1' && two() && S.lifted && S.qr !== QZ.rule.a ? ['rule', 'qr'] : S.g === 'g2' && S.im && S.sp.length >= 2 && S.qw !== QZ.why.a ? ['why', 'qw'] : null);
 const lo = () => at(-.9, 0, tall() ? 3.6 : 2.75);
 const TI = () => (S.g !== 'g3' ? '' : S.gu < 0 ? 'gu' : !S.seen.length ? '' : S.seen.length < 2 ? 'lt' : S.st !== 1 ? 'st' : '');   // g3 아래에 놓인 그림 카드: 예상 → 글자 → 스티커
 const done = { g1: () => S.qr === QZ.rule.a, g2: () => S.qw === QZ.why.a, g3: () => S.st === 1 };
