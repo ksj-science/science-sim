@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
     s.setTextZoom(100);
     web.setWebViewClient(new WebViewClient() {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl().getHost(), r.getUrl().getPath()); }
-      @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return !url.startsWith("https://" + HOST + "/"); }
+      @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { if (url.startsWith("mailto:")) { try { startActivity(new android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse(url))); } catch (Exception e) { /* 메일 앱 없음 */ } return true; } return !url.startsWith("https://" + HOST + "/"); }
     });
     web.addJavascriptInterface(new Object() {
       @JavascriptInterface public void landscape(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { turn(on); } }); }

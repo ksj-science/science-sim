@@ -5,10 +5,9 @@
  * 문제 원본: .work/app/quiz/*.txt — "@단원ID" 아래 한 줄에 하나: 미션ID|질문|정답|오답|오답[|오답]|까닭 (드라이브 문항 대기열에 백업) */
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), at = (...p) => path.join(root, ...p), R = 'ⅠⅡⅢⅣⅤⅥⅦⅧ';
-const THEME = { '1Ⅱ': 'forest', '1Ⅲ': 'volcano', '1Ⅵ': 'cloud', '1Ⅶ': 'space', '2Ⅰ': 'crystal', '2Ⅱ': 'volcano', '2Ⅲ': 'palm', '2Ⅳ': 'crystal', '2Ⅴ': 'forest', '2Ⅵ': 'palm', '2Ⅶ': 'mill', '2Ⅷ': 'space', '3Ⅰ': 'crystal', '3Ⅱ': 'cloud', '3Ⅲ': 'palm', '3Ⅳ': 'forest', '3Ⅴ': 'forest', '3Ⅵ': 'mill', '3Ⅶ': 'space' };
 const v3 = JSON.parse(fs.readFileSync(at('units.json'), 'utf8')).filter((u) => u.title.endsWith('_v3')), D = [];
 for (const u of v3) {
-  const [big, mid] = u.chapter.split(' · '), r = big[0], n = big.slice(2).trim(), k = u.grade + r; let x = D.find((q) => q.k === k); if (!x) D.push(x = { k, g: u.grade, r, n, t: THEME[k] || 'palm', s: [] });
+  const [big, mid] = u.chapter.split(' · '), r = big[0], n = big.slice(2).trim(), k = u.grade + r; let x = D.find((q) => q.k === k); if (!x) D.push(x = { k, g: u.grade, r, n, s: [] });
   x.s.push({ id: u.id, n: u.title.replace(/^[\d-]+\. /, '').replace(/_v3$/, '').replace(/: 변이와.*/, ''), d: u.summary, c: mid, o: +mid[0] * 1000 + (u.page || 0) });
 }
 D.sort((a, b) => a.g - b.g || R.indexOf(a.r) - R.indexOf(b.r)); D.forEach((x) => { x.s.sort((a, b) => a.o - b.o || a.id.localeCompare(b.id)); x.s.forEach((s) => delete s.o); delete x.k; });
@@ -21,6 +20,8 @@ if (fs.existsSync(qd)) {
   }
   fs.writeFileSync(at('app/quiz.json'), JSON.stringify(Q));
 }
+const ct = at('.work/app/contact.txt'); if (fs.existsSync(ct)) fs.writeFileSync(at('app/about.json'), JSON.stringify({ mail: fs.readFileSync(ct, 'utf8').trim() })); else console.log('문의 이메일 없음: .work/app/contact.txt에 적으면 첫 화면에 나옴');
+const isl = fs.existsSync(at('app/isl.json')) ? JSON.parse(fs.readFileSync(at('app/isl.json'), 'utf8')) : {}, bad = D.filter((x) => !isl[x.g + x.r] || isl[x.g + x.r].st.length !== x.s.length || !fs.existsSync(at('app/img/isl', isl[x.g + x.r].f + '.webp'))).map((x) => x.g + x.r); if (bad.length) throw new Error('섬 그림이 없거나 역 수가 다름(tools/islands/render.mjs로 만들 것): ' + bad.join(' '));
 const out = at('.work/app/www'); fs.rmSync(out, { recursive: true, force: true }); const cp = (p) => fs.cpSync(at(p), path.join(out, p), { recursive: true, filter: (s) => !/\/(android|demo\.json)$|\.md$/.test(s) });
 cp('app'); v3.forEach((u) => cp('sims/' + u.id)); fs.readdirSync(at('lib')).filter((f) => f !== 'vendor').forEach((f) => cp('lib/' + f));
 ['ibm-plex-sans-kr-5.3.1', 'jua-5.3.0', 'three-0.170.0'].forEach((f) => cp('lib/vendor/' + f)); if (v3.some((u) => /chartjs/.test(fs.readFileSync(at('sims', u.id, 'index.html'), 'utf8')))) cp('lib/vendor/chartjs-4.4.6');
