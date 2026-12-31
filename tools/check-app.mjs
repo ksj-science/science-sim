@@ -1,5 +1,5 @@
 // 휴대폰 앱에서 v3 단원을 끝까지 해 보며 흐름을 점검: 해낸 장면 잠금 → [미션 다시 하기] → [확인 문제](안 풀고 닫기·풀고 닫기) → [다음] → [처음으로]·[메뉴]
-//   python3 -m http.server 8100 을 저장소 폴더에서 띄운 뒤: node tools/check-app.mjs <ID> [<ID> …]   (OUT=그림 폴더, TS=배속, LIM=초). app/quiz.json이 있어야 함
+//   python3 -m http.server 8100 을 저장소 폴더에서 띄운 뒤: node tools/check-app.mjs <ID> [<ID> …]   (OUT=그림 폴더, TS=배속, LIM=초, SNAP=1이면 해낸 장면마다 그림). app/quiz.json이 있어야 함
 import { createRequire } from 'module'; import fs from 'fs';
 let pw; try { pw = createRequire(import.meta.url)('playwright'); } catch { pw = createRequire('/opt/')('playwright'); }
 const b = await pw.chromium.launch(), z = (m) => new Promise((r) => setTimeout(r, m)), OUT = process.env.OUT || '.work/app/check'; fs.mkdirSync(OUT, { recursive: true });
@@ -19,7 +19,7 @@ for (const id of process.argv.slice(2)) {
     while (Date.now() < lim) {
       if (s.modal) { await nx(); await z(150); s = await st(); continue; }
       if (s.rest && s.at !== 'redo') { idle = Date.now(); const k = s.hold || s.cur + '끝';
-        if (!locks.has(k)) { locks.add(k); const a = await sig(); if (!s.again) bad.push('다시 하기 단추 없음@' + k); await key(); await p.mouse.move(700, 330); await p.mouse.down(); await p.mouse.move(820, 380, { steps: 4 }); await p.mouse.up(); await z(150); const e = await sig(), t = await st(); if (a !== e) note.push('움직이는 중@' + k); if (!t.rest) bad.push('잠금 풀림@' + k); const o = await over(); if (o.length) bad.push(`겹침 ${o}@${k}`); if (locks.size === 1) await shot('잠금');
+        if (!locks.has(k)) { locks.add(k); if (process.env.SNAP) await shot('잠김' + String(locks.size).padStart(2, '0')); const a = await sig(); if (!s.again) bad.push('다시 하기 단추 없음@' + k); await key(); await p.mouse.move(700, 330); await p.mouse.down(); await p.mouse.move(820, 380, { steps: 4 }); await p.mouse.up(); await z(150); const e = await sig(), t = await st(); if (a !== e) note.push('움직이는 중@' + k); if (!t.rest) bad.push('잠금 풀림@' + k); const o = await over(); if (o.length) bad.push(`겹침 ${o}@${k}`); if (locks.size === 1) await shot('잠금');
           if (s.hold && redone < 1) { redone = 1; await ev(() => document.querySelector('#btnAgain').click()); await z(300); const r = await st(); if (r.at !== 'redo' || r.rest || await ev(() => __stage.locked)) bad.push('다시 하기 안 됨@' + k); await z(150); s = await st(); continue; } }
         s = await st(); if (!s.rest) continue;
         if (s.label === '확인 문제') { quizzes++; await nx(); await p.waitForSelector('.qz', { timeout: 2500 }).catch(() => {}); if (!(await p.$('.qz'))) { bad.push('문제 창 안 뜸'); break; } if (quizzes === 1) await shot('문제'); await p.click('.qz [data-x]'); await z(400); let t = await st(); if (t.label !== '확인 문제' || t.cur !== s.cur || !t.rest) bad.push(`안 풀고 닫으니 ${t.label}/${t.cur}`); await nx(); await p.waitForSelector('.qz', { timeout: 2500 }).catch(() => {});
