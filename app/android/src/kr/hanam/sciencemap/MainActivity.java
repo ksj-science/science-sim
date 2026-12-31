@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
@@ -14,6 +16,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,7 +49,19 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Object() {
       @JavascriptInterface public void landscape(final boolean on) { runOnUiThread(new Runnable() { @Override public void run() { turn(on); } }); }
     }, "Android");
-    setContentView(web);
+    FrameLayout box = new FrameLayout(this);
+    box.setBackgroundColor(Color.rgb(11, 110, 138));
+    box.addView(web, new FrameLayout.LayoutParams(-1, -1));
+    // 안드로이드 15부터는 화면이 상태 막대·카메라 구멍 밑까지 깔리므로 그만큼 안쪽으로 들인다
+    if (Build.VERSION.SDK_INT >= 35) box.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+      @Override public WindowInsets onApplyWindowInsets(View v, WindowInsets in) {
+        android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+        v.setPadding(i.left, i.top, i.right, i.bottom);
+        return WindowInsets.CONSUMED;
+      }
+    });
+    setContentView(box);
+    if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, new OnBackInvokedCallback() { @Override public void onBackInvoked() { back(); } });
     web.loadUrl("https://" + HOST + "/app/index.html");
   }
 
@@ -84,6 +101,12 @@ public class MainActivity extends Activity {
   }
 
   private void bars() {
+    if (Build.VERSION.SDK_INT >= 35) {
+      WindowInsetsController c = getWindow().getInsetsController(); if (c == null) return;
+      c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+      if (wide) c.hide(WindowInsets.Type.systemBars()); else c.show(WindowInsets.Type.systemBars());
+      return;
+    }
     int v = View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
     if (wide) v = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE;
     else if (Build.VERSION.SDK_INT >= 26) v |= 0x00000010; // 흰 아래 막대에 어두운 단추
@@ -95,7 +118,9 @@ public class MainActivity extends Activity {
   @Override protected void onResume() { super.onResume(); web.onResume(); }
   @Override protected void onDestroy() { web.destroy(); super.onDestroy(); }
 
-  @Override public void onBackPressed() {
+  @Override public void onBackPressed() { back(); }
+
+  private void back() {
     web.evaluateJavascript("window.appBack ? appBack() : false", new ValueCallback<String>() {
       @Override public void onReceiveValue(String v) { if (!"true".equals(v)) moveTaskToBack(true); }
     });
