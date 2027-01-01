@@ -229,7 +229,7 @@ def _():
     add('book_encyclopedia_set_01', (.75, .1, 0), .1) if 0 else None; stars(260, 500, 5, .12, .8, 5); cam((0, -4.3, 1.25), (.05, 0, 1.15), 40, f=f, blur=.006)
 @s('15-3-7-2-01')  # 부푸는 건포도 빵
 def _():
-    world('lythwood_room', 205, 1.4); TB('wood_table'); add('wooden_cutting_board', (0, 0, 0), 3.0, (0, 0, 6)); random.seed(6); B = mat('#b56a28', .4, bump=.35, bs=12, col2='#7e3f14', vs=2.2, coat=.35, sss=.03)
+    world('lythwood_room', 205, 1.4); TB('wood_table'); add('wooden_cutting_board', (0, 0, 0), 3.0, (0, 0, 6)); random.seed(6); B = mat('#98531d', .4, bump=.35, bs=12, col2='#7e3f14', vs=2.2, coat=.35, sss=.03)
     o = blob([(0, .1, .35, .95, (1.35, 1, .72)), (-.6, .1, .3, .7, (1, 1, .75)), (.6, .1, .3, .7, (1, 1, .75)), (0, .1, .7, .5, (1.5, 1, .6))], B, .04)
     for v in o.data.vertices: v.co.z = max(v.co.z, .0)
     rough(o, .07, 1.6, 4); o.location = (0, .1, .24); bpy.context.view_layer.update(); Rn = mat('#2a130f', .45, bump=1, bs=22, coat=.4); k = 0

@@ -11,7 +11,7 @@ def _():
     random.seed(2); B = glass('#ffffff', .8); r = lambda h: .43+.07*h/1.5-.035
     for i in range(330):
         h = .12+1.06*random.random()**.8; t = random.uniform(-2.9, -.2); q = r(h); ball(random.uniform(.006, .02), mat('#ffdcb8', .1, emit=.25) if i < 4 else bpy.data.materials[-1] if 0 else B, (q*math.cos(t), q*math.sin(t), h), 12)
-    F = mat('#f3dcc0', .5, sss=.05)
+    F = mat('#ead0ae', .45)
     for i in range(240): t = random.uniform(0, 6.28); q = .44*(1-random.random()**2.5); ball(random.uniform(.012, .04), F, (q*math.cos(t), q*math.sin(t), z-.01), 12)
     for i, p in enumerate([(-.2, .05, 1.24), (.16, -.14, 1.23), (.1, .22, 1.25)]): ice(p, .26, seed=i+3)
     for i in range(18): t = random.uniform(-2.6, -.5); q = random.uniform(.05, .5); ball(random.uniform(.006, .016), B, (q*math.cos(t), q*math.sin(t), 1.5+random.random()**2*.45), 12)
@@ -92,7 +92,8 @@ def _():
     g = plane(9, tex('forest_floor', 4), (0, 2, 0), 220)
     for v in g.data.vertices:
         d = math.hypot(v.co.x, (v.co.y+1.7)*1.25); w = noise.noise(v.co*2)*.08; v.co.z += -9*max(0, min(1, (1.0+w-d)/.22))+.28*math.exp(-((d-1.28)/.24)**2)*(1+.6*noise.noise(v.co*4))+noise.fractal(v.co*2.5, 1, 2, 4)*.04
-    lathe([(1.02, 0.02), (.97, -1), (.9, -3), (.82, -8)], mat('#6b4427', .95, bump=1, bs=5, col2='#a3552b', vs=3), loc=(0, .3, 0), sc=(1, .8, 1)); add('ladder_sectioned_01', (.25, .78, -2.2), 3.3, (8, 0, 12), pick='ladder_section_01', by='z')
+    b = bmesh.new(); b.from_mesh(g.data); bmesh.ops.delete(b, geom=[f for f in b.faces if min(v.co.z for v in f.verts) < -1.1], context='FACES'); b.to_mesh(g.data); b.free()
+    w = lathe([(1.06-.03*i-(.02 if i % 2 else 0), .05-.3*i) for i in range(20)], mat('#6b4427', .95, bump=1, bs=5, col2='#a3552b', vs=3), loc=(0, .3, 0), sc=(1, .8, 1)); rough(w, .09, 3, 4); add('ladder_sectioned_01', (.25, .78, -2.2), 3.3, (8, 0, 12), pick='ladder_section_01', by='z')
     add('rusted_spade_01', (1.3, .55, -.28), 2.4, (-6, 12, 20), by='z'); h = blob([(0, 0, 0, .6, (1.2, .9, .55)), (.4, .1, -.05, .4), (-.4, -.05, -.08, .4)], tex('brown_mud_03', 1) if 0 else mat('#5f3e24', .95, bump=1, bs=6, col2='#3f2817', vs=5), .05, loc=(-1.75, .7, .02)); rough(h, .16, 3.5, 5)
     add('rock_moss_set_01', (-1.5, -.85, -.05), .5, pick='rock01'); cam((0, -3.5, 3.0), (0, .35, -.25), 42)
 @s('22-2-2-2-01')  # 금빛 돌
@@ -121,7 +122,7 @@ def _():
         for v in o.data.vertices: e = .06+.05*noise.noise(V((0, v.co.y*3, v.co.z*3)))*3+.04*v.co.z; v.co.x -= k*.27; v.co.x = k*max(e if k > 0 else .07-.06*noise.noise(V((0, v.co.y*3, v.co.z*3)))*3+.04*v.co.z, k*v.co.x)
         fin(o, mat('#9a8f80', .95, bump=.9, bs=7, col2='#6e6558', vs=2.5)); rough(o, .1, 2.2, 5)
     add('dandelion_01', (0, -.25, .98), .95, (0, 0, 20), pick='dandelion_01_a_LOD0'); add('dandelion_01', (.02, .2, .95), .65, (0, 0, 120), pick='dandelion_01_c_LOD0')
-    for i in range(3): tube([(0, -.3-.05*i, 1.0), (.03*i, -.4, .6), (-.04+.05*i, -.5, .25)], .012, mat('#b89a6a', .8))
+    for i in range(3): tube([(0, -.3-.05*i, 1.0), (.03*i, -.4, .6), (-.04+.05*i, -.5, .25)], .008, mat('#6b5233', .9))
     g = plane(9, tex('grass_ground', 4), (0, 2, 0), 60); grass(150, (3.5, 2.6), (0, 1.2, -.02), 2.2, keep=lambda x, y: abs(x) > 1.5 or y > 1.0)
     cam((0, -4.2, 1.7), (0, 0, .72), 36, f=(0, -.3, .9), blur=.03)
 @s('22-2-2-3-01')  # 퍼즐 같은 두 대륙
@@ -132,7 +133,7 @@ def _():
     world('belfast_sunset', 200, .22); g = plane(44, mat('#2b2624', .95, bump=1, bs=.8, col2='#14110f', vs=.5), (0, 20, -1), 320)
     for v in g.data.vertices:
         x, y = v.co.x, v.co.y+2; d = math.hypot(x, y); h = 9.5*math.exp(-d/5.2); h = min(h, 6.6+.1*noise.noise(v.co)) if d > .1 else 5.6; h -= 1.3*math.exp(-(d/.9)**2); a = math.atan2(y, x); v.co.z += h*(1+.11*noise.noise(V((math.cos(a)*4, math.sin(a)*4, d*.25))))+noise.fractal(v.co*.5, 1, 2, 5)*.5*min(1, d/3)
-    bpy.context.view_layer.update(); T = bpy.context.evaluated_depsgraph_get(); random.seed(5); L = mat('#ff5a10', .6, emit=4.5, ecol='#ff3a04')
+    bpy.context.view_layer.update(); T = bpy.context.evaluated_depsgraph_get(); random.seed(5); L = mat('#ff5a10', .6, emit=2.2, ecol='#ff2600')
     for a0, n in ((-90, 42), (-112, 30), (-66, 34), (-82, 22), (-128, 24)):
         a = rad(a0); P = []
         for k in range(n):

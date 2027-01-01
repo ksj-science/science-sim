@@ -8,7 +8,7 @@ for f in ('g1', 'g2a', 'g2b', 'g2c', 'g3'):
     if os.path.exists(f'{os.path.dirname(os.path.abspath(__file__))}/{f}.py'): S.update(importlib.import_module(f).S)
 out = sys.argv[1]; ids = sys.argv[2:] or list(S); fast = os.environ.get('FAST'); os.makedirs(out, exist_ok=True)
 for i in ids:
-    t = time.time(); s = kit.reset(24 if fast else 72)
+    t = time.time(); s = kit.reset(24 if fast else 48)
     try: post = S[i]() or {}
     except Exception as e: import traceback; traceback.print_exc(); print('X', i, e, flush=True); continue
     if fast: s.render.resolution_percentage = 50

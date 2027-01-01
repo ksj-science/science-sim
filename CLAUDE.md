@@ -196,7 +196,10 @@
 - 첫 화면은 '떠 있는 과학 섬'(2026-12-31 선생님 결정, `app/app.js` `intro()`). 문의 이메일은 저장소에 적지 않고 `.work/app/contact.txt`(한 줄)에 두면 빌드 때 `app/about.json`(`.gitignore`)으로 들어갑니다. 새 세션에서는 선생님께 받은 문의 메일로 다시 만듭니다.
 - 지도의 섬은 3D로 그린 그림입니다. 저장소에는 만드는 코드(`tools/islands/` — `plan.js`에 섬마다 땅·소품)만 두고 그림은 새 세션에서 다시 만듭니다: `python3 -m http.server 8100` → `node tools/islands/render.mjs`(일부만: `2Ⅲ`). 단원 수가 바뀐 섬도 다시 만듭니다(빌드가 막아 줌).
 - **시작 화면(2026-12-31 선생님 결정)**: 처음 하는 단원은 생활 장면 그림 + 질문 + 내 예상 고르기(점수에 안 넣음) + 알아볼 것 한 줄로 시작하고, 끝나면 처음 예상과 알아낸 것을 견줍니다. 해 본 단원은 정보 카드(`sheet`)로 바로 갑니다.
-  문구에 정답이 있어 저장소에 올리지 않습니다: 원본은 드라이브 문항 대기열의 `app-start-source.txt` → 새 세션에서는 `.work/app/start/start.txt`로 두면 빌드 때 `app/start.json`이 됩니다. 그림도 올리지 않고 코드(`tools/scenes/` — `s1.js`~`s3.js`에 단원마다 장면 하나)로 다시 만듭니다: `node tools/scenes/render.mjs`(일부만: `<ID> …`). 그림에는 글자를 넣지 않고 정답을 드러내지 않습니다.
+  문구에 정답이 있어 저장소에 올리지 않습니다: 원본은 드라이브 문항 대기열의 `app-start-source.txt` → 새 세션에서는 `.work/app/start/start.txt`로 두면 빌드 때 `app/start.json`이 됩니다. 그림에는 글자를 넣지 않고 정답을 드러내지 않습니다.
+- **시작 화면 그림은 사실적으로(2027-01-01 선생님 요청)**: Blender(Cycles)와 인터넷의 CC0 3D 모델·실제 장소 사진(Poly Haven)으로 그립니다. 그림·재료는 올리지 않고 코드(`tools/scenes/` — `g1.py`·`g2a~c.py`·`g3.py`에 단원마다 장면 하나, 도구는 `kit.py`)로 다시 만듭니다:
+  `python3 -m venv .work/app/bl && .work/app/bl/bin/pip install bpy pillow numpy` → `.work/app/bl/bin/python tools/scenes/ph.py`(재료 내려받기, 출처·라이선스도 이 파일에) → `.work/app/bl/bin/python tools/scenes/render.py app/img/start`(일부만: `<ID> …`, 빨리 보기: `FAST=1`, 모두 그리면 30~40분).
+  환경의 허용 호스트에 `api.polyhaven.com`·`dl.polyhaven.org`가 있어야 합니다. 한 번에 하나만 돌립니다(메모리). 사람 얼굴은 사실적으로 만들기 어려워 사람보다 물건·장소를 가까이 찍은 장면으로 짭니다.
 - 별점(100점): 확인 문제 60 + 실험 미션 20 + 직접 조작 20(목표 횟수 = 미션 수 × 2.5, 적어도 10). 30·65·90점부터 별 1·2·3개.
 - 미션을 해내면 장면이 잠기고([미션 다시 하기]를 눌러야 풀림), 확인 문제가 있으면 [다음] 자리가 [확인 문제]가 됩니다. 풀어야 [다음]이 나오고, 마지막에는 [처음으로]·[메뉴]가 나옵니다. 메시지: 시뮬레이터 → 앱 `app-ready`·`app-op`(조작 1회)·`app-quiz`·`app-menu`·`app-back`, 앱 → 시뮬레이터 `app-quiz`(`pend`=남은 문제가 있는 탭).
 - 미션을 해낸 뒤 [다음]을 누르기 전에는 다음 질문·카드·장면이 먼저 나오지 않게 합니다(2026-12-31 선생님 요청). 단원 코드에서 `window.__stage?.hush`(앱에서만 참)일 때 아직 안 푼 카드·빈칸을 그리지 않고, 화면을 바꿔 줘야 하면 `StageShell`의 `onNext(id)`에서 합니다.

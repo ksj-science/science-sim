@@ -113,7 +113,7 @@ def _():
     for r in range(4):
         for c in range(4):
             x, z = (c-1.5)*.66, .36+(3-r)*.66; box(.58, .58, .58, Gl, (x, .2, z), .03); k = K[c][r]; seed_ = r*4+c
-            if c == 2: m = emis(k[0], .9); ball(.17, m, (x, .2, z), 32); ball(.235, glass('#ffffff', 1.1), (x, .2, z), 48)
+            if c == 2: m = mat(k[0], .08, trans=.45, emit=.3, ecol=k[0], coat=1); ball(.17, m, (x, .2, z), 32); ball(.235, glass('#ffffff', 1.1), (x, .2, z), 48)
             else: o = ico(.19, mat(k[0], k[1]+.15, k[2], bump=.15, bs=12), (x, .2, z-.05), 3, sc=(1.1, 1, .8)); rough(o, .09, 4, 3, seed_)
     for c in range(5): box(.05, .62, 2.75, tex('wood_table', 1), ((c-2)*.66, .2, 1.36), .01)
     for r in range(5): box(2.69, .62, .05, tex('wood_table', 1), (0, .2, .03+r*.66), .01)
