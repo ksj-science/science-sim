@@ -40,6 +40,7 @@ app/img/start/
 # 앱 첫 화면의 문의 이메일, 다시 만들 수 있는 섬 그림(node tools/islands/render.mjs)
 app/about.json
 app/isl.json
+app/field.json
 app/img/isl/
 
 __pycache__/

@@ -1,11 +1,11 @@
-// 과학 탐험 지도 — 휴대폰 앱. 섬 = 대단원, 역 = v3 시뮬레이터.
+// 과학 탐험 지도 — 휴대폰 앱. 섬 = 대단원, 역 = v3 시뮬레이터. 지도는 학년별(data.json)·분야별(field.json) 두 가지이고 같은 역을 다르게 묶은 것.
 //   data.json(목록)·quiz.json(연습 문제, 저장소에는 없음)은 tools/build-app.mjs가 만듦. 시뮬레이터는 ../sims/<ID>/?app=1 로 띄움(lib/stage-shell.js 휴대폰 앱 부분).
 'use strict';
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), KEY = 'science-app:v1', NAT = window.Android || null;
 const ic = (d, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${d.split('|').map((p) => `<path d="${p}"/>`).join('')}</svg>`;
 const I = { back: ic('M15 5l-7 7 7 7'), next: ic('M9 5l7 7-7 7'), x: ic('M6 6l12 12M18 6L6 18'), ok: ic('M5 12.5l4.5 4.5L19 7.5'), flag: ic('M6 21V4M6 5h11l-3 4 3 4H6'), list: ic('M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'), play: ic('M8 5l11 7-11 7z'), eye: ic('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5') };
 const star = (on) => `<svg class="st${on ? ' on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg>`, stars = (n) => star(n > 0) + star(n > 1) + star(n > 2);
-let D = null, ISL = {}, ABOUT = {}, Q = {}, ST = {}, U = {}, S = { g: 1, i: {} }, cur = null, sim = null, qz = null;
+let D = null, F = [], FN = [], ISL = {}, ABOUT = {}, Q = {}, ST = {}, U = {}, S = { g: 1, i: {} }, cur = null, sim = null, qz = null;
 try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; U = o.U || {}; S = { ...S, ...o.S }; } catch (_) { /* 처음이거나 저장이 막힘 */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ U, S })); } catch (_) { say('저장 공간이 모자라 기록을 남기지 못했어요'); } };
 const say = (t) => { const e = $('say'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 2400); };
@@ -17,44 +17,53 @@ function pts(id) { const u = U[id], n = qs(id).length; if (!u) return { q: 0, m:
 const nstar = (id) => { const p = pts(id).sum; return p >= 90 ? 3 : p >= 65 ? 2 : p >= 30 ? 1 : 0; };
 /** 예전 기록(1.1까지) 옮기기: 별 개수와 해낸 미션으로 어림 */
 const migrate = () => Object.keys(U).forEach((id) => { const u = U[id], n = qs(id).length; if (u.k === undefined) u.k = Math.round((u.n || 0) * 2.5); if (u.best) { u.br = Math.max(u.br || 0, u.best === 3 ? n : u.best === 2 ? Math.ceil(n * .6) : 1); u.old = 1; delete u.best; } });
-const isl = () => D.filter((x) => x.g === S.g), here = () => { const l = isl(); return l[Math.min(S.i[S.g] || 0, l.length - 1)]; }, unit = (id) => { for (const x of D) for (const s of x.s) if (s.id === id) return s; return null; };
+/** 지금 보는 지도: 학년별 D(S.g·S.i) 또는 분야별 F(S.f·S.j) */
+const byF = () => S.v === 'f' && F.length > 0, W = () => (byF() ? F : D), tab = () => (byF() ? S.f || 1 : S.g), memo = () => (byF() ? S.j || (S.j = {}) : S.i);
+const isl = () => W().filter((x) => x.g === tab()), here = () => { const l = isl(); return l[Math.min(memo()[tab()] || 0, l.length - 1)]; }, goTo = (x) => { if (byF()) S.f = x.g; else S.g = x.g; memo()[x.g] = isl().indexOf(x); }, grade = (id) => D.find((x) => x.s.some((s) => s.id === id)).g, unit = (id) => { for (const x of D) for (const s of x.s) if (s.id === id) return s; return null; };
 const fin = (id) => { const u = U[id]; return !!(u && (qs(id).length ? solved(id) || u.old || u.did : u.N && u.n === u.N)); };
 
 /* ── 지도 ── 섬 그림은 tools/islands/render.mjs가 만든 3D 그림. 앞·지금·다음 섬을 나란히 두고 손가락을 따라 옮김 */
-const VW = 390, TONE = { sea: '#0B6E8A', sky: '#2C78AE', space: '#16224A' }, gi = () => D.indexOf(here()), kOf = (x) => x.g + x.r;
+const VW = 390, TONE = { sea: '#0B6E8A', sky: '#2C78AE', space: '#16224A' }, gi = () => W().indexOf(here()), kOf = (x) => x.k || x.g + x.r;
 const M = { w: 0, x: 0, busy: false };
 function pane(x) {   // 섬 하나(세로로 훑어볼 수 있음)
   const e = document.createElement('section'), o = ISL[kOf(x)], sc = M.w / VW, now = x.s.findIndex((s) => !fin(s.id)), box = $('sea').clientHeight, h = o.h * sc, H = Math.max(box, h + 34), top = Math.max(0, (H - 24 - h) / 2);
   e.className = 'pane ' + o.b; e.setAttribute('aria-label', x.n + ' 섬'); e.innerHTML = `<div class="isl" style="height:${H}px"><div class="wv"></div><img class="ig" src="img/isl/${o.f}.webp" alt="" style="top:${top}px;height:${h}px" draggable="false">${o.b === 'space' ? '' : '<i class="cl a"></i><i class="cl b"></i>'}
-    ${x.s.map((s, i) => { const t = nstar(s.id), u = U[s.id], [a, b] = o.st[i] || [195, 200]; return `<button class="sta${i === now ? ' now' : ''}${fin(s.id) ? ' ok' : ''}" data-u="${s.id}" style="left:${a / VW * 100}%;top:${(top + (b + 18) * sc).toFixed(0)}px"><span class="pin"><img src="img/${s.id}.webp" alt="" draggable="false">${t ? `<i>${stars(t)}</i>` : ''}${u && u.n && u.n < u.N ? `<em>${u.n}/${u.N}</em>` : ''}</span><b>${s.n}</b></button>`; }).join('')}</div>`;
+    ${x.s.map((s, i) => { const t = nstar(s.id), u = U[s.id], [a, b] = o.st[i] || [195, 200]; return `<button class="sta${i === now ? ' now' : ''}${fin(s.id) ? ' ok' : ''}" data-u="${s.id}" style="left:${a / VW * 100}%;top:${(top + (b + 18) * sc).toFixed(0)}px"><span class="pin"><img src="img/${s.id}.webp" alt="" draggable="false">${t ? `<i>${stars(t)}</i>` : ''}${u && u.n && u.n < u.N ? `<em>${u.n}/${u.N}</em>` : ''}</span><b>${byF() ? `<small class="g${grade(s.id)}">${grade(s.id)}학년</small>` : ''}${s.n}</b></button>`; }).join('')}</div>`;
   e.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => { if (!M.moved) sheet(b.dataset.u); }; });
   const st = o.st[now < 0 ? 0 : now]; e.to = Math.max(0, top + st[1] * sc - box * .55); return e;
 }
 function head() {   // 머리줄과 아래 줄(지금 섬에 맞게)
-  const x = here(), L = isl(), k = L.indexOf(x), a = D[gi() - 1], b = D[gi() + 1], b0 = ISL[kOf(x)].b, tot = D.reduce((v, q) => v + q.s.reduce((c, s) => c + nstar(s.id), 0), 0);
-  $('map').style.setProperty('--sea', TONE[b0]); $('mT').textContent = x.n + ' 섬'; $('mT').className = x.n.length > 10 ? 'long' : ''; $('mS').innerHTML = star(1) + tot; $('mS').setAttribute('aria-label', `모은 별 ${tot}개`); $('map').querySelectorAll('[data-g]').forEach((q) => q.setAttribute('aria-pressed', +q.dataset.g === S.g));
-  $('mP').hidden = !a; $('mN').hidden = !b; if (a) $('mP').innerHTML = `${I.back}<span>${a.n}</span>`; if (b) $('mN').innerHTML = `<span>${b.n}</span>${I.next}`; $('mK').innerHTML = L.map((_, i) => `<i${i === k ? ' class="on"' : ''}></i>`).join(''); $('mK').setAttribute('aria-label', `${S.g}학년 섬 ${L.length}개 가운데 ${k + 1}번째`);
+  const x = here(), L = isl(), k = L.indexOf(x), a = W()[gi() - 1], b = W()[gi() + 1], b0 = ISL[kOf(x)].b, tot = D.reduce((v, q) => v + q.s.reduce((c, s) => c + nstar(s.id), 0), 0);
+  $('map').style.setProperty('--sea', TONE[b0]); $('mT').textContent = x.n + ' 섬'; $('mT').className = x.n.length > 11 ? 'long' : ''; $('mS').innerHTML = star(1) + tot; $('mS').setAttribute('aria-label', `모은 별 ${tot}개`); $('map').querySelectorAll('[data-v]').forEach((q) => q.setAttribute('aria-pressed', (q.dataset.v === 'f') === byF())); tabs();
+  $('mP').hidden = !a; $('mN').hidden = !b; if (a) $('mP').innerHTML = `${I.back}<span>${a.n}</span>`; if (b) $('mN').innerHTML = `<span>${b.n}</span>${I.next}`; $('mK').innerHTML = L.map((_, i) => `<i${i === k ? ' class="on"' : ''}></i>`).join(''); $('mK').setAttribute('aria-label', `${byF() ? FN[S.f - 1] : S.g + '학년'} 섬 ${L.length}개 가운데 ${k + 1}번째`);
 }
 function put(dx, ms) { const t = $('track'); t.style.transition = ms ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; t.style.transform = `translate3d(${dx - M.w}px,0,0)`; }
+/** 학년(3개) 또는 분야(4개) 단추 */
+function tabs() {
+  const g = $('mG'), v = byF() ? 'f' : 'g'; if (g.dataset.k !== v) { g.dataset.k = v; g.className = 'gr ' + v; g.innerHTML = (byF() ? FN : ['1학년', '2학년', '3학년']).map((n, i) => `<button data-g="${i + 1}">${n}</button>`).join(''); g.querySelectorAll('button').forEach((b) => { b.onclick = () => { const k = +b.dataset.g; if (k === tab()) return; const l = W().filter((x) => x.g === k); slide(W().indexOf(l[Math.min(memo()[k] || 0, l.length - 1)])); }; }); }
+  g.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.g === tab()));
+}
+/** 학년별 ↔ 분야별. 보던 섬의 다음 역이 있는 섬으로 옮겨 감 */
+function view(v) { if ((v === 'f') === byF() || M.busy) return; const h = here(), s = h.s.find((q) => !fin(q.id)) || h.s[0]; S.v = v; goTo(W().find((x) => x.s.some((q) => q.id === s.id))); save(); map(); $('track').classList.remove('in'); void $('track').offsetWidth; $('track').classList.add('in'); }
 /** 지도를 새로 그림. keep = 스크롤 자리 그대로 */
 function map(keep) {
   if (!$('track')) {
-    $('map').innerHTML = `<div class="mt"><div><h1 id="mT"></h1><div class="chip" id="mS"></div><button class="chip" id="bList" aria-label="전체 목록">${I.list}</button></div><div class="gr">${[1, 2, 3].map((g) => `<button data-g="${g}">${g}학년</button>`).join('')}</div></div><div class="sea" id="sea"><div id="track"></div></div><div class="mb"><button id="mP" aria-label="이전 섬"></button><span id="mK" role="img"></span><button id="mN" aria-label="다음 섬"></button></div>`;
-    $('bList').onclick = list; $('mP').onclick = () => slide(gi() - 1); $('mN').onclick = () => slide(gi() + 1); $('map').querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { const g = +b.dataset.g; if (g === S.g) return; const l = D.filter((x) => x.g === g); slide(D.indexOf(l[Math.min(S.i[g] || 0, l.length - 1)])); }; }); swipe();
+    $('map').innerHTML = `<div class="mt"><div><div class="vw" role="group" aria-label="지도 보기"><button data-v="g">학년별</button><button data-v="f">분야별</button></div><div class="chip" id="mS"></div><button class="chip" id="bList" aria-label="전체 목록">${I.list}</button></div><div id="mG"></div><h1 id="mT"></h1></div><div class="sea" id="sea"><div id="track"></div></div><div class="mb"><button id="mP" aria-label="이전 섬"></button><span id="mK" role="img"></span><button id="mN" aria-label="다음 섬"></button></div>`;
+    $('bList').onclick = list; $('mP').onclick = () => slide(gi() - 1); $('mN').onclick = () => slide(gi() + 1); $('map').querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => view(b.dataset.v); }); swipe();
   }
-  const old = $('track').children[1], y = keep && old ? old.scrollTop : null, i = gi(); M.w = $('sea').clientWidth; M.busy = false; $('track').innerHTML = ''; [i - 1, i, i + 1].forEach((k) => { const e = D[k] ? pane(D[k]) : Object.assign(document.createElement('section'), { className: 'pane ' + ISL[kOf(D[i])].b, to: 0 }); $('track').append(e); e.scrollTop = e.to; }); if (y !== null) $('track').children[1].scrollTop = y; put(0); head();
+  const old = $('track').children[1], y = keep && old ? old.scrollTop : null, i = gi(); M.w = $('sea').clientWidth; M.busy = false; $('track').innerHTML = ''; [i - 1, i, i + 1].forEach((k) => { const e = W()[k] ? pane(W()[k]) : Object.assign(document.createElement('section'), { className: 'pane ' + ISL[kOf(W()[i])].b, to: 0 }); $('track').append(e); e.scrollTop = e.to; }); if (y !== null) $('track').children[1].scrollTop = y; put(0); head();
 }
-/** D의 i번째 섬으로 미끄러져 감 */
+/** 지금 지도의 i번째 섬으로 미끄러져 감 */
 function slide(i, ms = 420) {
-  const c = gi(), x = D[i]; if (!x || i === c || M.busy) { if (!M.busy) put(0, 260); return; } M.busy = true; const d = i > c ? 1 : -1, t = $('track');
+  const c = gi(), A = W(), x = A[i]; if (!x || i === c || M.busy) { if (!M.busy) put(0, 260); return; } M.busy = true; const d = i > c ? 1 : -1, t = $('track');
   if (Math.abs(i - c) > 1) { const e = pane(x), q = t.children[1 + d]; q.replaceWith(e); e.scrollTop = e.to; }
-  S.g = x.g; S.i[x.g] = isl().indexOf(x); save(); head(); void t.offsetWidth; put(-d * M.w, ms); const go = t.children[1 + d];
-  setTimeout(() => { M.busy = false; if (go.parentNode !== t) return; const o = D[i + d], e = o ? pane(o) : Object.assign(document.createElement('section'), { className: 'pane ' + ISL[kOf(x)].b, to: 0 }), p = D[i - d] && Math.abs(i - c) > 1 ? pane(D[i - d]) : null;   // 가운데로 옮기고 반대쪽 섬을 미리 그림
+  goTo(x); save(); head(); void t.offsetWidth; put(-d * M.w, ms); const go = t.children[1 + d];
+  setTimeout(() => { M.busy = false; if (go.parentNode !== t) return; const o = A[i + d], e = o ? pane(o) : Object.assign(document.createElement('section'), { className: 'pane ' + ISL[kOf(x)].b, to: 0 }), p = A[i - d] && Math.abs(i - c) > 1 ? pane(A[i - d]) : null;   // 가운데로 옮기고 반대쪽 섬을 미리 그림
     const from = t.children[1], out = t.children[1 - d]; out.remove(); if (d > 0) t.append(e); else t.prepend(e); if (p) { from.replaceWith(p); p.scrollTop = p.to; } e.scrollTop = e.to; put(0); }, ms + 20);
 }
 function swipe() {
   const sea = $('sea'); let a = null; sea.addEventListener('pointerdown', (e) => { M.moved = false; if (M.busy || (e.pointerType === 'mouse' && e.button)) return; a = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, on: false }; });
-  sea.addEventListener('pointermove', (e) => { if (!a || e.pointerId !== a.id) return; const dx = e.clientX - a.x, dy = e.clientY - a.y; if (!a.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { a = null; return; } if (Math.abs(dx) < 10) return; a.on = M.moved = true; a.x += dx > 0 ? 10 : -10; sea.setPointerCapture(a.id); } a.dx = e.clientX - a.x; const end = !D[gi() + (a.dx < 0 ? 1 : -1)]; put(end ? a.dx * .25 : a.dx); });
+  sea.addEventListener('pointermove', (e) => { if (!a || e.pointerId !== a.id) return; const dx = e.clientX - a.x, dy = e.clientY - a.y; if (!a.on) { if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { a = null; return; } if (Math.abs(dx) < 10) return; a.on = M.moved = true; a.x += dx > 0 ? 10 : -10; sea.setPointerCapture(a.id); } a.dx = e.clientX - a.x; const end = !W()[gi() + (a.dx < 0 ? 1 : -1)]; put(end ? a.dx * .25 : a.dx); });
   const up = (e) => { if (!a || e.pointerId !== a.id) return; const q = a, v = q.dx / Math.max(1, performance.now() - q.t); a = null; if (!q.on) return; setTimeout(() => { M.moved = false; }, 60); const go = Math.abs(q.dx) > M.w * .28 || (Math.abs(v) > .35 && Math.abs(q.dx) > 24); if (go && e.type === 'pointerup') slide(gi() + (q.dx < 0 ? 1 : -1), 300); else put(0, 260); }; sea.addEventListener('pointerup', up); sea.addEventListener('pointercancel', up);
 }
 
@@ -151,14 +160,14 @@ function intro() {
 /* ── 목록 ── */
 function list() {
   $('list').hidden = false; $('list').innerHTML = `<div class="lh"><div><h1>시뮬레이터 ${D.reduce((a, x) => a + x.s.length, 0)}개</h1><button class="rnd" id="lX" aria-label="닫기">${I.x}</button></div><input id="lQ" type="search" placeholder="찾기 (예: 달, 전류, 소화)" aria-label="시뮬레이터 찾기" autocomplete="off"></div><div class="lb" id="lB"></div>`;
-  const draw = () => { const k = $('lQ').value.trim().replace(/\s/g, ''); $('lB').innerHTML = [...D].sort((a, b) => (a.g === S.g ? 0 : a.g) - (b.g === S.g ? 0 : b.g)).map((x) => { const l = x.s.filter((s) => !k || (s.n + s.d + x.n + s.c).replace(/\s/g, '').includes(k)); return l.length ? `<h2>${x.g}학년 ${x.r}. ${x.n}</h2>` + l.map((s) => `<button class="row" data-u="${s.id}"><img src="img/${s.id}.webp" alt="" loading="lazy"><span>${s.n}<small>${s.c}</small></span><i>${nstar(s.id) ? stars(nstar(s.id)) : ''}</i></button>`).join('') : ''; }).join('') || '<p style="padding:30px 0;text-align:center">찾는 시뮬레이터가 없어요. 다른 말로 찾아보세요.</p>'; if (!k) $('lB').insertAdjacentHTML('beforeend', '<button class="big sub" id="lA" style="margin-top:22px">앱 소개 보기</button><button class="big sub" id="lC" style="margin-top:10px">내 기록 모두 지우기</button>');
-    $('lB').querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => { const id = b.dataset.u; D.forEach((x) => { if (x.s.some((s) => s.id === id)) { S.g = x.g; S.i[x.g] = isl().indexOf(x); } }); save(); $('list').hidden = true; map(); sheet(id); }; });
-    if ($('lA')) $('lA').onclick = () => { $('list').hidden = true; intro(); }; const c = $('lC'); if (c) c.onclick = () => { if (!c.dataset.y) { c.dataset.y = 1; c.textContent = '한 번 더 누르면 모두 지워져요'; c.classList.remove('sub'); return; } try { Object.keys(localStorage).filter((q) => q.startsWith('science-')).forEach((q) => localStorage.removeItem(q)); Object.keys(localStorage).filter((q) => q.includes('sim')).forEach((q) => localStorage.removeItem(q)); } catch (_) { /* 무시 */ } U = {}; S = { g: S.g, i: {} }; S.i = {}; save(); $('list').hidden = true; map(); say('기록을 모두 지웠어요'); }; };
+  const draw = () => { const k = $('lQ').value.trim().replace(/\s/g, ''); $('lB').innerHTML = [...W()].sort((a, b) => (a.g === tab() ? 0 : a.g) - (b.g === tab() ? 0 : b.g)).map((x) => { const l = x.s.filter((s) => !k || (s.n + s.d + x.n + s.c + (byF() ? FN[x.g - 1] : '')).replace(/\s/g, '').includes(k)); return l.length ? `<h2>${byF() ? `${FN[x.g - 1]} · ` : `${x.g}학년 ${x.r}. `}${x.n}</h2>` + l.map((s) => `<button class="row" data-u="${s.id}"><img src="img/${s.id}.webp" alt="" loading="lazy"><span>${s.n}<small>${byF() ? grade(s.id) + '학년 · ' : ''}${s.c}</small></span><i>${nstar(s.id) ? stars(nstar(s.id)) : ''}</i></button>`).join('') : ''; }).join('') || '<p style="padding:30px 0;text-align:center">찾는 시뮬레이터가 없어요. 다른 말로 찾아보세요.</p>'; if (!k) $('lB').insertAdjacentHTML('beforeend', '<button class="big sub" id="lA" style="margin-top:22px">앱 소개 보기</button><button class="big sub" id="lC" style="margin-top:10px">내 기록 모두 지우기</button>');
+    $('lB').querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => { const id = b.dataset.u; goTo(W().find((x) => x.s.some((s) => s.id === id))); save(); $('list').hidden = true; map(); sheet(id); }; });
+    if ($('lA')) $('lA').onclick = () => { $('list').hidden = true; intro(); }; const c = $('lC'); if (c) c.onclick = () => { if (!c.dataset.y) { c.dataset.y = 1; c.textContent = '한 번 더 누르면 모두 지워져요'; c.classList.remove('sub'); return; } try { Object.keys(localStorage).filter((q) => q.startsWith('science-')).forEach((q) => localStorage.removeItem(q)); Object.keys(localStorage).filter((q) => q.includes('sim')).forEach((q) => localStorage.removeItem(q)); } catch (_) { /* 무시 */ } U = {}; S = { v: S.v, g: S.g, i: {}, f: S.f, j: {} }; save(); $('list').hidden = true; map(); say('기록을 모두 지웠어요'); }; };
   $('lQ').oninput = draw; $('lX').onclick = () => { $('list').hidden = true; }; draw();
 }
 /** 안드로이드 뒤로 단추: 열린 것을 하나 닫고 true, 지도뿐이면 false(앱을 나감) */
 window.appBack = () => { if (!$('intro').hidden) return false; if (qz) qz.close(); else if (sim) { const id = sim.id; stop(); sheet(id); } else if (!$('start').hidden) noStart(); else if (!$('result').hidden) { $('result').hidden = true; map(); } else if (!$('list').hidden) $('list').hidden = true; else if (!$('sheet').hidden) shut(); else return false; return true; };
 (async () => {
   if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) { $('map').innerHTML = '<div class="card" style="margin:auto;border-radius:28px"><h2>업데이트가 필요해요</h2><p>플레이 스토어에서 ‘Android 시스템 WebView’와 ‘Chrome’을 업데이트한 뒤 다시 열어 주세요.</p></div>'; return; }
-  D = await (await fetch('data.json')).json(); try { const r = await fetch('quiz.json'); if (r.ok) Q = await r.json(); } catch (_) { /* 문제 없이 */ } try { const r = await fetch('start.json'); if (r.ok) ST = await r.json(); } catch (_) { /* 시작 화면 없이 */ } ISL = await (await fetch('isl.json')).json(); try { const r = await fetch('about.json'); if (r.ok) ABOUT = await r.json(); } catch (_) { /* 문의처 없이 */ } migrate(); map(); if (!/[?&]go/.test(location.search)) intro();
+  D = await (await fetch('data.json')).json(); try { const r = await fetch('quiz.json'); if (r.ok) Q = await r.json(); } catch (_) { /* 문제 없이 */ } try { const r = await fetch('start.json'); if (r.ok) ST = await r.json(); } catch (_) { /* 시작 화면 없이 */ } ISL = await (await fetch('isl.json')).json(); try { const o = await (await fetch('field.json')).json(); FN = o.n; F = o.s.map((x) => ({ ...x, s: x.s.map(unit) })); } catch (_) { /* 학년별만 */ } try { const r = await fetch('about.json'); if (r.ok) ABOUT = await r.json(); } catch (_) { /* 문의처 없이 */ } migrate(); map(); if (!/[?&]go/.test(location.search)) intro();
 })();

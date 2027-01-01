@@ -18,9 +18,13 @@ h1, h2 { font-family: var(--jua); font-weight: 400; line-height: 1.2; }
 /* 지도 */
 #map { position: fixed; inset: 0; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
 .mt { background: var(--sea); color: #fff; padding: calc(12px + var(--top)) 16px 12px; display: flex; flex-direction: column; gap: 10px; z-index: 3; }
-.mt > div { display: flex; align-items: center; gap: 8px; } .mt h1 { flex: 1; font-size: 28px; } .mt h1.long { font-size: 21px; }
+.mt > div { display: flex; align-items: center; gap: 8px; }
+.vw { flex: 1; } .vw button { height: 44px; padding: 0 2px; margin-right: 14px; font: 400 22px/44px var(--jua); color: #fff; opacity: .62; border-bottom: 4px solid transparent; } .vw button[aria-pressed=true] { opacity: 1; border-color: #fff; }
+.mt h1 { font-size: 24px; line-height: 28px; text-align: center; margin: 2px 0 -2px; } .mt h1.long { font-size: 19px; }
 .chip { display: flex; align-items: center; gap: 6px; height: 44px; border-radius: 22px; padding: 0 14px; background: rgba(0,0,0,.22); font: 400 18px/1 var(--jua); color: #fff; }
 .gr button { flex: 1; height: 44px; border-radius: 22px; background: rgba(255,255,255,.18); font: 400 17px/1 var(--jua); color: #fff; } .gr button[aria-pressed=true] { background: #fff; color: var(--sea); }
+.gr.f { gap: 6px; } .gr.f button { flex: auto; padding: 0 8px; font-size: 16px; white-space: nowrap; } #track.in .pane { animation: seen .35s; } @keyframes seen { from { opacity: .25; } }
+.sta b small { display: inline-block; margin-right: 5px; padding: 0 6px; border-radius: 8px; font-size: 12px; line-height: 1.5; font-weight: 700; color: #fff; background: #2F7D4F; } .sta b small.g2 { background: #2B6CB0; } .sta b small.g3 { background: #7A4BB0; }
 .mt { transition: background .4s; }
 .sea { flex: 1; min-height: 0; overflow: hidden; position: relative; background: var(--sea); touch-action: pan-y; }
 #track { position: absolute; inset: 0; display: flex; width: 300%; will-change: transform; } .pane { flex: 1; min-width: 0; height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; } .pane::-webkit-scrollbar { display: none; }
