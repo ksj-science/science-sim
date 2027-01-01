@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* 휴대폰 앱 묶기: node tools/build-app.mjs [--quiz 폴더]
  *   app/data.json(섬·역 목록)과 app/quiz.json(연습 문제 — .gitignore, 저장소에 올리지 않음)을 만들고
+ *   app/start.json(시작 화면의 질문·예상 보기·알아낸 것, 저장소에 올리지 않음)도 만들고
  *   .work/app/www/ 에 앱·v3 시뮬레이터·공통 파일만 모은다. APK는 app/android/build.sh
  * 문제 원본: .work/app/quiz/*.txt — "@단원ID" 아래 한 줄에 하나: 미션ID|질문|정답|오답|오답[|오답]|까닭 (드라이브 문항 대기열에 백업) */
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
@@ -20,6 +21,12 @@ if (fs.existsSync(qd)) {
   }
   fs.writeFileSync(at('app/quiz.json'), JSON.stringify(Q));
 }
+const sf = at('.work/app/start/start.txt'), ST = {};   // 단원ID|질문|예상 질문|정답|오답|오답|알아볼 것|알아낸 것|까닭 (드라이브 문항 대기열에 백업)
+if (fs.existsSync(sf)) {
+  fs.readFileSync(sf, 'utf8').split('\n').filter((l) => l.trim()).forEach((l, i) => { const p = l.split('|'); if (p.length !== 9) throw new Error('시작 화면 형식: ' + l); const h = [...p[2]].reduce((v, c) => (v * 31 + c.codePointAt(0)) % 9973, i) % 3, o = [p[4], p[5]]; o.splice(h, 0, p[3]); ST[p[0]] = { h: p[1], p: p[2], o, a: h, l: p[6], r: p[7], w: p[8] }; });
+  fs.writeFileSync(at('app/start.json'), JSON.stringify(ST));
+}
+const ns = v3.filter((u) => !ST[u.id] || !fs.existsSync(at('app/img/start', u.id + '.webp'))).map((u) => u.id); if (ns.length) throw new Error('시작 화면 글이나 그림이 없음(.work/app/start/start.txt, tools/scenes/render.mjs): ' + ns.join(' '));
 const ct = at('.work/app/contact.txt'); if (fs.existsSync(ct)) fs.writeFileSync(at('app/about.json'), JSON.stringify({ mail: fs.readFileSync(ct, 'utf8').trim() })); else console.log('문의 이메일 없음: .work/app/contact.txt에 적으면 첫 화면에 나옴');
 const isl = fs.existsSync(at('app/isl.json')) ? JSON.parse(fs.readFileSync(at('app/isl.json'), 'utf8')) : {}, bad = D.filter((x) => !isl[x.g + x.r] || isl[x.g + x.r].st.length !== x.s.length || !fs.existsSync(at('app/img/isl', isl[x.g + x.r].f + '.webp'))).map((x) => x.g + x.r); if (bad.length) throw new Error('섬 그림이 없거나 역 수가 다름(tools/islands/render.mjs로 만들 것): ' + bad.join(' '));
 const out = at('.work/app/www'); fs.rmSync(out, { recursive: true, force: true }); const cp = (p) => fs.cpSync(at(p), path.join(out, p), { recursive: true, filter: (s) => !/\/(android|demo\.json)$|\.md$/.test(s) });

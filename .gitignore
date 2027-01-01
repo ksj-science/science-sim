@@ -34,6 +34,9 @@ node_modules/
 
 # 앱 연습 문제(정답 포함) — 공개 저장소에 올리지 않음
 app/quiz.json
+# 앱 시작 화면의 질문·예상·알아낸 것(정답 포함)과 다시 만들 수 있는 그림(node tools/scenes/render.mjs)
+app/start.json
+app/img/start/
 # 앱 첫 화면의 문의 이메일, 다시 만들 수 있는 섬 그림(node tools/islands/render.mjs)
 app/about.json
 app/isl.json

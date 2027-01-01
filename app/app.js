@@ -3,9 +3,9 @@
 'use strict';
 const $ = (id) => document.getElementById(id), esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), KEY = 'science-app:v1', NAT = window.Android || null;
 const ic = (d, c = 'ic') => `<svg class="${c}" viewBox="0 0 24 24" aria-hidden="true">${d.split('|').map((p) => `<path d="${p}"/>`).join('')}</svg>`;
-const I = { back: ic('M15 5l-7 7 7 7'), next: ic('M9 5l7 7-7 7'), x: ic('M6 6l12 12M18 6L6 18'), ok: ic('M5 12.5l4.5 4.5L19 7.5'), flag: ic('M6 21V4M6 5h11l-3 4 3 4H6'), list: ic('M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'), play: ic('M8 5l11 7-11 7z') };
+const I = { back: ic('M15 5l-7 7 7 7'), next: ic('M9 5l7 7-7 7'), x: ic('M6 6l12 12M18 6L6 18'), ok: ic('M5 12.5l4.5 4.5L19 7.5'), flag: ic('M6 21V4M6 5h11l-3 4 3 4H6'), list: ic('M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'), play: ic('M8 5l11 7-11 7z'), eye: ic('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5') };
 const star = (on) => `<svg class="st${on ? ' on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.5l-5.900 3.200 1.200-6.600L2.500 9.500l6.600-.9z"/></svg>`, stars = (n) => star(n > 0) + star(n > 1) + star(n > 2);
-let D = null, ISL = {}, ABOUT = {}, Q = {}, U = {}, S = { g: 1, i: {} }, cur = null, sim = null, qz = null;
+let D = null, ISL = {}, ABOUT = {}, Q = {}, ST = {}, U = {}, S = { g: 1, i: {} }, cur = null, sim = null, qz = null;
 try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; U = o.U || {}; S = { ...S, ...o.S }; } catch (_) { /* 처음이거나 저장이 막힘 */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ U, S })); } catch (_) { say('저장 공간이 모자라 기록을 남기지 못했어요'); } };
 const say = (t) => { const e = $('say'); e.textContent = t; e.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => e.classList.remove('on'), 2400); };
@@ -58,9 +58,28 @@ function swipe() {
   const up = (e) => { if (!a || e.pointerId !== a.id) return; const q = a, v = q.dx / Math.max(1, performance.now() - q.t); a = null; if (!q.on) return; setTimeout(() => { M.moved = false; }, 60); const go = Math.abs(q.dx) > M.w * .28 || (Math.abs(v) > .35 && Math.abs(q.dx) > 24); if (go && e.type === 'pointerup') slide(gi() + (q.dx < 0 ? 1 : -1), 300); else put(0, 260); }; sea.addEventListener('pointerup', up); sea.addEventListener('pointercancel', up);
 }
 
+/* ── 시작 화면 ── 처음 하는 단원이면 생활 속 질문을 보고 예상(u.g, 점수에 안 넣음)을 고른 뒤 실험을 시작. start.json은 빌드 때 만듦(저장소에는 없음) */
+const fresh = (id) => { const u = un(id); return !!ST[id] && !u.n && !u.did && !u.old && !Object.keys(u.a).length; }, noStart = () => { $('start').hidden = true; $('start').innerHTML = ''; };
+function start(id) {
+  cur = id; const x = ST[id], u = un(id), s = unit(id), g = D.find((q) => q.s.includes(s)), e = $('start');
+  e.hidden = false; e.scrollTop = 0; e.innerHTML = `<div class="pic"><img src="img/start/${id}.webp" alt=""><button class="rnd" id="tX" aria-label="지도로">${I.back}</button>${qs(id).length ? '<button class="onlyq" id="tQ">확인 문제만 풀기</button>' : ''}</div>
+    <section class="bd"><div><small>${g.g}학년 · ${g.n} · ${s.n}</small><h1>${esc(x.h)}</h1></div><h2>${esc(x.p)}</h2><div class="op" role="group" aria-label="내 예상">${x.o.map((t, i) => `<button data-o="${i}"><span>${esc(t)}</span>${I.ok}</button>`).join('')}</div><p class="ln">${I.eye}<span>${esc(x.l)}</span></p><button class="big" id="tGo"></button></section>`;
+  const mark = () => { e.querySelectorAll('[data-o]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.o === u.g)); $('tGo').classList.toggle('sub', u.g === undefined); $('tGo').textContent = u.g === undefined ? '예상하지 않고 시작하기' : '실험으로 확인하기'; };
+  e.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { u.g = +b.dataset.o; save(); mark(); }; }); mark();
+  $('tX').onclick = noStart; $('tGo').onclick = () => play(id); if ($('tQ')) $('tQ').onclick = () => { noStart(); quiz(id, left(id), () => (solved(id) ? result(id) : map())); };
+}
+/** 처음 예상과 실험으로 알아낸 것 */
+const guess = (id) => { const x = ST[id], g = un(id).g; return x ? `<div class="vs">${g === undefined ? '' : `<div><span>처음 내 예상</span>${esc(x.o[g])}</div>`}<div><span>실험으로 알아낸 것</span>${esc(x.r)}</div></div><p>${esc(x.w)}</p>` : ''; };
+/** 실험을 끝내고 [메뉴]를 눌렀을 때 한 번 */
+function ending(id) {
+  const x = ST[id], u = un(id), L = here().s, nx = L[L.findIndex((s) => s.id === id) + 1], e = $('start'); u.e = 1; save();
+  e.hidden = false; e.scrollTop = 0; e.innerHTML = `<div class="pic"><img src="img/start/${id}.webp" alt=""></div><section class="bd"><div><small>${unit(id).n} 탐험 끝</small><h1>${u.g === undefined ? '실험으로 답을 찾았어요' : u.g === x.a ? '예상이 맞았어요!' : '예상과 달랐어요. 새로 알아냈네요!'}</h1></div>${guess(id)}${nx ? `<button class="big" id="tN">다음 역: ${nx.n}</button>` : ''}<button class="big sub" id="tM">지도로 돌아가기</button></section>`;
+  $('tM').onclick = noStart; if (nx) $('tN').onclick = () => { noStart(); sheet(nx.id); };
+}
+
 /* ── 역 정보 ── */
 function sheet(id) {
-  cur = id; const s = unit(id), u = un(id), q = qs(id), t = nstar(id), part = Object.keys(u.a).length, all = solved(id);
+  if (fresh(id)) { start(id); return; } cur = id; const s = unit(id), u = un(id), q = qs(id), t = nstar(id), part = Object.keys(u.a).length, all = solved(id);
   $('sheet').hidden = false; $('sheet').innerHTML = `<section class="card" role="dialog" aria-label="${esc(s.n)}"><header><h2>${s.n}</h2><button class="rnd" id="sX" aria-label="닫기">${I.x}</button></header><img src="img/${id}.webp" alt=""><p>${s.d}</p>
     <div class="stat"><div>실험 미션<b>${u.N ? `${u.n} / ${u.N}` : '시작 전'}</b></div><div>확인 문제<b>${q.length ? (all ? `${right(id, 'a')} / ${q.length} 맞음` : `${part} / ${q.length} 풀었음`) : '준비 중'}</b></div></div>${u.n || part ? score(id) : ''}
     <button class="big" id="sGo">${I.play}${u.n ? (u.n === u.N ? '실험 다시 하기' : '이어서 탐험하기') : '탐험 시작'}</button>
@@ -77,7 +96,7 @@ function fit() {   // 가로 화면을 너비 1190px 넘는 가상 화면으로 
   if (!sim) return; const w = innerWidth, h = innerHeight, tall = h > w, L = tall ? h : w, T = tall ? w : h, r = L / T, H = Math.max(590, 1190 / r), W = r * H, t = $('turn'); t.style.width = L + 'px'; t.style.height = T + 'px'; t.style.transform = tall ? `translate(${w}px,0) rotate(90deg)` : 'none'; const f = sim.f; f.style.width = Math.round(W) + 'px'; f.style.height = Math.round(H) + 'px'; f.style.transform = `scale(${T / Math.round(H)})`;
 }
 function play(id, m) {
-  cur = id; const s = unit(id), t = $('turn'); $('play').hidden = false; t.innerHTML = `<div class="wait" id="wait"><button class="rnd" aria-label="지도로" onclick="appBack()">${I.back}</button><svg class="ph" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2.500" width="10" height="19" rx="2"/><path d="M11 18.500h2"/></svg><div>${s.n}<br><small>휴대폰을 옆으로 돌려 주세요</small></div></div>`;
+  noStart(); cur = id; const s = unit(id), t = $('turn'); $('play').hidden = false; t.innerHTML = `<div class="wait" id="wait"><button class="rnd" aria-label="지도로" onclick="appBack()">${I.back}</button><svg class="ph" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" aria-hidden="true"><rect x="7" y="2.500" width="10" height="19" rx="2"/><path d="M11 18.500h2"/></svg><div>${s.n}<br><small>휴대폰을 옆으로 돌려 주세요</small></div></div>`;
   const f = document.createElement('iframe'); f.title = s.n; f.allow = 'autoplay'; sim = { id, f, map: null, t0: Date.now() }; f.src = `../sims/${id}/index.html?app=1${m ? '&m=' + m : ''}${(location.search.match(/&ts=\d+/) || [''])[0]}`; t.prepend(f); if (NAT) NAT.landscape(true); fit();
 }
 function stop() { if (!sim) return; const f = sim.f; f.remove(); sim = null; qz = null; $('turn').innerHTML = ''; $('play').hidden = true; if (NAT) NAT.landscape(false); save(); map(); }
@@ -89,7 +108,7 @@ window.addEventListener('message', (e) => {
   else if (d.type === 'app-back') { stop(); sheet(id); }
   else if (d.type === 'app-quiz') quiz(id, left(id).filter((i) => !d.g || sim.map[qs(id)[i].m] === d.g), () => tell(), $('turn'));
   else if (d.type === 'app-op') { u.k = (u.k || 0) + 1; if (u.k % 5 === 0) save(); }
-  else if (d.type === 'app-menu') stop();
+  else if (d.type === 'app-menu') { stop(); if (ST[id] && !u.e && u.N && u.n === u.N) ending(id); }
 });
 let rz; addEventListener('resize', () => { fit(); clearTimeout(rz); rz = setTimeout(() => { fit(); if (!sim && D && $('list').hidden && $('intro').hidden) map(true); }, 180); });
 
@@ -115,7 +134,7 @@ function result(id) {
   cur = id; map(); const q = qs(id), u = un(id), n = q.length, r1 = right(id, 'f'), r2 = right(id, 'a'), t = nstar(id), bad = q.map((x, i) => i).filter((i) => u.f[i] !== q[i].a), L = here().s, k = L.findIndex((s) => s.id === id), nx = L[k + 1]; save();
   const msg = r1 === n ? '모두 맞혔어요. 정말 잘했어요!' : r2 === n ? `다시 풀어서 모두 맞혔어요!` : r1 >= n * .6 ? '틀린 문제를 살펴보고 다시 풀어 봐요.' : '실험을 다시 보면 답을 찾을 수 있어요.';
   $('result').hidden = false; $('result').scrollTop = 0; $('result').innerHTML = `<div class="rt"><h1>${unit(id).n} 탐험 끝!</h1><div class="rs" aria-label="별 ${t}개">${stars(t)}</div><div class="sc">${n}문제 중 ${r1}문제${r2 > r1 ? ` → 다시 풀어 ${r2}문제` : ''}</div><p>${msg}</p><div class="nums">${q.map((x, i) => `<div class="${u.f[i] === x.a ? '' : 'no'}"><span>${u.f[i] === x.a ? I.ok : I.x}</span>${i + 1}번</div>`).join('')}</div></div>
-    <div class="rb">${score(id)}${bad.length ? `<h2>틀린 문제 ${bad.length}개</h2>` + bad.map((i) => `<div class="wr"><h3>${i + 1}번. ${esc(q[i].q)}</h3><div class="ans"><div class="n">내 답<b>${esc(q[i].o[u.f[i]] ?? '-')}</b></div><div class="y">정답<b>${esc(q[i].o[q[i].a])}</b></div></div><p>${esc(q[i].w)}</p><button class="big sub" data-m="${q[i].m}">이 실험 다시 보기</button></div>`).join('') : `<h2>틀린 문제가 없어요</h2><p>배운 내용을 잘 이해했어요. 다음 역으로 가 볼까요?</p>`}
+    <div class="rb">${score(id)}${ST[id] && u.g !== undefined ? `<h2>내 예상과 견주어 보기</h2><div class="wr"><h3>${esc(ST[id].p)}</h3>${guess(id)}</div>` : ''}${bad.length ? `<h2>틀린 문제 ${bad.length}개</h2>` + bad.map((i) => `<div class="wr"><h3>${i + 1}번. ${esc(q[i].q)}</h3><div class="ans"><div class="n">내 답<b>${esc(q[i].o[u.f[i]] ?? '-')}</b></div><div class="y">정답<b>${esc(q[i].o[q[i].a])}</b></div></div><p>${esc(q[i].w)}</p><button class="big sub" data-m="${q[i].m}">이 실험 다시 보기</button></div>`).join('') : `<h2>틀린 문제가 없어요</h2><p>배운 내용을 잘 이해했어요. 다음 역으로 가 볼까요?</p>`}
     <div class="acts">${r2 < n ? '<button class="big" id="rW">틀린 문제 다시 풀기</button>' : nx ? `<button class="big" id="rN">다음 역: ${nx.n}</button>` : ''}<button class="big sub" id="rM">지도로 돌아가기</button></div></div>`;
   const off = () => { $('result').hidden = true; }; $('rM').onclick = () => { off(); map(); }; if ($('rN')) $('rN').onclick = () => { off(); sheet(nx.id); }; if ($('rW')) $('rW').onclick = () => { const w = q.map((x, i) => i).filter((i) => u.a[i] !== q[i].a); w.forEach((i) => delete u.a[i]); off(); quiz(id, w, () => (solved(id) ? result(id) : map())); };
   $('result').querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { off(); play(id, b.dataset.m); }; });
@@ -138,8 +157,8 @@ function list() {
   $('lQ').oninput = draw; $('lX').onclick = () => { $('list').hidden = true; }; draw();
 }
 /** 안드로이드 뒤로 단추: 열린 것을 하나 닫고 true, 지도뿐이면 false(앱을 나감) */
-window.appBack = () => { if (!$('intro').hidden) return false; if (qz) qz.close(); else if (sim) { const id = sim.id; stop(); sheet(id); } else if (!$('result').hidden) { $('result').hidden = true; map(); } else if (!$('list').hidden) $('list').hidden = true; else if (!$('sheet').hidden) shut(); else return false; return true; };
+window.appBack = () => { if (!$('intro').hidden) return false; if (qz) qz.close(); else if (sim) { const id = sim.id; stop(); sheet(id); } else if (!$('start').hidden) noStart(); else if (!$('result').hidden) { $('result').hidden = true; map(); } else if (!$('list').hidden) $('list').hidden = true; else if (!$('sheet').hidden) shut(); else return false; return true; };
 (async () => {
   if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) { $('map').innerHTML = '<div class="card" style="margin:auto;border-radius:28px"><h2>업데이트가 필요해요</h2><p>플레이 스토어에서 ‘Android 시스템 WebView’와 ‘Chrome’을 업데이트한 뒤 다시 열어 주세요.</p></div>'; return; }
-  D = await (await fetch('data.json')).json(); try { const r = await fetch('quiz.json'); if (r.ok) Q = await r.json(); } catch (_) { /* 문제 없이 */ } ISL = await (await fetch('isl.json')).json(); try { const r = await fetch('about.json'); if (r.ok) ABOUT = await r.json(); } catch (_) { /* 문의처 없이 */ } migrate(); map(); if (!/[?&]go/.test(location.search)) intro();
+  D = await (await fetch('data.json')).json(); try { const r = await fetch('quiz.json'); if (r.ok) Q = await r.json(); } catch (_) { /* 문제 없이 */ } try { const r = await fetch('start.json'); if (r.ok) ST = await r.json(); } catch (_) { /* 시작 화면 없이 */ } ISL = await (await fetch('isl.json')).json(); try { const r = await fetch('about.json'); if (r.ok) ABOUT = await r.json(); } catch (_) { /* 문의처 없이 */ } migrate(); map(); if (!/[?&]go/.test(location.search)) intro();
 })();
