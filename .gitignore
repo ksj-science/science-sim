@@ -41,3 +41,5 @@ app/img/start/
 app/about.json
 app/isl.json
 app/img/isl/
+
+__pycache__/
