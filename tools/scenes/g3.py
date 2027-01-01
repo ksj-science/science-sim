@@ -108,26 +108,29 @@ def _():
     n, m = 190, 150; vs, fs = [], []; lid = lambda x: (.50*max(0, 1-(x/1.02)**2)**.62*(1+.12*x), -.30*max(0, 1-(x/1.02)**2)**.75)
     for j in range(m):
         for i in range(n):
-            x = -2.4+4.8*i/(n-1); z = -2.2+4.4*j/(m-1); t, b = lid(x); y = -.98*math.sqrt(max(.02, 1-(x*x*.45+z*z*.5)/1.9)) if x*x*.45+z*z*.5 < 1.88 else -.1; y = y*.9-.25
-            if abs(x) < 1.02 and b < z < t: y = .55
+            x = -2.4+4.8*i/(n-1); z = -2.2+4.4*j/(m-1); t, b = lid(x); dz = 4.4/(m-1); z = (t if t <= z < t+dz else b if b-dz < z <= b else z) if abs(x) < 1.02 else z; y = -.98*math.sqrt(max(.02, 1-(x*x*.45+z*z*.5)/1.9)) if x*x*.45+z*z*.5 < 1.88 else -.1; y = y*.9-.25
+            if abs(x) < 1.02 and b+1e-6 < z < t-1e-6: y = 9
             else:
                 d = (z-t) if z > (t+b)/2 else (b-z); d = max(0, d) if abs(x) < 1.02 else math.hypot(abs(x)-1.02, z)+.0
                 y -= .09*math.exp(-(d/.06)**2); y += .12*math.exp(-((d-.3)/.045)**2)*(z > 0)*(abs(x) < 1.15); y -= .15*math.exp(-((z-1.15)/.3)**2)
             vs.append((x, y, z))
     for j in range(m-1):
-        for i in range(n-1): a = j*n+i; fs.append((a, a+1, a+n+1, a+n))
-    mesh(vs, fs, K); ball(.99, mat('#f4efec', .15, sss=.05, coat=1, col2='#f0dedb', vs=3), (0, 0, .06))
+        for i in range(n-1): a = j*n+i; q_ = (a, a+1, a+n+1, a+n); max(vs[k][1] for k in q_) < 5 and fs.append(q_)
+    mesh(vs, fs, K); ball(.99, mat('#f4efec', .15, sss=.05, coat=1, col2='#f0dedb', vs=3), (0, 0, .06), sc=(1.16, 1, 1))
     N = 512; y, x = np.mgrid[-1:1:N*1j, -1:1:N*1j]; r = np.hypot(x, y); a = np.arctan2(y, x); g = np.random.default_rng(3); f = np.zeros_like(r); 
     for k in range(60): w = g.integers(12, 130); f += np.cos(w*a+g.uniform(0, 6.28)+1.5*np.sin(5*r*g.random()))/60**.5
     b = np.clip(.5+.28*f, 0, 1); c = np.stack([.10+.30*b+.25*np.exp(-((r-.42)/.1)**2), .07+.19*b+.12*np.exp(-((r-.42)/.1)**2), .03+.08*b], -1); c *= np.clip((1.0-r)*7, .12, 1)[..., None]; c[r < .34] = 0
     im = bpy.data.images.new('iris', N, N, float_buffer=True); im.pixels.foreach_set(np.concatenate([c, np.ones((N, N, 1))], -1).astype(np.float32).ravel()); im.update(); im.pack(); M = bpy.data.materials.new('ir'); M.use_nodes = True; T = M.node_tree; bs = next(q for q in T.nodes if q.type == 'BSDF_PRINCIPLED'); i = T.nodes.new('ShaderNodeTexImage'); i.image = im; T.links.new(i.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = .4; bs.inputs['Coat Weight'].default_value = 1; T.links.new(i.outputs[0], bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value = .5
     vs, fs, uv = [], [], []; U, V_ = 20, 96
     for q in range(U+1):
-        for p in range(V_): r_ = .47*q/U; t = p/V_*6.283; xx, zz = r_*math.cos(t), r_*math.sin(t); vs.append((xx, -math.sqrt(1.0-xx*xx-zz*zz)-.004, zz+.06))
+        for p in range(V_): r_ = .47*q/U; t = p/V_*6.283; xx, zz = r_*math.cos(t), r_*math.sin(t); vs.append((xx, -math.sqrt(1.0-xx*xx-zz*zz)-.035, zz+.06))
     for q in range(U):
         for p in range(V_): p2 = (p+1) % V_; fs.append((q*V_+p, q*V_+p2, (q+1)*V_+p2, (q+1)*V_+p))
     o = mesh(vs, fs, M); l = o.data.uv_layers.new()
     for lp in o.data.loops: v = o.data.vertices[lp.vertex_index].co; l.data[lp.index].uv = (v.x/.94+.5, (v.z-.06)/.94+.5)
+    ball(1, mat('#c98a80', .35, sss=.05, coat=.6), (0, .02, .05), sc=(1.35, .5, .8))
+    sk = lambda x_, z_: -.98*math.sqrt(max(.02, 1-(x_*x_*.45+z_*z_*.5)/1.9))*.9-.34
+    for q in (0, 1): X = [-1.019*math.cos(i/90*math.pi) for i in range(91)]; tube([(x_, sk(x_, lid(x_)[q])+.03, lid(x_)[q]+(.012 if q == 0 else -.012)) for x_ in X], .03, mat('#cf8f78', .3, sss=.04, coat=.4))
     hc = bpy.data.curves.new('l', 'CURVE'); hc.dimensions = '3D'; hc.bevel_depth = .011; hc.bevel_resolution = 2; hc.materials.append(mat('#17100c', .4)); link(bpy.data.objects.new('l', hc)); random.seed(4)
     def hair(P, rr): s_ = hc.splines.new('NURBS'); s_.points.add(len(P)-1); s_.order_u = 3; s_.use_endpoint_u = True; [(setattr(s_.points[i], 'co', (*p, 1)), setattr(s_.points[i], 'radius', rr[i])) for i, p in enumerate(P)]
     for k in range(120): x_ = random.uniform(-.96, .98); z_ = lid(x_)[0]; L = .3+.1*random.random()+.08*x_; yb = -1.05*math.sqrt(1-.3*x_*x_); hair([(x_, yb-.0, z_+.01), (x_*1.12, yb-L*.75, z_+.05), (x_*1.28+random.uniform(-.03, .03), yb-L*.95, z_+L*.75)], (1, .8, .15))
