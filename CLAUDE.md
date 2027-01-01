@@ -200,6 +200,7 @@
 - **시작 화면 그림은 사실적으로(2027-01-01 선생님 요청)**: Blender(Cycles)와 인터넷의 CC0 3D 모델·실제 장소 사진(Poly Haven)으로 그립니다. 그림·재료는 올리지 않고 코드(`tools/scenes/` — `g1.py`·`g2a~c.py`·`g3.py`에 단원마다 장면 하나, 도구는 `kit.py`)로 다시 만듭니다:
   `python3 -m venv .work/app/bl && .work/app/bl/bin/pip install bpy pillow numpy` → `.work/app/bl/bin/python tools/scenes/ph.py`(재료 내려받기, 출처·라이선스도 이 파일에) → `.work/app/bl/bin/python tools/scenes/render.py app/img/start`(일부만: `<ID> …`, 빨리 보기: `FAST=1`, 모두 그리면 30~40분).
   환경의 허용 호스트에 `api.polyhaven.com`·`dl.polyhaven.org`가 있어야 합니다. 한 번에 하나만 돌립니다(메모리). 사람 얼굴은 사실적으로 만들기 어려워 사람보다 물건·장소를 가까이 찍은 장면으로 짭니다.
+  **사람이 나오는 5장은 그리지 않고 저작권 걱정 없는 실제 사진을 씁니다(2027-01-01 선생님 결정)**: `.work/app/bl/bin/python tools/scenes/photo.py app/img/start` — 주소·자르는 자리·출처·라이선스가 이 파일에 있습니다(NASA·Pexels·위키미디어 CC0). 사람 장면을 더할 때도 이 표에 더하고, 누구인지 알아볼 수 있는 얼굴은 쓰지 않습니다. AI로 만든 사람 그림은 몸·머리카락이 어색해 쓰지 않습니다.
 - 별점(100점): 확인 문제 60 + 실험 미션 20 + 직접 조작 20(목표 횟수 = 미션 수 × 2.5, 적어도 10). 30·65·90점부터 별 1·2·3개.
 - 미션을 해내면 장면이 잠기고([미션 다시 하기]를 눌러야 풀림), 확인 문제가 있으면 [다음] 자리가 [확인 문제]가 됩니다. 풀어야 [다음]이 나오고, 마지막에는 [처음으로]·[메뉴]가 나옵니다. 메시지: 시뮬레이터 → 앱 `app-ready`·`app-op`(조작 1회)·`app-quiz`·`app-menu`·`app-back`, 앱 → 시뮬레이터 `app-quiz`(`pend`=남은 문제가 있는 탭).
 - 미션을 해낸 뒤 [다음]을 누르기 전에는 다음 질문·카드·장면이 먼저 나오지 않게 합니다(2026-12-31 선생님 요청). 단원 코드에서 `window.__stage?.hush`(앱에서만 참)일 때 아직 안 푼 카드·빈칸을 그리지 않고, 화면을 바꿔 줘야 하면 `StageShell`의 `onNext(id)`에서 합니다.

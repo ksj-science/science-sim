@@ -74,28 +74,6 @@ def _():
         return group(O, loc, rot)
     for i in range(5): roll((-.62+i*.3, .12+.03*i, z0+.3), (72, 0, 14+i*2))
     roll((-.45, -.55, z0), (0, 0, 20)); roll((.2, -.5, z0), (0, 0, 80)); add('modified_thermos', (1.15, .75, .2), 1.5, (0, 0, 30), by='z'); cam((0, -3.7, 1.95), (.05, 0, .62), 38, f=(0, -.3, .6), blur=.02)
-@s('22-2-7-1-01')  # 풍선에 달라붙는 머리카락
-def _():
-    world('lythwood_room', 205, 1.4); K = mat('#e7b692', .5, sss=.08, bump=.05, bs=60)
-    O = [ball(1, K, (0, 0, 1.55), sc=(.5, .58, .64)), cyl(.21, .6, K, (0, .02, .75), bev=.05), blob([(0, .05, .45, .72, (1.15, .6, .75)), (0, .05, -.3, .8, (1.05, .6, 1.2)), (.5, .03, .42, .4), (-.5, .03, .42, .4), (0, .03, .75, .32)], mat('#2f86c9', .9, bump=.5, bs=70, sheen=.4), .04)]
-    for k in (-1, 1): O.append(blob([(k*.5, .02, 1.5, .09, (.5, 1, 1.5)), (k*.53, .05, 1.57, .08, (.5, 1, 1))], K, .012))
-    O.append(lathe([(.25, 0), (.28, .03), (.26, .09), (.23, .06)], mat('#25699e', .9), loc=(0, .03, .82)))
-    sc = ball(1, mat('#4a2c18', .8), (0, -.02, 1.6), 48, sc=(.515, .59, .645)); bc = V((.55, -.1, 3.05))
-    balloon(bc, '#e5262b', .72, (0, 18, 0), False)
-    random.seed(4); hm = [mat(c, .35, coat=.2) for c in ('#3b2212', '#5a3820', '#2a170c')]; c0 = V((0, -.02, 1.6)); D = {m: [] for m in hm}
-    for i in range(9000):
-        u = V((random.gauss(0, 1), random.gauss(0, 1), random.gauss(0, 1))).normalized(); 
-        if u.z < -.45 or (u.y > .55 and u.z < .35): continue
-        p = c0+V((u.x*.5, u.y*.575, u.z*.63)); up = max(0, (u.z-.35)*1.5+.3*u.x)*(random.random() < .55); dn = V((u.x*.1, u.y*.06, -.34-.3*max(0, u.z))); t = (bc-p).normalized(); ln = up*(.95+.3*random.random())
-        if up > .22: Q = [p, p+u*.1, p+u*.13+t*ln*.45+V((random.gauss(0, .03), random.gauss(0, .03), 0)), p+u*.1+t*ln+V((random.gauss(0, .08), random.gauss(0, .08), 0))]
-        else: Q = [p, p+u*.05, p+u*.06+dn*.5, p+u*.02+dn*random.uniform(.8, 1.1)]
-        D[random.choice(hm)].append(Q)
-    for m, L in D.items():
-        c = bpy.data.curves.new('h', 'CURVE'); c.dimensions = '3D'; c.bevel_depth = .0032; c.bevel_resolution = 1; c.resolution_u = 4; c.materials.append(m); link(bpy.data.objects.new('h', c))
-        for Q in L:
-            s_ = c.splines.new('NURBS'); s_.points.add(3); s_.order_u = 4; s_.use_endpoint_u = True
-            for i, q in enumerate(Q): s_.points[i].co = (*q, 1); s_.points[i].radius = (1, 1, .9, .3)[i]
-    cam((0, -5.8, 1.9), (.1, 0, 1.75), 42, f=(0, -.5, 1.7), blur=.05)
 def soda(loc, rot, sc=1, c='#d8232a', c2='#ffffff'):
     A = mat('#d5d9de', .22, 1); O = [lathe([(0, .05), (.25, .05), (.29, 0), (.33, .05), (.37, .12), (.375, .16)], A), lathe([(.375, .16), (.375, 1.12)], mat(c, .25, .5, coat=.5)), lathe([(.375, 1.12), (.37, 1.16), (.31, 1.28), (.315, 1.31), (.295, 1.31), (.28, 1.25), (0, 1.25)], A), box(.16, .28, .012, A, (0, -.05, 1.27), .005), cyl(.03, .03, A, (0, .02, 1.255))]
     for z, h in ((.42, .05), (.52, .26), (.83, .05)): O.append(lathe([(.3765, z), (.3765, z+h)], mat(c2, .25, .3, coat=.5)))

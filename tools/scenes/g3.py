@@ -102,41 +102,6 @@ def _():
     for r in range(4):
         for c in range(r+1): pin((c-r/2)*.44, 4.2+r*.38)
     bowl_ball(.34, (.12, .2, .34), '#1c55c8', (-30, 0, 25)); area((-2, -3, 3), (0, 0, 0), 1.2, 75, '#ffe6c8'); cam((-.25, -3.0, .95), (.02, 2, .52), 38, f=(.1, 0, .3), blur=.012)
-@s('15-3-4-1-01')  # 밝은 곳의 눈
-def _():
-    world('suburban_garden', 30, 1.3); K = mat('#d9a684', .5, sss=.06, bump=.35, bs=45, col2='#cf9576', vs=3); import numpy as np
-    n, m = 190, 150; vs, fs = [], []; lid = lambda x: (.50*max(0, 1-(x/1.02)**2)**.62*(1+.12*x), -.30*max(0, 1-(x/1.02)**2)**.75)
-    for j in range(m):
-        for i in range(n):
-            x = -2.4+4.8*i/(n-1); z = -2.2+4.4*j/(m-1); t, b = lid(x); dz = 4.4/(m-1); z = (t if t <= z < t+dz else b if b-dz < z <= b else z) if abs(x) < 1.02 else z; y = -.98*math.sqrt(max(.02, 1-(x*x*.45+z*z*.5)/1.9)) if x*x*.45+z*z*.5 < 1.88 else -.1; y = y*.9-.25
-            if abs(x) < 1.02 and b+1e-6 < z < t-1e-6: y = 9
-            else:
-                d = (z-t) if z > (t+b)/2 else (b-z); d = max(0, d) if abs(x) < 1.02 else math.hypot(abs(x)-1.02, z)+.0
-                y -= .09*math.exp(-(d/.06)**2); y += .12*math.exp(-((d-.3)/.045)**2)*(z > 0)*(abs(x) < 1.15); y -= .15*math.exp(-((z-1.15)/.3)**2)
-            vs.append((x, y, z))
-    for j in range(m-1):
-        for i in range(n-1): a = j*n+i; q_ = (a, a+1, a+n+1, a+n); max(vs[k][1] for k in q_) < 5 and fs.append(q_)
-    mesh(vs, fs, K); ball(.99, mat('#f4efec', .15, sss=.05, coat=1, col2='#f0dedb', vs=3), (0, 0, .06), sc=(1.16, 1, 1))
-    N = 512; y, x = np.mgrid[-1:1:N*1j, -1:1:N*1j]; r = np.hypot(x, y); a = np.arctan2(y, x); g = np.random.default_rng(3); f = np.zeros_like(r); 
-    for k in range(60): w = g.integers(12, 130); f += np.cos(w*a+g.uniform(0, 6.28)+1.5*np.sin(5*r*g.random()))/60**.5
-    b = np.clip(.5+.28*f, 0, 1); c = np.stack([.10+.30*b+.25*np.exp(-((r-.42)/.1)**2), .07+.19*b+.12*np.exp(-((r-.42)/.1)**2), .03+.08*b], -1); c *= np.clip((1.0-r)*7, .12, 1)[..., None]; c[r < .34] = 0
-    im = bpy.data.images.new('iris', N, N, float_buffer=True); im.pixels.foreach_set(np.concatenate([c, np.ones((N, N, 1))], -1).astype(np.float32).ravel()); im.update(); im.pack(); M = bpy.data.materials.new('ir'); M.use_nodes = True; T = M.node_tree; bs = next(q for q in T.nodes if q.type == 'BSDF_PRINCIPLED'); i = T.nodes.new('ShaderNodeTexImage'); i.image = im; T.links.new(i.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = .4; bs.inputs['Coat Weight'].default_value = 1; T.links.new(i.outputs[0], bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value = .5
-    vs, fs, uv = [], [], []; U, V_ = 20, 96
-    for q in range(U+1):
-        for p in range(V_): r_ = .47*q/U; t = p/V_*6.283; xx, zz = r_*math.cos(t), r_*math.sin(t); vs.append((xx, -math.sqrt(1.0-xx*xx-zz*zz)-.035, zz+.06))
-    for q in range(U):
-        for p in range(V_): p2 = (p+1) % V_; fs.append((q*V_+p, q*V_+p2, (q+1)*V_+p2, (q+1)*V_+p))
-    o = mesh(vs, fs, M); l = o.data.uv_layers.new()
-    for lp in o.data.loops: v = o.data.vertices[lp.vertex_index].co; l.data[lp.index].uv = (v.x/.94+.5, (v.z-.06)/.94+.5)
-    ball(1, mat('#c98a80', .35, sss=.05, coat=.6), (0, .02, .05), sc=(1.35, .5, .8))
-    sk = lambda x_, z_: -.98*math.sqrt(max(.02, 1-(x_*x_*.45+z_*z_*.5)/1.9))*.9-.34
-    for q in (0, 1): X = [-1.019*math.cos(i/90*math.pi) for i in range(91)]; tube([(x_, sk(x_, lid(x_)[q])+.03, lid(x_)[q]+(.012 if q == 0 else -.012)) for x_ in X], .03, mat('#cf8f78', .3, sss=.04, coat=.4))
-    hc = bpy.data.curves.new('l', 'CURVE'); hc.dimensions = '3D'; hc.bevel_depth = .011; hc.bevel_resolution = 2; hc.materials.append(mat('#17100c', .4)); link(bpy.data.objects.new('l', hc)); random.seed(4)
-    def hair(P, rr): s_ = hc.splines.new('NURBS'); s_.points.add(len(P)-1); s_.order_u = 3; s_.use_endpoint_u = True; [(setattr(s_.points[i], 'co', (*p, 1)), setattr(s_.points[i], 'radius', rr[i])) for i, p in enumerate(P)]
-    for k in range(120): x_ = random.uniform(-.96, .98); z_ = lid(x_)[0]; L = .3+.1*random.random()+.08*x_; yb = -1.05*math.sqrt(1-.3*x_*x_); hair([(x_, yb-.0, z_+.01), (x_*1.12, yb-L*.75, z_+.05), (x_*1.28+random.uniform(-.03, .03), yb-L*.95, z_+L*.75)], (1, .8, .15))
-    for k in range(70): x_ = random.uniform(-.85, .95); z_ = lid(x_)[1]; yb = -1.0*math.sqrt(1-.3*x_*x_); hair([(x_, yb, z_), (x_*1.08, yb-.13, z_-.03), (x_*1.14, yb-.17, z_-.13)], (.6, .5, .1))
-    for k in range(620): u = random.random(); x_ = -1.35+2.8*u; z_ = 1.08+.3*math.sin(u*2.5)-.12*u+random.uniform(-.13, .13)*(1-.6*u); y_ = -1.28+.22*x_*x_*.5-.02; hair([(x_, y_+.05, z_), (x_+.1, y_-.03, z_+.06), (x_+.24, y_-.0, z_+.05)], (.8, .7, .12))
-    sun((.3, .8, -.5), 1.6); cam((.1, -6.6, .35), (.05, 0, .27), 25)
 @s('15-3-5-2-01')  # 둥근 완두와 주름진 완두
 def _():
     world('suburban_garden', 130, 1.4); TB('wood_table'); sun((.4, .6, -.8), 1.8); G = mat('#6fb53a', .38, coat=.4, sss=.05, col2='#4f9428', vs=3, sssr=(.5, 1, .2)); random.seed(4)
@@ -162,42 +127,6 @@ def _():
 def _():
     world('meadow_2', 300, 1.2); sun((.4, .6, -.8), 2.0); g = plane(12, mat('#56862f', .9, bump=1, bs=6, col2='#3a5f20', vs=4), (0, 2, -.03), 60); grass(1300, (3.4, 2.4), (0, 1.0, -.03), .9, keep=lambda x, y: y > .9 or abs(x) > 1.7 or y < -1.1)
     rabbit('#8a5a34', (-.95, .35, 0), 22, 1.05); rabbit('#f4f1ea', (.95, .3, 0), -22, 1.0); rabbit('#c79e72', (0, -.45, 0), 0, .56, n=14000); cam((0, -5.3, 1.45), (0, 0, .7), 37, f=(0, -.4, .6), blur=.03)
-def person(loc, rot, sc, c='#e5322d', p='#27436f'):
-    K = mat('#e0a983', .5); S_ = mat(c, .7); P = mat(p, .7); O = [blob([(0, 0, 1.25, .2, (1.1, .7, 1.3)), (0, 0, 1.02, .17, (1.05, .75, 1))], S_, .025), ball(.125, K, (0, 0, 1.66), 24, sc=(.9, 1, 1.12)), ball(.135, mat('#2b1b12', .6), (0, .02, 1.7), 24, sc=(.95, 1, 1)), cyl(.05, .12, K, (0, 0, 1.47))]
-    for k in (-1, 1): O += [tube([(k*.18, 0, 1.38), (k*.42, 0, 1.5), (k*.68, .02, 1.66)], .05, S_, rr=[1.2, 1, .8]), ball(.05, K, (k*.72, .02, 1.69), 12), tube([(k*.09, 0, .98), (k*.12, -.02, .55), (k*.12, .03, .1)], .08, P, rr=[1.1, .9, .7]), box(.1, .24, .09, mat('#f2f2f2', .5), (k*.12, -.03, .04), .03)]
-    return group(O, loc, rot, sc)
-@s('15-3-6-1-01')  # 번지 점프
-def _():
-    world('table_mountain_1', 262, 1.35, pitch=0); sun((.3, .6, -.7), 2.4); M = mat('#c9402f', .4, .4, coat=.3); D = mat('#5d646d', .4, .8); T = tex('wood_table', 1); z = 5.0
-    box(1.5, 7, .1, T, (-2.1, 1.5, z), .01, (0, 0, -32)); 
-    for k in (-1, 1):
-        ax = V((math.sin(rad(32)), math.cos(rad(32)), 0)); nx = V((math.cos(rad(32)), -math.sin(rad(32)), 0)); b = V((-2.1, 1.5, z))+nx*k*.72
-        for q in (.45, .9): tube([b-ax*3.4+V((0, 0, q)), b+ax*3.4+V((0, 0, q))], .035, M, sm=False)
-        for i in range(11): p = b+ax*(-3.4+i*.68); tube([p, p+V((0, 0, .9))], .03, M, sm=False)
-        tube([b-ax*3.4-V((0, 0, .16)), b+ax*3.4-V((0, 0, .16))], .08, D, sm=False)
-    e = person((.35, 0, 2.95), (168, 12, -12), 1.15, '#ff8a1f', '#1f4f9c'); tube([(.3, 0, 2.95), (.62, .1, 3.6), (.25, .1, 4.3), (-.25, .1, 4.75), (-.85, .05, 5.0)], .035, mat('#2f7fe8', .5)); add('pine_tree_01', (4.2, 12, -6), 9, pick='pine_tree_01_a_LOD0', by='z'); cam((.4, -7.6, 3.0), (-.05, 0, 3.15), 46, f=(.3, 0, 2), blur=.01)
-@s('15-3-6-1-02')  # 롤러코스터
-def _():
-    world('hilly_terrain_01', 120, 1.35); sun((.4, .5, -.8), 2.8); Rr = mat('#e0322b', .3, .3, coat=.6); W = mat('#eceff2', .35, .4, coat=.4)
-    f = lambda t: V((-5.2+10.4*t, 3.0*math.sin(t*3.4)+.5, .75+3.9*math.exp(-((t-.33)/.15)**2)+1.9*math.exp(-((t-.83)/.1)**2))); n = 130; P = [f(i/n) for i in range(n+1)]; F = []
-    for i in range(n+1): d = (f(min(1, i/n+.004))-f(max(0, i/n-.004))).normalized(); u = V((0, 0, 1)); u = (u-d*u.dot(d)).normalized(); F.append((P[i], d, u, d.cross(u)))
-    for k in (-1, 1): tube([p+r*k*.24+u*.0 for p, d, u, r in F], .05, Rr)
-    tube([p-u*.26 for p, d, u, r in F], .085, Rr)
-    for p, d, u, r in F[::2]: tube([p+r*.24, p-u*.26, p-r*.24], .024, Rr, sm=False)
-    for i in range(6, n, 9):
-        p, d, u, r = F[i]; b = p-u*.26; h = b.z+.5
-        for k in (-1, 1): tube([b, V((b.x+r.x*k*h*.16, b.y+r.y*k*h*.16, -.5))], .055, W, sm=False)
-        if h > 2: tube([b.lerp(V((b.x+r.x*h*.16, b.y+r.y*h*.16, -.5)), .5), b.lerp(V((b.x-r.x*h*.16, b.y-r.y*h*.16, -.5)), .5)], .035, W, sm=False)
-    cs = ('#1f6fe0', '#ffc21f', '#1f6fe0', '#ffc21f')
-    for j in range(4):
-        i = 47+j*-5; p, d, u, r = F[i]; R3 = Matrix((r, d, u)).transposed(); O = []; B = mat(cs[j], .25, coat=1); O += [box(.62, .66, .22, B, (0, 0, .22), .08), box(.62, .12, .36, B, (0, -.3, .4), .05), box(.5, .1, .42, mat('#1d2126', .6), (0, -.18, .52), .04)]
-        if j == 0: O.append(blob([(0, .42, .25, .2, (1.35, 1.4, .7))], B, .03))
-        for k in (-1, 1): O.append(cyl(.07, .05, mat('#22252a', .5), (k*.24-.025, .2, .07), rot=(0, 90, 0))); q = person((k*.15, -.02, -.08), (0, 0, 180), .42, ('#37b85a', '#ff7aa2', '#ffffff', '#8d4fd6')[(j+(k > 0)) % 4]); O.append(q)
-        for o in O:
-            for c in o.children: 
-                if c.name.startswith('t') and c.data.bevel_depth > .07: c.hide_render = True
-        e = group(O, p+u*.03); e.rotation_euler = R3.to_euler()
-    g = plane(60, mat('#5b8a33', .9, bump=1, bs=2, col2='#416a22', vs=.6), (0, 22, -.5), 60); add('island_tree_02', (-4.6, 6, -.6), 3, pick='island_tree_02_LOD0') ; add('island_tree_02', (4.4, 7, -.6), 2.6, (0, 0, 90), pick='island_tree_02_LOD0'); cam((-.4, -8.2, 1.5), (-.25, 0, 2.55), 42)
 @s('15-3-6-2-02')  # 흔들어 켜는 손전등
 def _():
     world('lythwood_room', 205, .045, show='#0c1020', showpow=.5); TB('wood_table'); O = []; K = mat('#22262d', .4, coat=.4); Gl = glass('#dff2ff', 1.1); Y = mat('#f2b81f', .35, coat=.5)

@@ -1,4 +1,5 @@
 # python render.py <나갈 폴더> [단원ID …]   (ASSETS=내려받은 재료 폴더, FAST=1이면 작게·빨리)
+# 사람이 나오는 5장은 여기 없고 실제 사진을 씁니다 → photo.py
 import sys, os, time, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, kit
