@@ -103,7 +103,7 @@
 "점선 칸 안에 끌어 놓아요":"Drag it into a dashed box",
 "분":"min",
 "10분 동안의 변화":"Change over 10 minutes",
-"<small>10000 ppm = 1 % · %p는 %끼리 뺀 값 · 10분을 10초로 줄임</small>":"<small>10000 ppm = 1% · %p is the difference between two % · 10 min shown in 10 s</small>",
+"<small>10000 ppm = 1 % · %p는 %끼리 뺀 값 · 10분을 10초로 줄임</small>":"<small>10000 ppm = 1% · %p: one % minus another · 10 min in 10 s</small>",
 "밀폐 용기 <small>":"Sealed chamber <small>",
 "산소</small>":"Oxygen</small>",
 "시금칫잎":"Spinach leaves",

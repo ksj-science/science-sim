@@ -202,7 +202,7 @@
 "처음 역학적 에너지 {0} J":"First mechanical energy {0} J",
 "빗금: 공기와의 마찰로 줄어든 만큼":"Stripes: lost to friction with the air",
 "막대 길이는 처음 값에 맞춰 그려요":"Bar lengths are drawn to fit the first value",
-"사과의 질량":"Mass of the apple",
+"사과의 질량":"Apple mass",
 "중력에 의한 위치 에너지":"Gravitational potential energy",
 "높이<small>(cm)</small>":"Height<small> (cm)</small>",
 "높이 {0} cm {1}(J)":"Height {0} cm {1} (J)",
@@ -229,4 +229,5 @@
 "계산기 값 {0}을(를) 칸에 넣었어요. 필요하면 소수 셋째 자리로 고쳐 써요.":"The calculator value {0} is in the box. Round it to three decimal places if needed.",
 "title=\"계산 결과를 고른 표 칸에 넣어요\"":"title=\"Put the result in the chosen table box\"",
 "aria-label=\"계산기 {0}\"":"aria-label=\"Calculator {0}\"",
-"⤴ 칸에 넣기":"⤴ Enter in box"}
+"⤴ 칸에 넣기":"⤴ Enter in box",
+"{0}회":"Trial {0}"}

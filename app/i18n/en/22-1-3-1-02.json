@@ -15,7 +15,7 @@
 "처음 온도를 떠올려, 열이 나간 쪽의 노란 단추를 받은 쪽으로 끌어요":"Think of the starting temperatures. Drag the yellow button from the side that lost heat to the side that gained it",
 "두 온도를 견주어 보고, 열이 나가는 쪽의 노란 단추를 받는 쪽으로 끌어요":"Compare the temperatures. Drag the yellow button from the side losing heat to the side gaining it",
 "re:/ 보세요$/":"/$/",
-"보고, 열이 이동하는 방향을 그어 보세요":", then draw which way heat moves",
+"보고, 열이 이동하는 방향을 그어 보세요":"and draw which way heat moves",
 "{0}을(를) 끌어 오른쪽에 붙여요":"Drag the {0} to the right until they touch",
 "을(를)":"(s)",
 "을":"",

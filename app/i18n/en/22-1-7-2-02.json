@@ -64,7 +64,7 @@
 "1년에 360°":"360° a year",
 "1월 1일 밤 12시 남쪽 하늘":"Southern sky, midnight, Jan 1",
 "밤":"midnight",
-"{0} <b>{1} 12시</b> 남쪽 하늘":"{0}, southern sky at <b>{1} 12</b>",
+"{0} <b>{1} 12시</b> 남쪽 하늘":"{0}, southern sky at <b>{=n ? '12 midnight' : '12 noon'}</b>",
 "햇빛 가리개":"Sunshade",
 "{0}일 · 태양이 {1}° 움직임":"{0} days · Sun moved {1}°",
 "내 생일":"My birthday",

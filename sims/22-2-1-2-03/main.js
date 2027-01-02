@@ -110,7 +110,7 @@ function talk() {
   if (S.g === 'g1' && S.why === WHYA) return say('g1', '두 물질의 중간 <b>밀도</b>인 액체에 넣으면, 하나는 뜨고 하나는 가라앉아 나눌 수 있어요', '다음', () => go('g2'));
   if (S.g === 'g2' && S.dr) return say('g2', '서로 섞이지 않는 액체는 <b>밀도 차</b>로 층을 이뤄요. 위층의 식용유는 위쪽 입구로 따라 내요', '다음', () => go('g3'));
   if (S.g === 'g3' && got('water') && got('salt') && an >= 1) return say('g3', '여러 물질이 섞여 있으면, 물질의 특성에 맞는 방법을 <b>차례로</b> 써서 나누어요', '다음', () => go('g4'));
-  if (S.g === 'g4' && all4() && an >= 1) return say('g4' + S.pk, `성공! ${S.l4.map((e) => `${METHOD[e[0]]}(<b>${e[1].slice(0, -2)}</b>)`).join(' → ')}${S.pk.includes('eth') && S.l4.some((e) => e[0] === 'distill') ? '<br><small>실제로는 증류한 에탄올에 물이 조금 섞여 나와요</small>' : ''}`, '다음', () => go('g5'), '다른 혼합물', () => { Object.assign(S, { pk: [], b4: null, l4: [] }); enter(); });
+  if (S.g === 'g4' && all4() && an >= 1) return say('g4' + S.pk, `성공! ${S.l4.map((e) => `${METHOD[e[0]]}(<b>${e[1].split(' 차')[0]}</b>)`).join(' → ')}${S.pk.includes('eth') && S.l4.some((e) => e[0] === 'distill') ? '<br><small>실제로는 증류한 에탄올에 물이 조금 섞여 나와요</small>' : ''}`, '다음', () => go('g5'), '다른 혼합물', () => { Object.assign(S, { pk: [], b4: null, l4: [] }); enter(); });
   if (S.g === 'g5' && S.us.every(Boolean)) return say('g5', '밀도, 용해도, 끓는점처럼 <b>물질마다 다른 특성</b>이 혼합물을 나누는 열쇠예요', '처음 장면으로', () => go('g1'));
   if (spoken) { spoken = ''; shell.learn(null); }
 }

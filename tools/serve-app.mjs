@@ -1,0 +1,5 @@
+#!/usr/bin/env node
+// 만든 앱(.work/app/www)을 브라우저에서 보기: node tools/serve-app.mjs [포트 8100] — 안드로이드 앱처럼 /en/…에 없는 파일은 한국어판 파일로 답한다
+import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const www = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.work/app/www'), M = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', json: 'application/json', webp: 'image/webp', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2' };
+http.createServer((q, r) => { let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html'; const f = [p, p.replace(/^\/[a-z]{2}\//, '/')].map((x) => path.join(www, path.normalize(x))).find((x) => x.startsWith(www) && fs.existsSync(x) && fs.statSync(x).isFile()); if (!f) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'Content-Type': (M[f.split('.').pop()] || 'application/octet-stream') + '; charset=utf-8', 'Cache-Control': 'no-cache' }); fs.createReadStream(f).pipe(r); }).listen(+process.argv[2] || 8100, '127.0.0.1');

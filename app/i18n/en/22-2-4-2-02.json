@@ -135,7 +135,7 @@
 "(+)극</b>":"(+)</b>",
 "<small>끝까지 감</small>":"<small>reached the end</small>",
 "{0} <b>{1}분</b> 동안 <b>{2} mm</b>{3}":"{0} <b>{2} mm</b> in <b>{1} min</b>{3}",
-"수용액":" solution",
+"수용액":"solution",
 "{0}<br>수용액":"{0}<br>solution",
 "질산 칼륨 수용액을 적신 거름종이 (눈금 mm)</small>":"Filter paper wet with potassium nitrate solution (marks in mm)</small>",
 "바꾼 뒤":"After swap: ",

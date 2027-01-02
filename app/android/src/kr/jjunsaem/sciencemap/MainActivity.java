@@ -68,7 +68,10 @@ public class MainActivity extends Activity {
   private WebResourceResponse answer(String host, String path) {
     if (HOST.equals(host) && path != null && !path.contains("..")) {
       try {
-        InputStream in = getAssets().open("www" + (path.endsWith("/") ? path + "index.html" : path));
+        String file = path.endsWith("/") ? path + "index.html" : path;
+        InputStream in;
+        // 영어판(/en/…)에는 번역해서 바뀐 파일만 있다. 없으면 한국어판과 함께 쓰는 파일
+        try { in = getAssets().open("www" + file); } catch (IOException e) { if (!file.startsWith("/en/")) throw e; in = getAssets().open("www" + file.substring(3)); }
         Map<String, String> h = new HashMap<String, String>();
         h.put("Cache-Control", "no-cache");
         String t = mime(path);

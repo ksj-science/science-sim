@@ -86,7 +86,7 @@
 "울":"#",
 "이":"",
 "가":"",
-"맞아요! 상자 속에는 {0}{1} 있었어요":"Right! There was a {0}{1} in the box",
+"맞아요! 상자 속에는 {0}{1} 있었어요":"Right! There was a {=Z.t[i].toLowerCase()} in the box",
 ". 이 물건에 맞을까요?":". Does it suit this item?",
 "비슷한 크기":"About the same size",
 "여기에 세워요":"Stand it here",

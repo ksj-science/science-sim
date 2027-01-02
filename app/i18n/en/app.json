@@ -1,4 +1,4 @@
-{"과학 탐험 지도":"Science Explorer Map",
+{"과학 탐험 지도":"Science Map",
 "저장 공간이 모자라 기록을 남기지 못했어요":"Not enough storage space to save your progress",
 "섬":"Island",
 "{0}학년</small>":"Grade {0+6}</small>",
@@ -75,7 +75,7 @@
 "별 {0}개":"{0} stars",
 "{0}문제 중 {1}문제{2}":"{1} of {0} right{2}",
 "버그 신고·문의":"Report a bug or ask a question",
-"만지고 움직이며 배우는 중학교 과학":"Middle school science you can touch and move",
+"만지고 움직이며 배우는 중학교 과학":"Hands-on middle school science",
 "중학교 1, 2, 3학년 과학 수업을<br><b>시뮬레이터 {0}개</b>로 직접 해 보며 공부해요":"Learn middle school science (grades 7–9)<br>hands-on with <b>{0} simulations</b>",
 "완전 무료":"Always free",
 "누구나 사용":"For everyone",
@@ -300,4 +300,5 @@
 "다양성과 유전":"Diversity and Heredity",
 "우리 몸":"The Human Body",
 "{0}학년":"Grade {0+6}",
-"{0}학년 ·":"Grade {0+6} · "}
+"{0}학년 ·":"Grade {0+6} · ",
+"한국어":"한국어"}

@@ -71,7 +71,7 @@
 "누른 채로 다음 곳까지 끌어요":"Keep holding and drag to the next place",
 "맞아요! 전등이 낸 빛이 바로 눈에 들어와요":"Right! Light from the lamp goes straight into the eye",
 "맞아요! 빛이 물 표면에서 굴절해 눈에 들어와요":"Right! Light refracts at the water surface and enters the eye",
-"맞아요! 전등의 빛이 {0}에서 반사되어 눈에 들어와요":"Right! Light from the lamp reflects off the {0} and enters the eye",
+"맞아요! 전등의 빛이 {0}에서 반사되어 눈에 들어와요":"Right! Light from the lamp reflects off the {=n[t].n.toLowerCase()} and enters the eye",
 "빛이 눈에서 나갈까요? 깜깜한 방을 떠올려 봐요":"Does light come out of the eye? Think of the dark room",
 "물체를 보려면 빛이 마지막에 어디로 가야 할까요?":"For us to see an object, where must light go in the end?",
 "을":"",

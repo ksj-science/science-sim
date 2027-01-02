@@ -14,7 +14,7 @@ Object.assign(ART, {
   lr: svg(60, 60, '<path d="M12 30h36M22 18L10 30l12 12M38 18l12 12-12 12" fill="none" stroke="#20312A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'),
   ask: svg(60, 60, '<path d="M20 22q0-12 11-12t11 11q0 7-7 10-5 2-5 8" fill="none" stroke="#1F6F5C" stroke-width="7" stroke-linecap="round"/><circle cx="30" cy="50" r="4.6" fill="#1F6F5C"/>'),
 });
-const PC = { water: 0x8CC4DE, oil: 0xEFC95B, sand: 0xD9B47A }, pk3 = (m) => pack3(PC[m], PACK[m][0].slice(0, 3)), TH = Bench.thumb;
+const PC = { water: 0x8CC4DE, oil: 0xEFC95B, sand: 0xD9B47A }, pk3 = (m) => pack3(PC[m], PACK[m][0]), TH = Bench.thumb;
 Object.assign(ART, { oilb: TH(() => oil3(1), { pitch: .15 }), fire: TH(burner3, { pitch: .12 }) });
 /* 비열 J/(kg·℃) — 물 4200 기준, 교과서 상대 비열(콩기름 .47, 모래 .23, 철 .11)과 맞춤 */
 const M = { water: ['물', 4200, 1, '#A9D3E8'], oil: ['콩기름', 1970, .92, '#F0CD66'], sand: ['모래', 970, 1.6, '#D9B47A'], iron: ['철', 460, 7.87, '#87918E'], x: ['수수께끼 물질', 970, 1.3, '#54655D'] };
