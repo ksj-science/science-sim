@@ -119,7 +119,7 @@ window.addEventListener('message', (e) => {
   if (d.type === 'state') { const p = d.payload.state.simProgress; if (p && (p.doneCount !== u.n || p.total !== u.N)) { u.n = Math.max(u.n || 0, p.doneCount); u.N = p.total; save(); } }
   else if (d.type === 'app-ready') { sim.map = d.map; tell(); setTimeout(() => { const w = $('wait'); if (w) w.classList.add('off'); }, Math.max(350, 1500 - (Date.now() - sim.t0))); }
   else if (d.type === 'app-back') { stop(); sheet(id); }
-  else if (d.type === 'app-quiz') quiz(id, left(id).filter((i) => !d.g || sim.map[qs(id)[i].m] === d.g), () => tell(), $('turn'));
+  else if (d.type === 'app-quiz' && !document.querySelector('.qz')) /* 단추를 연달아 눌러도 창은 하나만 */ quiz(id, left(id).filter((i) => !d.g || sim.map[qs(id)[i].m] === d.g), () => tell(), $('turn'));
   else if (d.type === 'app-op') { u.k = (u.k || 0) + 1; if (u.k % 5 === 0) save(); }
   else if (d.type === 'app-menu') { stop(); if (ST[id] && !u.e && u.N && u.n === u.N) ending(id); }
 });
