@@ -75,7 +75,7 @@
 "별 {0}개":"{0} estrellas",
 "{0}문제 중 {1}문제{2}":"{1} de {0} preguntas{2}",
 "버그 신고·문의":"Informar un error · Contacto",
-"만지고 움직이며 배우는 중학교 과학":"Ciencias de secundaria para tocar, mover y aprender",
+"만지고 움직이며 배우는 중학교 과학":"Ciencias de secundaria, con tus manos",
 "중학교 1, 2, 3학년 과학 수업을<br><b>시뮬레이터 {0}개</b>로 직접 해 보며 공부해요":"Aprende las ciencias de 7.º, 8.º y 9.º grado<br>practicando con <b>{0} simuladores</b>",
 "완전 무료":"Totalmente gratis",
 "누구나 사용":"Para todos",
@@ -301,4 +301,5 @@
 "우리 몸":"El cuerpo humano",
 "{0}학년":"{0+6}.º grado",
 "{0}학년 ·":"{0+6}.º grado · ",
-"한국어":"한국어"}
+"한국어":"한국어",
+"{0} 섬":"{0}"}

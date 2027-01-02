@@ -109,3 +109,6 @@ h1, h2 { font-family: var(--jua); font-weight: 400; line-height: 1.2; }
 /* 말 고르기 */
 .lg { display: flex; align-items: center; gap: 6px; background: #E6F1F5; border-radius: 99px; padding: 0 6px 0 14px; width: max-content; margin: 22px auto 0; color: #0B4E63; } .lg svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; } .lg select { border: 0; background: none; font: inherit; font-weight: 700; font-size: 16px; color: inherit; min-height: 48px; padding: 0 8px 0 2px; }
 #intro .lg { position: absolute; z-index: 3; top: calc(8px + var(--top)); right: 10px; margin: 0; background: #ffffffCC; } #intro header { padding-top: calc(58px + var(--top)); }
+
+/* 다른 말: 한자 글꼴은 굵게, 긴 제목은 한 줄로 */
+:is(h1, h2, button, b):is(:lang(zh), :lang(ja)) { font-weight: 700; } #intro h1:is(:lang(vi), :lang(es), :lang(ja)) { font-size: min(9.4vw, 46px); white-space: nowrap; } #intro header p:is(:lang(vi), :lang(es)) { font-size: min(4vw, 17px); } #intro h1:is(:lang(en), :lang(zh)) { font-size: min(11vw, 52px); } .vw button:lang(vi) { font-size: 17px; margin-right: 8px; white-space: nowrap; }

@@ -31,14 +31,14 @@ const VW = 390, TONE = { sea: '#0B6E8A', sky: '#2C78AE', space: '#16224A' }, gi 
 const M = { w: 0, x: 0, busy: false };
 function pane(x) {   // 섬 하나(세로로 훑어볼 수 있음)
   const e = document.createElement('section'), o = ISL[kOf(x)], sc = M.w / VW, now = x.s.findIndex((s) => !fin(s.id)), box = $('sea').clientHeight, h = o.h * sc, H = Math.max(box, h + 34), top = Math.max(0, (H - 24 - h) / 2);
-  e.className = 'pane ' + o.b; e.setAttribute('aria-label', x.n + ' 섬'); e.innerHTML = `<div class="isl" style="height:${H}px"><div class="wv"></div><img class="ig" src="img/isl/${o.f}.webp" alt="" style="top:${top}px;height:${h}px" draggable="false">${o.b === 'space' ? '' : '<i class="cl a"></i><i class="cl b"></i>'}
+  e.className = 'pane ' + o.b; e.setAttribute('aria-label', `${x.n} 섬`); e.innerHTML = `<div class="isl" style="height:${H}px"><div class="wv"></div><img class="ig" src="img/isl/${o.f}.webp" alt="" style="top:${top}px;height:${h}px" draggable="false">${o.b === 'space' ? '' : '<i class="cl a"></i><i class="cl b"></i>'}
     ${x.s.map((s, i) => { const t = nstar(s.id), u = U[s.id], [a, b] = o.st[i] || [195, 200]; return `<button class="sta${i === now ? ' now' : ''}${fin(s.id) ? ' ok' : ''}" data-u="${s.id}" style="left:${a / VW * 100}%;top:${(top + (b + 18) * sc).toFixed(0)}px"><span class="pin"><img src="img/${s.id}.webp" alt="" draggable="false">${t ? `<i>${stars(t)}</i>` : ''}${u && u.n && u.n < u.N ? `<em>${u.n}/${u.N}</em>` : ''}</span><b>${byF() ? `<small class="g${grade(s.id)}">${grade(s.id)}학년</small>` : ''}${s.n}</b></button>`; }).join('')}</div>`;
   e.querySelectorAll('[data-u]').forEach((b) => { b.onclick = () => { if (!M.moved) sheet(b.dataset.u); }; });
   const st = o.st[now < 0 ? 0 : now]; e.to = Math.max(0, top + st[1] * sc - box * .55); return e;
 }
 function head() {   // 머리줄과 아래 줄(지금 섬에 맞게)
   const x = here(), L = isl(), k = L.indexOf(x), a = W()[gi() - 1], b = W()[gi() + 1], b0 = ISL[kOf(x)].b, tot = D.reduce((v, q) => v + q.s.reduce((c, s) => c + nstar(s.id), 0), 0);
-  $('map').style.setProperty('--sea', TONE[b0]); $('mT').textContent = x.n + ' 섬'; $('mT').className = x.n.length > 11 ? 'long' : ''; $('mS').innerHTML = star(1) + tot; $('mS').setAttribute('aria-label', `모은 별 ${tot}개`); $('map').querySelectorAll('[data-v]').forEach((q) => q.setAttribute('aria-pressed', (q.dataset.v === 'f') === byF())); tabs();
+  $('map').style.setProperty('--sea', TONE[b0]); $('mT').textContent = `${x.n} 섬`; $('mT').className = x.n.length > 11 ? 'long' : ''; $('mS').innerHTML = star(1) + tot; $('mS').setAttribute('aria-label', `모은 별 ${tot}개`); $('map').querySelectorAll('[data-v]').forEach((q) => q.setAttribute('aria-pressed', (q.dataset.v === 'f') === byF())); tabs();
   $('mP').hidden = !a; $('mN').hidden = !b; if (a) $('mP').innerHTML = `${I.back}<span>${a.n}</span>`; if (b) $('mN').innerHTML = `<span>${b.n}</span>${I.next}`; $('mK').innerHTML = L.map((_, i) => `<i${i === k ? ' class="on"' : ''}></i>`).join(''); $('mK').setAttribute('aria-label', `${byF() ? FN[S.f - 1] : `${S.g}학년`} 섬 ${L.length}개 가운데 ${k + 1}번째`);
 }
 function put(dx, ms) { const t = $('track'); t.style.transition = ms ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; t.style.transform = `translate3d(${dx - M.w}px,0,0)`; }

@@ -100,7 +100,7 @@
 "두 기체를 모두 놓아야 반응해요":"It needs both gases to react",
 "이 모형에서는 상자를 쪼갤 수 없어요. 상자의 수를 바꾸어 반응시켜 봐요":"In this model boxes can't be split. Change the number of boxes and react again",
 "{0} {1} 부피":"{0}: {1} volumes",
-"와":"#",
+"와":",",
 "{0}가 남았어요":"Left over: {0}",
 "장치 위쪽의 주입구로 끌어요":"Drag it to the inlet at the top of the device",
 "주입구 위까지 끌어요":"Drag it over the inlet",
