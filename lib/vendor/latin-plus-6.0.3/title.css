@@ -1,0 +1,4 @@
+/* 제목 글꼴(Jua)에 없는 부호 글자가 섞이지 않게 제목 전체를 Baloo 2로 */
+@font-face{font-family:'Jua';font-weight:400;font-display:swap;src:url(../latin-plus-6.0.3/files/baloo-2-latin-600-normal.woff2) format('woff2');unicode-range:U+20-7E,U+A0-FF,U+2013-2014,U+2018-201D,U+2026}
+@font-face{font-family:'Jua';font-weight:400;font-display:swap;src:url(../latin-plus-6.0.3/files/baloo-2-latin-ext-600-normal.woff2) format('woff2');unicode-range:U+100-101,U+104-127,U+12A-167,U+16A-19F,U+1A2-1AE,U+1B1-24F,U+1E00-1E9F,U+20A0-20AA}
+@font-face{font-family:'Jua';font-weight:400;font-display:swap;src:url(../latin-plus-6.0.3/files/baloo-2-vietnamese-600-normal.woff2) format('woff2');unicode-range:U+102-103,U+110-111,U+128-129,U+168-169,U+1A0-1A1,U+1AF-1B0,U+300-301,U+303-304,U+308-309,U+323,U+329,U+1EA0-1EF9,U+20AB}

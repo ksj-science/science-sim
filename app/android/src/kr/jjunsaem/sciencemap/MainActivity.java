@@ -70,8 +70,8 @@ public class MainActivity extends Activity {
       try {
         String file = path.endsWith("/") ? path + "index.html" : path;
         InputStream in;
-        // 영어판(/en/…)에는 번역해서 바뀐 파일만 있다. 없으면 한국어판과 함께 쓰는 파일
-        try { in = getAssets().open("www" + file); } catch (IOException e) { if (!file.startsWith("/en/")) throw e; in = getAssets().open("www" + file.substring(3)); }
+        // 다른 말(/en/, /vi/ …)에는 번역해서 바뀐 파일만 있다. 없으면 한국어판과 함께 쓰는 파일
+        try { in = getAssets().open("www" + file); } catch (IOException e) { if (!file.matches("/[a-z]{2}/.*")) throw e; in = getAssets().open("www" + file.substring(3)); }
         Map<String, String> h = new HashMap<String, String>();
         h.put("Cache-Control", "no-cache");
         String t = mime(path);

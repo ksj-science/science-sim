@@ -107,5 +107,5 @@ h1, h2 { font-family: var(--jua); font-weight: 400; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; } }
 
 /* 말 고르기 */
-.lg { display: flex; gap: 4px; justify-content: center; background: #E6F1F5; border-radius: 99px; padding: 4px; width: max-content; margin: 22px auto 0; } .lg button { border: 0; background: none; font: inherit; font-weight: 700; font-size: 15px; color: #35606F; padding: 0 16px; min-height: 40px; border-radius: 99px; } .lg button[aria-pressed="true"] { background: #fff; color: #0B4E63; box-shadow: 0 1px 4px #0B4E6333; }
-#intro .lg { position: absolute; z-index: 3; top: calc(8px + var(--top)); right: 10px; margin: 0; background: #ffffff66; } #intro header { padding-top: calc(58px + var(--top)); }
+.lg { display: flex; align-items: center; gap: 6px; background: #E6F1F5; border-radius: 99px; padding: 0 6px 0 14px; width: max-content; margin: 22px auto 0; color: #0B4E63; } .lg svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; } .lg select { border: 0; background: none; font: inherit; font-weight: 700; font-size: 16px; color: inherit; min-height: 48px; padding: 0 8px 0 2px; }
+#intro .lg { position: absolute; z-index: 3; top: calc(8px + var(--top)); right: 10px; margin: 0; background: #ffffffCC; } #intro header { padding-top: calc(58px + var(--top)); }

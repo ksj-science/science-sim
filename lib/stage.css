@@ -135,7 +135,7 @@ body.night { background: #0E1A33; }
 .app .st-round { width: 66px; height: 66px; border-radius: 33px; } .app .st-round svg { width: 32px; height: 32px; }
 .app .st-count { height: 66px; border-radius: 33px; font-size: 22px; padding: 0 20px; }
 .app .st-say { top: 12px; left: 92px; right: 262px; gap: 10px; align-items: center; justify-content: space-between; }
-html.app:not(:lang(ko)) .st-say { right: 282px; } html.app:not(:lang(ko)) #stLearn.lng { font-size: 19.5px; }
+html.app:not(:lang(ko)) .st-say { right: 282px; } html.app:lang(vi) .st-count { font-size: 20px; padding: 0 15px; } html.app:not(:lang(ko)) #stLearn.lng { font-size: 19.5px; }
 .app .sg-t, .app .st-learn > span { text-wrap: balance; }
 .app .st-say > #todo, .app .st-say > .st-learn { flex: 0 1 auto; }
 .app .stage .sg-todo, .app.app .stage .sg-todo, .app .st-learn { min-height: 66px; border-radius: 33px; font-size: 24px; line-height: 1.22; padding: 4px 26px; gap: 14px; }
